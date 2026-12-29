@@ -4,6 +4,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/Singleton.h>
 #include <Widgets/EditorLayout/EditorPanelIds.h>
+#include <Widgets/EditorLayout/SingleRegistry.h>
 #include <cstdint>
 
 namespace BECore {
@@ -26,30 +27,8 @@ namespace BECore {
 
     class EditorPanelRegistry;
 
-    /// The registration of a panel; the panel is unregistered when the handle ends. Move-only
-    class EditorPanelHandle {
-    public:
-        EditorPanelHandle() = default;
-        ~EditorPanelHandle();
-
-        EditorPanelHandle(const EditorPanelHandle&) = delete;
-        EditorPanelHandle& operator=(const EditorPanelHandle&) = delete;
-        EditorPanelHandle(EditorPanelHandle&& other) noexcept;
-        EditorPanelHandle& operator=(EditorPanelHandle&& other) noexcept;
-
-        /// Unregisters now (a no-op for an empty handle)
-        void Reset();
-
-        [[nodiscard]] explicit operator bool() const {
-            return _token != 0;
-        }
-
-    private:
-        friend class EditorPanelRegistry;
-        explicit EditorPanelHandle(uint64_t token) : _token(token) {}
-
-        uint64_t _token = 0;
-    };
+    /// The registration of a panel; the panel is unregistered when the handle ends
+    using EditorPanelHandle = RegistrationHandle<EditorPanelRegistry>;
 
     /**
      * @brief The docked panels that are alive, found by the layout widget when it switches workspaces
@@ -78,7 +57,7 @@ namespace BECore {
         }
 
     private:
-        friend class EditorPanelHandle;
+        friend EditorPanelHandle;
 
         void Unregister(uint64_t token);
 
