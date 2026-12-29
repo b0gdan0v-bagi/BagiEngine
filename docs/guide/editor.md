@@ -336,7 +336,7 @@ The Todo window (the **Todo** tab on the left, or `Agents` menu, `Todo`; closed 
 - **Entries** lists the open entries of the store with a search and filters, among them **Mine** and **About here** (the entries filed with the node or the asset you have selected). Click a row to see its card and its history. The tab only reads: it changes nothing in the store.
 - **Workers** shows the todo loop's workers, only where the engine's checkout has the tools for it (`tools/todo/worker.py`); a downloaded editor does not show the tab.
 
-**Waiting entries.** What you send is written to your editor's folder first and goes to the store from there. While the store does not answer, or answers no, the entry waits in the list under the form, and nothing is lost when you close the editor. A refused entry shows the store's words and can be taken back into the form.
+**Waiting entries.** What you send is written to your editor's folder first and goes to the store from there. While the store does not answer, or answers no, the entry waits in the list under the form, and nothing is lost when you close the editor. A refused entry shows the store's words and can be taken back into the form. A refused entry you take back stays in the list until the edited one is sent. When the store refuses your sign-in, the entries keep waiting and the tab offers **Sign in** again. An entry written for another store is not sent by itself: **Send now** sends it to the store you are signed in to.
 
 **Signing in.** The tab needs your own sign-in, and the editor does it itself, so you need no Python:
 
