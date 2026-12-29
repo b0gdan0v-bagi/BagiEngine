@@ -6,6 +6,8 @@ The editor's **Generate** panel (`config/panels/GeneratePanel.xml` over `ArtGenP
 
 The editor's side of the contract is `ArtGenSession`, a `Singleton` that outlives the panel; Accept is `ArtGenAccept`. Subfolders with their own docs: `Gpu/` (orders to the owner's GPU machine through a server), `Inbox/` (all the art that has arrived, from every source), `Model3D/` (3D models, kind `model`), `Provider/` (what the editor knows of a provider, money), `Reference/` (the reference picture of a run), `Sources/` (where art can be made and which place is the default), `Sets/` (a preset over a list of subjects, run as a queue of jobs).
 
+The session's sources are split by duty: `ArtGenSession.cpp` (requests, presets, setup, the accepts of the current run), `ArtGenSessionService.cpp` (what the service reports), `ArtGenSessionMethods.cpp` (the control methods: one that needs only the public interface is a free function there), `ArtGenSessionSets.cpp` (the queue and the life of a job), `ArtGenSessionSetAccept.cpp` (pick, Accept all, Keep) and `Gpu/ArtGenSessionGpu.cpp` ("My GPU machine").
+
 ## The contract
 
 The methods (`artgen_*`: caller, params, answer, error codes) are in `.claude/rules/control-artgen-api.md`.

@@ -2,7 +2,7 @@
 
 ## Overview
 
-A **set** is one preset applied to a list of subjects: one **job** per subject, all with the same first seed so the style matches. The model (`ArtGenSet`) is plain data over the manifest, with no ImGui, session or control service; the session's part is `ArtGenSessionSets.cpp`. Editor only.
+A **set** is one preset applied to a list of subjects: one **job** per subject, all with the same first seed so the style matches. The model (`ArtGenSet`) is plain data over the manifest, with no ImGui, session or control service; the session's part is `ArtGenSessionSets.cpp` (the queue and the life of a job) and `ArtGenSessionSetAccept.cpp` (pick, Accept all, Keep). Editor only.
 
 ## Names and subjects
 
