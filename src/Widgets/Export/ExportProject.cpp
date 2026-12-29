@@ -3,6 +3,7 @@
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Text/Utf8.h>
+#include <BECore/Utils/AsciiText.h>
 #include <Widgets/Export/ExportOutput.h>
 #include <Widgets/Export/ExportScenes.h>
 
@@ -46,26 +47,6 @@ namespace BECore {
 
         bool IsControl(char32_t code) {
             return code < 0x20 || (code >= 0x7F && code < 0xA0);
-        }
-
-        bool IsAsciiLetter(char32_t code) {
-            return code >= U'a' && code <= U'z';
-        }
-
-        bool IsAsciiDigit(char32_t code) {
-            return code >= U'0' && code <= U'9';
-        }
-
-        char32_t AsciiLower(char32_t code) {
-            return code >= U'A' && code <= U'Z' ? code - U'A' + U'a' : code;
-        }
-
-        String AsciiLowerText(StringView text) {
-            String lower(text.data(), text.size());
-            for (char& byte : lower) {
-                byte = static_cast<char>(AsciiLower(static_cast<uint8_t>(byte)));
-            }
-            return lower;
         }
 
         /// Runs of ASCII white space as one space, none at the ends; control characters and those no file name takes are dropped
@@ -123,8 +104,7 @@ namespace BECore {
                 }
                 const StringView middle = key.substr(prefix.size(), key.size() - prefix.size() - kUsageKeySuffix.size());
                 for (const char byte : middle) {
-                    const char32_t lower = AsciiLower(static_cast<uint8_t>(byte));
-                    if (!IsAsciiLetter(lower) && !IsAsciiDigit(lower)) {
+                    if (!AsciiText::IsAlpha(byte) && !AsciiText::IsDigit(byte)) {
                         return false;
                     }
                 }
@@ -190,7 +170,7 @@ namespace BECore {
         /// The package has no shader tools, so a shader of the project would reach it with nothing compiled
         std::expected<void, String> CheckNoShaders(const Path& config) {
             return WalkExportContent(config, [&config](const Path& relative, FileKind kind) -> std::expected<void, String> {
-                const String lowered = AsciiLowerText(relative.View());
+                const String lowered = AsciiText::ToLowerString(relative.View());
                 const StringView name(lowered.data(), lowered.size());
                 if (kind == FileKind::File && (PathExtension(name) == kShaderExtension || IsExportShaderSource(name))) {
                     return std::unexpected(
@@ -306,7 +286,7 @@ namespace BECore {
             return std::unexpected(Format("the project's name '{}' leaves no file name: give it letters or digits in {}", manifestName, kProjectManifestFile));
         }
         String name(cut.data(), cut.size());
-        const String lower = AsciiLowerText(cut);
+        const String lower = AsciiText::ToLowerString(cut);
         for (const StringView reserved : kReservedNames) {
             if (StringView(lower.data(), lower.size()) == reserved) {
                 return std::unexpected(Format("an app cannot be named '{}', which the engine's own programs use: rename the project in {}", name, kProjectManifestFile));
@@ -333,15 +313,17 @@ namespace BECore {
             } else if (code == kKelvinSign) {
                 code = U'k';
             }
-            code = AsciiLower(code);
-            if (IsAsciiLetter(code) || IsAsciiDigit(code)) {
-                slug.push_back(static_cast<char>(code));
+            if (code < kFirstNonAscii) {
+                const char letter = AsciiText::ToLower(static_cast<char>(code));
+                if (AsciiText::IsAlpha(letter) || AsciiText::IsDigit(letter)) {
+                    slug.push_back(letter);
+                }
             }
         }
         if (slug.size() > kSlugDroppedPrefix.size() && StringView(slug.data(), slug.size()).starts_with(kSlugDroppedPrefix)) {
             slug.erase(0, kSlugDroppedPrefix.size());
         }
-        if (slug.empty() || !IsAsciiLetter(static_cast<uint8_t>(slug.front()))) {
+        if (slug.empty() || !AsciiText::IsAlpha(slug.front())) {
             slug.insert(0, kSlugLetterPrefix.data(), kSlugLetterPrefix.size());
         }
         String id(kBundleIdPrefix.data(), kBundleIdPrefix.size());

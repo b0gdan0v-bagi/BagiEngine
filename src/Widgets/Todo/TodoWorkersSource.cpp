@@ -2,6 +2,7 @@
 
 #include <BECore/File/File.h>
 #include <BECore/Time/FrameWake.h>
+#include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/EngineTools.h>
 #include <BECore/Utils/Environment.h>
 #include <BECore/Utils/ProcessAnswer.h>
@@ -17,9 +18,9 @@ namespace BECore {
 
         /// The last non-empty line of @p errors with its control characters as blanks, cut: one line for the tab, never the whole output
         String LastErrorLine(StringView errors) {
-            const StringView trimmed = TrimTodoText(errors);
+            const StringView trimmed = AsciiText::TrimWhitespace(errors);
             const size_t lineStart = trimmed.rfind('\n');
-            return Utf8::OneLineText(TrimTodoText(lineStart == StringView::npos ? trimmed : trimmed.substr(lineStart + 1)), kMaxTodoWorkersErrorBytes);
+            return Utf8::OneLineText(AsciiText::TrimWhitespace(lineStart == StringView::npos ? trimmed : trimmed.substr(lineStart + 1)), kMaxTodoWorkersErrorBytes);
         }
 
         class ProcessSource final : public ITodoWorkersSource {

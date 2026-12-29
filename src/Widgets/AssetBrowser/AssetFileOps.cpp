@@ -1,6 +1,7 @@
 #include "AssetFileOps.h"
 
 #include <BECore/File/File.h>
+#include <BECore/File/Path.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Renderer/Material/MaterialAsset.h>
@@ -109,14 +110,14 @@ namespace BECore {
     bool IsAssetStem(StringView stem, bool allowDots) {
         for (size_t i = 0; i < stem.size(); ++i) {
             const char c = stem[i];
-            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-') {
+            if (AsciiText::IsNameCharacter(c)) {
                 continue;
             }
             if (c != '.' || !allowDots || i == 0 || i + 1 == stem.size() || stem[i - 1] == '.') {
                 return false;
             }
         }
-        return !stem.empty();
+        return !stem.empty() && !PathIsDeviceName(stem);
     }
 
     StringView AssetRenameStem(StringView virtualPath) {
@@ -193,7 +194,8 @@ namespace BECore {
         const ContentPath content = *SplitContentPath(path);
         const bool isNode = source->kind == AssetKind::Node;
         if (!IsAssetStem(newStem, !isNode)) {
-            return std::unexpected(String(isNode ? "A node file's name is made of A-Z a-z 0-9 _ -" : "A name is made of A-Z a-z 0-9 _ - and single dots between them"));
+            return std::unexpected(String(isNode ? "A node file's name is made of A-Z a-z 0-9 _ - and is no Windows device name"
+                                                 : "A name is made of A-Z a-z 0-9 _ - and single dots between them, and is no Windows device name"));
         }
         const StringView oldName = PathFilename(path);
         const String newName = Format("{}{}", newStem, oldName.substr(AssetRenameStem(path).size()));

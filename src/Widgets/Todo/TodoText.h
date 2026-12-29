@@ -13,11 +13,6 @@ namespace BECore {
         return Utf8::CutToBytes(text, limit);
     }
 
-    /// @p symbol in lower case when it is an ASCII capital; the locale never matters to an id, a tag or a host
-    [[nodiscard]] inline char LowerTodoAscii(char symbol) {
-        return symbol >= 'A' && symbol <= 'Z' ? static_cast<char>(symbol - 'A' + 'a') : symbol;
-    }
-
     [[nodiscard]] inline String UpperTodoAscii(StringView text) {
         String upper(text);
         for (char& symbol : upper) {
@@ -26,18 +21,6 @@ namespace BECore {
             }
         }
         return upper;
-    }
-
-    /// @p text without the blanks (space, tab, line breaks) at either end
-    [[nodiscard]] inline StringView TrimTodoText(StringView text) {
-        const auto isBlank = [](char symbol) { return symbol == ' ' || symbol == '\t' || symbol == '\r' || symbol == '\n'; };
-        while (!text.empty() && isBlank(text.front())) {
-            text.remove_prefix(1);
-        }
-        while (!text.empty() && isBlank(text.back())) {
-            text.remove_suffix(1);
-        }
-        return text;
     }
 
     /// A string member read into @p out, cut at a character; a missing key or another type leaves @p out as it was

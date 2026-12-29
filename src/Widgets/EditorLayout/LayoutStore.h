@@ -23,7 +23,7 @@ namespace BECore {
     };
 
     /// True for 1 to 64 characters of [A-Za-z0-9_ -] with no leading or trailing space, that is not a Windows device
-    /// name (CON, PRN, AUX, NUL, COM1..9, LPT1..9, in any case). No dot or slash: a name cannot leave the folder.
+    /// name (CON, PRN, AUX, NUL, COM0..9, LPT0..9, in any case). No dot or slash: a name cannot leave the folder.
     [[nodiscard]] bool IsValidLayoutName(StringView name);
 
     /// True when @p text has the section of the dock tree (`[Docking][Data]`) that SaveIniSettingsToMemory writes. ImGui never

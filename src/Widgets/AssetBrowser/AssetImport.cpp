@@ -69,7 +69,7 @@ namespace BECore {
             if (folder.ends_with('/')) {
                 folder.remove_suffix(1);
             }
-            const String rule = Format("a folder is '{0}' or '{0}/<part>/...', each part made of A-Z a-z 0-9 _ - and at most {1} deep", kAssetsMount, kMaxImportFolderDepth);
+            const String rule = Format("a folder is '{0}' or '{0}/<part>/...', each part made of A-Z a-z 0-9 _ - and no Windows device name, at most {1} deep", kAssetsMount, kMaxImportFolderDepth);
             if (folder == kAssetsMount) {
                 return String(folder);
             }
@@ -320,8 +320,9 @@ namespace BECore {
         }
 
         if (stem.size() > kMaxImportNameLength || !IsAssetStem(stem, true)) {
-            return Refuse(AssetImportCode::InvalidParams, Format("The name '{}' is not a file name: it is made of A-Z a-z 0-9 _ - and single dots between them, at most {} long; give name",
-                                                                 ShownClientText(stem), kMaxImportNameLength));
+            return Refuse(AssetImportCode::InvalidParams,
+                          Format("The name '{}' is not a file name: it is made of A-Z a-z 0-9 _ - and single dots between them, no Windows device name, at most {} long; give name",
+                                 ShownClientText(stem), kMaxImportNameLength));
         }
 
         AssetNames names;
@@ -336,7 +337,8 @@ namespace BECore {
                 return Refuse(AssetImportCode::InvalidParams, String("The app has no sprite library to take a sprite entry"));
             }
             if (!IsValidSpriteName(sprite)) {
-                return Refuse(AssetImportCode::InvalidParams, Format("The sprite name '{}' is made of A-Z a-z 0-9 _ -, at most {} long", ShownClientText(sprite), kMaxSpriteNameLength));
+                return Refuse(AssetImportCode::InvalidParams,
+                              Format("The sprite name '{}' is made of A-Z a-z 0-9 _ -, is no Windows device name and is at most {} long", ShownClientText(sprite), kMaxSpriteNameLength));
             }
             names.sprite = String(sprite);
         }

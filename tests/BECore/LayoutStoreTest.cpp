@@ -46,7 +46,8 @@ namespace BECore::Tests {
     }
 
     TEST_F(LayoutStoreTest, BadNames) {
-        const char* bad[] = {"", " ", " a", "a ", "..", ".", "a/b", "a\\b", "a.b", "a.ini", "a\tb", "naïve", "a:b", "a*b", "a\"b", "CON", "con", "Prn", "AUX", "nul", "COM1", "com9", "LPT1", "lpt5"};
+        const char* bad[] = {"",    " ",    " a",  "a ",  "..",  ".",   "a/b", "a\\b", "a.b",  "a.ini", "a\tb", "naïve", "a:b",
+                             "a*b", "a\"b", "CON", "con", "Prn", "AUX", "nul", "COM1", "com9", "LPT1",  "lpt5", "COM0",  "lpt0"};
         for (const char* name : bad) {
             EXPECT_FALSE(IsValidLayoutName(name)) << name;
         }

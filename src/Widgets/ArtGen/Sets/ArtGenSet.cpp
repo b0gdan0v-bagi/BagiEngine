@@ -2,6 +2,7 @@
 
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/JsonViewOps.h>
+#include <BECore/File/Path.h>
 #include <BECore/Utils/AsciiText.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/Provider/ArtGenProvider.h>
@@ -17,10 +18,6 @@ namespace BECore {
         constexpr char kCommentMark = '#';
         constexpr char kNameSeparator = ':';
         constexpr StringView kSubjectBlanks = " \t\r";
-
-        bool IsNameChar(char c) {
-            return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
-        }
 
         bool IsKind(StringView kind) {
             return kind == kKindImage || kind == kKindAudio || kind == kKindModel;
@@ -153,7 +150,7 @@ namespace BECore {
                 return std::unexpected(name.error());
             }
             if (!IsValidSpriteName(*name)) {
-                return std::unexpected(Format("{}: '{}' is not a valid name", where, *name));
+                return std::unexpected(Format("{}: '{}' is not a valid name (a Windows device name is not taken)", where, *name));
             }
             job.name = std::move(*name);
             auto subject = RequireString(item, "subject", where);
@@ -261,8 +258,8 @@ namespace BECore {
         String name;
         bool underscore = false;
         for (const char c : subject) {
-            const char lower = (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
-            if ((lower >= 'a' && lower <= 'z') || (lower >= '0' && lower <= '9')) {
+            const char lower = AsciiText::ToLower(c);
+            if (AsciiText::IsAlpha(lower) || AsciiText::IsDigit(lower)) {
                 const size_t needed = underscore && !name.empty() ? 2 : 1;
                 if (name.size() + needed > kMaxSpriteNameLength) {
                     break;
@@ -275,6 +272,9 @@ namespace BECore {
             } else {
                 underscore = true;
             }
+        }
+        if (PathIsDeviceName(name)) {
+            name += "_1";
         }
         return name;
     }
@@ -293,7 +293,7 @@ namespace BECore {
         for (size_t index = 0; index < subjects.size(); ++index) {
             const ArtGenSubject& subject = subjects[index];
             if (!IsValidSpriteName(subject.name)) {
-                return std::unexpected(Format("subject {}: '{}' is not a valid name (1 to {} of A-Z a-z 0-9 _ -)", index + 1, subject.name, kMaxSpriteNameLength));
+                return std::unexpected(Format("subject {}: '{}' is not a valid name (1 to {} of A-Z a-z 0-9 _ -, no Windows device name)", index + 1, subject.name, kMaxSpriteNameLength));
             }
             if (AsciiText::Trim(subject.subject, kSubjectBlanks).empty()) {
                 return std::unexpected(Format("subject {} ('{}') is empty", index + 1, subject.name));
@@ -388,7 +388,7 @@ namespace BECore {
                 return std::unexpected(Format("row {}: no letter or digit to name the job from; type a name", index + 1));
             }
             if (!IsValidSpriteName(subject.name)) {
-                return std::unexpected(Format("row {}: '{}' is not a valid name (1 to {} of A-Z a-z 0-9 _ -)", index + 1, subject.name, kMaxSpriteNameLength));
+                return std::unexpected(Format("row {}: '{}' is not a valid name (1 to {} of A-Z a-z 0-9 _ -, no Windows device name)", index + 1, subject.name, kMaxSpriteNameLength));
             }
             for (size_t other = 0; other < subjects.size(); ++other) {
                 if (IsSameArtGenName(subjects[other].name, subject.name)) {
@@ -419,7 +419,7 @@ namespace BECore {
             return "Write a subject in a row above: a queued set clears them";
         }
         if (!setNameValid) {
-            return "The set name is 1 to 64 of A-Z a-z 0-9 _ -";
+            return "The set name is 1 to 64 of A-Z a-z 0-9 _ -, no Windows device name";
         }
         return nullptr;
     }
@@ -474,7 +474,7 @@ namespace BECore {
             if (prefix.size() + attemptSuffix.size() >= kMaxSpriteNameLength - kSetNameSuffixLength) {
                 break;
             }
-            prefix.push_back(IsNameChar(c) ? c : '_');
+            prefix.push_back(AsciiText::IsNameCharacter(c) ? c : '_');
         }
         if (prefix.empty()) {
             prefix = String(kDefaultSetPrefix);
@@ -619,7 +619,7 @@ namespace BECore {
             return std::unexpected(seed.error());
         }
         if (!IsValidSpriteName(*name)) {
-            return std::unexpected(Format("manifest: '{}' is not a valid set name", *name));
+            return std::unexpected(Format("manifest: '{}' is not a valid set name (a Windows device name is not taken)", *name));
         }
         if (!IsKind(*kind)) {
             return std::unexpected(String("manifest: 'kind' must be image, audio or model"));
@@ -689,7 +689,7 @@ namespace BECore {
                 return std::unexpected(group.error());
             }
             if (!IsValidSpriteName(*group)) {
-                return std::unexpected(Format("manifest: 'atlas' '{}' is not a valid atlas group name", *group));
+                return std::unexpected(Format("manifest: 'atlas' '{}' is not a valid atlas group name (a Windows device name is not taken)", *group));
             }
             set.atlas = std::move(*group);
         }

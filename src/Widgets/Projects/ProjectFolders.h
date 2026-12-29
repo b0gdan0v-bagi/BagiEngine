@@ -6,9 +6,6 @@
 /// Where the editor puts projects and how it names their folders
 namespace BECore {
 
-    /// @p text without the spaces at its ends
-    [[nodiscard]] StringView TrimmedSpaces(StringView text);
-
     /// The name of an app as the name of a folder; empty when nothing of it can be one
     [[nodiscard]] String FolderNameOf(StringView name);
 

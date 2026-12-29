@@ -7,6 +7,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 #include <Generated/ParticlePresets.gen.hpp>
 
@@ -18,7 +19,7 @@ namespace BECore {
         constexpr Array<StringView, 2> kFileNames = {"ParticlePresets.xml", "AppParticlePresets.xml"};
 
         bool IsNameChar(char c) {
-            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' ' || c == '_' || c == '-';
+            return AsciiText::IsNameCharacter(c) || c == ' ';
         }
 
         bool IsBefore(const ParticlePresetEntry& entry, StringView name) {
