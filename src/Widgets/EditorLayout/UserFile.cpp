@@ -95,6 +95,26 @@ namespace BECore {
         return target;
     }
 
+    std::expected<UserFileCopy, String> KeepUserFileCopy(const Path& file, StringView text) {
+        for (int number = 1; number <= kMaxBadCopies; ++number) {
+            Path candidate = BadCopyPath(file, number);
+            if (IsAbsent(candidate)) {
+                break;
+            }
+            if (const std::expected<String, String> held = ReadTextFile(candidate.View(), kMaxUserFileBytes); held && StringView(*held) == text) {
+                return UserFileCopy{std::move(candidate), false};
+            }
+        }
+        std::expected<Path, String> target = FindFreeBadPath(file);
+        if (!target) {
+            return std::unexpected(std::move(target.error()));
+        }
+        if (const std::expected<void, String> written = WritePrivateFile(target->View(), text); !written) {
+            return std::unexpected(written.error());
+        }
+        return UserFileCopy{std::move(*target), true};
+    }
+
     void UserFileRetry::Fail(StringView fileName, Clock::time_point now) {
         if (!_pending) {
             _untold = fileName;

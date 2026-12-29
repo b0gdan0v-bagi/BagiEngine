@@ -45,6 +45,16 @@ namespace BECore {
     /// Renames the broken @p file to FindFreeBadPath() and returns that name. On an error, a sentence, the file stays where it is
     [[nodiscard]] std::expected<Path, String> MoveUserFileAside(const Path& file);
 
+    struct UserFileCopy {
+        Path path;
+        /// False when a copy of the same text was there already
+        bool written = false;
+    };
+
+    /// A `.bad` copy of @p file that holds @p text, for a file that stays in use although parts of it cannot be read: a copy that holds the text
+    /// already, so that reading the file again and again makes no more of them, else a new one at the first free name, readable by the user alone
+    [[nodiscard]] std::expected<UserFileCopy, String> KeepUserFileCopy(const Path& file, StringView text);
+
     /**
      * @brief When the owner of user files tries again what it could not read or write, and what the person is told of it
      *

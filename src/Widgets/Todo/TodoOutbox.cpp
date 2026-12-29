@@ -25,20 +25,6 @@ namespace BECore {
             return WriteTodoNewEntry(entry).size() + kRowOverheadBytes;
         }
 
-        /// The copy next to @p file that holds @p text already: the file is read again and again while it is not written over
-        Optional<Path> FindCopy(const Path& file, const String& text) {
-            for (int number = 1; number <= kMaxBadCopies; ++number) {
-                const Path candidate = BadCopyPath(file, number);
-                if (!GetFileInfo(candidate.View())) {
-                    break;
-                }
-                if (const auto held = ReadTextFile(candidate.View(), kMaxTodoOutboxFileBytes); held && *held == text) {
-                    return candidate;
-                }
-            }
-            return std::nullopt;
-        }
-
         /// The outbox starts empty: the file is moved to a name of its own, so nothing the person wrote is lost
         std::expected<TodoOutboxLoad, String> MoveAside(const Path& file, StringView why) {
             auto target = FindFreeBadPath(file);
@@ -131,19 +117,14 @@ namespace BECore {
             }
             if (left > 0) {
                 // The rows that were fine are shown, so the file is copied and not moved: the editor may close before it writes the outbox again
-                Optional<Path> copy = FindCopy(file, *text);
+                const auto copy = KeepUserFileCopy(file, *text);
                 if (!copy) {
-                    auto free = FindFreeBadPath(file);
-                    if (!free) {
-                        return std::unexpected(std::move(free.error()));
-                    }
-                    if (const auto written = WritePrivateFile(free->View(), *text); !written) {
-                        return std::unexpected(Format("{} holds {} entries that cannot be read and no copy of it could be kept, so it is left as it is: {}", kTodoOutboxFile, left, written.error()));
-                    }
-                    LOG_WARNING("Todo outbox: {} of the entries of {} were not read ({} kept); a copy is '{}'", left, kTodoOutboxFile, kept, free->View());
-                    copy = std::move(*free);
+                    return std::unexpected(Format("{} holds {} entries that cannot be read and no copy of it could be kept, so it is left as it is: {}", kTodoOutboxFile, left, copy.error()));
                 }
-                load.notice = Format("{} of the waiting entries could not be read; the file was copied to {}", left, PathFilename(copy->View()));
+                if (copy->written) {
+                    LOG_WARNING("Todo outbox: {} of the entries of {} were not read ({} kept); a copy is '{}'", left, kTodoOutboxFile, kept, copy->path.View());
+                }
+                load.notice = Format("{} of the waiting entries could not be read; the file was copied to {}", left, PathFilename(copy->path.View()));
             }
             return load;
         }

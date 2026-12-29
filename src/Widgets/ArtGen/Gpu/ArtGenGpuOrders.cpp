@@ -8,6 +8,7 @@
 #include <BECore/File/File.h>
 #include <Widgets/ArtGen/ArtGenFileText.h>
 #include <Widgets/ArtGen/Gpu/ArtGenGpuWire.h>
+#include <Widgets/EditorLayout/UserFile.h>
 
 namespace BECore {
 
@@ -15,7 +16,6 @@ namespace BECore {
 
         constexpr int kWriteIndent = 2;
         constexpr int64_t kOrdersVersion = 1;
-        constexpr StringView kBadSuffix = ".bad";
 
         /// The file as it was read; `tape` borrows `text`, so the two stay together
         struct Document {
@@ -26,18 +26,14 @@ namespace BECore {
             String notice;
         };
 
-        Path BadFileOf(const Path& file) {
-            return Path(Format("{}{}", file.View(), kBadSuffix));
-        }
-
-        /// The whole file is of no use: it goes to `.bad`, so nothing overwrites it, and the list starts empty
+        /// The whole file is of no use: it is moved aside, so nothing overwrites it, and the list starts empty
         std::expected<void, String> MoveAside(const Path& file, StringView why, Document& document) {
-            const Path target = BadFileOf(file);
-            if (const auto moved = RenameFile(file.View(), target.View()); !moved) {
-                return std::unexpected(Format("{} {} and could not be put aside, so it is left as it is: {}", kArtGenGpuOrdersFile, why, moved.error()));
+            const auto target = MoveUserFileAside(file);
+            if (!target) {
+                return std::unexpected(Format("{} {}: {}", kArtGenGpuOrdersFile, why, target.error()));
             }
-            LOG_WARNING("ArtGen GPU: {} {}; kept as '{}'", kArtGenGpuOrdersFile, why, target.View());
-            document.notice = Format("{} {}; it was kept as {} and the list of orders starts empty", kArtGenGpuOrdersFile, why, PathFilename(target.View()));
+            LOG_WARNING("ArtGen GPU: {} {}; kept as '{}'", kArtGenGpuOrdersFile, why, target->View());
+            document.notice = Format("{} {}; it was kept as {} and the list of orders starts empty", kArtGenGpuOrdersFile, why, PathFilename(target->View()));
             return {};
         }
 
@@ -46,19 +42,18 @@ namespace BECore {
                 return {};
             }
             const Path file = userDirectory / kArtGenGpuOrdersFile;
-            const Optional<FileInfo> info = GetFileInfo(file.View());
-            if (!info) {
+            UserFileRead read = ReadUserFile(file, kMaxArtGenGpuOrdersFileBytes);
+            if (read.state == UserFileState::Absent) {
                 return {};
             }
-            if (info->size > kMaxArtGenGpuOrdersFileBytes) {
-                return MoveAside(file, "is too big", document);
-            }
-            auto text = ReadTextFile(file.View(), kMaxArtGenGpuOrdersFileBytes);
-            if (!text) {
+            if (read.state == UserFileState::Unreadable) {
                 return std::unexpected(Format("{} cannot be read, so it is left as it is", kArtGenGpuOrdersFile));
             }
-            document.text = std::move(*text);
-            if (!document.tape.Parse(WithoutUtf8Bom(document.text)) || !JsonView(document.tape, 0).IsObject()) {
+            if (read.state == UserFileState::Broken) {
+                return MoveAside(file, "is too big", document);
+            }
+            document.text = std::move(read.text);
+            if (!document.tape.Parse(document.text) || !JsonView(document.tape, 0).IsObject()) {
                 return MoveAside(file, "is no JSON object", document);
             }
             const JsonView root(document.tape, 0);
@@ -217,17 +212,19 @@ namespace BECore {
             break;
         }
         if (dropped > 0) {
-            const Path copy = BadFileOf(userDirectory / kArtGenGpuOrdersFile);
-            if (const auto written = WritePrivateFile(copy.View(), document.text); !written) {
-                return std::unexpected(Format("{} holds rows that cannot be read and no copy of it could be kept, so it is left as it is: {}", kArtGenGpuOrdersFile, written.error()));
+            const auto copy = KeepUserFileCopy(userDirectory / kArtGenGpuOrdersFile, document.text);
+            if (!copy) {
+                return std::unexpected(Format("{} holds rows that cannot be read and no copy of it could be kept, so it is left as it is: {}", kArtGenGpuOrdersFile, copy.error()));
             }
-            LOG_WARNING("ArtGen GPU: {} rows of {} were not read; a copy is '{}'", dropped, kArtGenGpuOrdersFile, copy.View());
-            load.notice = Format("{} rows of {} could not be read; the file was copied to {}", dropped, kArtGenGpuOrdersFile, PathFilename(copy.View()));
+            if (copy->written) {
+                LOG_WARNING("ArtGen GPU: {} rows of {} were not read; a copy is '{}'", dropped, kArtGenGpuOrdersFile, copy->path.View());
+            }
+            load.notice = Format("{} rows of {} could not be read; the file was copied to {}", dropped, kArtGenGpuOrdersFile, PathFilename(copy->path.View()));
         }
         return load;
     }
 
-    std::expected<void, String> SaveArtGenGpuOrders(const Path& userDirectory, StringView root, const ArtGenGpuProjectOrders& orders) {
+    std::expected<String, String> SaveArtGenGpuOrders(const Path& userDirectory, StringView root, const ArtGenGpuProjectOrders& orders) {
         if (userDirectory.Empty()) {
             return std::unexpected(String("there is no folder to keep the orders in"));
         }
@@ -278,7 +275,10 @@ namespace BECore {
             return std::unexpected(Format("the orders are too big to be kept in {}", kArtGenGpuOrdersFile));
         }
         const Path file = userDirectory / kArtGenGpuOrdersFile;
-        return WritePrivateFile(file.View(), text);
+        if (auto written = WritePrivateFile(file.View(), text); !written) {
+            return std::unexpected(std::move(written.error()));
+        }
+        return std::move(document.notice);
     }
 
 }  // namespace BECore
