@@ -2,9 +2,9 @@
 
 #ifdef __EMSCRIPTEN__
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Threading/BrowserMainThread.h>
 #include <BECore/Time/FrameDemand.h>
 #include <emscripten/em_asm.h>
-#include <emscripten/threading.h>
 #endif
 
 namespace BECore {
@@ -35,9 +35,8 @@ namespace BECore {
 #ifdef __EMSCRIPTEN__
     namespace {
 
-        // The page's script and its answers live on the main thread (a Worker has no window)
         void CheckOwner() {
-            ASSERT(emscripten_is_main_browser_thread(), "WebPost is used off the main thread");
+            AssertBrowserMainThread("WebPost");
         }
 
         // The JavaScript of EM_ASM is stringized as it stands, so clang-format must not touch it (it splits === into == =)

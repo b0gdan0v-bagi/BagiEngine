@@ -1,8 +1,8 @@
 #include "SDLWebDownload.h"
 
 #ifdef __EMSCRIPTEN__
+#include <BECore/Threading/BrowserMainThread.h>
 #include <emscripten/em_asm.h>
-#include <emscripten/threading.h>
 #endif
 
 namespace BECore {
@@ -41,11 +41,6 @@ namespace BECore {
 #ifdef __EMSCRIPTEN__
     namespace {
 
-        // The page's document lives on the main thread (a Worker has no window)
-        void CheckOwner() {
-            ASSERT(emscripten_is_main_browser_thread(), "WebDownload is used off the main thread");
-        }
-
         // The JavaScript of EM_ASM is stringized as it stands, so clang-format must not touch it
         // clang-format off
         // The bytes are copied by slice() first: in a threaded build the memory is shared and a Blob refuses a view of it.
@@ -80,7 +75,7 @@ namespace BECore {
             return std::unexpected(String("bad mime type"));
         }
 #ifdef __EMSCRIPTEN__
-        CheckOwner();
+        AssertBrowserMainThread("WebDownload");
         constexpr StringView kDefaultMimeType = "application/octet-stream";
         const StringView type = mimeType.empty() ? kDefaultMimeType : mimeType;
         // The sizes reach the page as int

@@ -2,7 +2,7 @@
 
 ## Overview
 
-The engine's own lock and thread types, in the PCH (`namespace BECore`): `Mutex`, `SharedMutex`, `ConditionVariable`, `Thread`, the guard aliases `LockGuard` / `UniqueLock` / `SharedLock`, `LockSite` and `BE_LOCK_SITE("name")`. **Every lock and thread of the engine is one of these**, never a raw `std::mutex`, `std::thread` and the like, for two reasons: a wait on a lock is a zone `lock wait: <name>` in the profiler (contention was invisible before), and a thread cannot start without a name in a trace. The profiler's own internals are the only exception (list below).
+The engine's own lock and thread types, in the PCH (`namespace BECore`): `Mutex`, `SharedMutex`, `ConditionVariable`, `Thread`, the guard aliases `LockGuard` / `UniqueLock` / `SharedLock`, `LockSite` and `BE_LOCK_SITE("name")`. **Every lock and thread of the engine is one of these**, never a raw `std::mutex`, `std::thread` and the like, for two reasons: a wait on a lock is a zone `lock wait: <name>` in the profiler (contention was invisible before), and a thread cannot start without a name in a trace. The profiler's own internals are the only exception (list below). `BrowserMainThread.h` (not in the PCH) holds the main-thread check of the web code.
 
 ## The contract
 
