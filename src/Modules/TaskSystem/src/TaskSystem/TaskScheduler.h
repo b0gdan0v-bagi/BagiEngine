@@ -60,9 +60,8 @@ namespace BECore {
     /**
      * Queues of the task system: the main-thread queue (by priority), delayed tasks on two clocks, hand-off of
      * background jobs to the ThreadPool, and the cooperative queue of the frame budget of a single-thread build
-     * (inline ThreadPool): a background coroutine that yields is parked there and resumed by
-     * ProcessBackgroundSlices for a set time per frame. Thread-safe except the frame-budget state, which only
-     * the one thread of an inline pool touches.
+     * (ProcessBackgroundSlices). Thread-safe except the frame-budget state, which only the one thread of an inline
+     * pool touches.
      */
     class TaskScheduler {
     public:
@@ -130,11 +129,8 @@ namespace BECore {
         [[nodiscard]] Optional<Duration> GetNextGameDelay() const;
 
         /**
-         * Schedules the continuation of a coroutine that yielded (YieldAwaiter, YieldIfNeededAwaiter).
-         * With an inline pool, called from a background job: the continuation joins the cooperative queue and
-         * is resumed by ProcessBackgroundSlices. Otherwise exactly Schedule(task, TaskPriority::Low, threadType),
-         * so a main-thread yield resumes in the next main-thread drain and a yield on a worker pool goes back
-         * to the pool.
+         * Schedules the continuation of a coroutine that yielded (YieldAwaiter, YieldIfNeededAwaiter); where it goes:
+         * ProcessBackgroundSlices.
          */
         void ScheduleYielded(TaskQueue::TaskFunc task, ThreadType threadType);
 
@@ -143,8 +139,19 @@ namespace BECore {
          * spent. A budget of zero or less still resumes one slice, so a parked task is never starved. A slice
          * that yields again is resumed again in the same call while time remains (round robin). The call
          * overruns the budget by at most one slice: a coroutine cannot be preempted, only the time between
-         * two of its own checks counts. While it runs, ShouldYield() compares the budget clock with the
-         * deadline of this call; after it the window counts as spent until the next call.
+         * two of its own checks counts.
+         *
+         * A yield (ScheduleYielded) parks here only with an inline pool and from a background job. Otherwise it is
+         * exactly Schedule(task, TaskPriority::Low, threadType): a main-thread yield resumes in the next
+         * main-thread drain and a yield on a worker pool goes back to the pool.
+         *
+         * ShouldYield() is true only for a background job of an inline pool whose budget window is spent. It is
+         * false in a main-thread job, outside any job, before the first frame (the window is open until the first
+         * call of this), once the scheduler is stopped (its pool may be gone) and on a worker pool, where only the
+         * stop flag and the kind of the pool are read, so it is safe from any thread. While this call runs,
+         * ShouldYield() compares the budget clock with the deadline of this call; after it the window counts as
+         * spent until the next call.
+         *
          * A no-op (returns 0) unless the pool is inline and the scheduler is not stopped. Call it from the
          * single thread, once per frame, after the main-thread tasks (TaskManager::Update does).
          * @param budget Time for this call, by the budget clock
@@ -152,13 +159,8 @@ namespace BECore {
          */
         size_t ProcessBackgroundSlices(Duration budget);
 
-        /**
-         * True when the running background job should suspend (co_await YieldIfNeeded()): the pool is inline,
-         * the caller is a background job and the budget window is spent. False on a worker pool (only the stop flag and the kind of the
-         * pool are read, so it is safe from any thread), in a main-thread job, outside any job, before the
-         * first frame (the window is open until the first ProcessBackgroundSlices), and once the scheduler is stopped
-         * (its pool may be gone).
-         */
+        /// True when the running background job should suspend because its slice of the frame is spent
+        /// (co_await YieldIfNeeded()); the cases are in ProcessBackgroundSlices
         [[nodiscard]] bool ShouldYield() const;
 
         /**

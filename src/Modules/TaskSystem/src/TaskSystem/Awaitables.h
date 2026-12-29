@@ -60,9 +60,7 @@ namespace BECore {
     };
 
     /**
-     * Always suspends. A background job of a single-thread build is parked in the cooperative queue and resumed by
-     * TaskManager::Update within the frame budget; a main-thread job resumes in the next main-thread drain; on a
-     * threaded build the continuation goes back to the pool.
+     * Always suspends; where the continuation resumes: TaskScheduler::ProcessBackgroundSlices.
      *
      * @example
      * co_await Yield();
@@ -76,9 +74,8 @@ namespace BECore {
     };
 
     /**
-     * Yields only when the frame budget of the running background job is spent. On a threaded build await_ready is
-     * always true; in a single-thread build the task suspends once its slice of the frame is spent and continues in
-     * Update, and it never suspends before the first frame. Main-thread jobs are not budgeted.
+     * Yields only when the frame budget of the running background job is spent, which never happens on a threaded
+     * build (TaskScheduler::ProcessBackgroundSlices).
      *
      * @example
      * for (const auto& item : items) {
