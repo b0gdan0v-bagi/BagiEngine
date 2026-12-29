@@ -39,7 +39,7 @@ namespace BECore {
             IntrusivePtr<WalkPermit> permit;
         };
 
-        /// What a stream callback reads. Immutable once its stream exists, so the dispatch queue and the main thread share nothing mutable
+        /// What a stream callback reads. Immutable once its stream exists, so the dispatch queue and the main thread share nothing mutable but the permits, which have a lock of their own
         struct Snapshot {
             IFileWatchSink* sink = nullptr;
             dispatch_queue_t walkQueue = nullptr;

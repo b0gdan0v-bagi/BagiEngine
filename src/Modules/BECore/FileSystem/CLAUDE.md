@@ -96,7 +96,7 @@ Backends (`IFileWatchBackend`) watch directories and post real paths; `MakePlatf
 
 | Platform | Backend | Thread |
 |----------|---------|--------|
-| macOS | `FSEventsFileWatchBackend` | a serial dispatch queue |
+| macOS | `FSEventsFileWatchBackend` | two serial dispatch queues |
 | Linux | `InotifyFileWatchBackend` | `Thread("FileWatch")` |
 | Windows | `WindowsFileWatchBackend` | `Thread("FileWatch")` |
 | web | none | |
