@@ -104,12 +104,14 @@ namespace BECore {
 
     /// What Accept does with one image: the settings and, for a set, the frame fixed for all its files; no frame is the image's own
     /// (the frame over its single drawn box). `atlas` names the group the sprite joins and `deferPack` leaves packing it to the caller
-    /// (`ArtGenAtlasAccept.h`); `CopyVariantIntoAssets` ignores both
+    /// (`ArtGenAtlasAccept.h`); `CopyVariantIntoAssets` ignores both. `pictureStem` is the sprite's name in the letters its file has
+    /// (`ArtGenPictureFile`); empty: the name itself
     struct ArtGenImagePlan {
         ArtGenImageSettings settings;
         Optional<ArtGenImageFrame> frame;
         String atlas;
         bool deferPack = false;
+        String pictureStem;
     };
 
     /// Decodes a PNG (any format `LoadRgbaImage` reads) into 8-bit straight RGBA; `hasAlpha` follows the file's format

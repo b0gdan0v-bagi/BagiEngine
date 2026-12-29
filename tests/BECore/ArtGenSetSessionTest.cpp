@@ -1849,6 +1849,22 @@ namespace BECore::Tests {
         EXPECT_EQ(CountKept(OnDisk("kfail")), 3);
     }
 
+    TEST_F(ArtGenSetSessionTest, AKeepThatFailsHalfwayTellsTheManifestThatWasNotWritten) {
+        ASSERT_TRUE(Enqueue("khalf", "a\nb").has_value());
+        RunAndPickAll("khalf");
+        ASSERT_NO_FATAL_FAILURE(MakeFiles("khalf"));
+        ASSERT_EQ(AcceptAllCall("khalf").ErrorCode(), "");
+        const Path blocker(Format("{}{}", ManifestPath(_root, "khalf").View(), kAtomicTempSuffix));
+        MakeDirectory(blocker);
+
+        gKeepFailOn = "b";
+        const ControlReply refused = Call("artgen_keep", R"({"set":"khalf"})");
+        EXPECT_EQ(refused.ErrorCode(), "artgen_accept_failed");
+        const String message = refused.ErrorMessage();
+        EXPECT_NE(message.find("kept before it: a"), String::npos) << message.c_str();
+        EXPECT_NE(message.find("manifest.json is not written"), String::npos) << message.c_str();
+    }
+
     TEST_F(ArtGenSetSessionTest, ARowTheAppNoLongerHoldsIsNotKeptAndAPickOfItsOwnSeedWritesItAgain) {
         ASSERT_TRUE(Enqueue("gone", "a").has_value());
         RunAndPickAll("gone");
@@ -3651,6 +3667,86 @@ namespace BECore::Tests {
         EXPECT_EQ(answer.error().code, "artgen_accept_failed");
         EXPECT_NE(answer.error().message.find("not a sprite"), String::npos) << answer.error().message.c_str();
         EXPECT_TRUE(gAccepted.empty());
+    }
+
+    TEST_F(ArtGenSetSessionTest, AManifestThatWasNotWrittenIsToldAndWrittenAgain) {
+        ASSERT_TRUE(Enqueue("pieces", "a\nb").has_value());
+        ASSERT_NO_FATAL_FAILURE(RunAll());
+        ASSERT_NO_FATAL_FAILURE(MakeFiles("pieces"));
+        // A folder where the atomic write makes its temporary file: the write fails on every system
+        const Path blocker(Format("{}{}", ManifestPath(_root, "pieces").View(), kAtomicTempSuffix));
+        MakeDirectory(blocker);
+        const auto unsaved = [](JsonView object) { return MemberOf(object, "unsaved").IsValid(); };
+        // The answer is held here: a view into a reply that is gone is no view
+        const auto summaryUnsaved = [&] {
+            const ControlReply state = Call("artgen_state");
+            return unsaved(ItemAt(MemberOf(state.Result(), "sets"), 0));
+        };
+        EXPECT_FALSE(summaryUnsaved());
+
+        const ControlReply picked = Call("artgen_pick", Format(R"({{"job":"a","seed":{},"set":"pieces"}})", kSetSeed + 1));
+        EXPECT_EQ(picked.ErrorCode(), "") << "the pick happens";
+        EXPECT_TRUE(unsaved(picked.Result()));
+        EXPECT_TRUE(summaryUnsaved());
+        const ControlReply manifest = Call("artgen_set", R"({"set":"pieces"})");
+        EXPECT_TRUE(unsaved(manifest.Result()));
+
+        gFailOn = "a";
+        const ControlReply refused = AcceptAllCall("pieces");
+        EXPECT_EQ(refused.ErrorCode(), "artgen_accept_failed");
+        EXPECT_NE(refused.ErrorMessage().find("manifest.json is not written"), String::npos) << refused.ErrorMessage().c_str();
+        gFailOn.clear();
+
+        const ControlReply accepted = AcceptAllCall("pieces");
+        EXPECT_EQ(accepted.ErrorCode(), "");
+        EXPECT_TRUE(unsaved(accepted.Result()));
+        const ControlReply switched = Call("artgen_pick", Format(R"({{"job":"a","seed":{},"set":"pieces"}})", kSetSeed));
+        EXPECT_TRUE(MemberOf(switched.Result(), "switched").IsValid());
+        EXPECT_TRUE(unsaved(switched.Result()));
+        const ControlReply kept = KeepCall("pieces", "b");
+        EXPECT_EQ(kept.ErrorCode(), "");
+        EXPECT_TRUE(unsaved(kept.Result()));
+
+        const ControlReply orders = Call("artgen_inbox");
+        String order;
+        for (const JsonView row : MemberOf(orders.Result(), "orders").Items()) {
+            if (StringOf(row, "job") == "a") {
+                order = StringOf(row, "id");
+            }
+        }
+        const ControlReply chosen = Call("artgen_inbox", Format(R"({{"choice":"chosen","order":{},"seed":{}}})", Str(order), kSetSeed + 1));
+        EXPECT_EQ(chosen.ErrorCode(), "") << chosen.ErrorMessage().c_str();
+        EXPECT_TRUE(unsaved(chosen.Result()));
+
+        const std::chrono::steady_clock::time_point start{};
+        session.RetryUnsavedSets(start);
+        ASSERT_TRUE(session.GetNextManifestRetry().has_value());
+        EXPECT_EQ(*session.GetNextManifestRetry(), start + kArtGenManifestRetry);
+        RemoveDirectory(blocker);
+        session.RetryUnsavedSets(start + kArtGenManifestRetry / 2);
+        EXPECT_TRUE(summaryUnsaved()) << "nothing is retried before the interval";
+        session.RetryUnsavedSets(start + kArtGenManifestRetry);
+        EXPECT_FALSE(summaryUnsaved());
+        EXPECT_FALSE(session.GetNextManifestRetry().has_value());
+
+        ReloadFromDisk();
+        const ArtGenSet& set = Require(session.FindSet("pieces"));
+        EXPECT_EQ(set.jobs[0].pick, kSetSeed + 1) << "the choice of the inbox";
+        EXPECT_TRUE(set.jobs[0].accepted.has_value());
+        EXPECT_TRUE(Require(set.jobs[1].accepted).kept);
+    }
+
+    TEST_F(ArtGenSetSessionTest, AnAppLeftWritesTheManifestThatWasBehind) {
+        ASSERT_TRUE(Enqueue("pieces", "a").has_value());
+        ASSERT_NO_FATAL_FAILURE(RunAll());
+        const Path blocker(Format("{}{}", ManifestPath(_root, "pieces").View(), kAtomicTempSuffix));
+        MakeDirectory(blocker);
+        ASSERT_EQ(session.PickVariant("pieces", "a", kSetSeed + 1), ArtGenSetEdit::Ok);
+        EXPECT_FALSE(OnDisk("pieces").jobs[0].pick.has_value());
+
+        RemoveDirectory(blocker);
+        session.SetAppRoot("");
+        EXPECT_EQ(OnDisk("pieces").jobs[0].pick, kSetSeed + 1);
     }
 
 }  // namespace BECore::Tests

@@ -41,6 +41,9 @@ namespace BECore {
     CORE_ENUM(ArtGenSetupAction, uint8_t, None, Plan, Install, Start, Stop)
     CORE_ENUM(ArtGenSetupState, uint8_t, Idle, Queued, Running, Done, Failed)
 
+    /// How long after a failed write of a set's manifest it is written again
+    inline constexpr std::chrono::seconds kArtGenManifestRetry{2};
+
     /// The `state` of a poll that says the generator can make images (the others: `not_running`, `not_installed`)
     inline constexpr StringView kGeneratorReady = "ready";
 
@@ -313,6 +316,13 @@ namespace BECore {
         [[nodiscard]] Optional<std::chrono::steady_clock::time_point> GetNextGpuRequestTime() const;
         /// For an owner that stops calling TickGpu(): the request in flight is dropped and asked again at the next tick
         void SuspendGpu();
+        /// Writes again, every kArtGenManifestRetry, the manifests that could not be written (Sets/CLAUDE.md, "The manifest"); every frame.
+        /// The first call that finds one starts the wait. Allocates nothing while every manifest is written
+        void RetryUnsavedSets(std::chrono::steady_clock::time_point now);
+        /// When RetryUnsavedSets() next writes; none while there is nothing to write
+        [[nodiscard]] Optional<std::chrono::steady_clock::time_point> GetNextManifestRetry() const {
+            return _manifestRetry;
+        }
         /// The client of "My GPU machine" (link, machine, order); null before EnableGpu()
         [[nodiscard]] const ArtGenGpuClient* GetGpuClient() const;
         /// What the session's orders remember of their pictures; null before EnableGpu()
@@ -605,7 +615,12 @@ namespace BECore {
         [[nodiscard]] String NewAcceptDate(const ArtGenSet& set, StringView name) const;
         /// Whether the InstalledCheck says the game's file of the row is not its pick; a row or a variant with nothing to compare is not
         [[nodiscard]] bool IsAnotherFileInApp(const ArtGenSet& set, const ArtGenSetJob& job) const;
-        void SaveSet(const ArtGenSet& set);
+        /// Writes the manifest. A failure is kept in `set.unsaved`, which RetryUnsavedSets() works off
+        void SaveSet(ArtGenSet& set);
+        /// The `unsaved` member of an answer about the set @p name: why its manifest is not written; none when it is, or there is no such set
+        [[nodiscard]] Optional<String> UnsavedOf(StringView name) const;
+        /// An error has no `unsaved` member: a call that failed halfway says it in the message
+        void AppendUnsaved(ControlError& error, StringView name) const;
         /// The row's pick is @p seed now, so the inbox shows and sends no other
         void NoteInboxPick(StringView set, StringView job, int64_t seed);
         /// The document of a preset: a draft's @p presetData, else the text of the saved one by @p preset (empty when unknown)
@@ -679,6 +694,7 @@ namespace BECore {
         UniquePtr<ArtGenSessionGpu> _gpu;         // none before EnableGpu()
         Optional<ArtGenTarget> _chosenTarget;
         bool _localService = true;
+        Optional<std::chrono::steady_clock::time_point> _manifestRetry;
     };
 
 }  // namespace BECore

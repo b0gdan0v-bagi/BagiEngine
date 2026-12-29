@@ -1357,6 +1357,12 @@ namespace BECore::Tests {
         EXPECT_EQ(notice("hero"), "Accept replaces assets/artgen/hero.png");
         EXPECT_EQ(notice("artgen_notice_sprite"), "Accept replaces the sprite 'artgen_notice_sprite'");
         EXPECT_EQ(notice("crate"), "") << "a model of the name is no picture";
+        SpriteEntry sharer;
+        sharer.name = "artgen_notice_sharer"_intern;
+        sharer.texturePath = "assets/artgen/hero.png"_intern;
+        library.AddOrUpdate(sharer);
+        EXPECT_NE(notice("hero").find("'artgen_notice_sharer' draws"), String::npos) << "an accept that would be refused says why";
+        library.Remove(sharer.name);
         library.Remove(entry.name);
         EXPECT_EQ(notice("artgen_notice_sprite"), "");
 
