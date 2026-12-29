@@ -189,6 +189,7 @@ namespace BECore {
         // Of an outermost call: _watched once it ran an acting method (the first one is kept), _watchOpen between a begin and an end of ControlService::SetActingCallWatch()
         bool _watched = false;
         bool _watchOpen = false;
+        bool _acting = false;  // of an outermost call: it ran an acting method, so its `done` runs between the ControlActingRun events
         String _actingMethod;
         JsonView _actingParams = EmptyParamsView();
     };

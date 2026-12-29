@@ -445,6 +445,9 @@ namespace BECore {
         void SendOk(ControlCall& call, WriteResultFn writeResult);
         void SendError(ControlReplyFn& reply, StringView id, const ControlError& error);
 
+        /// Whether @p method was described as one that acts on nothing. Main thread
+        [[nodiscard]] bool IsQuietMethod(const String& method) const;
+
         /// Whether @p method was described as one that moves the app. Main thread
         [[nodiscard]] bool MovesApp(const String& method) const;
 
@@ -468,7 +471,8 @@ namespace BECore {
         [[nodiscard]] Optional<ControlError> AskCallGates(const ControlCall& call);
         Optional<ControlAnswer> AwaitNested(ControlCall& outer, UniquePtr<ControlCall>& nested, NestedContinuation& onAnswer);
 
-        /// Runs the `done` of a deferred or parked @p call as the current one, in a scratch scope, after the `begin` of the acting watch
+        /// Runs the `done` of a deferred or parked @p call as the current one, in a scratch scope, after the `begin` of the acting watch and, for a call
+        /// that acted, between the ControlActingRun events
         void RunContinuation(ControlCall& call, FunctionRef<void(ControlCall&)> done);
         void PrunePublishObservers();
         void NotifyPublishObservers(StringView event, JsonView data);
@@ -495,6 +499,7 @@ namespace BECore {
         UniquePtr<ControlFileTouches> _fileTouches;  // behind a pointer for the same reason
         UniquePtr<ControlJobs> _jobs;                // behind a pointer for the same reason; declared before the hooks that poll it
         ControlCall* _currentCall = nullptr;         // whose handler or done runs now
+        uint32_t _actingDepth = 0;                   // the runs of acting code inside one another now; the ControlActingRun events bracket the outermost
         uint64_t _answeredCalls = 0;
         IControlCallObserver* _callObserver = nullptr;
         HashMap<String, ControlMethodInfo> _descriptions;  // beside the handlers, so a handler registered again keeps its description
