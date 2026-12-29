@@ -6,7 +6,6 @@
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
 #include <BECore/Utils/AsciiText.h>
-#include <SDL3/SDL_stdinc.h>
 #include <Widgets/Todo/TodoStoreTypes.h>
 #include <Widgets/Todo/TodoText.h>
 
@@ -16,8 +15,6 @@ namespace BECore {
 
         constexpr StringView kLoginFileVariable = "TODO_LOGIN_FILE";
         constexpr StringView kXdgConfigVariable = "XDG_CONFIG_HOME";
-        constexpr StringView kHomeVariable = "HOME";
-        constexpr StringView kWindowsHomeVariable = "USERPROFILE";
         constexpr StringView kCliLoginFolder = ".config";
         constexpr StringView kCliLoginPath = "bagitodo/login.json";
         constexpr int kWriteIndent = 2;
@@ -212,21 +209,12 @@ namespace BECore {
     }
 
     Path ResolveTodoCliLoginPath(FunctionRef<StringView(StringView)> variable) {
-        const StringView home = [&] {
-            const StringView posix = variable(kHomeVariable);
-            return posix.empty() ? variable(kWindowsHomeVariable) : posix;
-        }();
-        const auto expand = [&](StringView text) -> Path {
-            if (text.starts_with("~/") && !home.empty()) {
-                return Path(home) / text.substr(2);
-            }
-            return Path(text);
-        };
+        const StringView home = TodoHomeFolder(variable);
         if (const StringView file = variable(kLoginFileVariable); !file.empty()) {
-            return expand(file);
+            return ExpandTodoHome(file, home);
         }
         if (const StringView config = variable(kXdgConfigVariable); !config.empty()) {
-            return expand(config) / kCliLoginPath;
+            return ExpandTodoHome(config, home) / kCliLoginPath;
         }
         if (home.empty()) {
             return {};
@@ -237,17 +225,8 @@ namespace BECore {
     std::expected<Optional<TodoLogin>, String> ImportTodoCliLogin(const Path& overridePath) {
         Path file = overridePath;
         if (file.Empty()) {
-            HashMap<String, String> values;
-            for (const StringView name : {kLoginFileVariable, kXdgConfigVariable, kHomeVariable, kWindowsHomeVariable}) {
-                if (const char* value = SDL_getenv(String(name).c_str())) {
-                    values[String(name)] = value;
-                }
-            }
-            const auto lookup = [&values](StringView name) -> StringView {
-                const auto found = values.find(String(name));
-                return found == values.end() ? StringView() : StringView(found->second);
-            };
-            file = ResolveTodoCliLoginPath(lookup);
+            const TodoEnvironment environment({kLoginFileVariable, kXdgConfigVariable});
+            file = ResolveTodoCliLoginPath(environment);
         }
         if (file.Empty() || !GetFileInfo(file.View())) {
             return Optional<TodoLogin>();

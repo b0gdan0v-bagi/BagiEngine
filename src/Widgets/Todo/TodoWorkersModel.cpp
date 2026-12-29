@@ -43,13 +43,7 @@ namespace BECore {
         }
 
         String JoinQueue(const TodoWorker& worker) {
-            String text;
-            for (size_t i = 0; i < worker.queue.size(); ++i) {
-                if (i > 0) {
-                    text.append(kListSeparator.data(), kListSeparator.size());
-                }
-                text += worker.queue[i];
-            }
+            String text = StringUtils::Join(worker.queue, kListSeparator);
             if (worker.queueCount > worker.queue.size()) {
                 text += Format(" (+{} more)", worker.queueCount - worker.queue.size());
             }

@@ -10,6 +10,7 @@ The service is a remote program and may change: every reader tolerates what it d
 - **A key this build does not know is ignored; a missing optional key, `null` and a wrong type of an optional key are the default.** A row without what identifies it is dropped, and a list that dropped rows or hit its cap logs one warning. An answer that is no JSON or no list is an error sentence, never an empty list.
 - **Caps** (`kMaxTodo*`) bound the rows, the tags and links of an entry and every text (cut at a character boundary). `context` is kept as compact JSON text; one over the cap (JSON cannot be cut) or no object is left out.
 - **A refusal** (`ParseTodoRefusal`) is the `detail` of an error body, cut, control characters as blanks. An HTML page is never shown.
+- **A text shown on one line** (a history line, a label of the Workers tab) has its control characters as blanks (`ReadTodoLine`); bodies, summaries and titles of entries stay as read.
 - **`WriteTodoNewEntry`** is the body `todo.py add` sends; a tag the store lacks goes in `newTags`.
 
 ## The context

@@ -16,7 +16,6 @@ namespace BECore {
         constexpr StringView kNotUnderstood = "the answer of the store is not understood";
         constexpr char kVisibleFirst = '!';
         constexpr char kVisibleLast = '~';
-        constexpr char kReplacementForControl = ' ';
         constexpr int kHttpOk = 200;
 
         /// A code is read by a person: printable ASCII with no blank, so nothing is hidden in it and a copy is the same text
@@ -38,12 +37,7 @@ namespace BECore {
 
         /// The person's name as the store gave it: control characters as blanks, cut at a character, trimmed; "unknown" when nothing is left
         String CleanName(StringView raw) {
-            String name(CutTodoText(raw, kMaxTodoLabelBytes));
-            for (char& symbol : name) {
-                if (static_cast<unsigned char>(symbol) < ' ' || symbol == '\x7F') {
-                    symbol = kReplacementForControl;
-                }
-            }
+            const String name = OneLineTodoText(raw, kMaxTodoLabelBytes);
             const StringView trimmed = TrimTodoText(name);
             return trimmed.empty() ? String(kTodoSignInUnknownName) : String(trimmed);
         }

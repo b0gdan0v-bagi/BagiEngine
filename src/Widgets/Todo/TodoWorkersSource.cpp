@@ -19,13 +19,7 @@ namespace BECore {
         String LastErrorLine(StringView errors) {
             const StringView trimmed = TrimTodoText(errors);
             const size_t lineStart = trimmed.rfind('\n');
-            String line(CutTodoText(TrimTodoText(lineStart == StringView::npos ? trimmed : trimmed.substr(lineStart + 1)), kMaxTodoWorkersErrorBytes));
-            for (char& symbol : line) {
-                if (static_cast<unsigned char>(symbol) < ' ' || symbol == '\x7F') {
-                    symbol = ' ';
-                }
-            }
-            return line;
+            return OneLineTodoText(TrimTodoText(lineStart == StringView::npos ? trimmed : trimmed.substr(lineStart + 1)), kMaxTodoWorkersErrorBytes);
         }
 
         class ProcessSource final : public ITodoWorkersSource {
