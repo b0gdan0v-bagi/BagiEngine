@@ -3,11 +3,13 @@
 #include <BECore/Config/XmlDepth.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Edit/SceneStateSnapshot.h>
 #include <BECore/Format/Format.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Scene/NodeFileEdit/NodeFileFromNode.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneCatalog.h>
 #include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneDetachedRead.h>
 #include <BECore/Scene/SceneLoader.h>
@@ -132,6 +134,17 @@ namespace BECore::Tests {
 
             void AddMine() const {
                 Main().CreateNode("Mine"_intern)->SetGenerated(false);
+            }
+
+            /// The swap of ReloadSceneFromConfig, with node files read from the folder. Use through ASSERT_NO_FATAL_FAILURE
+            void Reload() const {
+                SceneStateSnapshot snapshot;
+                {
+                    const ConfigManager& configs = CoreManager::GetConfigManager();
+                    const IntrusivePtr<SceneManager> fresh = LoadSceneManagerFromConfig(configs, configs.GetFileSystem());
+                    snapshot = SceneStateSnapshot::CaptureScene(*fresh, "Main"_intern);
+                }
+                ASSERT_TRUE(ReplaceSceneNodes(*_scenes, "Main"_intern, snapshot));
             }
 
             /// The reason of a refused save, empty when it wrote
@@ -272,6 +285,64 @@ namespace BECore::Tests {
                 EXPECT_EQ(ReadFile(File()), before);
             }
         }
+    }
+
+    TEST_F(SceneSaveLimitTest, ASceneThatLoadedCutTakesNoSaveOnceTheFileIsFixedUntilItIsLoadedAgain) {
+        WriteNode("nodes/Deep", Versioned(DeepNode(ReaderLimits::kMaxXmlNesting + 1)));
+        ASSERT_NO_FATAL_FAILURE(Load("<node ref=\"nodes/Deep\"/>"));
+        const String before = ReadFile(File());
+        WriteNode("nodes/Deep", Versioned(DeepNode(20)));
+        AddMine();
+
+        for (const SceneSaveMode mode : {SceneSaveMode::Compare, SceneSaveMode::Overwrite}) {
+            const String reason = Save(mode);
+            EXPECT_TRUE(Says(reason, "load the scene again")) << reason.c_str();
+            EXPECT_EQ(ReadFile(File()), before);
+        }
+
+        const SceneStateSnapshot cut = SceneStateSnapshot::Capture(*_scenes);
+        ASSERT_NO_FATAL_FAILURE(Reload());
+        AddMine();
+        EXPECT_EQ(Save(), String());
+        EXPECT_TRUE(Says(ReadFile(File()), "ref=\"nodes/Deep\""));
+        EXPECT_FALSE(Says(ReadFile(File()), "patch-"));
+
+        // A Stop puts back what the scene held at the Play, so what was cut from that too
+        EXPECT_TRUE(cut.Restore(*_scenes));
+        EXPECT_TRUE(Main().IsCutByLimit());
+    }
+
+    TEST_F(SceneSaveLimitTest, ASceneGivenACutInstanceAtRunTimeTakesNoSave) {
+        WriteNode("nodes/Outer", Versioned(DeepNode(200, "<node ref=\"nodes/Inner\"/>\n")));
+        WriteNode("nodes/Inner", Versioned(DeepNode(200)));
+        ASSERT_NO_FATAL_FAILURE(Load(""));
+        const String before = ReadFile(File());
+        pugi::xml_document reference;
+        ASSERT_TRUE(reference.load_string("<node ref=\"nodes/Outer\"/>"));
+
+        const IntrusivePtr<SceneNode> made = Main().InstantiateNode(reference.document_element(), Loader());
+        ASSERT_TRUE(made);
+        made->SetGenerated(false);
+        WriteNode("nodes/Inner", Versioned(DeepNode(20)));
+
+        const String reason = Save();
+        EXPECT_TRUE(Says(reason, "load the scene again")) << reason.c_str();
+        EXPECT_EQ(ReadFile(File()), before);
+    }
+
+    TEST_F(SceneSaveLimitTest, OnlyTheSceneThatLostContentIsMarked) {
+        WriteNode("nodes/Deep", DeepNode(ReaderLimits::kMaxXmlNesting + 1));
+        XmlDocument document;
+        ASSERT_TRUE(document.LoadFromString("<SceneManager><scenes>"
+                                            "<scene type=\"Scene\" name=\"Main\"><nodes><node ref=\"nodes/Deep\"/></nodes></scene>"
+                                            "<scene type=\"Scene\" name=\"Other\"><nodes><node name=\"a\"/></nodes></scene>"
+                                            "</scenes></SceneManager>"));
+        const NodeFileLoader loader = Loader();
+
+        const IntrusivePtr<SceneManager> scenes = LoadSceneManager(document.GetRoot(), loader);
+
+        EXPECT_TRUE(Require(scenes->GetSceneByName("Main"_intern)).IsCutByLimit());
+        EXPECT_FALSE(Require(scenes->GetSceneByName("Other"_intern)).IsCutByLimit());
     }
 
     TEST_F(SceneSaveLimitTest, ASceneWhoseReferencesLoadWholeStillSaves) {

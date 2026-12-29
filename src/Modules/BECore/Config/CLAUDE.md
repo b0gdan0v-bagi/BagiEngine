@@ -18,7 +18,7 @@ Every file under `config/` (the engine's and the app's layers) is loaded at star
 
 A content file is untrusted input. A scene or node file past a limit of `XmlDocument` ("Components") is refused whole by the scene loader too, and what files and patches compose deeper than the depth limit is cut. Either sets `cutByLimit` (`Scene/SceneNodeFiles.h`).
 
-**What a limit cut is not saved over.** A scene save, in both `SceneSaveMode`s, is refused when a load of the file's `<scene>` is `cutByLimit`; a node file document's save when what it nests is. No scene save, document save or node file made from a node writes a file deeper than the limit.
+**What a limit cut is not saved over.** A scene save, in both `SceneSaveMode`s, is refused when a load of the file's `<scene>` is `cutByLimit`, and for as long as the live scene is `Scene::IsCutByLimit()` (built without the content), since the files may be fixed after the load: only loading it again clears that (a `SceneStateSnapshot` carries the mark, and a changed node file that would compose past a limit is not taken into its instances). A node file document's save is refused when what it nests is cut. No scene save, document save or node file made from a node writes a file deeper than the limit.
 
 ## ConfigManager
 

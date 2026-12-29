@@ -111,8 +111,8 @@ namespace BECore {
      * SceneSourceChanged(). A change of another scene is in the cached document once it is reloaded, and the save keeps it. A save that wrote makes
      * the written element the source of @p scene.
      *
-     * In both modes nothing is written when a load of the file's `<scene>` drops something for a size or depth limit (NodeExpansion::cutByLimit), or when
-     * the result would be nested deeper than ReaderLimits::kMaxXmlNesting elements.
+     * In both modes nothing is written when a load of the file's `<scene>` drops something for a size or depth limit (NodeExpansion::cutByLimit), when
+     * @p scene was built without such content (Scene::IsCutByLimit()), or when the result would be nested deeper than ReaderLimits::kMaxXmlNesting elements.
      *
      * @return The notes of the writer; or why nothing was saved: the save is blocked by a Play, there is no SceneConfig, it is a cooked file, the file or
      * the scene changed on disk, a limit of a content file, or the write failed

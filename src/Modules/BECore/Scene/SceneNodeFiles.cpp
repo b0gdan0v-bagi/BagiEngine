@@ -339,7 +339,7 @@ namespace BECore {
                 const CachedNodeFile& file = LoadCached(_cache, ref, loader);
                 if (!file.error.empty()) {
                     error = file.error;
-                    _cutByLimit = _cutByLimit || StringView(error).starts_with(kNodeFileLimitError);
+                    _cuts += StringView(error).starts_with(kNodeFileLimitError) ? 1 : 0;
                     return false;
                 }
 
@@ -381,12 +381,12 @@ namespace BECore {
                 }
                 const String where = name.empty() ? String() : Format("{} '{}', ", kind, name);
                 errors.push_back(Format("{}node '{}': what is nested deeper than {} elements is dropped", where, cut.attribute(kSceneNameAttribute.data()).value(), ReaderLimits::kMaxXmlNesting));
-                _cutByLimit = true;
+                ++_cuts;
             }
 
-            /// Whether something was dropped for a size or depth limit
-            bool CutByLimit() const {
-                return _cutByLimit;
+            /// How often something was dropped for a size or depth limit
+            size_t Cuts() const {
+                return _cuts;
             }
 
             /// Expands what is a reference in the `<children>` of @p node, at any depth
@@ -449,8 +449,8 @@ namespace BECore {
             size_t _textDepth = 0;
             size_t _takenFromFiles = 0;
             size_t _expandedInText = 0;
+            size_t _cuts = 0;
             bool _markSource = false;
-            bool _cutByLimit = false;
         };
 
         /// What an expansion puts in front of a message about the reference @p ref of the scene @p scene
@@ -491,11 +491,15 @@ namespace BECore {
 
         void ExpandScene(pugi::xml_node sceneEl, NodeExpander& expander, NodeFileLoaderRef loader, NodeExpansion& result) {
             const StringView sceneName = sceneEl.attribute(kSceneNameAttribute.data()).as_string();
+            const size_t knownCuts = expander.Cuts();
 
             for (pugi::xml_node nodesEl = sceneEl.child(kNodesElementName.data()); nodesEl; nodesEl = nodesEl.next_sibling(kNodesElementName.data())) {
                 VisitListedNodes(nodesEl, [&](pugi::xml_node el) { ExpandSceneNode(el, sceneName, expander, loader, result); });
             }
             expander.CutToLimit(sceneEl, "scene", sceneName, result.errors);
+            if (expander.Cuts() != knownCuts) {
+                result.cutScenes.emplace_back(sceneName);
+            }
         }
 
     }  // namespace
@@ -566,7 +570,7 @@ namespace BECore {
         Vector<String>& own = warnings != nullptr ? *warnings : unheard;
         NodeExpander expander(markSource, chain, {below.errors, own, below.warnings, &below.skippedWrites});
         const bool inserted = expander.Insert(reference, loader, out, {}, error, own, below.skippedWrites);
-        below.cutByLimit = below.cutByLimit || expander.CutByLimit();
+        below.cutByLimit = below.cutByLimit || expander.Cuts() != 0;
         return inserted;
     }
 
@@ -575,7 +579,7 @@ namespace BECore {
         NodeExpander expander(markSource, chain, {result.errors, result.warnings, result.warnings});
         expander.ExpandChildren(node, loader);
         expander.CutToLimit(node, "node file", chain.empty() ? StringView{} : chain.back(), result.errors);
-        result.cutByLimit = expander.CutByLimit();
+        result.cutByLimit = expander.Cuts() != 0;
         result.expanded = expander.ExpandedInText();
         return result;
     }
@@ -590,7 +594,7 @@ namespace BECore {
         }
         // Those a patch written in the scene brought
         result.expanded += expander.ExpandedInText();
-        result.cutByLimit = expander.CutByLimit();
+        result.cutByLimit = expander.Cuts() != 0;
         return result;
     }
 

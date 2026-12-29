@@ -37,6 +37,7 @@ namespace BECore {
         constexpr StringView kChangedSceneReason = "the scene changed on disk since it was loaded";
         constexpr StringView kCutSceneReason = "the scene in the file holds content past a size or nesting limit, which a save would drop: the log says what";
         constexpr StringView kTooDeepSceneReason = "the scene would be nested deeper than a content file may be";
+        constexpr StringView kLoadedCutReason = "the scene was built without content past a size or nesting limit, which a save would drop: load the scene again";
 
         /// The reason of a refusal of ConfigManager::CheckSave
         StringView RefusalReason(ConfigDiskState state) {
@@ -330,6 +331,11 @@ namespace BECore {
         // What a limit cut at the load is not in the scene, and the writer would take that for a removal
         if (LoadsCutByLimit(FindSceneElement(root.GetPugiNode(), name), nodeFiles)) {
             return std::unexpected(kCutSceneReason);
+        }
+        // The files may load whole by now: what the scene was built without is still not in it
+        if (scene.IsCutByLimit()) {
+            LOG_ERROR("Scene save: scene '{}' is not written: {}", scene.GetName().CStr(), kLoadedCutReason);
+            return std::unexpected(kLoadedCutReason);
         }
         pugi::xml_document kept;
         const pugi::xml_node before = kept.append_copy(FindSceneElement(root.GetPugiNode(), name));

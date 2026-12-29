@@ -151,10 +151,11 @@ namespace BECore {
     /// The result of an expansion: how many references were replaced, one message per reference that was not and per patch
     /// that was skipped or placed elsewhere
     struct NodeExpansion {
-        size_t expanded = 0;      // of the references written where the expansion was asked to look, not of those node files bring
-        Vector<String> errors;    // each names the reference, and the scene where there is one
-        Vector<String> warnings;  // the same, of references that were replaced
-        bool cutByLimit = false;  // something is missing from the result for a size or depth limit (an error says what)
+        size_t expanded = 0;       // of the references written where the expansion was asked to look, not of those node files bring
+        Vector<String> errors;     // each names the reference, and the scene where there is one
+        Vector<String> warnings;   // the same, of references that were replaced
+        bool cutByLimit = false;   // something is missing from the result for a size or depth limit (an error says what)
+        Vector<String> cutScenes;  // the names of the scenes ExpandNodeReferences cut something from
 
         bool Ok() const {
             return errors.empty();

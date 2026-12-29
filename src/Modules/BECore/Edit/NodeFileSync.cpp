@@ -137,6 +137,10 @@ namespace BECore {
             if (!ExpandNodeReference(list.first_child(), after, true, expanded, error, &warnings, &nested)) {
                 return keeps(Format("what it overrides does not apply to the new node files: {}", error));
             }
+            // Made anew it would lack what was cut
+            if (nested.cutByLimit) {
+                return keeps(Format("the new node files are past a size or nesting limit: {}", nested.errors.front()));
+            }
             IntrusivePtr<SceneNode> fresh = DeserializeNode(expanded.document_element(), what);
             if (!nested.errors.empty() && LacksInstanceOf(instance, *fresh)) {
                 return keeps(Format("the new node files drop a nested instance: {}", nested.errors.front()));
