@@ -53,11 +53,7 @@ namespace BECore {
 
         /// A line of @p text for the person: one line, cut at a character
         String ShownLine(StringView text) {
-            size_t length = std::min(text.size(), kMaxLineBytes);
-            while (length < text.size() && length > 0 && (static_cast<uint8_t>(text[length]) & 0xC0) == 0x80) {
-                --length;
-            }
-            String line(text.substr(0, length));
+            String line(Utf8::CutToBytes(text, kMaxLineBytes));
             for (char& symbol : line) {
                 if (static_cast<uint8_t>(symbol) < 0x20 || symbol == '\x7F') {
                     symbol = ' ';

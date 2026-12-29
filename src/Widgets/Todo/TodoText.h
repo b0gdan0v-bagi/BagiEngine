@@ -2,6 +2,7 @@
 
 #include <BECore/Control/JsonView.h>
 #include <BECore/File/Path.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <Widgets/Todo/TodoStoreTypes.h>
@@ -11,16 +12,7 @@ namespace BECore {
 
     /// The longest prefix of @p text within @p limit bytes that does not end inside a UTF-8 sequence
     [[nodiscard]] inline StringView CutTodoText(StringView text, size_t limit) {
-        if (text.size() <= limit) {
-            return text;
-        }
-        constexpr unsigned char kContinuationMask = 0xC0;
-        constexpr unsigned char kContinuation = 0x80;
-        size_t end = limit;
-        while (end > 0 && (static_cast<unsigned char>(text[end]) & kContinuationMask) == kContinuation) {
-            --end;
-        }
-        return text.substr(0, end);
+        return Utf8::CutToBytes(text, limit);
     }
 
     /// @p text without a leading UTF-8 byte order mark: a JsonTape refuses the mark, and Notepad writes one into a file the person edited
