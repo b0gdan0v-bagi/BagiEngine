@@ -193,7 +193,7 @@ float4 vsMain() : SV_Position {
     TEST(ShaderCompileTest, AShaderWithoutAFragmentEntryHasNoFragmentBlob) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         const TestTempFolder work("ShaderCompileTest");
-        const auto compiled = CompileShaderForms(MakeEngineShaderRequest(ShippedDescriptor("ShadowDepth3D"), work.PathOf(".")));
+        const auto compiled = CompileShaderForms(MakeEngineShaderRequest(ShippedDescriptor("ShadowDepth3DInstanced"), work.PathOf(".")));
         const ShaderBlobs& blobs = Require(compiled);
         for (size_t form = 0; form < kShaderFormCount; ++form) {
             EXPECT_TRUE(blobs.Has(static_cast<ShaderForm>(form), ShaderStage::Vertex));
@@ -223,7 +223,7 @@ float4 vsMain() : SV_Position {
     TEST(ShaderCompileTest, ASuccessfulCompileLeavesNothingBehindEither) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         const TestTempFolder work("ShaderCompileTest");
-        const auto compiled = CompileShaderForms(MakeEngineShaderRequest(ShippedDescriptor("ShadowDepth3D"), work.PathOf(".")));
+        const auto compiled = CompileShaderForms(MakeEngineShaderRequest(ShippedDescriptor("ShadowDepth3DInstanced"), work.PathOf(".")));
         EXPECT_TRUE(compiled.has_value());
         EXPECT_EQ(CountFiles(work.PathOf(".")), 0u);
     }

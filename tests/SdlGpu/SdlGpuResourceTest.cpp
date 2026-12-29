@@ -1,4 +1,5 @@
 #include <BECore/Renderer/Render3D/Renderer3D.h>
+#include <Common/GpuSingleDraw.h>
 #include <SdlGpu/SdlGpuTestSupport.h>
 
 namespace BECore::Tests {
@@ -21,10 +22,10 @@ namespace BECore::Tests {
             ASSERT_NE(device, nullptr) << backend.GetNoGpuDeviceReason().c_str();
 
             // Metal's rule, which would end the process
-            PipelineDesc oddStride = Renderer3D::MakeLitPipelineDesc();
+            PipelineDesc oddStride = GpuSingleDraw::MakeSingleLitPipelineDesc();
             oddStride.vertexLayout.stride += 2;
             ExpectRefusal(*device, oddStride, "multiples of 4");
-            PipelineDesc oddInstanceStride = Renderer3D::MakeLitPipelineDesc();
+            PipelineDesc oddInstanceStride = GpuSingleDraw::MakeSingleLitPipelineDesc();
             oddInstanceStride.instanceLayout.stride = VertexFormatSize(VertexFormat::Float2) + 2;
             ExpectRefusal(*device, oddInstanceStride, "the instance layout must be multiples of 4");
         });

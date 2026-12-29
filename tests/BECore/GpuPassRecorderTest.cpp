@@ -142,7 +142,7 @@ namespace BECore::Tests {
     TEST(GpuPassRecorderTest, TheRecordingDeviceRecordsNoDrawUnderAScissorOutsideItsTarget) {
         RecordingGpuDevice device;
         PipelineDesc desc;
-        desc.shader = ShaderIds::lit3D;
+        desc.shader = ShaderIds::lit3DInstanced;
         desc.vertexLayout.stride = kInstanceStride;
         desc.vertexLayout.AddAttribute(0, VertexFormat::Float4, 0);
         desc.depthTest = false;

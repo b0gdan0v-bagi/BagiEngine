@@ -24,7 +24,7 @@ namespace BECore {
     /**
      * @brief What a `config/shaders/<Name>.shader` file says: the source and entry points of one shader, and the macros of its variant
      *
-     * The shader's name is the file's stem, not a field. One source serves many shaders, one descriptor each (`Lit3DShadowed` is `Lit3D.slang`
+     * The shader's name is the file's stem, not a field. One source serves many shaders, one descriptor each (`Lit3DShadowedInstanced` is `Lit3D.slang`
      * with `SHADOWED`). The file is read strictly (`ReadShaderDescriptor`); `Shader/CLAUDE.md` has an example.
      */
     struct ShaderDescriptor {

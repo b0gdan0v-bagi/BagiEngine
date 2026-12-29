@@ -33,9 +33,6 @@ namespace BECore::Tests {
 
     TEST(ShaderReplacementCheckTest, AShaderOfTheEngineKeepsTheBlocksItsPipelineWasDescribedWith) {
         const std::initializer_list<PipelineDesc> descriptions{
-            Renderer3D::MakeLitPipelineDesc(),
-            Renderer3D::MakeShadowedLitPipelineDesc(),
-            Renderer3D::MakeShadowDepthPipelineDesc(),
             Renderer3D::MakeInstancedLitPipelineDesc(),
             Renderer3D::MakeInstancedShadowedLitPipelineDesc(),
             Renderer3D::MakeInstancedShadowDepthPipelineDesc(),
@@ -59,7 +56,7 @@ namespace BECore::Tests {
     }
 
     TEST(ShaderReplacementCheckTest, AShaderOfTheEngineKeepsItsTextureSlots) {
-        const PipelineDesc desc = Renderer3D::MakeLitPipelineDesc();
+        const PipelineDesc desc = Renderer3D::MakeInstancedLitPipelineDesc();
 
         EXPECT_TRUE(FindShaderReplacementRefusal(desc.shader, MakeFitting(desc, 1), MakeFitting(desc, 2)));
     }

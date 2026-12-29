@@ -2,6 +2,7 @@
 #include <BECore/Renderer/Render3D/Mesh.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <Common/GpuPassCases.h>
+#include <Common/GpuSingleDraw.h>
 #include <CoreVulkan/Gpu/VulkanGpuDevice.h>
 #include <CoreVulkan/VulkanRendererBackend.h>
 #include <Vulkan/VulkanTestSupport.h>
@@ -89,7 +90,7 @@ namespace BECore::Tests {
             EXPECT_NE(backend->GetNoGpuDeviceReason().find("not started"), String::npos);
             EXPECT_FALSE(old->CreateBuffer({BufferUsage::Vertex, sizeof(Vertex3D), {}}, {}));
             EXPECT_FALSE(old->CreateDepthTexture(kWidth, kHeight));
-            EXPECT_FALSE(old->CreatePipeline(Renderer3D::MakeLitPipelineDesc()).has_value());
+            EXPECT_FALSE(old->CreatePipeline(GpuSingleDraw::MakeSingleLitPipelineDesc()).has_value());
             old->BeginPass(LoadingPass(oldDepth.Get()));
             old->SetVertexBuffer(oldCube.mesh->GetVertexBuffer());
             old->DrawIndexed(kQuadIndexCount, 0, 0);
