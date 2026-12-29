@@ -16,12 +16,6 @@ namespace BECore {
     inline constexpr StringView kMcpConnectProjectNote = "A project made by the editor already has .mcp.json, opencode.json and .gemini/settings.json, and the notes AGENTS.md and CLAUDE.md: there "
                                                          "the two export lines are all you need, with OpenCode 2 started as opencode --standalone.";
 
-    /// The stable key of @p agent (`claude-code`, `opencode`, `gemini-cli`, `other`)
-    [[nodiscard]] StringView GetMcpConnectAgentKey(McpConnectAgent agent);
-
-    /// The agent a key names; none for any other text
-    [[nodiscard]] Optional<McpConnectAgent> FindMcpConnectAgentByKey(StringView key);
-
     /// The name the panel's combo shows
     [[nodiscard]] StringView GetMcpConnectAgentLabel(McpConnectAgent agent);
 

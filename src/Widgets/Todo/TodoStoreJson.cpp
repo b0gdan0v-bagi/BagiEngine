@@ -5,6 +5,7 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/Text/Utf8.h>
 #include <Widgets/Todo/TodoText.h>
 
 namespace BECore {
@@ -193,7 +194,7 @@ namespace BECore {
                     }
                 }
             }
-            return OneLineTodoText(text, kMaxTodoEventTextBytes);
+            return Utf8::OneLineText(text, kMaxTodoEventTextBytes);
         }
 
         Optional<TodoEvent> ReadEvent(JsonView row) {
@@ -208,7 +209,7 @@ namespace BECore {
             String at;
             ReadTodoString(row, "at", at);
             constexpr size_t kSecondsEnd = 19;
-            event.time = OneLineTodoText(at, kSecondsEnd);
+            event.time = Utf8::OneLineText(at, kSecondsEnd);
             ReadTodoLine(row, "actor", event.actor);
             event.text = DescribeEventData(row);
             return event;
@@ -216,7 +217,7 @@ namespace BECore {
 
         /// The tape of @p text without a byte order mark; the error is a sentence for the panel
         std::expected<void, String> Tokenize(JsonTape& tape, StringView text) {
-            if (const auto parsed = tape.Parse(WithoutTodoBom(text)); !parsed) {
+            if (const auto parsed = tape.Parse(Utf8::WithoutByteOrderMark(text)); !parsed) {
                 return std::unexpected(Format("the answer is no JSON: {} at offset {}", parsed.error().message, parsed.error().offset));
             }
             return {};
@@ -281,7 +282,7 @@ namespace BECore {
 
     String ParseTodoRefusal(StringView text) {
         JsonTape tape;
-        if (!tape.Parse(WithoutTodoBom(text))) {
+        if (!tape.Parse(Utf8::WithoutByteOrderMark(text))) {
             return {};
         }
         const Optional<JsonView> detail = FindParam(JsonView(tape, 0), "detail");
@@ -311,7 +312,7 @@ namespace BECore {
                 }
             }
         }
-        return String(TrimTodoText(OneLineTodoText(line, kMaxTodoRefusalBytes)));
+        return String(TrimTodoText(Utf8::OneLineText(line, kMaxTodoRefusalBytes)));
     }
 
     void WriteTodoNewEntryObject(JsonWriter& writer, const TodoNewEntry& entry, StringView refusal, StringView store, bool sent) {

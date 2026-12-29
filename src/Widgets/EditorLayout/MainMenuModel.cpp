@@ -46,14 +46,12 @@ namespace BECore {
         if (!usable) {
             _scanned = false;
             _view.layouts.clear();
-            _view.hasLayouts = false;
         }
         return usable ? host : nullptr;
     }
 
     void MainMenuModel::Rescan(IEditorLayoutHost& host) {
         _view.layouts = host.GetLayouts()->List();
-        _view.hasLayouts = !_view.layouts.empty();
         _scanned = true;
     }
 

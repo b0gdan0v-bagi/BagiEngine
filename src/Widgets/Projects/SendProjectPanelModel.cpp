@@ -70,8 +70,8 @@ namespace BECore {
         }
         const Path target = ComparableFolder(folder.empty() ? Files().GetProjectFolder() : Path(folder));
         if (!_unseen || target != _folder) {
-            SetStatus({});
-            SetSent({});
+            _view.status.clear();
+            _view.sent.clear();
             _view.note.clear();
         }
         _unseen = false;
@@ -101,19 +101,18 @@ namespace BECore {
                 _view.unsaved += ". Only the saved files are sent: close this, save and open it again to include them.";
             }
         }
-        _view.hasUnsaved = !_view.unsaved.empty();
         _builds.clear();
-        SetWarning({});
+        _view.warning.clear();
     }
 
     void SendProjectPanelModel::Start() {
         if (!_view.open || !_view.hasProject || _view.busy) {
             return;
         }
-        SetSent({});
+        _view.sent.clear();
         const auto started = Sender().Start(GetBagiCi(), _folder, _view.note);
         if (!started) {
-            SetStatus(started.error());
+            _view.status = started.error();
             return;
         }
         _view.busy = true;
@@ -135,7 +134,7 @@ namespace BECore {
             if (percent != _shownPercent || progress.packing != _packing) {
                 _shownPercent = percent;
                 _packing = progress.packing;
-                SetStatus(Format("{} '{}': {}%", _packing ? "Packing" : "Sending", _view.name, percent));
+                _view.status = Format("{} '{}': {}%", _packing ? "Packing" : "Sending", _view.name, percent);
             }
             return;
         }
@@ -143,14 +142,14 @@ namespace BECore {
         _view.canSend = true;
         _unseen = !_view.open;
         if (!*ended) {
-            SetStatus(ended->error());
+            _view.status = ended->error();
             return;
         }
         const BagiCiSent& sent = **ended;
-        SetStatus({});
-        SetWarning({});
+        _view.status.clear();
+        _view.warning.clear();
         _builds.clear();
-        SetSent(Format("{} #{} of '{}'", sent.already ? "The builds already hold these files as" : "Sent as", sent.build.id, sent.build.project));
+        _view.sent = Format("{} #{} of '{}'", sent.already ? "The builds already hold these files as" : "Sent as", sent.build.id, sent.build.project);
     }
 
     void SendProjectPanelModel::PollBuilds() {
@@ -168,7 +167,7 @@ namespace BECore {
     }
 
     void SendProjectPanelModel::ShowWarning() {
-        if (!_view.hasProject || _view.hasSent) {
+        if (!_view.hasProject || !_view.sent.empty()) {
             return;
         }
         const Optional<ProjectBuildRecord> record = ReadProjectBuildRecord(_folder);
@@ -177,23 +176,8 @@ namespace BECore {
         if (latest == _builds.end() || (record && !IsNewerBuild(*record, *latest))) {
             return;
         }
-        SetWarning(Format("The builds hold {} of '{}', sent from '{}' at {}. Sending makes yours the latest; nothing is merged.",
-                          record ? "a newer version" : "a version this folder is not known to come from", project, latest->machine, latest->madeAt));
-    }
-
-    void SendProjectPanelModel::SetStatus(String status) {
-        _view.status = std::move(status);
-        _view.hasStatus = !_view.status.empty();
-    }
-
-    void SendProjectPanelModel::SetSent(String sent) {
-        _view.sent = std::move(sent);
-        _view.hasSent = !_view.sent.empty();
-    }
-
-    void SendProjectPanelModel::SetWarning(String warning) {
-        _view.warning = std::move(warning);
-        _view.hasWarning = !_view.warning.empty();
+        _view.warning = Format("The builds hold {} of '{}', sent from '{}' at {}. Sending makes yours the latest; nothing is merged.",
+                               record ? "a newer version" : "a version this folder is not known to come from", project, latest->machine, latest->madeAt);
     }
 
     ProjectSend& SendProjectPanelModel::Sender() {

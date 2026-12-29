@@ -1,7 +1,6 @@
 #include "TodoText.h"
 
 #include <BECore/Control/ControlParams.h>
-#include <BECore/Utils/AsciiText.h>
 #include <SDL3/SDL_stdinc.h>
 
 namespace BECore {
@@ -11,19 +10,8 @@ namespace BECore {
         constexpr StringView kHomeVariable = "HOME";
         constexpr StringView kWindowsHomeVariable = "USERPROFILE";
         constexpr StringView kHomePrefix = "~/";
-        constexpr char kReplacementForControl = ' ';
 
     }  // namespace
-
-    String OneLineTodoText(StringView text, size_t limit) {
-        String line(CutTodoText(text, limit));
-        for (char& symbol : line) {
-            if (AsciiText::IsControl(symbol)) {
-                symbol = kReplacementForControl;
-            }
-        }
-        return line;
-    }
 
     void ReadTodoString(JsonView object, StringView key, String& out, size_t limit) {
         const Optional<JsonView> found = FindParam(object, key);
@@ -42,7 +30,7 @@ namespace BECore {
         }
         String text;
         found->ReadText(text);
-        out = OneLineTodoText(text, limit);
+        out = Utf8::OneLineText(text, limit);
     }
 
     TodoEnvironment::TodoEnvironment(std::initializer_list<StringView> names) {

@@ -4,8 +4,8 @@
     <item name="shaders" model="ShadersPanelModel"/>
   </sources>
   <elements>
-    <element type="PanelEmptyState" id="allBuild" icon="check-check" text="All shaders build" visible="!shaders.hasProblems"/>
-    <element type="PanelTable" id="problems" source="shaders.problems" visible="shaders.hasProblems">
+    <element type="PanelEmptyState" id="allBuild" icon="check-check" text="All shaders build" visible="!shaders.problems"/>
+    <element type="PanelTable" id="problems" source="shaders.problems" visible="shaders.problems">
       <columns>
         <item type="Text" id="shader" title="Shader" field="shader"/>
         <item type="Text" id="place" title="Place" field="place" tooltipField="location"/>

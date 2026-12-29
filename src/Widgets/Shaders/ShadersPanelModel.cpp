@@ -129,7 +129,6 @@ namespace BECore {
                 }
             }
         }
-        _view.hasProblems = !_view.problems.empty();
         _builtRevision = Library().GetProblemsRevision();
     }
 

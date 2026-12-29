@@ -56,7 +56,7 @@ namespace BECore {
         bool _timedOut = false;
     };
 
-    /// @p errorTail as one line of a message: line ends as blanks, trimmed
+    /// @p errorTail as one line of a message (Utf8::OneLineText), trimmed
     [[nodiscard]] String ErrorTailLine(StringView errorTail);
 
 }  // namespace BECore

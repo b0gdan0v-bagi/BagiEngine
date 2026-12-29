@@ -52,7 +52,6 @@ namespace BECore {
         BE_REFLECT_FIELD bool fileBroken = false;
         /// The id `themeEditor.duplicate` gives the copy of the shown theme
         BE_REFLECT_FIELD String newThemeName;
-        BE_REFLECT_FIELD bool hasPairs = false;
         /// The declared pairs of the shown theme that miss their minimum
         BE_REFLECT_FIELD int32_t failingCount = 0;
         BE_REFLECT_FIELD Vector<ThemeEditorPairRow> pairs;

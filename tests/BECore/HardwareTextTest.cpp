@@ -1,3 +1,4 @@
+#include <BECore/HardwareLineText.h>
 #include <Common/Printers.h>
 #include <Common/TestText.h>
 #include <Widgets/EditorLayout/Hardware/HardwareText.h>
@@ -37,10 +38,7 @@ namespace BECore::Tests {
         }
 
         String Line(const HardwareReadings& readings) {
-            const HardwareText text = Format(readings);
-            char buffer[128];
-            FormatHardwareLine(text, buffer);
-            return buffer;
+            return HardwareLineText(Format(readings));
         }
 
         String MemoryOf(uint32_t usedMb, Optional<uint32_t> totalMb) {
@@ -296,16 +294,6 @@ namespace BECore::Tests {
             EXPECT_LT(std::strlen(text.segments[i].text), kHardwareSegmentSize);
         }
         EXPECT_LT(std::strlen(text.tooltip), kHardwareTooltipSize);
-
-        char tiny[6];
-        FormatHardwareLine(text, tiny);
-        EXPECT_EQ(std::strlen(tiny), 5u);
-        EXPECT_EQ(String(tiny), "GPU 6");
-
-        char one[1] = {'x'};
-        FormatHardwareLine(text, one);
-        EXPECT_EQ(one[0], '\0');
-        FormatHardwareLine(text, Span<char>());
     }
 
     TEST(HardwareTextTest, ReadingsCompareFieldByField) {

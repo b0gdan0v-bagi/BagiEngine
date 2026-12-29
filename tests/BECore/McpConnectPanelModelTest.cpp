@@ -172,7 +172,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(View().canStart);
         EXPECT_FALSE(View().canStop);
         EXPECT_FALSE(View().canCopySetup);
-        EXPECT_FALSE(View().hasRows);
+        EXPECT_TRUE(View().rows.empty());
     }
 
     TEST_F(McpConnectPanelModelTest, ListeningShowsTheAddressAndTheLastingClientFirst) {
@@ -306,7 +306,7 @@ namespace BECore::Tests {
             Edit().agent = static_cast<int32_t>(agent);
             _model->Update();
             EXPECT_TRUE(Run(EditorCommandIds::kMcpConnectCopySetup));
-            EXPECT_TRUE(Contains(copied.back(), kSecret)) << String(GetMcpConnectAgentKey(agent));
+            EXPECT_TRUE(Contains(copied.back(), kSecret)) << String(GetMcpConnectAgentLabel(agent));
             EXPECT_FALSE(Contains(View().setupPreview, kSecret));
             EXPECT_TRUE(Contains(View().setupPreview, kMcpConnectTokenPlaceholder));
         }
@@ -398,7 +398,7 @@ namespace BECore::Tests {
         _model->Update();
         EXPECT_TRUE(_host->settings->GetPreferences().autostartMcp);
         EXPECT_EQ(_host->preferencesNotified, 1);
-        EXPECT_FALSE(View().hasError);
+        EXPECT_TRUE(View().error.empty());
         {
             EditorSettings stored(_directory);
             stored.Load();
@@ -421,7 +421,7 @@ namespace BECore::Tests {
         Edit().autostart = true;
         _model->Update();
 
-        EXPECT_TRUE(View().hasError);
+        EXPECT_FALSE(View().error.empty());
         EXPECT_FALSE(View().error.empty());
     }
 

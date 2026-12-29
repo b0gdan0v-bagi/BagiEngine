@@ -206,19 +206,4 @@ namespace BECore {
         }
     }
 
-    void FormatHardwareLine(const HardwareText& text, Span<char> buffer) {
-        if (buffer.empty()) {
-            return;
-        }
-        buffer[0] = '\0';
-        if (!text.visible) {
-            return;
-        }
-        BufferWriter writer(buffer);
-        writer.Append("%s", text.label);
-        for (size_t i = 0; i < text.segmentCount; ++i) {
-            writer.Append(" %s", text.segments[i].text);
-        }
-    }
-
 }  // namespace BECore

@@ -20,6 +20,11 @@ namespace BECore::Utf8 {
         constexpr uint8_t kC1Last = 0x9F;
         constexpr char kMaskedControl = '?';
         constexpr StringView kCutMark = "...";
+        constexpr char32_t kFirstPrintable = 0x20;
+        constexpr char32_t kDelete = 0x7F;
+        constexpr char32_t kLastC1CodePoint = 0x9F;
+        constexpr char32_t kLineSeparator = 0x2028;
+        constexpr char32_t kParagraphSeparator = 0x2029;
 
         /// A sequence of more than one byte: its lead byte has `tag` under `mask` and payload in the other bits
         struct SequenceForm {
@@ -37,6 +42,11 @@ namespace BECore::Utf8 {
 
         bool IsScalarValue(char32_t codePoint) {
             return codePoint <= kMaxCodePoint && !(codePoint >= kSurrogateFirst && codePoint <= kSurrogateLast);
+        }
+
+        /// Whether a line cannot hold @p codePoint as it is: a control or a separator that ends a line
+        bool BreaksLine(char32_t codePoint) {
+            return codePoint < kFirstPrintable || (codePoint >= kDelete && codePoint <= kLastC1CodePoint) || codePoint == kLineSeparator || codePoint == kParagraphSeparator;
         }
 
     }  // namespace
@@ -174,6 +184,27 @@ namespace BECore::Utf8 {
             quotable.append(kCutMark.data(), kCutMark.size());
         }
         return quotable;
+    }
+
+    void AppendOneLine(String& out, StringView text, size_t maxBytes) {
+        size_t room = maxBytes;
+        for (size_t pos = 0; pos < text.size();) {
+            const char32_t codePoint = DecodeNext(text, pos);
+            char encoded[4];
+            const size_t size = Encode(encoded, BreaksLine(codePoint) ? U' ' : codePoint);
+            if (size > room) {
+                break;
+            }
+            out.append(encoded, encoded + size);
+            room -= size;
+        }
+    }
+
+    String OneLineText(StringView text, size_t maxBytes) {
+        String line;
+        line.reserve(std::min(text.size(), maxBytes));
+        AppendOneLine(line, text, maxBytes);
+        return line;
     }
 
     size_t CountCodePoints(StringView text) {

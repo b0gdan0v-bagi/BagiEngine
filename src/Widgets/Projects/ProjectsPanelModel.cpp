@@ -5,11 +5,13 @@
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/MainWindow/IMainWindow.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Utils/ToolProcess.h>
 #include <Generated/ProjectsPanelModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorHost.h>
+#include <Widgets/PanelAssets/ViewText.h>
 #include <Widgets/Projects/Builds/BagiCi.h>
 #include <Widgets/Projects/ProjectFolders.h>
 
@@ -33,23 +35,7 @@ namespace BECore {
         /// The program's progress and end are looked for this often: a line of progress does not wake the loop
         constexpr std::chrono::milliseconds kPollPeriod{200};
         /// Of `YYYY-MM-DDTHH:MM`, which starts the time a build names
-        constexpr size_t kMinuteLength = 16;
-        constexpr size_t kDateLength = 10;
         constexpr float kPercent = 100.0f;
-
-        String ToMinute(StringView madeAt) {
-            String text(madeAt.substr(0, kMinuteLength));
-            if (text.size() > kDateLength && text[kDateLength] == 'T') {
-                text[kDateLength] = ' ';
-            }
-            return text;
-        }
-
-        String OnOneLine(StringView text) {
-            String line(text);
-            std::replace_if(line.begin(), line.end(), [](char symbol) { return symbol == '\n' || symbol == '\r' || symbol == '\t'; }, ' ');
-            return line;
-        }
 
         /// What a row of this computer says about its side; nothing where nothing is known
         StringView SideMark(ProjectSide side, bool listed) {
@@ -182,7 +168,6 @@ namespace BECore {
 
     void ProjectsPanelModel::Open() {
         _view.error.clear();
-        _view.hasError = false;
         _view.open = true;
         ReadLocal();
         CheckLocal();
@@ -296,7 +281,6 @@ namespace BECore {
             return;
         }
         _view.error.clear();
-        _view.hasError = false;
         OpenInProgram(folder);
     }
 
@@ -317,11 +301,11 @@ namespace BECore {
         }
         const Optional<String>& program = GetBagiCi();
         if (!program) {
-            SetBuildsLine(String(kNoProgramLine));
+            _view.buildsLine = String(kNoProgramLine);
         } else if (const auto started = _listRunner->Start(BuildBagiCiList(*program)); !started) {
-            SetBuildsLine(Format("The builds cannot be listed: {}", started.error()));
+            _view.buildsLine = Format("The builds cannot be listed: {}", started.error());
         } else {
-            SetBuildsLine(String(kReadingLine));
+            _view.buildsLine = String(kReadingLine);
         }
     }
 
@@ -332,7 +316,7 @@ namespace BECore {
         }
         if (_listDropped) {
             _listDropped = false;
-            SetBuildsLine({});
+            _view.buildsLine.clear();
             // Asked for again while the cancel was on its way
             if (_view.open || _waiting) {
                 ReadBuilds();
@@ -340,7 +324,7 @@ namespace BECore {
             if (_waiting && !_listRunner->IsRunning()) {
                 _waiting.reset();
                 _view.busy = false;
-                SetStatus(_view.buildsLine);
+                _view.status = _view.buildsLine;
             }
             return;
         }
@@ -350,16 +334,16 @@ namespace BECore {
         if (!list) {
             _builds.clear();
             ShowBuilds();
-            SetBuildsLine(Format("The builds cannot be listed: {}", list.error()));
+            _view.buildsLine = Format("The builds cannot be listed: {}", list.error());
             if (waiting) {
                 _view.busy = false;
-                SetStatus(_view.buildsLine);
+                _view.status = _view.buildsLine;
             }
             return;
         }
         _builds = LatestBuilds(list->builds);
         ShowBuilds();
-        SetBuildsLine(String(_builds.empty() ? kNoBuildsLine : StringView()));
+        _view.buildsLine = String(_builds.empty() ? kNoBuildsLine : StringView());
         if (waiting) {
             _view.busy = false;
             _opens = _waitingOpens;
@@ -379,14 +363,13 @@ namespace BECore {
         for (const BagiCiBuild& build : _builds) {
             BuildProjectRow& row = _view.builds.emplace_back();
             row.project = build.project;
-            row.madeAt = ToMinute(build.madeAt);
-            row.machine = OnOneLine(build.machine);
-            row.note = OnOneLine(build.note);
-            row.engineVersion = OnOneLine(build.engineVersion);
+            row.madeAt = MinuteOfTimestamp(build.madeAt);
+            row.machine = Utf8::OneLineText(build.machine);
+            row.note = Utf8::OneLineText(build.note);
+            row.engineVersion = Utf8::OneLineText(build.engineVersion);
         }
         ReadLocal();
         ShowSides();
-        _view.hasBuilds = !_view.builds.empty();
     }
 
     void ProjectsPanelModel::MarkBuilds() {
@@ -437,13 +420,11 @@ namespace BECore {
             return;
         }
         _view.error.clear();
-        _view.hasError = false;
         if (_view.busy) {
             ShowError(String("Another project is downloading"));
             return;
         }
         _view.ready.clear();
-        _view.hasReady = false;
         _opens = opens;
         const bool known = std::any_of(_builds.begin(), _builds.end(), [project](const BagiCiBuild& build) { return StringView(build.project) == project; });
         if (!known) {
@@ -456,23 +437,23 @@ namespace BECore {
             _waitingOpens = opens;
             _view.busy = true;
             _view.progress = 0.0f;
-            SetStatus(String(kReadingLine));
+            _view.status = String(kReadingLine);
         } else if (known) {
             StartFetch(project);
         } else {
-            SetStatus(_view.buildsLine);
+            _view.status = _view.buildsLine;
         }
     }
 
     void ProjectsPanelModel::StartFetch(StringView project) {
         const auto build = std::find_if(_builds.begin(), _builds.end(), [project](const BagiCiBuild& kept) { return StringView(kept.project) == project; });
         if (build == _builds.end()) {
-            SetStatus(Format("No project '{}' was sent to builds", project));
+            _view.status = Format("No project '{}' was sent to builds", project);
             return;
         }
         const auto started = Fetcher().Start(GetBagiCi(), *build);
         if (!started) {
-            SetStatus(started.error());
+            _view.status = started.error();
         } else if (*started) {
             FinishFetch(**started);
         } else {
@@ -497,18 +478,17 @@ namespace BECore {
         const int percent = static_cast<int>(_view.progress * kPercent);
         if (percent != _shownPercent) {
             _shownPercent = percent;
-            SetStatus(Format("Downloading '{}': {}%", _fetching, percent));
+            _view.status = Format("Downloading '{}': {}%", _fetching, percent);
         }
     }
 
     void ProjectsPanelModel::FinishFetch(const std::expected<Path, String>& fetched) {
         if (!fetched) {
-            SetStatus(fetched.error());
+            _view.status = fetched.error();
             return;
         }
         _view.ready = String(fetched->View());
-        _view.hasReady = true;
-        SetStatus(Format("The project is in '{}'", fetched->View()));
+        _view.status = Format("The project is in '{}'", fetched->View());
         ReadLocal();
         if (_view.open) {
             CheckLocal();
@@ -524,7 +504,7 @@ namespace BECore {
             _waiting.reset();
             _view.busy = false;
             DropBuilds();
-            SetStatus(String("The download was cancelled"));
+            _view.status = String("The download was cancelled");
         } else if (_fetch) {
             _fetch->Cancel();
         }
@@ -535,16 +515,6 @@ namespace BECore {
             _fetch = MakeUnique<ProjectFetch>(_fetchRunner ? std::move(_fetchRunner) : MakeBagiCiRunner(), Library(), _fingerprintThread);
         }
         return *_fetch;
-    }
-
-    void ProjectsPanelModel::SetBuildsLine(String line) {
-        _view.buildsLine = std::move(line);
-        _view.hasBuildsLine = !_view.buildsLine.empty();
-    }
-
-    void ProjectsPanelModel::SetStatus(String status) {
-        _view.status = std::move(status);
-        _view.hasStatus = !_view.status.empty();
     }
 
     ProjectLibrary& ProjectsPanelModel::Library() {
@@ -568,7 +538,6 @@ namespace BECore {
 
     void ProjectsPanelModel::ShowError(String error) {
         _view.error = std::move(error);
-        _view.hasError = true;
     }
 
 }  // namespace BECore

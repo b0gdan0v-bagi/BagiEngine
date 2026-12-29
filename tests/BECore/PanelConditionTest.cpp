@@ -147,6 +147,30 @@ namespace BECore::Tests {
         EXPECT_TRUE(Eval("p.flag"));
     }
 
+    TEST_F(PanelConditionTest, APlainTermOverATextOrAListSaysWhetherItHoldsAnything) {
+        probe.title.clear();
+        for (const StringView field : {StringView("p.title"), StringView("p.tag"), StringView("p.items")}) {
+            const String negated = Format("!{}", field);
+            EXPECT_FALSE(Eval(field)) << String(field).c_str();
+            EXPECT_TRUE(Eval(negated, false)) << String(field).c_str();
+        }
+        probe.title = "Files";
+        probe.tag = "files"_intern;
+        probe.items.push_back(0);
+        for (const StringView field : {StringView("p.title"), StringView("p.tag"), StringView("p.items")}) {
+            const String negated = Format("!{}", field);
+            EXPECT_TRUE(Eval(field, false)) << String(field).c_str();
+            EXPECT_FALSE(Eval(negated)) << String(field).c_str();
+        }
+    }
+
+    TEST_F(PanelConditionTest, ANumberAndAnEnumAreNoPlainTerm) {
+        for (const StringView text : {StringView("p.count"), StringView("p.ratio"), StringView("p.mode"), StringView("!p.count")}) {
+            EXPECT_TRUE(Eval(text, true)) << String(text).c_str();
+            EXPECT_FALSE(Eval(text, false)) << String(text).c_str();
+        }
+    }
+
     TEST_F(PanelConditionTest, AndIsDecidedBeforeOr) {
         probe.flag = true;
         EXPECT_TRUE(Eval("p.flag and p.count == 7"));
@@ -182,7 +206,7 @@ namespace BECore::Tests {
 
     TEST_F(PanelConditionTest, ASteadyEvaluationAllocatesNothing) {
         const PanelCondition condition = MustParse("p.flag and p.count > 3 or p.mode == Busy and p.title != Other or p.ratio < 1 and !p.flag");
-        const PanelCondition other = MustParse("p.count >= 7 and p.mode != Idle");
+        const PanelCondition other = MustParse("p.count >= 7 and p.mode != Idle and p.title and !p.items and !p.tag");
         const auto run = [&] {
             EXPECT_TRUE(EvaluatePanelCondition(reader, sources, condition, true, scratch));
             EXPECT_TRUE(EvaluatePanelCondition(reader, sources, other, true, scratch));

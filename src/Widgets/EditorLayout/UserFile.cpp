@@ -2,6 +2,7 @@
 
 #include <BECore/File/File.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/Time/FrameDemand.h>
 #include <Widgets/Feedback/ToastEvents.h>
 
@@ -10,7 +11,6 @@ namespace BECore {
     namespace {
 
         constexpr StringView kBadSuffix = ".bad";
-        constexpr StringView kUtf8Bom = "\xEF\xBB\xBF";
 
         /// GetFileInfo answers nothing both for a missing path and for one that cannot be looked at, so the folder is asked for the name
         bool IsAbsent(const Path& path) {
@@ -63,9 +63,7 @@ namespace BECore {
         }
         result.state = UserFileState::Text;
         result.text = std::move(*read);
-        if (StringView(result.text).starts_with(kUtf8Bom)) {
-            result.text.erase(0, kUtf8Bom.size());
-        }
+        result.text.erase(0, result.text.size() - Utf8::WithoutByteOrderMark(result.text).size());
         return result;
     }
 

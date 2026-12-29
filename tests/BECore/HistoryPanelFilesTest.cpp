@@ -117,7 +117,7 @@ namespace BECore::Tests {
 
             EXPECT_FALSE(View().hasHistory);
             EXPECT_EQ(StringView(View().filesOff), ProjectHistorySession::GetInstance().GetOffReason());
-            EXPECT_FALSE(View().hasPoints);
+            EXPECT_TRUE(View().points.empty());
         }
 
         TEST_F(HistoryPanelModelFilesTest, ARestoreAsksWithWhatWouldChangeAndThenBringsAllOfItBack) {
@@ -136,7 +136,7 @@ namespace BECore::Tests {
             EXPECT_TRUE(Run(EditorCommandIds::kHistoryRestoreConfirm));
 
             EXPECT_FALSE(View().asking);
-            EXPECT_TRUE(View().hasOutcome);
+            EXPECT_FALSE(View().outcome.empty());
             EXPECT_EQ(Read(kFirst), "return 1");
             EXPECT_EQ(Read(kSecond), "return 1");
             EXPECT_EQ(View().points.size(), 3u);
@@ -225,12 +225,12 @@ namespace BECore::Tests {
                     GTEST_SKIP() << kCannotLockMessage;
                 }
                 Connect();
-                EXPECT_TRUE(View().hasCaptureProblem);
+                EXPECT_FALSE(View().captureProblem.empty());
                 EXPECT_NE(StringView(View().captureProblem).find(kAdded), StringView::npos);
             }
             Run(EditorCommandIds::kHistoryRestore, View().points.front().point);
 
-            EXPECT_FALSE(View().hasCaptureProblem);
+            EXPECT_TRUE(View().captureProblem.empty());
             EXPECT_TRUE(View().captureProblem.empty());
         }
 

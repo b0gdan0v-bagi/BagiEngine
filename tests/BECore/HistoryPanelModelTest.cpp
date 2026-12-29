@@ -104,12 +104,12 @@ namespace BECore::Tests {
 
     TEST_F(HistoryPanelModelTest, TheRowsAreTheStatesOldestFirstWithTheCurrentAndTheUndoneOnesMarked) {
         _model->Update();
-        EXPECT_FALSE(_model->GetView().hasRows);
+        EXPECT_TRUE(_model->GetView().rows.empty());
         EXPECT_TRUE(_model->GetView().rows.empty());
 
         ASSERT_NO_FATAL_FAILURE(RenameTwice());
 
-        ASSERT_TRUE(_model->GetView().hasRows);
+        ASSERT_FALSE(_model->GetView().rows.empty());
         ASSERT_EQ(_model->GetView().rows.size(), 3u) << "a row per step and one for the state ahead of the oldest";
         EXPECT_EQ(Row(1).label, History().GetSteps().GetLabel(0));
         EXPECT_EQ(Row(2).label, History().GetSteps().GetLabel(1));

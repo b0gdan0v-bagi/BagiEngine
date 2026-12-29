@@ -70,7 +70,7 @@ namespace BECore {
             return problems;
         }
 
-        void FillPlaces(Vector<StringTablePlaceRow>& rows, bool& hasRows, const Vector<StringUse>& uses) {
+        void FillPlaces(Vector<StringTablePlaceRow>& rows, const Vector<StringUse>& uses) {
             rows.clear();
             for (const StringUse& use : uses) {
                 String note;
@@ -90,7 +90,6 @@ namespace BECore {
                 row.path = use.path;
                 row.note = eastl::move(note);
             }
-            hasRows = !rows.empty();
         }
 
     }  // namespace
@@ -207,7 +206,7 @@ namespace BECore {
             _view.changedOnDisk = false;
             _view.message = ConfigTextDocument::DescribeKeptEdits(problem);
         } else if (state != ConfigTextState::Same) {
-            FillPlaces(_view.leftPlaces, _view.hasLeftPlaces, {});
+            FillPlaces(_view.leftPlaces, {});
             Load(true);
             _view.changedOnDisk = true;
         } else if (_view.fileBroken) {
@@ -280,7 +279,7 @@ namespace BECore {
 
         Vector<StringUse> left = RenameStringReferences(*_files, *_configs, renames, [&others](StringView path) { return ConfigTextDocument::IsUnsavedIn(others, path); });
         left.erase(eastl::remove_if(left.begin(), left.end(), [](const StringUse& use) { return use.mark == StringUseMark::Rewritten; }), left.end());
-        FillPlaces(_view.leftPlaces, _view.hasLeftPlaces, left);
+        FillPlaces(_view.leftPlaces, left);
         RefreshSelection();
     }
 
@@ -289,7 +288,7 @@ namespace BECore {
         if (const Optional<size_t> row = _document.FindRow(_selected); row && !_document.GetFileKey(*row).empty()) {
             _selected = String{_document.GetFileKey(*row)};
         }
-        FillPlaces(_view.leftPlaces, _view.hasLeftPlaces, {});
+        FillPlaces(_view.leftPlaces, {});
         Load(true);
     }
 
@@ -355,7 +354,7 @@ namespace BECore {
     }
 
     void StringTablePanelModel::RequestDelete() {
-        if (!_view.hasReferences) {
+        if (_view.references.empty()) {
             DeleteSelected();
             return;
         }
@@ -412,7 +411,7 @@ namespace BECore {
         _view.hasSelection = false;
         _view.selectedKey.clear();
         _view.canMakePlural = false;
-        FillPlaces(_view.references, _view.hasReferences, {});
+        FillPlaces(_view.references, {});
     }
 
     void StringTablePanelModel::RefreshSelection() {
@@ -425,7 +424,7 @@ namespace BECore {
         _view.selectedKey = _selected;
         _view.canMakePlural = !_document.IsPlural(*row);
         const StringView fileKey = _document.GetFileKey(*row);
-        FillPlaces(_view.references, _view.hasReferences, FindStringUses(*_files, fileKey.empty() ? StringView{_selected} : fileKey));
+        FillPlaces(_view.references, FindStringUses(*_files, fileKey.empty() ? StringView{_selected} : fileKey));
     }
 
     Optional<StringView> StringTablePanelModel::RunningKey(size_t row) const {

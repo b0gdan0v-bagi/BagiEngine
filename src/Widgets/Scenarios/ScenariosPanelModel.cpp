@@ -101,7 +101,6 @@ namespace BECore {
         if (!result) {
             _view.error = result.error().message;
         }
-        _view.hasError = !_view.error.empty();
     }
 
     void ScenariosPanelModel::Rebuild(const State& state) {
@@ -111,7 +110,6 @@ namespace BECore {
         // An error of a button is stale once a run started after it
         if (state.runSerial != _shown.runSerial) {
             _view.error.clear();
-            _view.hasError = false;
             _recorded.clear();
         }
         _built = true;
@@ -119,9 +117,8 @@ namespace BECore {
         NoteResults(state.ended);
         _view.running = state.running;
         _view.recording = state.recording;
-        _view.hasRows = !_view.rows.empty();
         _view.showEmpty = _view.rows.empty();
-        _view.canRunAll = !state.running && !state.recording && _view.hasRows;
+        _view.canRunAll = !state.running && !state.recording && !_view.rows.empty();
         MakeRows(state);
         MakeStatus(state);
         MakeReport(state.ended);
@@ -184,7 +181,6 @@ namespace BECore {
             const size_t passed = eastl::count_if(report.scenarios.begin(), report.scenarios.end(), [](const ScenarioResult& result) { return result.passed; });
             AppendFormat(_view.status, "{}{} passed, {} failed", report.cancelled ? "Stopped: " : "", passed, report.scenarios.size() - passed);
         }
-        _view.hasStatus = !_view.status.empty();
     }
 
     void ScenariosPanelModel::MakeReport(size_t ended) {
@@ -195,7 +191,6 @@ namespace BECore {
                 AppendFailure(_view.report, results[i]);
             }
         }
-        _view.hasReport = !_view.report.empty();
     }
 
 }  // namespace BECore

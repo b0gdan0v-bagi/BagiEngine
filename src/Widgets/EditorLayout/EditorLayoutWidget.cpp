@@ -302,12 +302,8 @@ namespace BECore {
             [] { return GetUnsavedEditIds(CoreManager::GetEditorDocuments(), CoreManager::GetSceneEditHistory().IsDirty()); },
             [this] { return _preferencesAnnounced; });  // set by the first Update, which also sets the panels
         RegisterPanelRootControl(CoreManager::GetControlService());
-        AgentChanges::GetInstance().Connect({&CoreManager::GetSceneEditHistory(),
-                                             []() -> Scene* {
-                                                 SceneManager* const scenes = CoreManager::FindSceneManager();
-                                                 return scenes != nullptr ? scenes->GetActiveScene() : nullptr;
-                                             },
-                                             &CoreManager::GetContentDocuments(), &CoreManager::GetControlService().FileTouches(),
+        AgentChanges::GetInstance().Connect({&CoreManager::GetSceneEditHistory(), [] { return CoreManager::FindActiveScene(); }, &CoreManager::GetContentDocuments(),
+                                             &CoreManager::GetControlService().FileTouches(),
                                              []() -> String { return MakeConfigDocument(CoreManager::GetConfigManager(), EditorDocumentKind::Scene, {}, false, ConfigNames::scene).path; },
                                              [this] { return _settings && _settings->GetPreferences().keepAgentChanges; }, [this](bool on) { SetKeepAgentChanges(on); }});
         RegisterAgentChangesControl(CoreManager::GetControlService(), AgentChanges::GetInstance());

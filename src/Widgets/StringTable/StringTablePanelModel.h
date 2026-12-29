@@ -59,13 +59,11 @@ namespace BECore {
         BE_REFLECT_FIELD bool canMakePlural = false;
         /// The places that name the selected key in the files as they are now
         BE_REFLECT_FIELD Vector<StringTablePlaceRow> references;
-        BE_REFLECT_FIELD bool hasReferences = false;
         /// The deletion of a key that content files name waits for `stringTable.deleteConfirm`
         BE_REFLECT_FIELD bool confirmDelete = false;
         BE_REFLECT_FIELD String deleteMessage;
         /// The places the renames of the last Save did not rewrite
         BE_REFLECT_FIELD Vector<StringTablePlaceRow> leftPlaces;
-        BE_REFLECT_FIELD bool hasLeftPlaces = false;
     };
 
     /// A row of the table that the search and the filters let through: a plain key once, a plural one once per form its languages take

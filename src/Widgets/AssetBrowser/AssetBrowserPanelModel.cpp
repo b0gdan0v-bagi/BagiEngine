@@ -361,7 +361,6 @@ namespace BECore {
     }
 
     void AssetBrowserPanelModel::ClearMessage() {
-        _view.hasMessage = false;
         _view.message.clear();
     }
 
@@ -669,7 +668,7 @@ namespace BECore {
     void AssetBrowserPanelModel::CheckNewName() {
         AssetChangeView& change = _view.change;
         _checkedName = change.newName;
-        change.hasProblem = false;
+        change.problem.clear();
         change.canConfirm = false;
         change.nameRefused = false;
         // The name the file has is where typing starts, not a mistake to point at
@@ -752,7 +751,6 @@ namespace BECore {
         ClearMessage();
         make.name.clear();
         make.sprite.clear();
-        make.hasProblem = false;
         make.problem.clear();
         ListMakeKinds();
         make.open = true;
@@ -820,7 +818,6 @@ namespace BECore {
         make.isSound = !make.isContent && IsSoundMake(kind);
         make.isHeightMap = !make.isContent && kind == AssetMakeKind::HeightMap;
         make.isPicture = !make.isContent && !make.isSound && !make.isHeightMap;
-        make.hasChoices = content != nullptr && !content->of.empty();
         make.choices.clear();
         make.choice = 0;
         if (make.isSound) {
@@ -831,7 +828,7 @@ namespace BECore {
             make.path = content->suggested.empty() ? content->path : content->suggested;
             make.pathEditable = content->path.find('<') != String::npos;
         }
-        if (make.hasChoices) {
+        if (content != nullptr && !content->of.empty()) {
             make.choices.emplace_back(kNoChoice);
             for (const PoolString choice : content->of) {
                 make.choices.emplace_back(choice.ToStringView());
@@ -907,17 +904,14 @@ namespace BECore {
 
     void AssetBrowserPanelModel::ShowMakeProblem(String problem) {
         _view.make.problem = std::move(problem);
-        _view.make.hasProblem = true;
     }
 
     void AssetBrowserPanelModel::ShowProblem(String problem) {
         _view.change.problem = std::move(problem);
-        _view.change.hasProblem = true;
     }
 
     void AssetBrowserPanelModel::ShowMessage(String message) {
         _view.message = std::move(message);
-        _view.hasMessage = true;
     }
 
 }  // namespace BECore

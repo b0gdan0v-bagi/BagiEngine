@@ -107,7 +107,7 @@ namespace BECore {
 
     float ThemeEditorSlot::GetFooterHeight() const {
         const ThemeEditorPanelView& view = _model.GetView();
-        const size_t lines = view.hasPairs ? kPairTableLines + eastl::min(view.pairs.size(), kPairRows) : kNoPairsLines;
+        const size_t lines = !view.pairs.empty() ? kPairTableLines + eastl::min(view.pairs.size(), kPairRows) : kNoPairsLines;
         return static_cast<float>(lines) * ImGui::GetFrameHeightWithSpacing();
     }
 

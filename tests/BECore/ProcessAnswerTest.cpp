@@ -68,4 +68,8 @@ namespace BECore::Tests {
         EXPECT_EQ(line.find('\n'), String::npos);
     }
 
+    TEST(ProcessAnswerTest, TheErrorTailOfAProgramThatEndsLinesWithCrLfHoldsNoControl) {
+        EXPECT_EQ(ErrorTailLine("curl: (6)\r\nno such host\r\n"), "curl: (6)  no such host");
+    }
+
 }  // namespace BECore::Tests

@@ -15,22 +15,12 @@
 #include <Widgets/ArtGen/Sets/ArtGenSet.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
+#include <Widgets/PanelAssets/ViewText.h>
 #include <chrono>
 
 namespace BECore {
 
     namespace {
-
-        /// `2026-01-31 10:15` of an `ArtGenTimestamp`
-        String ShortDate(StringView date) {
-            constexpr size_t kMinutesEnd = 16;
-            constexpr size_t kTimeSeparator = 10;
-            String text(date.substr(0, kMinutesEnd));
-            if (text.size() > kTimeSeparator && text[kTimeSeparator] == 'T') {
-                text[kTimeSeparator] = ' ';
-            }
-            return text;
-        }
 
         /// The line of a done accept: what was written
         String AcceptedText(const ArtGenAcceptAnswer& answer, StringView name) {
@@ -181,14 +171,13 @@ namespace BECore {
             row.newMark = inbox.IsSeen(StringView(order.id)) ? "" : "new";
             row.subject = order.subject.empty() ? order.folder : order.subject;
             row.source = order.sourceTitle;
-            row.date = ShortDate(StringView(order.date));
+            row.date = MinuteOfTimestamp(StringView(order.date));
             row.kind = order.kind;
             row.count = order.variants.size();
             if (!order.madeFor.empty()) {
                 row.madeFor = Format("made for {}", order.madeFor);
             }
         }
-        _view.hasOrders = !_view.orders.empty();
         _view.countText = Format("{} orders", _view.orders.size());
 
         _view.remote.clear();
@@ -204,13 +193,11 @@ namespace BECore {
                 row.state = order.IsTaken() ? "on the way" : "not taken";
             }
         }
-        _view.hasRemote = !_view.remote.empty();
-        _view.empty = !_view.hasOrders && !_view.hasRemote;
+        _view.empty = _view.orders.empty() && _view.remote.empty();
         _view.notice = inbox.GetNotice();
         if (_view.notice.empty() && server != nullptr) {
             _view.notice = server->GetNotice();
         }
-        _view.hasNotice = !_view.notice.empty();
         RefreshPicked();
     }
 
@@ -232,16 +219,14 @@ namespace BECore {
             view.title.clear();
             view.details.clear();
             view.madeFor.clear();
-            view.hasMadeFor = false;
             StopSound();
             DropTiles();
             return;
         }
         SyncTiles(*order);
         view.title = order->subject.empty() ? order->folder : order->subject;
-        view.details = Format("{}, preset {}, {}", order->sourceTitle, order->preset, ShortDate(StringView(order->date)));
+        view.details = Format("{}, preset {}, {}", order->sourceTitle, order->preset, MinuteOfTimestamp(StringView(order->date)));
         view.madeFor = order->madeFor.empty() ? String() : Format("made for {}", order->madeFor);
-        view.hasMadeFor = !view.madeFor.empty();
         const auto chosenTiles = std::count_if(_tiles.begin(), _tiles.end(), [](const ArtInboxTile& tile) { return tile.chosen; });
         for (const ArtInboxTile& tile : _tiles) {
             if (tile.seed == _seed) {
@@ -376,7 +361,6 @@ namespace BECore {
 
     void ArtInboxPanelModel::SetMessage(String message, bool failed) {
         _view.picked.message = std::move(message);
-        _view.picked.hasMessage = !_view.picked.message.empty();
         _view.picked.failed = failed;
     }
 

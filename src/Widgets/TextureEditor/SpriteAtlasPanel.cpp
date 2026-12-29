@@ -5,7 +5,6 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Scene.h>
-#include <BECore/Scene/SceneManager.h>
 #include <Generated/SpriteAtlasPanel.gen.hpp>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/TextureEditor/SpriteAtlas.h>
@@ -16,8 +15,7 @@ namespace BECore {
 
         /// The sprites of the active scene that show these library entries show the new pixels from the next frame
         void ReloadInActiveScene(const Vector<PoolString>& sprites) {
-            SceneManager* scenes = CoreManager::FindSceneManager();
-            Scene* scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+            Scene* scene = CoreManager::FindActiveScene();
             if (scene == nullptr) {
                 return;
             }
@@ -58,7 +56,6 @@ namespace BECore {
             _shownStatusRevision = _statusRevision;
             view.status.assign(_status);
             view.statusError = _hasError;
-            view.hasStatus = _status[0] != '\0';
         }
     }
 

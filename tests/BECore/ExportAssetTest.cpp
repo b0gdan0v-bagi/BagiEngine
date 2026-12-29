@@ -421,7 +421,7 @@ namespace BECore::Tests {
     TEST_F(ExportAssetTest, AFrameWithNoNewLineAllocatesNothing) {
         WriteFile(_fixture.root / "config" / "Probe.xml", "<Probe path=\"assets/gone.png\"/>\n");
         ASSERT_NO_FATAL_FAILURE(Click(kExportButton));
-        ASSERT_TRUE(View().hasFindings);
+        ASSERT_FALSE(View().findings.empty());
         String lines;
         for (int i = 0; i < kManyLines; ++i) {
             lines += Format("{}: error: e\n", i);

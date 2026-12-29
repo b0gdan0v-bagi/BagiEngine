@@ -13,6 +13,6 @@
     </element>
     <element type="PanelText" id="status" bind="remote.status" wrap="true" visible="!remote.troubled"/>
     <element type="PanelText" id="trouble" bind="remote.status" wrap="true" style="Warning" visible="remote.troubled"/>
-    <element type="PanelText" id="error" bind="remote.error" wrap="true" style="Error" visible="remote.hasError"/>
+    <element type="PanelText" id="error" bind="remote.error" wrap="true" style="Error" visible="remote.error"/>
   </elements>
 </PanelAsset>

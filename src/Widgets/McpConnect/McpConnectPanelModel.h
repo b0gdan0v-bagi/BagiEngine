@@ -47,14 +47,12 @@ namespace BECore {
         BE_REFLECT_FIELD bool autostart = false;
         /// A failed save of the preference
         BE_REFLECT_FIELD String error;
-        BE_REFLECT_FIELD bool hasError = false;
         /// The combo's row, an index of `McpConnectAgent`; `agentItems` are the names
         BE_REFLECT_FIELD int32_t agent = 0;
         BE_REFLECT_FIELD Vector<String> agentItems;
         BE_REFLECT_FIELD String setupPreview;
         BE_REFLECT_FIELD String projectNote;
         BE_REFLECT_FIELD bool canCopySetup = false;
-        BE_REFLECT_FIELD bool hasRows = false;
         BE_REFLECT_FIELD Vector<McpConnectClientRow> rows;
     };
 

@@ -25,10 +25,7 @@ namespace BECore {
 
     void CleanPastedText(String& out, StringView text) {
         out.clear();
-        for (size_t pos = 0; pos < text.size();) {
-            const char32_t c = Utf8::DecodeNext(text, pos);
-            Utf8::Append(out, IsControl(c) ? U' ' : c);
-        }
+        Utf8::AppendOneLine(out, text);
     }
 
     void AgentAttachment::ChooseNode(StringView path) {

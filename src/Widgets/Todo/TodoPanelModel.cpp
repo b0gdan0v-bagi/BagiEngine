@@ -13,6 +13,7 @@
 #include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
+#include <Widgets/PanelAssets/ViewField.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <Widgets/Todo/TodoChangeSignal.h>
 #include <Widgets/Todo/TodoContext.h>
@@ -39,15 +40,6 @@ namespace BECore {
         constexpr StringView kEditedElsewhere = "Another editor asked to send the entry you are editing: discard it in the list, or clear the form.";
         constexpr StringView kMaybeSentBefore = "the store holds an entry with this id; it may be this one, sent before: look in the Entries tab";
         constexpr StringView kNoCliLogin = "No sign-in of todo.py was found: open Advanced and type the store's address, or run `todo.py login <address>` in a terminal.";
-
-        /// Copies @p value into @p field when it differs; true when it did
-        bool SetIf(String& field, const String& value) {
-            if (field == value) {
-                return false;
-            }
-            field = value;
-            return true;
-        }
 
         /// The context object as one `key: value` line each; the log's lines are indented under `log:`
         String FormatPreview(StringView json) {
@@ -281,7 +273,7 @@ namespace BECore {
 
         const bool formMoved = TakeFormChanges();
         TodoSession& session = TodoSession::GetInstance();
-        const bool addressMoved = SetIf(_seenLoginAddress, _view.loginAddress);
+        const bool addressMoved = SetIfChanged(_seenLoginAddress, _view.loginAddress);
         const bool listsMoved = _dirty || !_listsBuilt || session.GetVersion() != _seenSessionVersion || session.GetState() != _seenState || _outbox.GetVersion() != _seenOutboxVersion ||
                                 session.GetStatusText() != _seenStatusText || session.GetSignIn().GetVersion() != _seenSignInVersion || session.IsSignInRejected() != _seenRejected;
         if (listsMoved) {
@@ -295,15 +287,12 @@ namespace BECore {
         if (ContextKeyMoved()) {
             RebuildPreview();
         }
-        // A condition of the asset reads a bool, not whether a text is empty; the commands set formError in many places, so the flags follow it here
-        _view.hasFormError = !_view.formError.empty();
-        _view.hasTagHint = !_view.tagHint.empty();
     }
 
     bool TodoPanelModel::TakeFormChanges() {
-        bool changed = SetIf(_seenTitle, _view.title);
-        changed = SetIf(_seenBody, _view.body) || changed;
-        changed = SetIf(_seenTags, _view.tagsText) || changed;
+        bool changed = SetIfChanged(_seenTitle, _view.title);
+        changed = SetIfChanged(_seenBody, _view.body) || changed;
+        changed = SetIfChanged(_seenTags, _view.tagsText) || changed;
         if (_view.attachContext != _seenAttach) {
             _seenAttach = _view.attachContext;
             changed = true;
@@ -380,7 +369,6 @@ namespace BECore {
         _view.showSignIn = _seenState == TodoState::NoSignIn || _seenRejected;
         _view.canSend = _view.hasAreas && _outboxUsable;
         _view.notice = _notice;
-        _view.hasNotice = !_notice.empty();
 
         const String& status = _seenStatusText;
         switch (_seenState) {
@@ -432,7 +420,6 @@ namespace BECore {
         _view.signInRunning = running;
         _view.signInCode = flow.GetCode();
         _view.signInPage = flow.GetPage();
-        _view.hasSignInPage = !_view.signInPage.empty();
         // Only a run and a failure speak: a finished flow's line is the state line's "Signed in as", a cancelled one needs no sentence
         const bool speaks = running || flow.GetPhase() == TodoSignInPhase::Failed;
         _view.signInText = speaks ? flow.GetText() : String();
@@ -440,9 +427,8 @@ namespace BECore {
             _view.signInText += ' ';
             _view.signInText += _pageNote;
         }
-        _view.hasSignInText = !_view.signInText.empty();
         // The asset draws a line per style, so no text is the style no line is drawn for
-        _view.signInStyle = !_view.hasSignInText ? PanelTextStyle::Disabled : (running ? PanelTextStyle::Normal : PanelTextStyle::Error);
+        _view.signInStyle = _view.signInText.empty() ? PanelTextStyle::Disabled : (running ? PanelTextStyle::Normal : PanelTextStyle::Error);
         _view.canSignIn = !session.IsBusy() && (session.GetState() == TodoState::NoSignIn || session.IsSignInRejected());
     }
 

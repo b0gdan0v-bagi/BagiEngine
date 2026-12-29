@@ -177,7 +177,6 @@ namespace BECore {
 
     void TodoWorkersModel::ShowError(const String& sentence) {
         _view.errorText = sentence;
-        _view.hasError = true;
         _view.statusText = _readAtText;
     }
 
@@ -207,13 +206,11 @@ namespace BECore {
         for (const TodoWorker& worker : list.workers) {
             _view.rows.push_back(MakeRow(worker, list.recentMinutes));
         }
-        _view.hasRows = !_view.rows.empty();
-        _view.emptyText = String(_view.hasRows ? StringView() : kNoWorkers);
+        _view.emptyText = String(_view.rows.empty() ? kNoWorkers : StringView());
         _view.summaryText = SummaryText(list);
-        _view.hasStoreNote = !list.store.empty() && list.store != "ok";
-        _view.storeNote = _view.hasStoreNote ? (list.store == "off" ? String(kStoreOff) : Format("The store did not answer ({}): titles and progress are missing", list.store)) : String();
+        _view.storeNote =
+            !list.store.empty() && list.store != "ok" ? (list.store == "off" ? String(kStoreOff) : Format("The store did not answer ({}): titles and progress are missing", list.store)) : String();
         _view.errorText.clear();
-        _view.hasError = false;
         const LocalLogTime time = GetLocalLogTime();
         _readAtText = Format("Read at {:02}:{:02}:{:02}", time.tm.tm_hour, time.tm.tm_min, time.tm.tm_sec);
         _view.statusText = _readAtText;

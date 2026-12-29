@@ -31,7 +31,6 @@ namespace BECore {
 
         BE_REFLECT_FIELD Vector<ArtSourceRowView> rows;
         BE_REFLECT_FIELD String warning;  // of a default that is not ready
-        BE_REFLECT_FIELD bool hasWarning = false;
     };
 
     /**

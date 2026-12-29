@@ -4,7 +4,7 @@ The person's screen for connecting an agent to the editor's MCP server (`RemoteC
 
 | File | Role |
 |------|------|
-| `McpConnectSetup.{h,cpp}` | `McpConnectAgent` (key, label), `MakeMcpConnectSetup` (the text per agent), `kMcpConnectProjectNote`, `FormatMcpCallAge`; no ImGui, no server |
+| `McpConnectSetup.{h,cpp}` | `McpConnectAgent` (label), `MakeMcpConnectSetup` (the text per agent), `kMcpConnectProjectNote`, `FormatMcpCallAge`; no ImGui, no server |
 | `McpConnectHost.{h,cpp}` | `McpConnectHost`, the `McpServer*` that `ControlServerHost` (`src/Application/`) sets in `StartMcpServer` and clears in `StopMcpServer`, a generation counter that every `SetServer` bumps (a restarted server is a new generation), and the number of the last client name, carried from the server that goes to the next one: a name must not repeat in a run, since a revoke and the edit history (Revert) tell clients apart by it |
 | `McpTerminalEnvironment.{h,cpp}` | what a chat window gets from the host's server: `IssueMcpTerminalEnvironment` (the URL and the token of a new client `terminal-<n>`, and the generation of the server that issued it), `GetMcpServerState` (`{listening, generation}`) and `RevokeMcpTerminalClient`, which refuses any other prefix and a generation that is not the host's now; no ImGui |
 | `McpConnectPanelModel.{h,cpp}` | the model of the panel (source `mcp`, view `McpConnectPanelView`, rows `McpConnectClientRow`) and its test seam `McpConnectPanelServices`; no ImGui |

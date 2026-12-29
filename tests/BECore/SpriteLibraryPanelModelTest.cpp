@@ -664,7 +664,7 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(View().dropOpen);
         EXPECT_EQ(_library.GetAll().size(), 2U);
-        EXPECT_FALSE(View().hasDropMessage);
+        EXPECT_TRUE(View().dropMessage.empty());
     }
 
     TEST_F(SpriteLibraryPanelModelTest, AcceptClosesTheDialogAndShowsTheAnswerOfTheGeneratePanel) {
@@ -675,7 +675,7 @@ namespace BECore::Tests {
         _model->Update();
 
         EXPECT_FALSE(View().dropOpen);
-        EXPECT_TRUE(View().hasDropMessage);
+        EXPECT_FALSE(View().dropMessage.empty());
         EXPECT_TRUE(View().dropFailed) << "no Generate panel answers in this test";
         EXPECT_EQ(View().dropMessage, ArtGenDropResult{}.message);
     }
@@ -685,7 +685,7 @@ namespace BECore::Tests {
         EndFrame();
 
         EXPECT_FALSE(View().dropOpen);
-        EXPECT_TRUE(View().hasDropMessage);
+        EXPECT_FALSE(View().dropMessage.empty());
         EXPECT_TRUE(View().dropFailed);
         EXPECT_EQ(View().dropMessage, kArtGenSoundIsNotASprite);
         EXPECT_EQ(Entry("rook").texturePath, "assets/rook.png"_intern);
@@ -848,12 +848,12 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kSpriteLibraryAtlasName);
         _model->Update();
         EXPECT_EQ(Entry("rook").atlas->name, "pieces"_intern);
-        EXPECT_TRUE(View().atlas.hasStatus);
+        EXPECT_FALSE(View().atlas.status.empty());
         EXPECT_TRUE(View().atlas.statusError);
         EXPECT_FALSE(View().atlas.status.empty());
 
         SelectAndUpdate("queen");
-        EXPECT_FALSE(View().atlas.hasStatus) << "another sprite starts with no status";
+        EXPECT_TRUE(View().atlas.status.empty()) << "another sprite starts with no status";
     }
 
     TEST_F(SpriteLibraryPanelModelTest, TheSettingsFollowTheGroupsPackRecordWhenTheSelectionMovesToIt) {

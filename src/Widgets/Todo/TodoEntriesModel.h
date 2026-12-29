@@ -56,8 +56,7 @@ namespace BECore {
      * @brief What the Entries tab of `TodoPanel.xml` binds to: the filters, the list and the card of the selected entry
      *
      * `search`, `mine`, `status`, `areaFilter`, `tag` and `aboutHere` are written by the controls and read again in each `Update`; everything else is
-     * written by the model, and only when what it shows moved. The flags (`hasRows`, `hasCard`, ...) exist because a condition of the asset reads a bool,
-     * not whether a text is empty.
+     * written by the model, and only when what it shows moved.
      */
     struct TodoEntriesView {
         BE_CLASS(TodoEntriesView)
@@ -81,8 +80,6 @@ namespace BECore {
         BE_REFLECT_FIELD String countText;
         /// Why the list is empty; empty while there are rows
         BE_REFLECT_FIELD String emptyText;
-        BE_REFLECT_FIELD bool hasRows = false;
-        BE_REFLECT_FIELD bool hasAbout = false;
         /// What `aboutHere` matches: `node <path>`, `asset <path>` or both; empty when neither is known
         BE_REFLECT_FIELD String aboutText;
 
@@ -99,20 +96,15 @@ namespace BECore {
         BE_REFLECT_FIELD bool hasContext = false;
         BE_REFLECT_FIELD Vector<TodoLinkRow> blockedBy;
         BE_REFLECT_FIELD Vector<TodoLinkRow> blocks;
-        BE_REFLECT_FIELD bool hasBlockedBy = false;
-        BE_REFLECT_FIELD bool hasBlocks = false;
         /// Newest first
         BE_REFLECT_FIELD Vector<TodoHistoryRow> history;
         /// While the history loads, or why it is not available; empty when the rows are the answer
         BE_REFLECT_FIELD String historyText;
-        BE_REFLECT_FIELD bool hasHistoryText = false;
         /// The selected entry left the list (the store closed or deleted it); empty otherwise
         BE_REFLECT_FIELD String goneText;
-        BE_REFLECT_FIELD bool hasGone = false;
         BE_REFLECT_FIELD bool canOpenDashboard = false;
         /// A page that could not be opened, until the next command
         BE_REFLECT_FIELD String notice;
-        BE_REFLECT_FIELD bool hasNotice = false;
     };
 
     /**

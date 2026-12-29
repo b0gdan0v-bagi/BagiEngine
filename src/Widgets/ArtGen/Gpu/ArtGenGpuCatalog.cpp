@@ -2,6 +2,7 @@
 
 #include <BECore/Control/ControlParams.h>
 #include <BECore/File/File.h>
+#include <BECore/Text/Utf8.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenFileText.h>
 
@@ -65,7 +66,7 @@ namespace BECore {
                 return std::unexpected(Format("'{}' cannot be read: {}", file.Filename().View(), read.error()));
             }
             text = std::move(*read);
-            if (const auto parsed = tape.Parse(WithoutUtf8Bom(StringView(text))); !parsed) {
+            if (const auto parsed = tape.Parse(Utf8::WithoutByteOrderMark(StringView(text))); !parsed) {
                 return std::unexpected(Format("'{}' is no JSON: {} at offset {}", file.Filename().View(), parsed.error().message, parsed.error().offset));
             }
             const JsonView root(tape, 0);

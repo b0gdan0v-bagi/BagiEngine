@@ -10,15 +10,15 @@
         <element type="PanelText" id="unsaved" text="(unsaved changes)" style="Warning" visible="sprites.dirty"/>
       </elements>
     </element>
-    <element type="PanelText" id="saveError" bind="sprites.saveError" style="Error" wrap="true" visible="sprites.hasSaveError"/>
+    <element type="PanelText" id="saveError" bind="sprites.saveError" style="Error" wrap="true" visible="sprites.saveError"/>
     <element type="PanelRow" id="diskRow" visible="sprites.changedOnDisk">
       <elements>
         <element type="PanelButton" id="reloadLibrary" icon="refresh-cw" text="Reload" command="spriteLibrary.reloadLibrary" tooltip="Read the sprite library from its file again; the unsaved sprite edits are dropped"/>
         <element type="PanelButton" id="saveOverDisk" icon="save" text="Save over" command="spriteLibrary.saveOverDisk" tooltip="Write the sprite library over what its file holds now"/>
       </elements>
     </element>
-    <element type="PanelText" id="dropAnswer" bind="sprites.dropMessage" style="Success" wrap="true" visible="sprites.hasDropMessage and !sprites.dropFailed"/>
-    <element type="PanelText" id="dropError" bind="sprites.dropMessage" style="Error" wrap="true" visible="sprites.hasDropMessage and sprites.dropFailed"/>
+    <element type="PanelText" id="dropAnswer" bind="sprites.dropMessage" style="Success" wrap="true" visible="sprites.dropMessage and !sprites.dropFailed"/>
+    <element type="PanelText" id="dropError" bind="sprites.dropMessage" style="Error" wrap="true" visible="sprites.dropMessage and sprites.dropFailed"/>
     <element type="PanelSeparator" id="saveLine"/>
     <element type="PanelChild" id="list" height="13" border="true">
       <elements>
@@ -179,8 +179,8 @@
             <element type="PanelButton" id="unpack" icon="package-open" text="Unpack" command="spriteLibrary.unpack" enableWhen="sprites.atlas.canUnpack" tooltip="Point the packed sprites back at their own files; the atlas file stays on disk"/>
           </elements>
         </element>
-        <element type="PanelText" id="atlasStatus" bind="sprites.atlas.status" wrap="true" visible="sprites.atlas.hasStatus and !sprites.atlas.statusError"/>
-        <element type="PanelText" id="atlasError" bind="sprites.atlas.status" style="Error" wrap="true" visible="sprites.atlas.hasStatus and sprites.atlas.statusError"/>
+        <element type="PanelText" id="atlasStatus" bind="sprites.atlas.status" wrap="true" visible="sprites.atlas.status and !sprites.atlas.statusError"/>
+        <element type="PanelText" id="atlasError" bind="sprites.atlas.status" style="Error" wrap="true" visible="sprites.atlas.status and sprites.atlas.statusError"/>
       </elements>
     </element>
     <element type="PanelSeparator" id="atlasLine" visible="sprites.hasSelection"/>

@@ -143,9 +143,9 @@ namespace BECore {
         const ArtGenProvider* row = session.FindProvider(kArtGenGpuProvider);
         if (!view.chosen || client == nullptr || row == nullptr) {
             view.needsSignIn = false;
-            view.hasNote = false;
-            view.hasNotice = false;
-            view.hasError = false;
+            view.note.clear();
+            view.notice.clear();
+            view.error.clear();
             run.generateTip = "Ask the service for the images with the form as it is, saved or not (with no service yet the request waits for one)";
             run.gatedText = "Generate is off: the preset's provider is not ready (the line at the top says why)";
             return;
@@ -181,13 +181,14 @@ namespace BECore {
                     break;
             }
         }
-        view.note = client->GetMachineNote();
-        view.hasNote = view.signedIn && !view.note.empty();
+        if (view.signedIn) {
+            view.note = client->GetMachineNote();
+        } else {
+            view.note.clear();
+        }
         // Why the sign-in on disk is not used, else the trouble of the last request
         view.notice = !view.signedIn ? row->reason : (client->GetNotice().empty() ? client->GetStoreNotice() : client->GetNotice());
-        view.hasNotice = !view.notice.empty();
         view.error = _signInError;
-        view.hasError = !_signInError.empty();
         run.generateTip = "Order the images from My GPU machine with the form as it is, saved or not";
         run.gatedText = Format("Generate is off: {}", row->reason);
     }

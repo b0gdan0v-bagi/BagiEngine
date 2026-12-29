@@ -117,7 +117,7 @@ namespace BECore::Tests {
         ASSERT_EQ(View().devices.size(), 2u);
         EXPECT_TRUE(View().devices[0].canRun);
         EXPECT_FALSE(View().devices[1].canRun);
-        EXPECT_FALSE(View().hasDeviceNote) << View().deviceNote.c_str();
+        EXPECT_TRUE(View().deviceNote.empty()) << View().deviceNote.c_str();
 
         Run(EditorCommandIds::kExportRunOnDevice, "R5CX");
         ASSERT_EQ(_fixture.launcher.deviceStarts, 1);
@@ -159,7 +159,7 @@ namespace BECore::Tests {
 
         Run(EditorCommandIds::kExportRunOnDevice);
         EXPECT_FALSE(View().hasDeviceScreenshot);
-        EXPECT_FALSE(View().hasDeviceSummary);
+        EXPECT_TRUE(View().deviceSummary.empty());
     }
 
     TEST_F(ExportDevicePanelTest, TheJobOfARunOnADeviceCarriesItsReportAndCancels) {

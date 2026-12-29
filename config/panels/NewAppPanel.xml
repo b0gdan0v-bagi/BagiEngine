@@ -19,7 +19,7 @@
           </elements>
         </element>
         <element type="PanelCheckbox" id="openAfter" bind="newApp.openAfter" text="Open after creating" tooltip="Open the project in a new window of this program"/>
-        <element type="PanelText" id="error" bind="newApp.error" style="Error" wrap="true" visible="newApp.hasError"/>
+        <element type="PanelText" id="error" bind="newApp.error" style="Error" wrap="true" visible="newApp.error"/>
         <element type="PanelRow" id="buttons">
           <elements>
             <element type="PanelButton" id="create" text="Create" command="project.new.create" enableWhen="newApp.canCreate"/>

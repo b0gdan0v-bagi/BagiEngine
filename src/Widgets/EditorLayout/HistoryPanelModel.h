@@ -55,12 +55,8 @@ namespace BECore {
     struct HistoryPanelView {
         BE_CLASS(HistoryPanelView)
 
-        /// The target names a document
-        BE_REFLECT_FIELD bool hasDocument = false;
         /// The line that says whose steps these are, empty without a document
         BE_REFLECT_FIELD String document;
-        /// The history holds a step
-        BE_REFLECT_FIELD bool hasRows = false;
         /// Oldest first, empty without a step
         BE_REFLECT_FIELD Vector<HistoryRow> rows;
 
@@ -69,21 +65,17 @@ namespace BECore {
         BE_REFLECT_FIELD String filesOff;
         /// The last point was not made, or lacks entries that cannot be read; empty otherwise
         BE_REFLECT_FIELD String captureProblem;
-        BE_REFLECT_FIELD bool hasCaptureProblem = false;
-        BE_REFLECT_FIELD bool hasPoints = false;
         BE_REFLECT_FIELD Vector<HistoryPointRow> points;
         /// Why no point can be restored now, empty while one can
         BE_REFLECT_FIELD String blocked;
         BE_REFLECT_FIELD bool isBlocked = false;
         /// What the last restore did, or why one was not asked about
         BE_REFLECT_FIELD String outcome;
-        BE_REFLECT_FIELD bool hasOutcome = false;
 
         /// The restore question is open
         BE_REFLECT_FIELD bool asking = false;
         BE_REFLECT_FIELD String question;
         BE_REFLECT_FIELD Vector<HistoryFileRow> changes;
-        BE_REFLECT_FIELD bool hasChanges = false;
         /// Why the asked restore is refused
         BE_REFLECT_FIELD String refusal;
         BE_REFLECT_FIELD bool isRefused = false;

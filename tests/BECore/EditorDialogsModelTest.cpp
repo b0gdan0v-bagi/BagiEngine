@@ -70,14 +70,14 @@ namespace BECore::Tests {
     TEST_F(EditorDialogsModelTest, TheSaveLayoutCommandOpensTheDialogWithAnEmptyNameAndNoError) {
         View().layoutName = "left over";
         View().error = "old";
-        View().hasError = true;
+        View().error = "stale";
 
         ASSERT_NO_FATAL_FAILURE(OpenDialog());
 
         EXPECT_TRUE(View().layoutName.empty());
-        EXPECT_FALSE(View().hasError);
+        EXPECT_TRUE(View().error.empty());
         EXPECT_FALSE(View().canSave);
-        EXPECT_FALSE(View().hasWarning) << "an empty name is not a mistake yet";
+        EXPECT_TRUE(View().warning.empty()) << "an empty name is not a mistake yet";
         EXPECT_FALSE(View().noFolder);
     }
 
@@ -87,7 +87,7 @@ namespace BECore::Tests {
         Type(kBadName);
 
         EXPECT_FALSE(View().canSave);
-        EXPECT_TRUE(View().hasWarning);
+        EXPECT_FALSE(View().warning.empty());
         EXPECT_TRUE(Command(EditorCommandIds::kLayoutsSaveDialogSave));
         EXPECT_TRUE(View().saveLayoutOpen);
         EXPECT_TRUE(_host->layouts->List().empty());
@@ -110,7 +110,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(OpenDialog());
         Type(kName);
         EXPECT_TRUE(View().exists);
-        EXPECT_TRUE(View().hasWarning);
+        EXPECT_FALSE(View().warning.empty());
 
         EXPECT_TRUE(Command(EditorCommandIds::kLayoutsSaveDialogEnter));
         EXPECT_TRUE(View().saveLayoutOpen) << "Enter never replaces a layout";
@@ -149,14 +149,14 @@ namespace BECore::Tests {
         EXPECT_TRUE(Command(EditorCommandIds::kLayoutsSaveDialogSave));
 
         EXPECT_TRUE(View().saveLayoutOpen);
-        EXPECT_TRUE(View().hasError);
+        EXPECT_FALSE(View().error.empty());
         EXPECT_FALSE(View().error.empty());
 
         // A second try with a good name goes through and drops the sentence
         Type(kName);
         EXPECT_TRUE(Command(EditorCommandIds::kLayoutsSaveDialogSave));
         EXPECT_FALSE(View().saveLayoutOpen);
-        EXPECT_FALSE(View().hasError);
+        EXPECT_TRUE(View().error.empty());
     }
 
     TEST_F(EditorDialogsModelTest, CancelClosesTheDialogAndSavesNothing) {

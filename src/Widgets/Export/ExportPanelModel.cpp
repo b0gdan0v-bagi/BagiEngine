@@ -966,7 +966,6 @@ namespace BECore {
             row.style = PanelTextStyle::Warning;
         }
         _view.checked = true;
-        _view.hasFindings = !_view.findings.empty();
         _view.checkSummary = SummaryOf(check, total - shown);
     }
 

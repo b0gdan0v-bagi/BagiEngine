@@ -104,7 +104,7 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kProjectSendStart);
 
         EXPECT_EQ(View().name, "Dogs");
-        EXPECT_FALSE(View().hasUnsaved);
+        EXPECT_TRUE(View().unsaved.empty());
         ASSERT_EQ(_send->started.size(), 1u) << View().status.c_str();
         EXPECT_EQ(_send->started[0][2], Format("--project={}", dogs.View()));
     }
@@ -131,7 +131,7 @@ namespace BECore::Tests {
 
         Run(EditorCommandIds::kProjectSendClose);
         Run(EditorCommandIds::kProjectSend);
-        EXPECT_FALSE(View().hasSent) << "a result that was seen does not come back";
+        EXPECT_TRUE(View().sent.empty()) << "a result that was seen does not come back";
     }
 
     TEST_F(SendProjectPanelTest, AFailedSendSaysWhyAndACancelledOneSaysSo) {
@@ -141,7 +141,7 @@ namespace BECore::Tests {
         _model.Update();
         EXPECT_FALSE(View().busy);
         EXPECT_NE(View().status.find("not signed in"), String::npos) << View().status.c_str();
-        EXPECT_FALSE(View().hasSent);
+        EXPECT_TRUE(View().sent.empty());
 
         Run(EditorCommandIds::kProjectSendStart);
         Run(EditorCommandIds::kProjectSendCancel);
@@ -167,12 +167,12 @@ namespace BECore::Tests {
 
         Run(EditorCommandIds::kProjectSend);
         Listed(7, "2026-11-30T10:00:00Z");
-        EXPECT_FALSE(View().hasWarning) << View().warning.c_str();
+        EXPECT_TRUE(View().warning.empty()) << View().warning.c_str();
 
         Run(EditorCommandIds::kProjectSend);
         _list->answer = BagiCiAnswer{2, {}, "offline"};
         _model.Update();
-        EXPECT_FALSE(View().hasWarning);
+        EXPECT_TRUE(View().warning.empty());
     }
 
     TEST_F(SendProjectPanelTest, WithoutTheProgramNothingStarts) {

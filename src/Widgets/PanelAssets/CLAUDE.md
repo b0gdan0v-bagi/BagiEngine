@@ -38,6 +38,8 @@ The editor half of "panels as data": it draws a `PanelAsset` (`config/panels/<Na
 
 **A panel the host does not offer** (`EditorHost.h` refuses its `command`) stays closed, makes no model and no window, and its command does nothing.
 
+**View fields.** A model writes a field it reads again every frame with `SetIfChanged` (`ViewField.h`). A condition reads whether a text or a list is empty, so an asset binds the field itself and a view adds no `hasX` twin of it (`BECore/Widgets/PanelAssets/CLAUDE.md`, "Bindings and conditions"); `ViewText.h` holds the texts several lists show (`MinuteOfTimestamp`).
+
 **Editor host.** A model that needs the layout widget's per-user state asks `EditorLayoutHostRegistry` for the `IEditorLayoutHost` in each call and never holds it.
 
 **A write from outside wins over an active field.** ImGui keeps its own copy of the text of the field with the keyboard and writes it back over the bound value, which would undo an `editor_panel_set` of a field that took the focus as its popup opened: the control tells the panel (`IPanelControl::OnOutsideWrite`) and the field reads the model again. A model's own change of a bound text does not: a field may hold a typed text its model takes only on leaving.

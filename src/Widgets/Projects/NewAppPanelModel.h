@@ -61,7 +61,6 @@ namespace BECore {
         BE_REFLECT_FIELD bool canCreate = false;
         /// Why the last Create or Choose did nothing
         BE_REFLECT_FIELD String error;
-        BE_REFLECT_FIELD bool hasError = false;
         /// The `open` of the popup that says why File > Open project... did nothing, and its text
         BE_REFLECT_FIELD bool openFailed = false;
         BE_REFLECT_FIELD String openError;
