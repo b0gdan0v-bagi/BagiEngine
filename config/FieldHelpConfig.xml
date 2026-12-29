@@ -15,7 +15,7 @@
     <item component="AnimatorComponent" field="rootNode" text="The node of the model root motion takes; empty is the topmost joint of the skin." />
     <item component="AnimatorComponent" field="speed" text="Clip seconds per second of the base clip; 0 stands still." />
     <item component="AudioSourceComponent" field="bus" text="The bus the sound plays on; each bus has its own volume and mute under the master ones." />
-    <item component="AudioSourceComponent" field="clip" text="The sound file to play (.wav or .ogg)." />
+    <item component="AudioSourceComponent" field="clip" text="The sound file to play (.wav, .ogg or .flac)." />
     <item component="AudioSourceComponent" field="playAction" text="An action of this name plays the clip; empty means none." />
     <item component="AudioSourceComponent" field="playOnStart" text="Plays the clip at the first update of its scene as the active one." />
     <item component="AudioSourceComponent" field="volume" text="The volume of this source: 0 is silent, 1 is full." />
