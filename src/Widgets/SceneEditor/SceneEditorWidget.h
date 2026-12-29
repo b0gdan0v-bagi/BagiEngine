@@ -165,12 +165,14 @@ namespace BECore {
         /// target (EditorUndoRegistry)
         void StepEditHistory(bool redo);
 
+        /// Takes back what an open drag of the viewport has written, so that the steps meet what they were recorded over
+        void OnSceneEditApplying(const SceneEditApplyingEvent& event);
+
         /**
          * @brief Answers an undo or a redo: the canvas rects that now differ from the saved scene wait for the node files again, and the node the step was on is selected and revealed
          *
          * The window is not brought to the front. After a change of the tree no kept pointer of a node or an element is used again.
          */
-        void OnSceneEditApplying(const SceneEditApplyingEvent& event);
         void OnSceneEditApplied(const SceneEditAppliedEvent& event);
 
         /**
