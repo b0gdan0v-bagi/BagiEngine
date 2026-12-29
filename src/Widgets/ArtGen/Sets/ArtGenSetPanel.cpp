@@ -7,6 +7,7 @@
 #include <Widgets/ArtGen/ArtGenDrag.h>
 #include <Widgets/ArtGen/ArtGenPresetForm.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
+#include <Widgets/ArtGen/ArtGenTiles.h>
 #include <Widgets/ArtGen/Gpu/ArtGenGpuStage.h>
 #include <Widgets/ArtGen/Reference/ArtGenReference.h>
 #include <Widgets/ArtGen/Reference/ArtGenReferencePanel.h>
@@ -50,8 +51,6 @@ namespace BECore {
         constexpr float kRowsMinLines = 12.0f;
         // The frame line of an image set under the footer's buttons wraps to about this many lines
         constexpr float kFrameLineCount = 2.0f;
-        // Squares behind a thumbnail, so a transparent background (a cut-out sprite) shows as transparent
-        constexpr float kCheckerCell = 10.0f;
         constexpr size_t kLabelSize = 160;
         constexpr size_t kMoreSize = 32;
         constexpr size_t kWeightSize = 32;
@@ -228,17 +227,6 @@ namespace BECore {
         }
 
     }  // namespace
-
-    void DrawArtGenChecker(ImDrawList* drawList, ImVec2 origin, float size, ImU32 light, ImU32 dark) {
-        drawList->AddRectFilled(origin, ImVec2(origin.x + size, origin.y + size), light);
-        const int cells = static_cast<int>(size / kCheckerCell);
-        for (int y = 0; y < cells; ++y) {
-            for (int x = (y % 2); x < cells; x += 2) {
-                const ImVec2 min(origin.x + static_cast<float>(x) * kCheckerCell, origin.y + static_cast<float>(y) * kCheckerCell);
-                drawList->AddRectFilled(min, ImVec2(min.x + kCheckerCell, min.y + kCheckerCell), dark);
-            }
-        }
-    }
 
     const char* ArtGenVerdictIcon(ArtGenVerdictKind kind) {
         switch (kind) {
@@ -989,19 +977,14 @@ namespace BECore {
 
         ImDrawList* drawList = ImGui::GetWindowDrawList();
         const ImVec2 corner(origin.x + kThumbnailSize, origin.y + kThumbnailSize);
-        if (pictureLoaded) {
-            const auto id = static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(texture->GetNativeHandle()));
-            DrawArtGenChecker(drawList, origin, kThumbnailSize, ImGui::GetColorU32(palette.panelBg), ImGui::GetColorU32(palette.frameBg));
-            drawList->AddImage(id, origin, corner);
-        } else {
-            drawList->AddRectFilled(origin, corner, ImGui::GetColorU32(palette.frameBg));
+        if (!DrawArtGenPicture(drawList, origin, kThumbnailSize, texture)) {
             const char* icon = missing ? ICON_LC_IMAGE_OFF : (image ? ICON_LC_LOADER : IconOfSetKind(StringView(variant.kind)));
             const ImVec2 iconSize = ImGui::CalcTextSize(icon);
             const ImVec2 at(origin.x + (kThumbnailSize - iconSize.x) * 0.5f, origin.y + (kThumbnailSize - iconSize.y) * 0.5f);
             drawList->AddText(at, ImGui::GetColorU32(missing ? palette.warning : palette.textDisabled), icon);
         }
         if (job.pick && *job.pick == variant.seed) {
-            drawList->AddRect(origin, corner, ImGui::GetColorU32(palette.accent), 0.0f, 0, kSelectedBorder);
+            DrawArtGenPickFrame(drawList, origin, ImVec2(kThumbnailSize, kThumbnailSize));
         }
 
         if (offerReference && ImGui::IsMouseHoveringRect(origin, corner)) {

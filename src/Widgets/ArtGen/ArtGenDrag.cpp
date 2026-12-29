@@ -2,7 +2,7 @@
 #include <BECore/Renderer/ITexture.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenDrag.h>
-#include <Widgets/ArtGen/Sets/ArtGenSetPanel.h>
+#include <Widgets/ArtGen/ArtGenTiles.h>
 #include <Widgets/ImGuiTheme.h>
 #include <imgui.h>
 

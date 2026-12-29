@@ -3,7 +3,7 @@
 #include <Widgets/ArtGen/ArtGenDrag.h>
 #include <Widgets/ArtGen/ArtGenPanelModel.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
-#include <Widgets/ArtGen/Inbox/ArtInboxWaveform.h>
+#include <Widgets/ArtGen/ArtGenTiles.h>
 #include <Widgets/ArtGen/Reference/ArtGenReferencePanel.h>
 #include <Widgets/ArtGen/Sets/ArtGenSetPanel.h>
 #include <Widgets/EditorLayout/EditorControls.h>
@@ -24,8 +24,6 @@ namespace BECore {
         constexpr StringView kModelsSlotName = "artgenModels";
         constexpr StringView kSetTabSlotName = "artgenSetTab";
         constexpr const char* kDiceTip = "Use this seed for the next Generate (with another subject, a close picture)";
-        constexpr float kWaveformWidth = 220.0f;
-        constexpr float kWaveformHeight = 40.0f;
 
         constexpr size_t kChoiceTextSize = 160;
         constexpr size_t kInputTextSize = 512;
@@ -69,17 +67,10 @@ namespace BECore {
             }
             ImGui::EndDisabled();
             ImGui::SameLine();
-            const ImVec2 origin = ImGui::GetCursorScreenPos();
-            if (ImGui::InvisibleButton("##wave", ImVec2(kWaveformWidth, kWaveformHeight))) {
+            if (DrawArtGenWaveRow(row.waveform, playing, selected == variant.seed)) {
                 _model.NotePick(variant.seed);
             }
             ItemTooltip("Click to pick it for Accept");
-            ImDrawList* drawList = ImGui::GetWindowDrawList();
-            const ImU32 waveColor = ImGui::GetColorU32(playing ? palette.accent : palette.text);
-            DrawArtGenWaveform(drawList, origin, ImVec2(kWaveformWidth, kWaveformHeight), row.waveform, ImGui::GetColorU32(palette.frameBg), waveColor);
-            if (selected == variant.seed) {
-                drawList->AddRect(origin, ImVec2(origin.x + kWaveformWidth, origin.y + kWaveformHeight), ImGui::GetColorU32(palette.accent), 0.0f, 0, kSelectedBorder);
-            }
             ImGui::SameLine();
             ImGui::BeginGroup();
             {
@@ -137,20 +128,13 @@ namespace BECore {
                 DrawArtGenVariantDragSource([&] { return MakeArtGenDragPayload(ArtGenDragKind::Image, variant.seed, {}, {}, SuggestedArtGenSpriteName({}, StringView(run.subject))); }, texture);
             }
             ImDrawList* drawList = ImGui::GetWindowDrawList();
-            const ImVec2 corner(origin.x + kThumbnailSize, origin.y + kThumbnailSize);
+            DrawArtGenPicture(drawList, origin, kThumbnailSize, variant.IsAudio() ? nullptr : texture);
             if (variant.IsAudio()) {
-                drawList->AddRectFilled(origin, corner, ImGui::GetColorU32(palette.frameBg));
                 const ImVec2 iconSize = ImGui::CalcTextSize(ICON_LC_AUDIO_LINES);
                 drawList->AddText(ImVec2(origin.x + (kThumbnailSize - iconSize.x) * 0.5f, origin.y + (kThumbnailSize - iconSize.y) * 0.5f), ImGui::GetColorU32(palette.accent), ICON_LC_AUDIO_LINES);
-            } else if (loaded) {
-                const auto id = static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(texture->GetNativeHandle()));
-                DrawArtGenChecker(drawList, origin, kThumbnailSize, ImGui::GetColorU32(palette.panelBg), ImGui::GetColorU32(palette.frameBg));
-                drawList->AddImage(id, origin, corner);
-            } else {
-                drawList->AddRectFilled(origin, corner, ImGui::GetColorU32(palette.frameBg));
             }
             if (selected == variant.seed) {
-                drawList->AddRect(origin, corner, ImGui::GetColorU32(palette.accent), 0.0f, 0, kSelectedBorder);
+                DrawArtGenPickFrame(drawList, origin, ImVec2(kThumbnailSize, kThumbnailSize));
             }
             if (loaded && i < _model._verdicts.size()) {
                 DrawArtGenVerdictMark(drawList, origin, kThumbnailSize, _model._verdicts[i]);
