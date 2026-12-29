@@ -4,20 +4,19 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
-#include <Widgets/ArtGen/ArtGenFileText.h>
 #include <Widgets/ArtGen/Sets/ArtGenSetStore.h>
+#include <Widgets/EditorLayout/UserFile.h>
 
 namespace BECore {
 
     namespace {
 
-        constexpr StringView kStateFile = "inbox.json";
-        constexpr StringView kBadSuffix = ".bad";
+        constexpr StringView kStateLockFile = "inbox.json.lock";
         constexpr size_t kMaxStateBytes = 8 * 1024 * 1024;
         constexpr int kStateIndent = 2;
 
         Path StatePath(const Path& appRoot) {
-            return appRoot / kArtGenOutFolder / kStateFile;
+            return appRoot / kArtGenOutFolder / ArtInboxState::kFileName;
         }
 
         void ReadSeeds(JsonView list, Vector<int64_t>& seeds) {
@@ -96,20 +95,25 @@ namespace BECore {
         }
     }
 
-    ArtInboxState ArtInboxState::Load(const Path& appRoot) {
+    std::expected<ArtInboxState, String> ArtInboxState::Load(const Path& appRoot, String& notice) {
+        notice.clear();
         ArtInboxState state;
         const Path path = StatePath(appRoot);
-        if (!GetFileInfo(path.View())) {
+        const UserFileRead read = ReadUserFile(path, kMaxStateBytes);
+        if (read.state == UserFileState::Absent) {
             return state;
         }
-        const auto text = ReadTextFile(path.View(), kMaxStateBytes);
+        if (read.state == UserFileState::Unreadable) {
+            return std::unexpected(Format("{} cannot be read, so it is left as it is", ArtInboxState::kFileName));
+        }
         JsonTape tape;
-        const bool parsed = text && tape.Parse(WithoutUtf8Bom(StringView(*text))).has_value();
-        if (!parsed || !JsonView(tape, 0).IsObject()) {
-            LOG_WARNING("Art inbox: '{}' does not read, moved to '{}{}'", path.View(), path.View(), kBadSuffix);
-            if (const auto moved = RenameFile(path.View(), Format("{}{}", path.View(), kBadSuffix)); !moved) {
-                LOG_WARNING("Art inbox: {}", moved.error());
+        if (read.state == UserFileState::Broken || !tape.Parse(StringView(read.text)) || !JsonView(tape, 0).IsObject()) {
+            const auto target = MoveUserFileAside(path);
+            if (!target) {
+                return std::unexpected(Format("{} does not read: {}", kFileName, target.error()));
             }
+            LOG_WARNING("Art inbox: '{}' does not read; kept as '{}'", path.View(), target->View());
+            notice = Format("{} did not read; it was kept as {}", kFileName, PathFilename(target->View()));
             return state;
         }
         const JsonView root(tape, 0);
@@ -133,6 +137,14 @@ namespace BECore {
     }
 
     std::expected<void, String> ArtInboxState::Save(const Path& appRoot) const {
+        return WriteFileAtomically(StatePath(appRoot).View(), StringView(ToText()));
+    }
+
+    Path ArtInboxState::LockFileOf(const Path& appRoot) {
+        return appRoot / kArtGenOutFolder / kStateLockFile;
+    }
+
+    String ArtInboxState::ToText() const {
         Vector<String> ids;
         ids.reserve(_marks.size());
         for (const auto& [id, mark] : _marks) {
@@ -178,7 +190,7 @@ namespace BECore {
         writer.EndObject();
         writer.EndObject();
         text += '\n';
-        return WriteFileAtomically(StatePath(appRoot).View(), StringView(text));
+        return text;
     }
 
     const ArtInboxMark* ArtInboxState::Find(StringView id) const {

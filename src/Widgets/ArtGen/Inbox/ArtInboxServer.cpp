@@ -178,7 +178,8 @@ namespace BECore {
     }
 
     Optional<ArtGenGpuClock::time_point> ArtInboxServer::GetNextRequestTime() const {
-        if (_asked != ArtInboxAsked::Nothing || !_login || _refusedToken || _root.empty()) {
+        // With no state read, nothing says which orders are fetched already
+        if (_asked != ArtInboxAsked::Nothing || !_login || _refusedToken || _root.empty() || !_inbox.IsRead()) {
             return std::nullopt;
         }
         if (!_current.empty() || _listWanted || !_sync.empty() || NextOrder() != nullptr) {
