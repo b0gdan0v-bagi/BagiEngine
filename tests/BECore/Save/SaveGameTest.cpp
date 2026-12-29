@@ -559,6 +559,19 @@ namespace BECore::Tests {
         EXPECT_FALSE(PathExists(_saves / "kept.save.tmp"));
     }
 
+    TEST_F(SaveGameTest, AStateTheReaderWouldRefuseIsNotWritten) {
+        ASSERT_TRUE(Service().Save("kept", kSchema, MakeState()).has_value());
+
+        GameState tooLong = MakeState();
+        tooLong.items.resize(ReaderLimits::kMaxArrayElements + 1);
+        ExpectFailure(Service().Save("kept", kSchema, tooLong), SaveErrorKind::WriteFailed);
+
+        GameState loaded;
+        ASSERT_TRUE(Service().Load("kept", kSchema, loaded).has_value());
+        ExpectSameState(MakeState(), loaded);
+        EXPECT_FALSE(PathExists(_saves / "kept.save.tmp"));
+    }
+
     TEST_F(SaveGameTest, MissingSlotIsNotFound) {
         GameState state = MakeUntouchedState();
         ExpectFailure(Service().Load("nothing", kSchema, state), SaveErrorKind::NotFound);
