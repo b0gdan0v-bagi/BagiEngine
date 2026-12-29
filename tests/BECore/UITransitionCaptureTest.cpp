@@ -6,6 +6,7 @@
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/MachineProbes.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
@@ -101,16 +102,22 @@ namespace BECore::Tests {
 
         void SetUp() override {
             CoreManager::GetTime().Reset();
+            if (!HasDummyVideoDriver()) {
+                GTEST_SKIP() << kNoDummyVideoDriverSkip;
+            }
+            if (!HasSoftwareRenderDriver()) {
+                GTEST_SKIP() << kNoSoftwareRenderDriverSkip;
+            }
             window = New<SDLMainWindow>();
             window->SetHeadless(true);
             if (!window->Initialize(kWindowConfig)) {
                 window.Reset();
-                GTEST_SKIP() << "no headless window: " << SDL_GetError();
+                FAIL() << "no headless window: " << SDL_GetError();
             }
             renderer = New<SDLRendererBackend>();
             if (!renderer->Initialize(*window)) {
                 renderer.Reset();
-                GTEST_SKIP() << "no software renderer: " << SDL_GetError();
+                FAIL() << "no software renderer: " << SDL_GetError();
             }
             CoreManager::GetRendererManager().SetRenderer(renderer);
 
