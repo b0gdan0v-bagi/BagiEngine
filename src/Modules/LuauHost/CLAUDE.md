@@ -4,6 +4,8 @@ The one code that includes a header of the vendored Luau (`src/Modules/Luau`). I
 
 `LuauVm` owns one state over a borrowed host: `Run(chunk, source)`, `CallGlobal(name)`, `SetGlobal(name, handle)` (how C++ gives a script an object it attached) and the script classes below. A script reaches `bagi`, `input` and the frozen standard library ("The sandbox") within the budgets of "Limits". `print` and `warn` write to the engine log, not to stdout. A compile or run error is a value; no script text may make the VM panic or assert. Main thread.
 
+A fix that the vendored VM ships behind an off flag is turned on in `LuauVm.cpp` before the first state; a Luau update that drops the flag does not link, and its line goes then.
+
 ## Limits
 
 `LuauLimits` (defaults in one place; 0 switches one off) bounds what the scripts of a VM take, and `LuauGuard` spends it. Going over is a run error `chunk:line: script limit: ...`, and the VM serves the next call. `GetTrippedLimit` says which one the last call hit.

@@ -10,6 +10,7 @@
 #include <Common/Require.h>
 #include <LuauHost/LuauVm.h>
 #include <gtest/gtest.h>
+#include <lua.h>
 
 namespace BECore::Tests {
 
@@ -216,6 +217,39 @@ namespace BECore::Tests {
         moved = Instance(scriptClass);
         _vm.CollectGarbage();
         Call(kept, "one");
+    }
+
+    TEST_F(LuauScriptTest, AHeapThatShrankHasNoAllocationRate) {
+        // The VM measures no rate over an interval under 1 ms
+        constexpr double kMeasuredSeconds = 0.002;
+
+        const LuauRef scriptClass = Class(R"(
+            local T = {}
+            function T:grow()
+                local kept = {}
+                for i = 1, 100000 do kept[i] = { i } end
+            end
+            return T)");
+        const LuauRef self = Instance(scriptClass);
+        const auto grow = [&] {
+            const auto result = _vm.CallMethod(self, "grow", LuauAllowance::Call);
+            EXPECT_TRUE(result.has_value()) << result.error().c_str();
+        };
+
+        grow();
+        const size_t grown = _vm.GetMemoryStats().heapBytes;
+        _vm.CollectGarbage();
+        ASSERT_LT(_vm.GetMemoryStats().heapBytes, grown);
+
+        const double collected = lua_clock();
+        while (lua_clock() - collected < kMeasuredSeconds) {
+        }
+        int64_t rate = -1;
+        ASSERT_TRUE(_vm.Access(scriptClass, [&](lua_State* thread) { rate = lua_allocationrate(thread); }).has_value());
+        EXPECT_EQ(rate, 0) << "nothing was allocated since the full collection";
+
+        // A cycle of the incremental collector over the shrunk heap, for the sanitizers
+        grow();
     }
 
     TEST_F(LuauScriptTest, ASyntaxCheckRunsNothing) {

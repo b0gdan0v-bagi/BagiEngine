@@ -44,12 +44,3 @@ src:*Luau*VM*src*loslib.cpp
 src:*Luau*VM*src*lstrlib.cpp
 src:*Luau*VM*src*ltable.cpp
 src:*Luau*VM*src*lvmexecute.cpp
-
-# Luau's garbage collector pacer (src/Modules/Luau/VM/src/lgc.cpp:1368-1370, getheaptrigger; seen in BagiFuzzMutations, the script_source
-# target): "runtime error: 1.74884e+19 is outside the range of representable values of type 'long long'" and then "signed integer
-# overflow: 9223372036854775807 + ...". With the flag LuauGcHeapShrinkFix off, a heap that shrank makes an unsigned difference wrap into the
-# allocation rate, whose cast and sum are unchecked; the result is clamped to the heap goal afterwards. Vendored code.
-[float-cast-overflow]
-src:*Luau*VM*src*lgc.cpp
-[signed-integer-overflow]
-src:*Luau*VM*src*lgc.cpp
