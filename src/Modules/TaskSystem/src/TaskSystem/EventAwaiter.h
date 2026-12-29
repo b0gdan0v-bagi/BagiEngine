@@ -118,17 +118,17 @@ namespace BECore {
         }
 
         bool await_suspend(std::coroutine_handle<> handle) noexcept {
-            TaskScheduler* scheduler = TaskManager::GetInstance().GetScheduler();
-            if (scheduler == nullptr) {
+            TaskManager& taskManager = TaskManager::GetInstance();
+            if (!taskManager.IsInitialized()) {
                 return false;
             }
-            ASSERT(TaskManager::GetInstance().IsMainThread());
+            ASSERT(taskManager.IsMainThread());
             _handle = handle;
             Subscribe<EventType, &EventAwaiterWithTimeout::OnEvent>(this);
             _timer = New<Detail::TimerLink>();
             _timer->owner = this;
             _timer->finish = [](void* awaiter) { static_cast<EventAwaiterWithTimeout*>(awaiter)->Finish(); };
-            scheduler->ScheduleDelayed(
+            taskManager.GetScheduler()->ScheduleDelayed(
                 [timer = _timer]() {
                     if (timer->owner != nullptr) {
                         timer->finish(timer->owner);

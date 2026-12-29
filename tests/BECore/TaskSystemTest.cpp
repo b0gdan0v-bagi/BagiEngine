@@ -111,6 +111,44 @@ namespace BECore::Tests {
 
         constexpr auto kLetWaiterBlock = std::chrono::milliseconds(30);
 
+        /// Runs a blocking Pop of its own queue on its own thread, which owns the state as AsyncWaiter does
+        struct AsyncPop {
+            struct State {
+                TaskQueue queue;
+                TaskQueue::TaskFunc task;
+                bool got = false;  // read only after `returned`
+                std::atomic<bool> returned{false};
+            };
+
+            AsyncPop()
+                : thread([popped = state]() {
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+                      popped->got = popped->queue.Pop(popped->task);
+#pragma GCC diagnostic pop
+                      popped->returned.store(true, std::memory_order_release);
+                  }) {
+            }
+
+            ~AsyncPop() {
+                if (state->returned.load(std::memory_order_acquire)) {
+                    thread.join();
+                } else {
+                    thread.detach();  // the test has already failed; do not hang the run on top of it
+                }
+            }
+
+            AsyncPop(const AsyncPop&) = delete;
+            AsyncPop& operator=(const AsyncPop&) = delete;
+
+            [[nodiscard]] bool HasReturned() const {
+                return state->returned.load(std::memory_order_acquire);
+            }
+
+            SharedPtr<State> state = MakeShared<State>();
+            std::thread thread;
+        };
+
         /// Lifts the mark of LiveTasks::MarkPoolStopping when the case ends. Declare it before the pool, so that it goes after the join
         struct PoolStoppingReset {
             PoolStoppingReset() = default;
@@ -263,9 +301,44 @@ namespace BECore::Tests {
         }
 
         {
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
             queue.Stop();
             EXPECT_TRUE(queue.IsStopped());
+#pragma GCC diagnostic pop
         }
+    }
+
+    TEST(TaskSystemTest, TaskQueuePushWakesAWaitingPop) {
+#if BE_SINGLE_THREAD
+        GTEST_SKIP() << "needs worker threads (BE_SINGLE_THREAD)";
+#endif
+        std::atomic<bool> ran{false};
+        AsyncPop pop;
+        std::this_thread::sleep_for(kLetWaiterBlock);
+
+        pop.state->queue.Push([&ran]() { ran.store(true, std::memory_order_release); });
+
+        ASSERT_TRUE(WaitUntil([&pop]() { return pop.HasReturned(); })) << "Push() did not wake the waiting Pop()";
+        ASSERT_TRUE(pop.state->got);
+        pop.state->task();
+        EXPECT_TRUE(ran.load(std::memory_order_acquire));
+    }
+
+    TEST(TaskSystemTest, TaskQueueStopReleasesAWaitingPop) {
+#if BE_SINGLE_THREAD
+        GTEST_SKIP() << "needs worker threads (BE_SINGLE_THREAD)";
+#endif
+        AsyncPop pop;
+        std::this_thread::sleep_for(kLetWaiterBlock);
+
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+        pop.state->queue.Stop();
+#pragma GCC diagnostic pop
+
+        ASSERT_TRUE(WaitUntil([&pop]() { return pop.HasReturned(); })) << "Stop() did not release the waiting Pop()";
+        EXPECT_FALSE(pop.state->got);
     }
 
     namespace {

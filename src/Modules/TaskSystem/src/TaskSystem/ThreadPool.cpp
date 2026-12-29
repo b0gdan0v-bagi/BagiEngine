@@ -216,10 +216,6 @@ namespace BECore {
 
         LOG_INFO("[ThreadPool] Shutting down...");
 
-        for (auto& queue : _queues) {
-            queue->Stop();
-        }
-
         {
             // The flag is part of the predicate of the idle wait: a worker between that check and the block has to be past it before the notify
             LockGuard lock(_idleMutex);
