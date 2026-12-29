@@ -32,7 +32,7 @@ namespace BECore {
         String _first;
         String _last;  // kind/name, as the file has it
         JsonMemberMap _extra;
-        bool _unreadable = false;
+        bool _unread = false;  // the file could not be read when it was read last
     };
 
 }  // namespace BECore

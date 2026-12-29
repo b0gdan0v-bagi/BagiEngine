@@ -2,6 +2,7 @@
 
 #include <BECore/File/Path.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
 #include <Widgets/ArtGen/Gpu/ArtGenGpuWire.h>
 #include <cstdint>
 #include <expected>
@@ -34,12 +35,20 @@ namespace BECore {
 
     /**
      * @brief `<app root>/artgen/out/inbox.json`: the marks by order id and the ids of server orders already fetched.
-     * Unknown keys are ignored; a file that does not read as an object is moved to `.bad`, so the next save does not destroy it.
+     * Unknown keys are ignored. The file is read by the contract of `EditorLayout/UserFile.h`.
      */
     class ArtInboxState {
     public:
-        [[nodiscard]] static ArtInboxState Load(const Path& appRoot);
+        static constexpr StringView kFileName = "inbox.json";
+
+        /// No file and a broken one are no marks; the broken one is moved aside first, which @p notice says. The error: the file is there and
+        /// cannot be used now (not readable, or broken and not moved), so it must not be written
+        [[nodiscard]] static std::expected<ArtInboxState, String> Load(const Path& appRoot, String& notice);
         [[nodiscard]] std::expected<void, String> Save(const Path& appRoot) const;
+        /// The lock under which running editors read the file and write it again
+        [[nodiscard]] static Path LockFileOf(const Path& appRoot);
+        /// What Save() writes
+        [[nodiscard]] String ToText() const;
 
         [[nodiscard]] const ArtInboxMark* Find(StringView id) const;
         [[nodiscard]] ArtInboxMark& At(StringView id);
@@ -51,5 +60,8 @@ namespace BECore {
         HashMap<String, ArtInboxMark> _marks;
         Vector<String> _fetched;
     };
+
+    /// One change of the marks, which can be made again on the file as another editor left it
+    using ArtInboxStateChange = MoveOnlyFunction<void(ArtInboxState&)>;
 
 }  // namespace BECore

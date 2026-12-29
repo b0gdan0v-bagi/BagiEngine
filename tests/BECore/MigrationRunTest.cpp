@@ -1,8 +1,10 @@
+#include <BECore/Config/XmlDocument.h>
 #include <BECore/Format/Format.h>
 #include <BECore/Migrate/MigrationCommand.h>
 #include <BECore/Migrate/MigrationRegistry.h>
 #include <BECore/Migrate/MigrationRun.h>
 #include <BECore/Migrate/XmlTextDocument.h>
+#include <BECore/Reflection/ReaderLimits.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -54,6 +56,21 @@ namespace BECore::Tests {
             auto registry = MigrationRegistry::Create(steps);
             EXPECT_TRUE(registry.has_value());
             return std::move(*registry);
+        }
+
+        /// @p text and whitespace after its root, @p size bytes together
+        String Padded(StringView text, size_t size) {
+            String padded(text);
+            padded.append(size - padded.size(), ' ');
+            return padded;
+        }
+
+        String Oversized(StringView text) {
+            return Padded(text, ReaderLimits::kMaxXmlDocumentBytes + 1);
+        }
+
+        String TooLong(StringView rel) {
+            return Format("{}:1:1: the file is longer than {} bytes\n", rel, ReaderLimits::kMaxXmlDocumentBytes);
         }
 
         /// A game folder of the test, with one scene and its manifest
@@ -142,6 +159,73 @@ namespace BECore::Tests {
         // A manifest holds back what is below its own folder, which for the root is everything
         EXPECT_EQ(Read("other/config/SceneConfig.xml"), String(kMigratedScene));
         EXPECT_EQ(Read("other/project.xml"), String(kMigratedManifest));
+    }
+
+    TEST_F(MigrationRunTest, AnOversizedContentFileFailsByNameAndHoldsTheStamp) {
+        const String scene = Oversized(kScene);
+        Write("config/SceneConfig.xml", scene);
+
+        const MigrationRunReport checked = Run({.check = true});
+        const MigrationRunReport report = Run();
+
+        EXPECT_EQ(checked.exitCode, Migrate::kMigrationExitError);
+        EXPECT_EQ(report.exitCode, Migrate::kMigrationExitError);
+        EXPECT_NE(report.errors.find(TooLong("config/SceneConfig.xml")), String::npos) << report.errors.c_str();
+        EXPECT_TRUE(Read("config/SceneConfig.xml") == scene);
+        EXPECT_EQ(Read("project.xml"), String(kManifest));
+    }
+
+    TEST_F(MigrationRunTest, AnOversizedDocumentFailsByNameAndHoldsTheContentFiles) {
+        const String panel = Oversized("<PanelAsset/>\n");
+        Write("config/Panel.xml", panel);
+
+        const MigrationRunReport report = Run();
+
+        EXPECT_EQ(report.exitCode, Migrate::kMigrationExitError);
+        EXPECT_NE(report.errors.find(TooLong("config/Panel.xml")), String::npos) << report.errors.c_str();
+        EXPECT_TRUE(Read("config/Panel.xml") == panel);
+        EXPECT_EQ(Read("config/SceneConfig.xml"), String(kScene));
+        EXPECT_EQ(Read("project.xml"), String(kManifest));
+    }
+
+    TEST_F(MigrationRunTest, AnOversizedManifestFailsByName) {
+        const String manifest = Oversized(kManifest);
+        Write("project.xml", manifest);
+
+        const MigrationRunReport report = Run();
+
+        EXPECT_EQ(report.exitCode, Migrate::kMigrationExitError);
+        EXPECT_NE(report.errors.find(TooLong("project.xml")), String::npos) << report.errors.c_str();
+        EXPECT_TRUE(Read("project.xml") == manifest);
+    }
+
+    TEST_F(MigrationRunTest, AFileTheStampWouldGrowOverTheLimitIsWrittenNowhere) {
+        // One byte more than leaves room for the stamp
+        const String scene = Padded(kScene, ReaderLimits::kMaxXmlDocumentBytes + 1 - (kMigratedScene.size() - kScene.size()));
+        Write("config/SceneConfig.xml", scene);
+
+        const MigrationRunReport checked = Run({.check = true});
+        const MigrationRunReport aside = Run({.out = _base / "out"});
+        const MigrationRunReport report = Run();
+
+        for (const MigrationRunReport* run : {&checked, &aside, &report}) {
+            EXPECT_EQ(run->exitCode, Migrate::kMigrationExitError);
+            EXPECT_NE(run->errors.find("config/SceneConfig.xml: the migrated text is"), String::npos) << run->errors.c_str();
+        }
+        EXPECT_FALSE(PathExists(_base / "out" / "config/SceneConfig.xml"));
+        EXPECT_TRUE(Read("config/SceneConfig.xml") == scene);
+        EXPECT_EQ(Read("project.xml"), String(kManifest));
+    }
+
+    TEST_F(MigrationRunTest, AFileTheStampGrowsToTheLimitIsWrittenAndTheEngineLoadsIt) {
+        Write("config/SceneConfig.xml", Padded(kScene, ReaderLimits::kMaxXmlDocumentBytes - (kMigratedScene.size() - kScene.size())));
+
+        const MigrationRunReport report = Run();
+
+        EXPECT_EQ(report.exitCode, Migrate::kMigrationExitOk) << report.errors.c_str();
+        EXPECT_EQ(Read("config/SceneConfig.xml").size(), ReaderLimits::kMaxXmlDocumentBytes);
+        XmlDocument loaded;
+        EXPECT_TRUE(loaded.LoadFromFile(_root / "config/SceneConfig.xml")) << String(loaded.GetRefusal()).c_str();
     }
 
     TEST_F(MigrationRunTest, ADocumentIsRewrittenWithoutAStamp) {

@@ -79,6 +79,12 @@ namespace BECore {
 
     ProjectsPanelModel::ProjectsPanelModel() : _launcher(&StartDetachedProgram), _listRunner(MakeBagiCiRunner()) {}
 
+    ProjectsPanelModel::~ProjectsPanelModel() {
+        if (_retry.IsPending()) {
+            Record(UserFileRetry::Clock::now());
+        }
+    }
+
     TypedRef ProjectsPanelModel::GetObject() {
         return TypedRef::Of(_view);
     }
@@ -92,6 +98,7 @@ namespace BECore {
             _started = true;
             Start();
         }
+        RetryRecord();
         PollBuilds();
         PollFetch();
         PollCheck();
@@ -139,9 +146,8 @@ namespace BECore {
     void ProjectsPanelModel::Start() {
         const Path& project = Files().GetProjectFolder();
         if (!project.Empty()) {
-            if (const auto recorded = Library().RecordOpened(project); !recorded) {
-                LOG_WARNING("Projects: '{}' is not kept in the list: {}", project.View(), recorded.error());
-            }
+            _openProject = project;
+            Record(UserFileRetry::Clock::now());
         }
         if (StartOffered()) {
             return;
@@ -149,6 +155,28 @@ namespace BECore {
         StartOffered() = true;
         if (project.Empty() && !IsUnattended() && IsEditorCommandAvailable(PoolString(EditorCommandIds::kProjectLists).ToStringView())) {
             Open();
+        }
+    }
+
+    void ProjectsPanelModel::RetryRecord(UserFileRetry::Clock::time_point now) {
+        if (_retry.IsDue(now)) {
+            Record(now);
+        }
+        _retry.Update();
+    }
+
+    void ProjectsPanelModel::Record(UserFileRetry::Clock::time_point now) {
+        const auto recorded = Library().RecordOpened(_openProject);
+        if (recorded) {
+            _retry.Succeed();
+            return;
+        }
+        if (!_retry.IsPending()) {
+            LOG_WARNING("Projects: '{}' is not kept in the list: {}", _openProject.View(), recorded.error());
+        }
+        // An editor with no list to keep would be tried for ever
+        if (Library().KeepsList()) {
+            _retry.Fail(kProjectLibraryFile, now);
         }
     }
 
@@ -164,7 +192,8 @@ namespace BECore {
 
     void ProjectsPanelModel::ReadLocal() {
         Vector<LocalProject> read;
-        for (LibraryProject& project : Library().List()) {
+        String unread;
+        for (LibraryProject& project : Library().List(&unread)) {
             LocalProject& entry = read.emplace_back();
             entry.project = std::move(project);
             const Optional<ProjectBuildRecord>& record = entry.project.record;
@@ -175,6 +204,9 @@ namespace BECore {
             }
         }
         _local = std::move(read);
+        if (!unread.empty()) {
+            ShowError(std::move(unread));
+        }
     }
 
     void ProjectsPanelModel::CheckLocal() {

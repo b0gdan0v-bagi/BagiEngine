@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cstdint>
 #include <expected>
+#include <utility>
 
 namespace BECore {
 
@@ -76,6 +77,8 @@ namespace BECore {
     public:
         /// @p userDirectory keeps the orders
         ArtGenGpuClient(UniquePtr<IArtGenGpuTransport> transport, Path userDirectory);
+        /// One last try of what the orders file has not taken
+        ~ArtGenGpuClient();
 
         ArtGenGpuClient(const ArtGenGpuClient&) = delete;
         ArtGenGpuClient& operator=(const ArtGenGpuClient&) = delete;
@@ -83,10 +86,12 @@ namespace BECore {
         /// None: signed out, and nothing is sent. Also the way to try again after a refused token
         void SetLogin(Optional<ArtGenGpuLogin> login);
 
-        /// The project whose order is driven; what the file holds of it resumes. Empty: no project
+        /// The project whose order is driven; what the file holds of it resumes. Empty: no project. A file that cannot be read now is no project
+        /// with no orders: Tick() reads it again. What was not saved of the project left is kept and saved later
         void SetProject(const Path& appRoot);
 
-        /// Takes @p ask as the order of the project. Refused with a sentence when signed out, with no project or while one is on its way
+        /// Takes @p ask as the order of the project. Refused with a sentence when signed out, with no project, while one is on its way, while
+        /// the orders file is not read and when the order cannot be kept in it
         [[nodiscard]] std::expected<void, String> Submit(ArtGenGpuAsk ask);
 
         /// Asks the server to cancel the order on its way. An order that never left, one whose files are coming and one whose server cannot
@@ -103,10 +108,16 @@ namespace BECore {
             DropRequest();
         }
 
-        /// Takes the reply that came and starts the request that is due
-        void Tick(ArtGenGpuClock::time_point now);
+        /// Takes the reply that came, tries the orders file again when that is due and starts the request that is due
+        /// @param mayRead false while the owner could not take an order found now: an orders file not read yet is left for later
+        void Tick(ArtGenGpuClock::time_point now, bool mayRead = true);
 
-        /// When Tick() next has a request to start; none while only a reply or a call can move the client
+        /// True once after a Tick() read the orders file that SetProject() could not: the order of the project is as after a restart
+        [[nodiscard]] bool TakeRestored() {
+            return std::exchange(_restored, false);
+        }
+
+        /// When Tick() next has something to start; none while only a reply or a call can move the client
         [[nodiscard]] Optional<ArtGenGpuClock::time_point> GetNextRequestTime() const;
 
         [[nodiscard]] const ArtGenGpuOrderView& GetOrder() const {
@@ -124,7 +135,7 @@ namespace BECore {
 
         /// A sentence about the orders file; empty: none
         [[nodiscard]] const String& GetStoreNotice() const {
-            return _storeNotice;
+            return _storeTrouble.empty() ? _storeNotice : _storeTrouble;
         }
 
         [[nodiscard]] ArtGenGpuMachine GetMachine() const {
@@ -149,7 +160,19 @@ namespace BECore {
         /// Whether the server of @p order is the one signed in to and takes the token
         [[nodiscard]] bool CanReach(const ArtGenGpuSavedOrder& order) const;
         void ShowSaved();
-        void Save();
+        /// Reads the orders of `_root` into `_orders`; false: the file cannot be used now
+        bool Read();
+        /// Puts `_orders` into the file
+        [[nodiscard]] std::expected<void, String> Write();
+        /// Write() that keeps a failure as pending; false when the file has not taken the orders
+        bool Save();
+        void TickStore(ArtGenGpuClock::time_point now, bool mayRead);
+        /// Whether the file is to be read or written again
+        [[nodiscard]] bool IsStorePending() const {
+            return _unread || _unsaved || !_unkept.empty();
+        }
+        /// The order is not sent before the file says it may have been
+        [[nodiscard]] bool IsHeldByStore() const;
         void DropRequest();
         void Send(ArtGenGpuAsked asked, ArtGenGpuMethod method, String path, String body = {});
 
@@ -206,6 +229,17 @@ namespace BECore {
         ArtGenGpuLink _link = ArtGenGpuLink::Ok;
         String _notice;
         String _storeNotice;
+        /// Why the file is not read or not written now; empty while neither
+        String _storeTrouble;
+        /// The file of `_root` was not read, so `_orders` says nothing of it
+        bool _unread = false;
+        /// `_orders` holds what the file does not
+        bool _unsaved = false;
+        bool _restored = false;
+        /// By root, the orders of projects left while they were not saved
+        HashMap<String, ArtGenGpuProjectOrders> _unkept;
+        /// The next try of the file; none until a Tick() has seen that one is wanted
+        Optional<ArtGenGpuClock::time_point> _nextStoreTry;
         ArtGenGpuMachine _machine = ArtGenGpuMachine::Unknown;
         String _machineNote;
         Vector<String> _presets;

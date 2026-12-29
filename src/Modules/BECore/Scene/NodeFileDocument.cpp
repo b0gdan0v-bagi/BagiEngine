@@ -420,7 +420,17 @@ namespace BECore {
             }
         }
         _dropped = std::move(nested.errors);
+        _cutByLimit = nested.cutByLimit;
         return read;
+    }
+
+    Vector<String> NodeFileDocument::FindSaveProblems() const {
+        // A patch keeps a reference that was refused, but an override made below a cut would remove for good what the cut left out
+        Vector<String> problems;
+        if (_cutByLimit) {
+            problems.push_back(String("what it nests is past a size or nesting limit, which a save could drop: the log says what"));
+        }
+        return problems;
     }
 
     void NodeFileDocument::PatchRoot(pugi::xml_node root, StringView current, StringView base) {

@@ -96,6 +96,7 @@ namespace BECore {
         [[nodiscard]] Optional<String> RewriteRoot(pugi::xml_node root, StringView form) override;
         [[nodiscard]] String TakeInChange(pugi::xml_node root, StringView current, StringView base, const String& loaded) override;
         void AppendSaveNotes(Vector<String>& notes) override;
+        [[nodiscard]] Vector<String> FindSaveProblems() const override;
 
         [[nodiscard]] std::expected<Loaded, ControlError> Load(const ContentAddress& address);
         /// Writes @p writes into one loaded tree and commits it once under @p label
@@ -114,6 +115,7 @@ namespace BECore {
 
         PoolString _ref;
         Array<StringView, 1> _chain;  // the file itself, which no reference written in it may name
+        bool _cutByLimit = false;     // a load of the file dropped something for a size or depth limit at the last read
         Vector<String> _dropped;      // the messages of the nested references that did not load at the last read
         CountInstances _countInstances;
     };

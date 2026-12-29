@@ -27,7 +27,9 @@ namespace BECore {
     void StartDocument::Load() {
         String text;
         JsonTape tape;
-        if (!ReadEditorJsonFile(_directory / kStartDocumentFileName, text, tape, _unreadable)) {
+        const UserFileState state = ReadEditorJsonFile(_directory / kStartDocumentFileName, text, tape);
+        _unread = state == UserFileState::Unreadable;
+        if (state != UserFileState::Text) {
             return;
         }
         const JsonView content(tape, 0);
@@ -79,12 +81,16 @@ namespace BECore {
         if (same || active->IsDirty()) {
             return;
         }
+        String opened = Format("{}/{}", kind, name);
+        if (_unread) {
+            Load();  // for the keys this build does not know, which the write puts back
+        }
         // Taken before the write: a folder that cannot be written is one line in the log, not one a frame
-        _last = Format("{}/{}", kind, name);
+        _last = std::move(opened);
         JsonMemberMap content = _extra;
         content.SetWith(kVersionKey, [](JsonWriter& writer) { writer.Value(kFileVersion); });
         content.SetWith(kLastKey, [this](JsonWriter& writer) { writer.Value(StringView(_last)); });
-        if (const std::expected<void, String> written = WriteEditorJsonFile(_directory / kStartDocumentFileName, content, _unreadable); !written) {
+        if (const std::expected<void, String> written = WriteEditorJsonFile(_directory / kStartDocumentFileName, content); !written) {
             LOG_WARNING("Documents: the last one is not remembered: {}", written.error());
         }
     }

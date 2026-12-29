@@ -294,17 +294,17 @@ namespace BECore::Tests {
     }
 
     TEST(XmlTextDocumentTest, NestingPastTheLimitIsRefusedAtTheElement) {
-        EXPECT_TRUE(XmlTextDocument::Parse(Nested(Migrate::kMaxXmlDepth)).has_value());
-        const auto deeper = XmlTextDocument::Parse(Nested(Migrate::kMaxXmlDepth + 1));
+        EXPECT_TRUE(XmlTextDocument::Parse(Nested(ReaderLimits::kMaxXmlNesting)).has_value());
+        const auto deeper = XmlTextDocument::Parse(Nested(ReaderLimits::kMaxXmlNesting + 1));
         ASSERT_FALSE(deeper.has_value());
         EXPECT_TRUE(deeper.error().message.find("nested deeper") != String::npos) << deeper.error().message.c_str();
         EXPECT_EQ(deeper.error().line, 1u);
-        EXPECT_EQ(deeper.error().column, Migrate::kMaxXmlDepth * 3 + 1);
+        EXPECT_EQ(deeper.error().column, ReaderLimits::kMaxXmlNesting * 3 + 1);
     }
 
     TEST(XmlTextDocumentTest, ATextPastTheSizeLimitIsRefused) {
         String text = "<a>";
-        text.append(Migrate::kMaxXmlDocumentBytes - 7, ' ');
+        text.append(ReaderLimits::kMaxXmlDocumentBytes - 7, ' ');
         text += "</a>";
         EXPECT_TRUE(XmlTextDocument::Parse(text).has_value());
         text.push_back(' ');
@@ -459,7 +459,7 @@ namespace BECore::Tests {
     }
 
     TEST(XmlTextDocumentTest, AnEditThatWouldPassTheDepthLimitIsRefused) {
-        const String text = Nested(Migrate::kMaxXmlDepth);
+        const String text = Nested(ReaderLimits::kMaxXmlNesting);
         auto document = Parsed(text);
         ASSERT_TRUE(document);
         XmlTextElement& deepest = *document->Root().Descendants().back();

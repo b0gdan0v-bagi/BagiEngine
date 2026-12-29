@@ -67,13 +67,15 @@ namespace BECore {
     /**
      * @brief The orders of the project at @p root; none when there is no folder or no file
      *
-     * A file that does not parse, is too big or comes from a newer editor is moved to `artgen-gpu-orders.json.bad`; one with an order that
-     * cannot be used is copied there and the rest is read. The error says the file was not touched and must not be written.
+     * A file that does not parse, is too big or comes from a newer editor is moved aside (MoveUserFileAside); one with an order that
+     * cannot be used is copied (KeepUserFileCopy) and the rest is read. The error says the file cannot be used now: it was not touched, must not
+     * be written, and is no file with no orders.
      */
     [[nodiscard]] std::expected<ArtGenGpuOrdersLoad, String> LoadArtGenGpuOrders(const Path& userDirectory, StringView root);
 
     /// Puts the orders of @p root into the file and leaves those of every other project as they are, so that two editors of two projects do
-    /// not lose each other's. Readable by the user alone
-    [[nodiscard]] std::expected<void, String> SaveArtGenGpuOrders(const Path& userDirectory, StringView root, const ArtGenGpuProjectOrders& orders);
+    /// not lose each other's. Readable by the user alone. Refused when the file cannot be read now. The value is a sentence for the person when
+    /// the file found was moved aside first, else empty
+    [[nodiscard]] std::expected<String, String> SaveArtGenGpuOrders(const Path& userDirectory, StringView root, const ArtGenGpuProjectOrders& orders);
 
 }  // namespace BECore

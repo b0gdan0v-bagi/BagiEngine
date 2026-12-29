@@ -364,6 +364,20 @@ namespace BECore::Tests {
         EXPECT_EQ(Check().unchecked, (Vector<String>{"config/SceneConfig.xml", "config/Wide.xml"}));
     }
 
+    TEST_F(AssetReferencesTest, ASceneFileTooDeepForTheEngineIsNotChecked) {
+        String text = "<SceneManager>";
+        for (int i = 0; i < 40000; ++i) {
+            text += "<node>";
+        }
+        for (int i = 0; i < 40000; ++i) {
+            text += "</node>";
+        }
+        text += "</SceneManager>\n";
+        Game("config/SceneConfig.xml", text);
+
+        EXPECT_EQ(Check().unchecked, (Vector<String>{"config/SceneConfig.xml"}));
+    }
+
     TEST(AssetReferencesShippedTest, TheContentOfTheEngineAndOfItsStressGameHasNoMissingFile) {
         const Path engine = StringView(BagiContentRoots::kEngine);
         for (const bool withGame : {false, true}) {

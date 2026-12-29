@@ -8,6 +8,7 @@
 #include <BECore/ScopedEditorHost.h>
 #include <BECore/ScopedEditorVariable.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/LockedFile.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/ScopedShippedConfig.h>
@@ -112,11 +113,11 @@ namespace BECore::Tests {
             RemoveDirectory(_directory);
         }
 
-        void Start() {
+        void Start(const char* iniFile = nullptr) {
             ImGui::CreateContext();
             ImGuiIO& io = ImGui::GetIO();
             io.DisplaySize = ImVec2(1280.0f, 720.0f);
-            io.IniFilename = nullptr;
+            io.IniFilename = iniFile;
             io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
             io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
             _fonts = LoadImGuiFonts(io, _buffers);
@@ -196,6 +197,25 @@ namespace BECore::Tests {
         Optional<ViewportFlag> _viewport;
         Vector<IntrusivePtr<AssetPanelWidget>> _panels;
     };
+
+    TEST_F(EditorLayoutStateTest, AnImGuiIniThatCannotBeReadIsNotGivenToImGuiForTheSession) {
+        const Path ini = _directory / "imgui.ini";
+        const String stored("[Window][Kept]\n");
+        WriteFile(ini, stored);
+        LockedFile lock(ini);
+        if (!lock.IsLocked()) {
+            GTEST_SKIP() << kCannotLockMessage;
+        }
+        ToastRecorder toasts;
+
+        ASSERT_NO_FATAL_FAILURE(Start(ini.CStr()));
+        lock.Unlock();
+
+        EXPECT_EQ(ImGui::GetIO().IniFilename, nullptr);
+        EXPECT_EQ(eastl::count_if(toasts.texts.begin(), toasts.texts.end(), [](const String& text) { return text.find("imgui.ini") != String::npos; }), 1);
+        Stop();
+        EXPECT_EQ(ReadFile(ini), stored);
+    }
 
     TEST_F(EditorLayoutStateTest, ALoadedLayoutOpensAndClosesThePanelsAsTheyWereWhenItWasSaved) {
         ASSERT_NO_FATAL_FAILURE(Start());

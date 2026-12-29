@@ -4,6 +4,8 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <Widgets/ArtGen/Inbox/ArtInboxState.h>
+#include <Widgets/EditorLayout/EditorFileLock.h>
+#include <Widgets/EditorLayout/UserFile.h>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -61,15 +63,34 @@ namespace BECore {
     [[nodiscard]] String ArtInboxPresetDataOf(StringView recordPath);
 
     /**
-     * @brief The orders of one app and what the person did with them: the scan and `inbox.json`. Every change is written at once.
-     * No ImGui, session or control service; main thread only.
+     * @brief The orders of one app and what the person did with them: the scan and `inbox.json`. Every change is written at once, onto the file
+     * as it is then, so that two editors keep each other's marks; one the file does not take stays in memory and is written later. A method
+     * that answers an error for such a change has made it all the same. No ImGui, session or control service; main thread only.
      */
     class ArtInbox {
     public:
+        ArtInbox() = default;
+        /// One last try of what `inbox.json` has not taken
+        ~ArtInbox();
+        /// The source is left with nothing to write
+        ArtInbox(ArtInbox&&) = default;
+        ArtInbox(const ArtInbox&) = delete;
+        ArtInbox& operator=(const ArtInbox&) = delete;
+
         /// Reads the state and scans when @p appRoot differs from the current one; empty: nothing
         void SetRoot(StringView appRoot);
         /// Reads `artgen/out/` again
         void Rescan();
+        /// Reads or writes `inbox.json` again when that is due and raises the toast of a new trouble; every frame
+        void Update(UserFileRetry::Clock::time_point now);
+        /// False while `inbox.json` of the root is not read, so what it marks as seen, chosen or fetched is not known
+        [[nodiscard]] bool IsRead() const {
+            return !_unread;
+        }
+        /// A sentence about `inbox.json`; empty: none
+        [[nodiscard]] const String& GetNotice() const {
+            return _trouble.empty() ? _notice : _trouble;
+        }
 
         /// The app root; empty: none
         [[nodiscard]] const String& GetRoot() const {
@@ -115,13 +136,37 @@ namespace BECore {
         }
 
     private:
-        std::expected<void, String> Save();
+        /// Reads `inbox.json` into `_state`, with the changes not written on top
+        void Read();
+        /// Makes @p change in memory and writes it
+        std::expected<void, String> Make(ArtInboxStateChange change);
+        /// Writes what is not written onto the file as it is now
+        std::expected<void, String> Flush(uint32_t lockWaitMs = kEditorFileLockWaitMs);
+        /// The order of a choice that can be made of it
+        [[nodiscard]] std::expected<const ArtInboxOrder*, String> FindToChoose(StringView id, Optional<int64_t> seed, ArtInboxChoice choice) const;
+        /// Notes why `inbox.json` cannot be used now and gives the sentence of it
+        const String& Trouble(StringView why);
+        /// Whether the file is to be read or written again
+        [[nodiscard]] bool IsBehind() const {
+            return _unread || !_pending.empty() || !_unkept.empty();
+        }
 
         String _appRoot;
         String _appName;  // what an order of this project names it
         Vector<ArtInboxOrder> _orders;
         ArtInboxState _state;
         uint64_t _version = 0;
+        /// The changes of `_appRoot` the file has not taken
+        Vector<ArtInboxStateChange> _pending;
+        /// By root, those of projects left while they were not written
+        HashMap<String, Vector<ArtInboxStateChange>> _unkept;
+        UserFileRetry _retry;
+        /// That the file was moved aside
+        String _notice;
+        /// Why the file is not read or not written now; empty while neither
+        String _trouble;
+        /// The file of `_appRoot` was not read, so `_state` holds only what was marked since
+        bool _unread = false;
     };
 
 }  // namespace BECore
