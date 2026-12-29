@@ -4,7 +4,7 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
-#include <BECore/Resource/IResource.h>
+#include <BECore/Resource/LoadedResource.h>
 #include <BECore/Types/Types.h>
 #include <BECore/UI/UIScreenContent.h>
 #include <cstdint>
@@ -19,14 +19,12 @@ namespace BECore {
      *
      * Immutable after loading, safe to read from several threads.
      */
-    class UIDocument : public IResource {
+    class UIDocument : public LoadedResource {
         BE_CLASS(UIDocument)
     public:
         UIDocument() : _config(XmlConfig::Create()) {}
         ~UIDocument() override = default;
 
-        ResourceState GetState() const override;
-        PoolString GetPath() const override;
         uint64_t GetMemoryUsage() const override;
         PoolString GetTypeName() const override;
 
@@ -69,9 +67,7 @@ namespace BECore {
         [[nodiscard]] String GetContentText() const;
 
         Vector<String> _links;  ///< `String`: a loader runs on a pool thread
-        PoolString _path;
         XmlConfig _config;
-        ResourceState _state = ResourceState::Unloaded;
         bool _broken = false;
     };
 

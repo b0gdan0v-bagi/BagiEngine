@@ -22,9 +22,8 @@ ResourceManager (CoreManager::GetResourceManager())
          └── MaterialLoader    (.material.xml → MaterialResource, parse only; `Renderer/Material/CLAUDE.md`)
 
 IResource (RefCountedAtomic, BE_CLASS(IResource, FACTORY_BASE))
-    ├── XmlResource
-    ├── HeightMapResource
-    └── Font
+    ├── LoadedResource     path and state: XmlResource, UIDocument, HeightMapResource, ModelResource, SkeletonResource, AudioClip, Font
+    └── MaterialResource and textures, directly
 ```
 
 - `ResourceState` (`CORE_ENUM`): `Unloaded` → `Loading` → `Loaded` or `Failed`.

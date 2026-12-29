@@ -1,7 +1,7 @@
 #pragma once
 
 #include <BECore/RefCounted/IntrusivePtr.h>
-#include <BECore/Resource/IResource.h>
+#include <BECore/Resource/LoadedResource.h>
 
 namespace BECore {
 
@@ -52,7 +52,7 @@ namespace BECore {
      *
      * The file is input nobody trusts: the parser checks no offset of it, so CheckFontData() judges it first and a file it refuses is in the Failed state.
      */
-    class Font : public IResource {
+    class Font : public LoadedResource {
         BE_CLASS(Font)
     public:
         Font();
@@ -61,8 +61,6 @@ namespace BECore {
         /// @p name is what GetPath() answers. A font that cannot be parsed is in the Failed state.
         [[nodiscard]] static IntrusivePtr<Font> CreateFromMemory(PoolString name, Vector<uint8_t> data);
 
-        ResourceState GetState() const override;
-        PoolString GetPath() const override;
         uint64_t GetMemoryUsage() const override;
         PoolString GetTypeName() const override;
 
@@ -101,8 +99,6 @@ namespace BECore {
 
         Vector<uint8_t> _data;
         UniquePtr<Impl> _impl;
-        PoolString _path;
-        ResourceState _state = ResourceState::Unloaded;
     };
 
 }  // namespace BECore
