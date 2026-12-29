@@ -96,6 +96,40 @@ namespace BECore {
             }
         }
 
+        /// Why an instance that @p notes say is written inline would lose what its node file nests; empty when none would
+        String FindLossOfInlineInstance(Span<const SceneWriteNote> notes, NodeFileLoaderRef loader) {
+            for (const SceneWriteNote& note : notes) {
+                const bool isInline = note.kind == SceneWriteNoteKind::WrittenInline || note.kind == SceneWriteNoteKind::NestedLink;
+                if (!isInline || note.node->GetSourceRef().Empty()) {
+                    continue;
+                }
+                pugi::xml_document bare;
+                bare.append_child(kNodeElementName.data()).append_attribute(kNodeRefAttribute.data()).set_value(note.node->GetSourceRef().CStr());
+                pugi::xml_document expanded;
+                String error;
+                NestedNodeFindings nested;
+                if (ExpandNodeReference(bare.document_element(), loader, false, expanded, error, nullptr, &nested) && !nested.errors.empty()) {
+                    return Format("node '{}' would be written inline, without what node file '{}' nests and does not load: {}", note.node->GetName().CStr(), note.node->GetSourceRef().CStr(),
+                                  nested.errors.front());
+                }
+            }
+            return {};
+        }
+
+        /// Why @p scene, written as @p notes say, would lose a reference it was built without, whatever the file holds; empty when it would not
+        String FindLossOfUnloaded(const Scene& scene, Span<const SceneWriteNote> notes, NodeFileLoaderRef loader) {
+            if (const UnloadedReference* reference = FindReferenceThatLoadsNow(scene.GetUnloadedReferences(), loader)) {
+                const String file = reference->chain.empty() ? String() : Format(" in node file '{}'", reference->chain.back());
+                return Format("node reference '{}'{} loads now, but the scene was built without it: load the scene again", reference->ref, file);
+            }
+            return FindLossOfInlineInstance(notes, loader);
+        }
+
+        /// The reason of a refusal for @p lost, a reference of the file that the patch of the scene cannot keep
+        String LostReason(const UnloadedReference& lost) {
+            return Format("node reference '{}' did not load, and what holds it in the file would be moved, removed or written anew: {}", lost.ref, lost.reason);
+        }
+
         /// Appends to @p parent the `<scene>` of @p scene in the normal form, without its `<nodes>`
         pugi::xml_node AppendSceneFields(pugi::xml_node parent, const Scene& scene) {
             pugi::xml_node sceneEl = parent.append_child(kSceneElement);
@@ -255,11 +289,12 @@ namespace BECore {
         scene.PrepareForSave();
 
         pugi::xml_node scenesEl = configRoot.child(kScenesElement);
-        if (!scenesEl) {
-            scenesEl = configRoot.append_child(kScenesElement);
-        }
         Vector<SceneWriteNote> collected;
-        Vector<SceneWriteNote>* const wanted = notes || details ? &collected : nullptr;
+        const auto refuse = [&](String reason) {
+            collected.push_back({SceneWriteNoteKind::Refused, nullptr, eastl::move(reason)});
+            HandOutNotes(collected, notes, details);
+            return false;
+        };
 
         // The normal form: what is appended for a new scene, and what the element of the file has to load as
         pugi::xml_document normal;
@@ -267,16 +302,17 @@ namespace BECore {
         pugi::xml_node nodesEl = current.append_child(kNodesElementName.data());
         for (const auto& nodePtr : scene.GetRootNode().GetChildren()) {
             if (!nodePtr->IsGenerated()) {
-                AppendNode(nodesEl, *nodePtr.Get(), files, wanted);
+                AppendNode(nodesEl, *nodePtr.Get(), files, &collected);
             }
         }
-        if (wanted) {
-            NoteOrphans(scene.GetRootNode(), *wanted);
+        NoteOrphans(scene.GetRootNode(), collected);
+        if (String reason = FindLossOfUnloaded(scene, collected, files); !reason.empty()) {
+            return refuse(eastl::move(reason));
         }
 
         const pugi::xml_node oldEl = FindInScenes(scenesEl, scene.GetName().CStr());
         if (!oldEl) {
-            scenesEl.append_copy(current);
+            (scenesEl ? scenesEl : configRoot.append_child(kScenesElement)).append_copy(current);
         } else {
             // A copy is edited and takes the place of the element only when it holds, so the document is never left half patched
             pugi::xml_document edited;
@@ -284,10 +320,12 @@ namespace BECore {
             HeldReferences held;
             held.TakeOut(patched, scene.GetUnloadedReferences());
             const bool holds = PatchToLoadAs(patched, current, files, Format("{}: scene '{}'", logName, scene.GetName().CStr()));
-            if (holds) {
-                held.PutBack(patched, wanted);
-            } else if (wanted) {
-                wanted->push_back({SceneWriteNoteKind::RewrittenWhole, nullptr, String(kRewrittenNote)});
+            // The normal form has no element for what did not load, so a whole rewrite loses all of them
+            if (const UnloadedReference* lost = holds ? held.PutBack(patched, collected) : held.GetFirst()) {
+                return refuse(LostReason(*lost));
+            }
+            if (!holds) {
+                collected.push_back({SceneWriteNoteKind::RewrittenWhole, nullptr, String(kRewrittenNote)});
             }
             scenesEl.insert_copy_before(holds ? patched : current, oldEl);
             scenesEl.remove_child(oldEl);
@@ -344,14 +382,21 @@ namespace BECore {
         }
         pugi::xml_document kept;
         const pugi::xml_node before = kept.append_copy(FindSceneElement(root.GetPugiNode(), name));
+        if (!root) {
+            return std::unexpected(kNoConfigReason);
+        }
         Vector<String> notes;
+        Vector<SceneWriteNote> details;
         bool written = false;
-        if (root) {
+        {
             const AuthoredView authored(scene);
-            written = WriteSceneToConfig(root.GetPugiNode(), scene, &nodeFiles, &notes);
+            written = WriteSceneToConfig(root.GetPugiNode(), scene, &nodeFiles, &notes, &details);
         }
         if (!written) {
-            return std::unexpected(kNoConfigReason);
+            // The last note of a refused write says why
+            const StringView reason = scene.SetSaveRefusal(details.back().text);
+            LOG_ERROR("Scene save: scene '{}' is not written: {}", scene.GetName().CStr(), reason);
+            return std::unexpected(reason);
         }
         for (const String& note : notes) {
             LOG_WARNING("Scene save: scene '{}': {}", scene.GetName().CStr(), note);

@@ -1,14 +1,19 @@
+#include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/ConfigNames.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Edit/SceneStateSnapshot.h>
 #include <BECore/Format/Format.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneCatalog.h>
 #include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/SceneSaveControl.h>
+#include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -56,6 +61,12 @@ namespace BECore::Tests {
         }
 
         /// A scene `Main` loaded from a SceneConfig of a folder, with the node files beside it, and saved back
+        /// A node file that nests @p children below two components, whose order an instance can change
+        String Nesting(StringView children) {
+            return Format(R"(<node name="Outer"><components><component type="TransformComponent"/><component type="RectComponent" width="1" height="1"/></components><children>{}</children></node>)",
+                          children);
+        }
+
         class SceneUnloadedReferenceTest : public ::testing::Test {
         protected:
             static void SetUpTestSuite() {
@@ -138,6 +149,26 @@ namespace BECore::Tests {
                 const auto saved = SaveSceneToConfig(CoreManager::GetConfigManager(), Main(), mode);
                 ASSERT_TRUE(saved.has_value()) << String(saved.error()).c_str();
                 _notes = *saved;
+            }
+
+            String CachedConfig() const {
+                return XmlText(CoreManager::GetConfigManager().GetConfig(ConfigNames::scene).GetPugiNode());
+            }
+
+            /// Expects a save in either mode to be refused with a reason that holds every one of @p named, and nothing written
+            void ExpectRefused(std::initializer_list<const char*> named) {
+                const String file = ReadFile(File());
+                const String cached = CachedConfig();
+                for (const SceneSaveMode mode : kModes) {
+                    const auto saved = SaveSceneToConfig(CoreManager::GetConfigManager(), Main(), mode);
+                    ASSERT_FALSE(saved.has_value());
+                    const String reason(saved.error());
+                    for (const char* part : named) {
+                        EXPECT_NE(reason.find(part), String::npos) << "no '" << part << "' in: " << reason.c_str();
+                    }
+                    EXPECT_EQ(ReadFile(File()), file);
+                    EXPECT_EQ(CachedConfig(), cached);
+                }
             }
 
             /// The `<nodes>` of the file as it is now, comments included
@@ -339,6 +370,129 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Save());
 
         EXPECT_EQ(Kept(), (Vector<String>{kBrokenReference}));
+    }
+
+    TEST_F(SceneUnloadedReferenceTest, ARenamedInlineNodeThatHoldsOneStillSavesAndKeepsIt) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("<node name=\"Group\"><children>{}</children></node>", kBrokenReference)));
+        Require(Find("Group")).SetName("Renamed"_intern);
+
+        ASSERT_NO_FATAL_FAILURE(Save());
+
+        EXPECT_TRUE(FileNodes().find_child_by_attribute("node", "name", "Renamed"));
+        EXPECT_EQ(Kept(), (Vector<String>{kBrokenReference}));
+    }
+
+    TEST_F(SceneUnloadedReferenceTest, ASaveThatWouldRemoveTheNodeThatHoldsOneIsRefused) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("<node name=\"Group\"><children>{}</children></node>", kBrokenReference)));
+        Main().GetRootNode().RemoveChild(Find("Group"));
+
+        ExpectRefused({kGoneRef});
+    }
+
+    TEST_F(SceneUnloadedReferenceTest, ASaveThatWouldMoveTheNodeThatHoldsOneIsRefused) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("<node name=\"Group\"><children>{}</children></node><node name=\"Other\"/>", kBrokenReference)));
+        ASSERT_TRUE(Main().MoveNode(Require(Find("Group")), Find("Other")));
+
+        ExpectRefused({kGoneRef});
+    }
+
+    TEST_F(SceneUnloadedReferenceTest, ASaveThatWouldWriteTheNodeThatHoldsOneAnewIsRefused) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("<node name=\"Group\"><children>{}</children></node>", kBrokenReference)));
+        SceneNode& group = Require(Find("Group"));
+        group.SetName("Renamed"_intern);
+        group.AddComponent(New<TransformComponent>());
+
+        ExpectRefused({kGoneRef});
+    }
+
+    TEST_F(SceneUnloadedReferenceTest, ASaveThatWouldRemoveTheInstanceThatHoldsOneIsRefused) {
+        WriteNode("nodes/Holder", R"(<node name="Holder"/>)");
+        ASSERT_NO_FATAL_FAILURE(Load(Format(R"(<node ref="nodes/Holder"><patch-add at-path="children[Mine]">{}</patch-add></node>)", kBrokenReference)));
+        Main().GetRootNode().RemoveChild(Find("Holder"));
+
+        ExpectRefused({kGoneRef});
+    }
+
+    TEST_F(SceneUnloadedReferenceTest, AnInstanceThatWouldBeWrittenInlineWithoutWhatItsFileNestsIsRefused) {
+        WriteNode("nodes/Outer", Nesting(Format(R"(<node ref="{}"/>)", kGoneRef)));
+        ASSERT_NO_FATAL_FAILURE(Load(R"(<node ref="nodes/Outer"/>)"));
+        SceneNode& outer = Require(Find("Outer"));
+        const IntrusivePtr<TransformComponent> transform = outer.GetComponent<TransformComponent>();
+        outer.RemoveComponent("TransformComponent"_intern);
+        outer.AddComponent(transform);
+
+        ExpectRefused({"written inline", "nodes/Outer", kGoneRef});
+    }
+
+    TEST_F(SceneUnloadedReferenceTest, AReferenceOfANodeFileThatLoadsByNowRefusesTheSaveUntilTheSceneIsLoadedAgain) {
+        const Array<Failure, 2> failures{kFailures[0], kFailures[2]};
+        for (const Failure& failure : failures) {
+            SCOPED_TRACE(failure.name);
+            Break(failure);
+            WriteNode("nodes/Outer", Nesting(Format(R"(<node ref="{}"><components><component type="RectComponent" width="7"/></components></node>)", kGoneRef)));
+            ASSERT_NO_FATAL_FAILURE(Load(R"(<node ref="nodes/Outer"/>)"));
+            AddMine();
+            ASSERT_NO_FATAL_FAILURE(Save());
+
+            Repair();
+            ExpectRefused({"load the scene again", "nodes/Outer", kGoneRef});
+
+            ASSERT_NO_FATAL_FAILURE(Reload());
+            AddMine();
+            ASSERT_NO_FATAL_FAILURE(Save());
+            EXPECT_EQ(ReadFile(File()).find("patch-"), String::npos);
+        }
+    }
+
+    TEST_F(SceneUnloadedReferenceTest, AnInstanceMadeAtRunTimeWithoutANestedReferenceRefusesTheSaveOnceItLoads) {
+        WriteNode("nodes/Outer", Nesting(Format(R"(<node ref="{}"/>)", kGoneRef)));
+        ASSERT_NO_FATAL_FAILURE(Load(""));
+        pugi::xml_document reference;
+        ASSERT_TRUE(reference.load_string(R"(<node ref="nodes/Outer"/>)"));
+        const IntrusivePtr<SceneNode> instance = Main().InstantiateNode(reference.document_element(), MakeFileSystemNodeLoader(CoreManager::GetConfigManager().GetFileSystem()));
+        ASSERT_TRUE(instance);
+        instance->SetGenerated(false);
+        Repair();
+
+        ExpectRefused({"load the scene again", kGoneRef});
+    }
+
+    TEST_F(SceneUnloadedReferenceTest, AReferencePastTheNestingDepthRefusesTheSave) {
+        const size_t files = kMaxNodeNestingDepth + 1;
+        for (size_t i = 0; i < files; ++i) {
+            const String next = i + 1 < files ? Format(R"(<node ref="nodes/D{}"/>)", i + 1) : String();
+            WriteNode(Format("nodes/D{}", i), Format(R"(<node name="D"><children>{}</children></node>)", next));
+        }
+        ASSERT_NO_FATAL_FAILURE(Load(R"(<node ref="nodes/D0"/>)"));
+        AddMine();
+
+        ExpectRefused({"past a size or nesting limit"});
+    }
+
+    TEST_F(SceneUnloadedReferenceTest, AReferencePastTheCountThatTheWholeLoadSharesRefusesTheSave) {
+        const size_t half = kMaxNestedNodeReferences / 2 + 1;
+        String references;
+        for (size_t i = 0; i < half; ++i) {
+            references.append(R"(<node ref="nodes/Empty"/>)");
+        }
+        WriteNode("nodes/Empty", R"(<node name="Empty"/>)");
+        WriteNode("nodes/Half", Format(R"(<node name="Half"><children>{}</children></node>)", references));
+        ASSERT_NO_FATAL_FAILURE(Load(R"(<node ref="nodes/Half"/><node ref="nodes/Half"/>)"));
+        AddMine();
+
+        ExpectRefused({"past a size or nesting limit"});
+    }
+
+    TEST_F(SceneUnloadedReferenceTest, SceneSaveOfTheControlApiAnswersTheRefusal) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("<node name=\"Group\"><children>{}</children></node>", kBrokenReference)));
+        Main().GetRootNode().RemoveChild(Find("Group"));
+        ControlService service;
+        RegisterSceneSaveControl(service, [this] { return &Main(); }, [] { return &CoreManager::GetConfigManager(); });
+
+        const ControlReply reply = CallControlText(service, 1, "scene_save", {});
+
+        EXPECT_EQ(reply.ErrorCode(), "save_failed");
+        EXPECT_NE(reply.ErrorMessage().find(kGoneRef), String::npos) << reply.ErrorMessage().c_str();
     }
 
 }  // namespace BECore::Tests

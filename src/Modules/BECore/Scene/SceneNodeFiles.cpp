@@ -335,6 +335,7 @@ namespace BECore {
                 }
                 if (_chain.size() >= kMaxNodeNestingDepth) {
                     error = Format("the reference is nested deeper than {} node files", kMaxNodeNestingDepth);
+                    ++_cuts;
                     return false;
                 }
 
@@ -386,7 +387,7 @@ namespace BECore {
                 ++_cuts;
             }
 
-            /// How often something was dropped for a size or depth limit
+            /// How often something was dropped for a limit
             size_t Cuts() const {
                 return _cuts;
             }
@@ -423,9 +424,11 @@ namespace BECore {
                 Vector<String> warnings;
                 Vector<String> skippedWrites;
                 bool inserted = false;
+                const size_t knownCuts = _cuts;
                 // What a text nests is as long as the text; what node files bring can multiply
                 if (!_chain.empty() && ++_takenFromFiles > kMaxNestedNodeReferences) {
                     error = Format("more than {} references nested in node files in one expansion", kMaxNestedNodeReferences);
+                    ++_cuts;
                 } else {
                     inserted = Insert(node, loader, parent, node, error, warnings, skippedWrites);
                 }
@@ -441,9 +444,16 @@ namespace BECore {
                     }
                 } else {
                     _sinks.errors.push_back(Format("{}: {}", label(), error));
-                    if (_sinks.unloaded != nullptr) {
+                    // What a limit cuts from node files refuses a save anyway, and there may be any number of them
+                    if (_sinks.unloaded != nullptr && (inText || _cuts == knownCuts)) {
+                        UnloadedReference& dropped = _sinks.unloaded->emplace_back();
+                        dropped.ref = refAttribute.as_string();
+                        dropped.reason = eastl::move(error);
+                        dropped.element = XmlFieldDiff::CompactText(node);
+                        dropped.chain.assign(_chain.begin(), _chain.end());
+                        dropped.inText = inText;
                         // A reference of the text gets here only by a patch: ExpandSceneNode walks those written without one
-                        _sinks.unloaded->push_back({.ref = refAttribute.as_string(), .reason = eastl::move(error), .element = inText ? XmlFieldDiff::CompactText(node) : String(), .patched = inText});
+                        dropped.patched = inText;
                     }
                 }
                 RemoveSubtree(node);
@@ -491,7 +501,11 @@ namespace BECore {
                 ++result.expanded;
             } else {
                 result.errors.push_back(Format("{}: {}", ReferenceLabel(scene, refAttr.as_string()), error));
-                result.unloaded.push_back({.ref = refAttr.as_string(), .reason = eastl::move(error), .element = XmlFieldDiff::CompactText(el)});
+                UnloadedReference& dropped = result.unloaded.emplace_back();
+                dropped.ref = refAttr.as_string();
+                dropped.reason = eastl::move(error);
+                dropped.element = XmlFieldDiff::CompactText(el);
+                dropped.inText = true;
             }
             RemoveSubtree(el);
         }
@@ -579,7 +593,7 @@ namespace BECore {
         Vector<String> unheard;
         NestedNodeFindings& below = nested != nullptr ? *nested : unheardNested;
         Vector<String>& own = warnings != nullptr ? *warnings : unheard;
-        NodeExpander expander(markSource, chain, {below.errors, own, below.warnings, &below.skippedWrites});
+        NodeExpander expander(markSource, chain, {below.errors, own, below.warnings, &below.skippedWrites, &below.unloaded});
         const bool inserted = expander.Insert(reference, loader, out, {}, error, own, below.skippedWrites);
         below.cutByLimit = below.cutByLimit || expander.Cuts() != 0;
         return inserted;

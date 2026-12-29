@@ -13,8 +13,8 @@ namespace BECore {
     class SceneNode;
 
     /// What a note of WriteSceneToConfig says: a top-level instance written inline, an instance below a node whose link is lost, an authored node that
-    /// is not saved, the element of the scene replaced whole, a reference that did not load and stays as written
-    CORE_ENUM(SceneWriteNoteKind, uint8_t, WrittenInline, NestedLink, NotSaved, RewrittenWhole, KeptReference)
+    /// is not saved, the element of the scene replaced whole, a reference that did not load and stays as written, why the scene is not written
+    CORE_ENUM(SceneWriteNoteKind, uint8_t, WrittenInline, NestedLink, NotSaved, RewrittenWhole, KeptReference, Refused)
 
     /// A note of WriteSceneToConfig with what it is about
     struct SceneWriteNote {
@@ -67,6 +67,11 @@ namespace BECore {
      * A `<node ref>` of the element that did not load (Scene::GetUnloadedReferences()) has nothing in the live scene, so it is held out of the patch
      * and stays as written (SceneUnloadedReferences.h), also when it would load by now; one line per reference goes to @p notes.
      *
+     * **Refused**, with one note of the kind Refused that names the node file, where the written scene would lose such a reference: the element
+     * that writes it would not be in the `<scene>` (what holds it was moved, removed or is written anew, or the element would be replaced whole);
+     * an instance would be written inline while its node file nests a reference that does not load; a reference that a node file writes, and the
+     * scene was built without, loads by now.
+     *
      * The normal form, in which new elements are written: the attributes come from Scene::Serialize (a new reflected
      * field of Scene is saved without a change here), `type` from the scene's type name, the `<nodes>` from the live
      * hierarchy as Scene::PrepareForSave() (called here) leaves it.
@@ -97,7 +102,7 @@ namespace BECore {
      * a generated one, the line of a whole rewrite and `node reference 'X': kept as written, ...`; may be null
      * @param details Receives the same notes with their kind and node; may be null
      * @param logName Who a message about reading the element of the file is logged as: a dry run is no save
-     * @return false when @p configRoot is not a valid node (nothing is written); true when the element was written
+     * @return false when @p configRoot is not a valid node or the write is refused (the document is left as it was); true when the element was written
      */
     bool WriteSceneToConfig(pugi::xml_node configRoot, Scene& scene, const NodeFileLoader* loader = nullptr, Vector<String>* notes = nullptr, Vector<SceneWriteNote>* details = nullptr,
                             StringView logName = "Scene save");
@@ -116,9 +121,10 @@ namespace BECore {
      *
      * In both modes nothing is written when a load of the file's `<scene>` drops something for a size or depth limit (NodeExpansion::cutByLimit), when
      * @p scene was built without such content (Scene::IsCutByLimit()), or when the result would be nested deeper than ReaderLimits::kMaxXmlNesting elements.
+     * Nor when WriteSceneToConfig refuses to lose a reference that did not load; that reason is kept in @p scene (Scene::SetSaveRefusal()).
      *
      * @return The notes of the writer; or why nothing was saved: the save is blocked by a Play, there is no SceneConfig, it is a cooked file, the file or
-     * the scene changed on disk, a limit of a content file, or the write failed
+     * the scene changed on disk, a limit of a content file, a reference that did not load and cannot be kept, or the write failed
      */
     std::expected<Vector<String>, StringView> SaveSceneToConfig(ConfigManager& configs, Scene& scene, SceneSaveMode mode = SceneSaveMode::Compare);
 

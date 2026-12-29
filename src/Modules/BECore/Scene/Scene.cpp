@@ -599,9 +599,19 @@ namespace BECore {
 
         auto node = DeserializeNode(expanded.document_element(), Format("{} instance of {}", _name.CStr(), ref));
         node->_generated = true;
-        // The caller may make the node authored, and a save must not write what the cut left out as removed
-        if (InsertNode(node, target, index) && nested.cutByLimit) {
-            _cutByLimit = true;
+        // The caller may make the node authored, and a save must not write what was left out as removed
+        if (InsertNode(node, target, index)) {
+            _cutByLimit = _cutByLimit || nested.cutByLimit;
+            for (UnloadedReference& dropped : nested.unloaded) {
+                // None of them stands in the text of the scene, and instances made again and again add nothing new
+                dropped.scene = _name.CStr();
+                dropped.inText = false;
+                const bool known = eastl::any_of(_unloadedReferences.begin(), _unloadedReferences.end(),
+                                                 [&dropped](const UnloadedReference& held) { return held.element == dropped.element && held.chain == dropped.chain; });
+                if (!known) {
+                    _unloadedReferences.push_back(eastl::move(dropped));
+                }
+            }
         }
         return node;
     }

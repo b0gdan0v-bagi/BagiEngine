@@ -216,7 +216,8 @@ namespace BECore {
         /**
          * @brief The references the scene was built without, since they did not load
          *
-         * A save keeps those the text of the scene writes in the file (SceneUnloadedReferences.h). Never saved; a SceneStateSnapshot carries
+         * A save keeps those the text of the scene writes in the file and is refused where it cannot, or where one that a node file writes
+         * loads by now (SceneUnloadedReferences.h). Those of a load and of an InstantiateNode(). Never saved; a SceneStateSnapshot carries
          * them as it does IsCutByLimit().
          */
         Span<const UnloadedReference> GetUnloadedReferences() const {
@@ -225,6 +226,12 @@ namespace BECore {
 
         void SetUnloadedReferences(Vector<UnloadedReference> references) {
             _unloadedReferences = eastl::move(references);
+        }
+
+        /// Keeps @p reason, why a save of this scene was refused, and returns a view of it that holds until the next refusal
+        StringView SetSaveRefusal(String reason) {
+            _saveRefusal = eastl::move(reason);
+            return _saveRefusal;
         }
 
         /**
@@ -588,6 +595,7 @@ namespace BECore {
         String _sourceElement;         // see GetSourceElement(); never saved
         bool _cutByLimit = false;      // see IsCutByLimit()
         Vector<UnloadedReference> _unloadedReferences;
+        String _saveRefusal;  // see SetSaveRefusal()
         uint64_t _moveCount = 0;
         bool _drawListValid = false;  // what the draw list was built from still holds: cleared by every edit of the tree, of the components of a node and of what hides a node
     };
