@@ -4,6 +4,7 @@
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/Migrate/MigrationRegistry.h>
 #include <BECore/Migrate/XmlTextDocument.h>
+#include <BECore/Reflection/ReaderLimits.h>
 
 namespace BECore::Migrate {
 
@@ -127,6 +128,13 @@ namespace BECore::Migrate {
     Optional<MigrationFileResult> ProcessManifest(StringView rel, StringView bytes, const MigrationRegistry& registry) {
         auto parsed = XmlTextDocument::Parse(bytes);
         if (!parsed) {
+            // Too long to be read, so it cannot say what it is; passed over, the engine would refuse the project at load
+            if (bytes.size() > ReaderLimits::kMaxXmlDocumentBytes) {
+                MigrationFileResult refused;
+                refused.rel = String(rel);
+                refused.error = Format("{}:{}", rel, parsed.error().ToString());
+                return refused;
+            }
             return std::nullopt;
         }
         XmlTextElement& root = (*parsed)->Root();
