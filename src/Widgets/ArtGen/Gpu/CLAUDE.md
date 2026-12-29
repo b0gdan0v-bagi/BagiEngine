@@ -45,7 +45,7 @@ This is the contract of a server; the one that implements it is the generation s
 
 ## The sign-in
 
-`artgen-gpu-login.json` of the editor's user folder (`ArtGenGpuLogin`) holds `url` and `token`; no address is written in the code. It is private: one others can read is refused, not used. The address rule is the Todo tab's (`https`, or `http` to this machine, no path; any name the system resolves and any port) less an IPv6 literal, which the HTTP client cannot take, and the token is a `TodoSecret`, which formats as `<token>`: only a request reveals it, and no log line or sentence holds it.
+`artgen-gpu-login.json` of the editor's user folder (`ArtGenGpuLogin`) holds `url` and `token`; no address is written in the code. It is private: one others can read is refused, not used. The address rule is the Todo tab's (`https`, or `http` to this machine, no path, no IPv6 literal; any name the system resolves and any port), and the token is a `TodoSecret`, which formats as `<token>`: only a request reveals it, and no log line or sentence holds it.
 
 ## The transport
 
@@ -53,7 +53,7 @@ This is the contract of a server; the one that implements it is the generation s
 
 ## The client
 
-`ArtGenGpuClient` drives one order, that of the current project, moved by `Tick()` with the caller's clock: status, `POST`, a look every few seconds while the order is open, its files. Main thread only.
+`ArtGenGpuClient` drives one order, that of the current project, moved by `Tick()` with the caller's clock: status, `POST`, a look every few seconds while the order is open, its files. Main thread only. How a reply is read, and the wait after one that did not work, is `ArtGenGpuReplyRules`, shared with the inbox.
 
 - **One order per project at a time, never sent twice.** It is kept with its `key` before anything leaves, so a lost answer, a restart or a crash sends the same key again, and with its id after the answer. An order made on another address than the one signed in to waits: its id means nothing there. Nothing leaves that the file has not taken first: an order that cannot be kept is refused, and the `POST` waits for the word that it may have left.
 - **A trouble keeps the order.** No connection, a 5xx, a redirect or an answer that does not parse is tried again, less and less often; 401 and 403 stop every request until the next `SetLogin`. It ends only by the server's word: a state, a refusal (the `POST`'s 429 is one), 404 or 410 of the order, 404 of `/status` before it left.

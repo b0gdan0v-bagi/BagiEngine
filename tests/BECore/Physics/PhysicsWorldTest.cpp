@@ -12,6 +12,7 @@
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/Origin/OriginShiftComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneManager.h>
@@ -101,6 +102,32 @@ namespace BECore::Tests {
         Step(kStepsPerSecond);
 
         EXPECT_LT(PositionOf("Ball").y, rest - kRestTolerance);
+    }
+
+    TEST_F(PhysicsWorld2DTest, AnOriginShiftTeleportsABodyWithItsNodeAndWakesIt) {
+        // A multiple of the step of the focus, so it is the offset of the shift
+        constexpr float kFar = 2048.0f;
+        ASSERT_NO_FATAL_FAILURE(Load(Format(R"(<node name="World"><components><component type="PhysicsWorld2DComponent"><gravity x="0" y="0"/></component></components></node>
+            <node name="Focus"><components><component type="TransformComponent"/><component type="OriginShiftComponent" shiftDistance="1000"/></components></node>
+            <node name="Ball"><components><component type="TransformComponent" x="{}" y="100"/><component type="RigidBodyComponent"/><component type="SphereColliderComponent" radius="20"/></components></node>)",
+                                            kFar + 380.0f)));
+        Step(kStepsPerSecond);
+        const RigidBodyComponent& body = Component<RigidBodyComponent>("Ball");
+        ASSERT_FALSE(body.IsAwake());
+        const auto bodyX = [this, &body] {
+            const PhysicsWorld2DState& state = Physics().GetState();
+            const b2BodyId id = const_cast<PhysicsWorld2DState&>(state).bodies.Get(body).body;
+            return static_cast<float>(b2Body_GetPosition(id).x) * state.unitsPerMeter;
+        };
+        ASSERT_NEAR(bodyX(), kFar + 380.0f, kRestTolerance);
+
+        Component<TransformComponent>("Focus").SetPosition({kFar, 0.0f, 0.0f});
+        Step();
+
+        ASSERT_EQ(Main().GetOrigin().x, static_cast<double>(kFar));
+        EXPECT_NEAR(PositionOf("Ball").x, 380.0f, kRestTolerance);
+        EXPECT_NEAR(bodyX(), 380.0f, kRestTolerance);
+        EXPECT_TRUE(body.IsAwake());
     }
 
     TEST_F(PhysicsWorld2DTest, AKinematicBodyGoesByItsVelocityAndTheVelocityOfABodyIsTheLiveOne) {

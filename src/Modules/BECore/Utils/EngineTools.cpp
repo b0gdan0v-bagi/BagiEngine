@@ -2,7 +2,7 @@
 
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
-#include <SDL3/SDL_stdinc.h>
+#include <BECore/Utils/Environment.h>
 
 namespace BECore {
 
@@ -10,7 +10,7 @@ namespace BECore {
 
         Optional<Path> ScriptIn(const Path& root, StringView script) {
             Path found = root / script;
-            if (const auto info = GetFileInfo(found); info && info->kind == FileKind::File) {
+            if (IsRegularFile(found)) {
                 return found;
             }
             return std::nullopt;
@@ -48,8 +48,8 @@ namespace BECore {
     }
 
     String EnginePython() {
-        if (const char* configured = SDL_getenv("BAGI_PYTHON"); configured != nullptr && configured[0] != '\0') {
-            return String(configured);
+        if (Optional<String> configured = ReadEnvironmentVariable("BAGI_PYTHON")) {
+            return std::move(*configured);
         }
 #if defined(_WIN32)
         return String("pythonw");

@@ -5,6 +5,7 @@
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PoolStrings/PoolStringsPanelModel.h>
 #include <Widgets/PoolStrings/PoolStringsText.h>
+#include <Widgets/TableCells.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -38,15 +39,6 @@ namespace BECore {
         constexpr float kUsageWidthEm = 10.0f;
         constexpr float kDeadWidthEm = 6.0f;
 
-        void TextCell(StringView text) {
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(text.data(), text.data() + text.size());
-        }
-
-        void FixedColumn(const char* label, float widthEm) {
-            ImGui::TableSetupColumn(label, ImGuiTableColumnFlags_WidthFixed, widthEm * ImGui::GetFontSize());
-        }
-
         void SortedColumn(const char* label, float widthEm, PoolStringSortKey key) {
             ImGui::TableSetupColumn(label, ImGuiTableColumnFlags_WidthFixed, widthEm * ImGui::GetFontSize(), static_cast<ImGuiID>(+key));
         }
@@ -64,12 +56,6 @@ namespace BECore {
             }
             ImGui::PopTextWrapPos();
             ImGui::EndTooltip();
-        }
-
-        /// The height of a table of text rows that shows @p rows of them below its header
-        float TableHeight(size_t rows) {
-            const float rowHeight = ImGui::GetTextLineHeight() + ImGui::GetStyle().CellPadding.y * 2.0f;
-            return rowHeight * static_cast<float>(rows + 1);
         }
 
     }  // namespace

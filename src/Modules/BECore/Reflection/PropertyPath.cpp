@@ -1,30 +1,12 @@
 #include "PropertyPath.h"
 
+#include <BECore/Utils/AsciiText.h>
+
 namespace BECore {
 
     namespace {
 
         using namespace PropertyPathLimits;
-
-        constexpr unsigned char kFirstPrintable = 0x20;
-        constexpr unsigned char kDelete = 0x7F;
-
-        bool IsControl(char c) {
-            const auto byte = static_cast<unsigned char>(c);
-            return byte < kFirstPrintable || byte == kDelete;
-        }
-
-        bool IsDigit(char c) {
-            return c >= '0' && c <= '9';
-        }
-
-        bool IsNameStart(char c) {
-            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
-        }
-
-        bool IsNameChar(char c) {
-            return IsNameStart(c) || IsDigit(c);
-        }
 
         class Parser {
         public:
@@ -38,7 +20,7 @@ namespace BECore {
                     return Fail(PropertyErrorCode::too_long, kMaxPathBytes, Format("path is longer than {} bytes", kMaxPathBytes));
                 }
                 for (size_t i = 0; i < _text.size(); ++i) {
-                    if (IsControl(_text[i])) {
+                    if (AsciiText::IsControl(_text[i])) {
                         return Fail(PropertyErrorCode::invalid_path, i, Format("control character 0x{:02x}", static_cast<unsigned>(static_cast<unsigned char>(_text[i]))));
                     }
                 }
@@ -85,13 +67,13 @@ namespace BECore {
 
             bool ParseField() {
                 const size_t start = _position;
-                if (_position >= _text.size() || !IsNameStart(_text[_position])) {
+                if (_position >= _text.size() || !AsciiText::IsIdentifierStart(_text[_position])) {
                     return FailHere(PropertyErrorCode::invalid_path, _position, "expected a name");
                 }
                 if (!Reserve(start)) {
                     return false;
                 }
-                while (_position < _text.size() && IsNameChar(_text[_position])) {
+                while (_position < _text.size() && AsciiText::IsIdentifierPart(_text[_position])) {
                     ++_position;
                 }
                 PathSegment segment;
@@ -107,7 +89,7 @@ namespace BECore {
                 if (!Reserve(start)) {
                     return false;
                 }
-                if (_position < _text.size() && IsDigit(_text[_position])) {
+                if (_position < _text.size() && AsciiText::IsDigit(_text[_position])) {
                     return ParseIndex();
                 }
                 if (_position < _text.size() && _text[_position] == '"') {
@@ -119,7 +101,7 @@ namespace BECore {
             bool ParseIndex() {
                 const size_t digitsStart = _position;
                 uint64_t value = 0;
-                while (_position < _text.size() && IsDigit(_text[_position])) {
+                while (_position < _text.size() && AsciiText::IsDigit(_text[_position])) {
                     value = value * 10 + static_cast<uint64_t>(_text[_position] - '0');
                     if (value > kMaxIndex) {
                         return FailHere(PropertyErrorCode::invalid_path, digitsStart, Format("index is larger than {}", kMaxIndex));

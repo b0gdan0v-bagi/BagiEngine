@@ -321,6 +321,44 @@ namespace BECore::Tests {
             EXPECT_EQ(Running("en", "menu.help"), "<none>");
         }
 
+        TEST_F(StringTablePanelModelTest, AFileThatTurnsUnreadableKeepsTheUnsavedEdits) {
+            StartWithFile();
+            Type("menu.start", kEn, "Play");
+            const auto expectKept = [&] {
+                _model->Update();
+                EXPECT_TRUE(View().loaded);
+                EXPECT_TRUE(View().dirty);
+                EXPECT_TRUE(View().fileBroken);
+                EXPECT_NE(View().message.find("config/UIStrings.xml"), String::npos) << View().message.c_str();
+                EXPECT_EQ(Running("en", "menu.start"), "Play");
+                const Optional<size_t> row = _model->GetDocument().FindRow("menu.start");
+                ASSERT_TRUE(row);
+                EXPECT_EQ(_model->GetDocument().GetText(*row, kEn), StringView{"Play"});
+            };
+            const Toasts toasts;
+
+            const String wrongRoot = "<Strings/>\n";
+            WriteFile(TableFile(), wrongRoot);
+            ASSERT_TRUE(_configs.ReloadConfig("UIStrings"_intern));
+            expectKept();
+            Run(EditorCommandIds::kStringTableSave);
+            EXPECT_EQ(ReadFile(TableFile()), wrongRoot);
+
+            RemoveFileIfPresent(TableFile());
+            _configs.NotifyConfigChanged("UIStrings"_intern);
+            expectKept();
+            Run(EditorCommandIds::kStringTableSave);
+            EXPECT_FALSE(PathExists(TableFile()));
+            EXPECT_EQ(toasts.texts.size(), 2u);
+
+            WriteFile(TableFile(), kFile);
+            ASSERT_TRUE(_configs.ReloadConfig("UIStrings"_intern));
+            _model->Update();
+            EXPECT_FALSE(View().fileBroken);
+            EXPECT_TRUE(View().message.empty());
+            EXPECT_TRUE(View().dirty);
+        }
+
         TEST_F(StringTablePanelModelTest, SaveRefusesToWriteOverAChangeItHasNotRead) {
             StartWithFile();
             Type("menu.start", kEn, "Play");

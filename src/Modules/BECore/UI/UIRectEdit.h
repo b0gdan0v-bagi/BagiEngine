@@ -37,11 +37,11 @@ namespace BECore {
          */
         [[nodiscard]] static Optional<UILength> ConvertUnit(const UILength& length, UIUnit unit, float parentExtent);
 
-        /// The names a region picker offers: the published regions in the order of publishing, then @p current when it is named but not published
-        [[nodiscard]] static Vector<PoolString> RegionChoices(const UIRegionSet& regions, PoolString current);
-
-        /// The same names into @p out, which is cleared first: for a picker that asks every frame and keeps the list on an arena
+        /// The names a region picker offers, into @p out, which is cleared first: the published regions in the order of publishing, then @p current when it is named but not published
         static void RegionChoices(const UIRegionSet& regions, PoolString current, ArenaVector<PoolString>& out);
+
+        /// The same names as a new list
+        [[deprecated("use the overload that fills a list")]] [[nodiscard]] static Vector<PoolString> RegionChoices(const UIRegionSet& regions, PoolString current);
     };
 
 }  // namespace BECore

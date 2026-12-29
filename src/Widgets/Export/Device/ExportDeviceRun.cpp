@@ -5,6 +5,7 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/Profiler/FrameStats/FrameReport.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 #include <SDL3/SDL_timer.h>
@@ -62,12 +63,9 @@ namespace BECore {
                 if (lines.size() == kMaxReportedLines) {
                     return;
                 }
-                size_t length = std::min(line.size(), kMaxReportedLineBytes);
                 // Never half of a character: the line goes into JSON
-                while (length > 0 && length < line.size() && (static_cast<uint8_t>(line[length]) & 0xC0) == 0x80) {
-                    --length;
-                }
-                lines.emplace_back(line.data(), length);
+                const StringView kept = Utf8::CutToBytes(line, kMaxReportedLineBytes);
+                lines.emplace_back(kept.data(), kept.size());
             }
 
             Vector<String> lines;

@@ -19,15 +19,6 @@ namespace BECore {
         constexpr StringView kViewportLine = "The scene as the app draws it, with the tools to select and move";
         constexpr StringView kDebugPanelIcon = "bug";
 
-        StringView ViewportWindowName() {
-            for (const WorkspacePanel& panel : GetWorkspacePanels()) {
-                if (panel.id == EditorPanelIds::kViewport) {
-                    return panel.window;
-                }
-            }
-            return {};
-        }
-
         /// The place of a group among the others: the menu categories in their order, then every other name
         int RankOf(StringView group) {
             const Optional<EditorCommandCategory> category = FindEditorCommandCategory(group);
@@ -103,7 +94,7 @@ namespace BECore {
             row.line = kViewportLine;
             row.group = EditorCommandCategoryTitle(command->category);
             row.command = EditorCommandIds::kViewViewport.View();
-            row.window = ViewportWindowName();
+            row.window = WorkspaceWindowName(EditorPanelIds::kViewport);
             add(std::move(row), Source{viewport, std::nullopt});
         }
         for (const PanelCatalogEntry& entry : PanelCatalog::GetInstance().GetEntries()) {

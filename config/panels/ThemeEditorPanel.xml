@@ -18,6 +18,7 @@
         <element type="PanelText" id="changedOnDisk" text="changed on disk, read again" style="Warning" visible="themes.changedOnDisk"/>
       </elements>
     </element>
+    <element type="PanelText" id="brokenFile" bind="themes.message" wrap="true" style="Warning" visible="themes.loaded and themes.fileBroken"/>
     <element type="PanelRow" id="duplicate" visible="themes.loaded">
       <elements>
         <element type="PanelInput" id="newName" bind="themes.newThemeName" width="14" hint="Name of the copy" submitCommand="themeEditor.duplicate"/>

@@ -49,17 +49,6 @@ namespace BECore {
             return true;
         }
 
-        String Join(const Vector<String>& list) {
-            String text;
-            for (size_t i = 0; i < list.size(); ++i) {
-                if (i > 0) {
-                    text.append(kListSeparator.data(), kListSeparator.size());
-                }
-                text += list[i];
-            }
-            return text;
-        }
-
         /// The context object as one `key: value` line each; the log's lines are indented under `log:`
         String FormatPreview(StringView json) {
             JsonTape tape;
@@ -504,7 +493,7 @@ namespace BECore {
 
     void TodoPanelModel::RebuildTagHint() {
         const TodoTagSplit split = ClassifyTodoTags(SplitTodoTagText(_view.tagsText), TodoSession::GetInstance().GetTags());
-        _view.tagHint = split.newTags.empty() ? String() : Format("{}{}", kNewTagPrefix, Join(split.newTags));
+        _view.tagHint = split.newTags.empty() ? String() : Format("{}{}", kNewTagPrefix, StringUtils::Join(split.newTags, kListSeparator));
     }
 
     bool TodoPanelModel::ContextKeyMoved() {
@@ -901,7 +890,7 @@ namespace BECore {
         for (const String& tag : entry.newTags) {
             tags.push_back(tag);
         }
-        _view.tagsText = Join(tags);
+        _view.tagsText = StringUtils::Join(tags, kListSeparator);
         _view.area = entry.area;
         _modelArea = _view.area;
         _areaChosen = true;

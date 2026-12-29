@@ -1,5 +1,6 @@
 #include "XmlTextParser.h"
 
+#include <BECore/Text/Utf8.h>
 #include <BECore/Utils/AsciiText.h>
 
 namespace BECore::Migrate {
@@ -112,7 +113,7 @@ namespace BECore::Migrate {
     }
 
     std::expected<void, XmlTextError> XmlTextParser::ParseDocument() {
-        size_t pos = IsAt(0, kByteOrderMark) ? kByteOrderMark.size() : 0;
+        size_t pos = _source.size() - Utf8::WithoutByteOrderMark(_source).size();
         while (true) {
             pos = SkipWhitespace(pos);
             if (IsAt(pos, kInstructionOpen)) {

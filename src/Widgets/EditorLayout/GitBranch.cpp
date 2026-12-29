@@ -4,6 +4,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Utils/AsciiText.h>
 
 namespace BECore {
 
@@ -19,23 +20,14 @@ namespace BECore {
         constexpr StringView kCommonDirectoryFileName = "commondir";
         constexpr size_t kMaxRefFileBytes = 256 * 1024;
         constexpr size_t kMaxPackedRefsBytes = 16 * 1024 * 1024;
-        constexpr StringView kBlank = " \t\r\n";
         constexpr size_t kSha1HexLength = 40;
         constexpr size_t kSha256HexLength = 64;
-
-        StringView Trim(StringView text) {
-            const size_t first = text.find_first_not_of(kBlank);
-            if (first == StringView::npos) {
-                return {};
-            }
-            return text.substr(first, text.find_last_not_of(kBlank) - first + 1);
-        }
 
         bool IsHexId(StringView text) {
             if (text.size() != kSha1HexLength && text.size() != kSha256HexLength) {
                 return false;
             }
-            return std::ranges::all_of(text, [](char c) { return std::isxdigit(static_cast<unsigned char>(c)) != 0; });
+            return std::ranges::all_of(text, AsciiText::IsHexDigit);
         }
 
         /// The folder with HEAD for the `.git` entry @p gitEntry of @p repositoryRoot; empty when it is neither a folder nor a gitdir file
@@ -51,11 +43,11 @@ namespace BECore {
             if (!content) {
                 return {};
             }
-            const StringView line = Trim(*content);
+            const StringView line = AsciiText::TrimWhitespace(*content);
             if (!line.starts_with(kGitDirPrefix)) {
                 return {};
             }
-            const StringView target = Trim(line.substr(kGitDirPrefix.size()));
+            const StringView target = AsciiText::TrimWhitespace(line.substr(kGitDirPrefix.size()));
             if (target.empty()) {
                 return {};
             }
@@ -101,7 +93,7 @@ namespace BECore {
             if (!content) {
                 return {};
             }
-            const StringView line = Trim(*content);
+            const StringView line = AsciiText::TrimWhitespace(*content);
             return IsHexId(line) ? String(line) : String();
         }
 
@@ -114,14 +106,14 @@ namespace BECore {
             StringView rest(*content);
             while (!rest.empty()) {
                 const size_t lineEnd = rest.find('\n');
-                const StringView line = Trim(rest.substr(0, lineEnd));
+                const StringView line = AsciiText::TrimWhitespace(rest.substr(0, lineEnd));
                 rest = lineEnd == StringView::npos ? StringView() : rest.substr(lineEnd + 1);
                 // `#` is the header, `^` the peeled commit of the tag line above
                 const size_t space = line.find(' ');
                 if (line.empty() || line.front() == '#' || line.front() == '^' || space == StringView::npos) {
                     continue;
                 }
-                if (Trim(line.substr(space + 1)) == refName && IsHexId(line.substr(0, space))) {
+                if (AsciiText::TrimWhitespace(line.substr(space + 1)) == refName && IsHexId(line.substr(0, space))) {
                     return String(line.substr(0, space));
                 }
             }
@@ -134,7 +126,7 @@ namespace BECore {
             if (!content) {
                 return gitDirectory;
             }
-            const StringView target = Trim(*content);
+            const StringView target = AsciiText::TrimWhitespace(*content);
             if (target.empty()) {
                 return gitDirectory;
             }
@@ -145,7 +137,7 @@ namespace BECore {
     }  // namespace
 
     String ParseGitHead(StringView text) {
-        const StringView line = Trim(text);
+        const StringView line = AsciiText::TrimWhitespace(text);
         if (line.starts_with(kBranchRefPrefix)) {
             const StringView name = line.substr(kBranchRefPrefix.size());
             return String(name.data(), name.size());
@@ -174,10 +166,10 @@ namespace BECore {
         if (!head) {
             return {};
         }
-        const StringView line = Trim(*head);
+        const StringView line = AsciiText::TrimWhitespace(*head);
         String commit;
         if (line.starts_with(kRefPrefix)) {
-            const StringView refName = Trim(line.substr(kRefPrefix.size()));
+            const StringView refName = AsciiText::TrimWhitespace(line.substr(kRefPrefix.size()));
             if (!IsSafeRefName(refName)) {
                 return {};
             }

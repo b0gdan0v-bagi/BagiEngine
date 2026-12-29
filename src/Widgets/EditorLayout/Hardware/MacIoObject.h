@@ -2,7 +2,6 @@
 
 #include <BECore/Types/Types.h>
 
-// Compiled only on macOS and never built in the loop that wrote it (Hardware/CLAUDE.md, "macOS")
 #ifdef PLATFORM_MACOS
 
 #include <IOKit/IOKitLib.h>

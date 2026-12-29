@@ -597,10 +597,7 @@ namespace BECore::Migrate {
         if (bytes.find("\r\n") != StringView::npos) {
             document->_newline = "\r\n";
         }
-        StringView prolog = document->_prolog;
-        if (prolog.starts_with(kByteOrderMark)) {
-            prolog.remove_prefix(kByteOrderMark.size());
-        }
+        const StringView prolog = Utf8::WithoutByteOrderMark(document->_prolog);
         if (const Optional<StringView> indent = TrailingIndent(prolog, true); indent) {
             document->_root->_rootIndent = String(*indent);
         }

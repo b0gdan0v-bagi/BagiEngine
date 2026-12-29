@@ -9,38 +9,10 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kNoOrders = "the server takes no art orders yet";
-        constexpr StringView kTokenRefused = "the server refused the token: sign in again";
         constexpr StringView kGone = "the server no longer keeps it";
-
-        constexpr int kStatusUnauthorized = 401;
-        constexpr int kStatusForbidden = 403;
-        constexpr int kStatusNotFound = 404;
-        constexpr int kStatusTimeout = 408;
-        constexpr int kStatusGone = 410;
-        constexpr int kStatusTooMany = 429;
-
-        bool IsSuccess(int status) {
-            return status >= 200 && status < 300;
-        }
-
-        bool IsLost(int status) {
-            return status == kStatusNotFound || status == kStatusGone;
-        }
-
-        /// An answer that says nothing of what was asked: a redirect (never followed), a server in trouble or one that asks to wait
-        bool IsTransient(int status) {
-            return status < 200 || (status >= 300 && status < 400) || status >= 500 || status == kStatusTimeout || status == kStatusTooMany;
-        }
 
         bool Contains(const Vector<String>& ids, StringView id) {
             return std::any_of(ids.begin(), ids.end(), [id](const String& known) { return StringView(known) == id; });
-        }
-
-        /// What the server said, else its status
-        String Said(const ArtGenGpuReply& reply) {
-            String detail = ReadArtGenGpuRefusal(reply.body);
-            return detail.empty() ? Format("the server answered HTTP {}", reply.status) : detail;
         }
 
     }  // namespace
@@ -79,7 +51,7 @@ namespace BECore {
         _turnedAway.clear();
         _unlisted.clear();
         _nextRequest = {};
-        _failures = 0;
+        _backoff.Reset();
         _problem.clear();
         ++_version;
     }
@@ -96,7 +68,7 @@ namespace BECore {
         }
         it->asked = true;
         _nextRequest = {};
-        _failures = 0;
+        _backoff.Reset();
         ++_version;
         return true;
     }
@@ -230,10 +202,10 @@ namespace BECore {
         _listWanted = true;
         _nextList = {};
         _nextRequest = {};
-        _failures = 0;
+        _backoff.Reset();
         _problem.clear();
         // A switch of the project is no new sign-in: a refused token stays refused
-        _notice = _refusedToken ? String(kTokenRefused) : String();
+        _notice = _refusedToken ? String(kArtGenGpuTokenRefusedText) : String();
         ++_version;
     }
 
@@ -322,7 +294,7 @@ namespace BECore {
             }
             return;
         }
-        if (reply.status == kStatusUnauthorized || reply.status == kStatusForbidden) {
+        if (reply.status == kArtGenGpuStatusUnauthorized || reply.status == kArtGenGpuStatusForbidden) {
             Refused();
             return;
         }
@@ -348,16 +320,16 @@ namespace BECore {
     }
 
     void ArtInboxServer::OnList(const ArtGenGpuReply& reply, ArtGenGpuClock::time_point now) {
-        if (IsTransient(reply.status)) {
-            Retry(ArtInboxAsked::List, Said(reply), now);
+        if (IsArtGenGpuTransient(reply.status)) {
+            Retry(ArtInboxAsked::List, ArtGenGpuSaid(reply), now);
             return;
         }
-        if (!IsSuccess(reply.status)) {
+        if (!IsArtGenGpuSuccess(reply.status)) {
             Reached();
             _listWanted = false;
             _remote.clear();
             _openOrders.reset();
-            _notice = reply.status == kStatusNotFound ? String(kNoOrders) : Said(reply);
+            _notice = reply.status == kArtGenGpuStatusNotFound ? String(kArtGenGpuNoOrdersText) : ArtGenGpuSaid(reply);
             ++_version;
             return;
         }
@@ -401,13 +373,13 @@ namespace BECore {
     }
 
     void ArtInboxServer::OnOrder(const ArtGenGpuReply& reply, ArtGenGpuClock::time_point now) {
-        if (IsTransient(reply.status)) {
-            Retry(ArtInboxAsked::Order, Said(reply), now);
+        if (IsArtGenGpuTransient(reply.status)) {
+            Retry(ArtInboxAsked::Order, ArtGenGpuSaid(reply), now);
             return;
         }
-        if (!IsSuccess(reply.status)) {
+        if (!IsArtGenGpuSuccess(reply.status)) {
             Reached();
-            _problem = Format("the order {} is not taken: {}", _current, IsLost(reply.status) ? String(kGone) : Said(reply));
+            _problem = Format("the order {} is not taken: {}", _current, IsArtGenGpuLost(reply.status) ? String(kGone) : ArtGenGpuSaid(reply));
             Close(_current);
             return;
         }
@@ -443,12 +415,12 @@ namespace BECore {
     }
 
     void ArtInboxServer::OnFile(const ArtGenGpuReply& reply, ArtGenGpuClock::time_point now) {
-        if (!IsLost(reply.status) && IsTransient(reply.status)) {
-            Retry(ArtInboxAsked::File, Said(reply), now);
+        if (!IsArtGenGpuLost(reply.status) && IsArtGenGpuTransient(reply.status)) {
+            Retry(ArtInboxAsked::File, ArtGenGpuSaid(reply), now);
             return;
         }
-        if (!IsSuccess(reply.status)) {
-            Skip(IsLost(reply.status) ? String(kGone) : Said(reply));
+        if (!IsArtGenGpuSuccess(reply.status)) {
+            Skip(IsArtGenGpuLost(reply.status) ? String(kGone) : ArtGenGpuSaid(reply));
             Advance(now);
             return;
         }
@@ -467,12 +439,12 @@ namespace BECore {
     }
 
     void ArtInboxServer::OnLook(const ArtGenGpuReply& reply, ArtGenGpuClock::time_point now) {
-        if (IsTransient(reply.status)) {
-            Retry(ArtInboxAsked::Look, Said(reply), now);
+        if (IsArtGenGpuTransient(reply.status)) {
+            Retry(ArtInboxAsked::Look, ArtGenGpuSaid(reply), now);
             return;
         }
-        if (!IsSuccess(reply.status)) {
-            TurnAway(IsLost(reply.status) ? String(kGone) : Said(reply), now);
+        if (!IsArtGenGpuSuccess(reply.status)) {
+            TurnAway(IsArtGenGpuLost(reply.status) ? String(kGone) : ArtGenGpuSaid(reply), now);
             return;
         }
         const auto answer = ReadArtGenGpuOrder(reply.body);
@@ -508,12 +480,12 @@ namespace BECore {
     }
 
     void ArtInboxServer::OnChoice(const ArtGenGpuReply& reply, ArtGenGpuClock::time_point now) {
-        if (IsTransient(reply.status)) {
-            Retry(ArtInboxAsked::Choice, Said(reply), now);
+        if (IsArtGenGpuTransient(reply.status)) {
+            Retry(ArtInboxAsked::Choice, ArtGenGpuSaid(reply), now);
             return;
         }
-        if (!IsSuccess(reply.status)) {
-            TurnAway(Said(reply), now);
+        if (!IsArtGenGpuSuccess(reply.status)) {
+            TurnAway(ArtGenGpuSaid(reply), now);
             return;
         }
         Reached();
@@ -539,7 +511,7 @@ namespace BECore {
     }
 
     void ArtInboxServer::Reached() {
-        _failures = 0;
+        _backoff.Reset();
         if (!_notice.empty()) {
             _notice.clear();
             ++_version;
@@ -547,12 +519,7 @@ namespace BECore {
     }
 
     void ArtInboxServer::Wait(String notice, ArtGenGpuClock::time_point now) {
-        std::chrono::seconds delay = kArtGenGpuFirstRetry;
-        for (uint32_t i = 0; i < _failures && delay < kArtGenGpuMaxRetry; ++i) {
-            delay *= 2;
-        }
-        ++_failures;
-        _nextRequest = now + std::min(delay, kArtGenGpuMaxRetry);
+        _nextRequest = now + _backoff.Next();
         _notice = std::move(notice);
         ++_version;
     }
@@ -584,7 +551,7 @@ namespace BECore {
         _sync.clear();
         _looked.clear();
         _sent.clear();
-        _notice = String(kTokenRefused);
+        _notice = String(kArtGenGpuTokenRefusedText);
         ++_version;
     }
 
@@ -599,7 +566,7 @@ namespace BECore {
 
     void ArtInboxServer::Advance(ArtGenGpuClock::time_point now) {
         _fileAttempts = 0;
-        _failures = 0;
+        _backoff.Reset();
         _nextRequest = now;
         if (++_fileIndex < _files.size()) {
             return;

@@ -71,8 +71,9 @@ DRAFTS_FOLDER = "entries"  # in the logs folder
 DEFAULT_BASE = "main"
 DEFAULT_AREA = "engine"
 DEFAULT_PRESETS = {"Darwin": "macos-debug", "Windows": "windows-clang-debug"}
-# What a full run builds and tests after its main preset: the build that counts allocations, so the checks of them run
-PROFILE_PRESETS = {"Darwin": "macos-profile", "Windows": "windows-clang-profile-editor"}
+# What a full run builds and tests after its main preset: the build that counts allocations, so the checks of them run. With the
+# editor: the test sources over its headers are not compiled without it
+PROFILE_PRESETS = {"Darwin": "macos-profile-editor", "Windows": "windows-clang-profile-editor"}
 PRESETS_FILE = "CMakePresets.json"
 # The test preset of the full run is <preset>-all, so no suite takes the name
 FULL_RUN_PRESET = "all"

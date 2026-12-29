@@ -112,7 +112,7 @@ namespace BECore {
         AudioHandle Play(PoolString clipPath, AudioBus bus, float volume = 1.0f);
 
         /**
-         * @brief Plays the .ogg or .wav at @p clipPath as music on the Music bus, decoded while it plays (an Ogg file is read whole, a few
+         * @brief Plays the .ogg, .wav or .flac at @p clipPath as music on the Music bus, decoded while it plays (an Ogg file is read whole, a few
          * megabytes, and decoded a chunk at a time by Update(); a WAVE file is decoded whole)
          *
          * The track that plays fades out over @p fadeSeconds while this one fades in (0, or not a finite positive number: at once); a third

@@ -5,6 +5,9 @@
 #include <Common/UITestSupport.h>
 #include <gtest/gtest.h>
 
+// The calls of deprecated names here stay as they are until the names are removed
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+
 namespace BECore::Tests {
 
     namespace {

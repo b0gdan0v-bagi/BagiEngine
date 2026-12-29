@@ -6,6 +6,7 @@
 #include <BECore/File/File.h>
 #include <BECore/Memory/ScratchArena.h>
 #include <BECore/Reflection/ReaderLimits.h>
+#include <BECore/Text/Utf8.h>
 
 namespace BECore {
 
@@ -23,14 +24,8 @@ namespace BECore {
         /// thread must not keep one the size of the biggest file it ever saved over (ConfigManager's bound for its reads)
         constexpr size_t kMaxScratchSaveBytes = 256 * 1024;
 
-        constexpr StringView kByteOrderMark = "\xEF\xBB\xBF";
-
         bool StartsWithByteOrderMark(StringView text) {
-            return text.size() >= kByteOrderMark.size() && text.substr(0, kByteOrderMark.size()) == kByteOrderMark;
-        }
-
-        StringView WithoutByteOrderMark(StringView text) {
-            return StartsWithByteOrderMark(text) ? text.substr(kByteOrderMark.size()) : text;
+            return Utf8::WithoutByteOrderMark(text).size() != text.size();
         }
 
         /// The canonical text of @p document, the one every save without a layout to keep writes
@@ -193,9 +188,9 @@ namespace BECore {
             const StringView onDisk(reinterpret_cast<const char*>(bytes.data()), bytes.size());
             text = SerializeCanonical(_doc, _hasByteOrderMark, onDisk.size());
             if (read) {
-                const StringView updatedBody = WithoutByteOrderMark(text);
+                const StringView updatedBody = Utf8::WithoutByteOrderMark(text);
                 const size_t markSize = text.size() - updatedBody.size();
-                if (const Optional<String> laidOut = LayOutLikeFile(WithoutByteOrderMark(onDisk), updatedBody)) {
+                if (const Optional<String> laidOut = LayOutLikeFile(Utf8::WithoutByteOrderMark(onDisk), updatedBody)) {
                     text.resize(markSize);
                     text.append(laidOut->data(), laidOut->size());
                 }

@@ -1,6 +1,7 @@
 #include "PanelBinding.h"
 
 #include <BECore/Reflection/PropertyPath.h>
+#include <BECore/Utils/AsciiText.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLimits.h>
 
 namespace BECore {
@@ -9,14 +10,6 @@ namespace BECore {
 
         constexpr char kNegation = '!';
         constexpr char kSourceSeparator = '.';
-
-        bool IsSourceStart(char c) {
-            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
-        }
-
-        bool IsSourceChar(char c) {
-            return IsSourceStart(c) || (c >= '0' && c <= '9');
-        }
 
         std::expected<PanelBinding, String> Parse(StringView text, bool allowNegation, bool allowSourceOnly) {
             if (text.size() > PanelAssetLimits::kMaxTextBytes) {
@@ -65,15 +58,7 @@ namespace BECore {
     }  // namespace
 
     bool IsValidSourceName(StringView name) {
-        if (name.empty() || !IsSourceStart(name.front())) {
-            return false;
-        }
-        for (const char c : name) {
-            if (!IsSourceChar(c)) {
-                return false;
-            }
-        }
-        return true;
+        return AsciiText::IsIdentifier(name);
     }
 
     std::expected<PanelBinding, String> ParseBinding(StringView text) {

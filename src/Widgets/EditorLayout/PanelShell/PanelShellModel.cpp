@@ -10,6 +10,8 @@ namespace BECore {
 
     namespace {
 
+        using EditorJson::SetValue;
+
         constexpr int kFileVersion = 1;
 
         constexpr StringView kVersionKey = "version";
@@ -81,25 +83,8 @@ namespace BECore {
             return slot == WorkspaceSlot::Window ? PanelPlace::Window : PanelPlace::Bottom;
         }
 
-        template <typename T>
-        void SetValue(JsonMemberMap& map, StringView key, T value) {
-            map.SetWith(key, [&](JsonWriter& writer) { writer.Value(value); });
-        }
-
         void WarnWrongType(StringView key, StringView expected) {
-            LOG_WARNING("Editor settings: '{}' in {} is not {}; using the default", key, kPanelsFileName, expected);
-        }
-
-        void ReadShare(JsonView content, StringView key, float& share) {
-            const Optional<JsonView> value = FindParam(content, key);
-            if (!value) {
-                return;
-            }
-            if (const Optional<double> number = value->AsDouble()) {
-                share = eastl::clamp(static_cast<float>(*number), kMinDockShare, kMaxDockShare);
-            } else {
-                WarnWrongType(key, "a number");
-            }
+            EditorJson::WarnWrongType(kPanelsFileName, key, expected);
         }
 
     }  // namespace
@@ -229,10 +214,10 @@ namespace BECore {
                 WarnWrongType(kWholePinsKey, "true or false");
             }
         }
-        ReadShare(content, kLeftWidthKey, _leftWidth);
-        ReadShare(content, kBottomHeightKey, _bottomHeight);
-        ReadShare(content, kChatWidthKey, _chatWidth);
-        ReadShare(content, kRightBottomHeightKey, _rightBottomHeight);
+        EditorJson::ReadClampedNumber(content, kPanelsFileName, kLeftWidthKey, kMinDockShare, kMaxDockShare, _leftWidth);
+        EditorJson::ReadClampedNumber(content, kPanelsFileName, kBottomHeightKey, kMinDockShare, kMaxDockShare, _bottomHeight);
+        EditorJson::ReadClampedNumber(content, kPanelsFileName, kChatWidthKey, kMinDockShare, kMaxDockShare, _chatWidth);
+        EditorJson::ReadClampedNumber(content, kPanelsFileName, kRightBottomHeightKey, kMinDockShare, kMaxDockShare, _rightBottomHeight);
 
         if (const Optional<JsonView> panels = FindParam(content, kPanelsKey)) {
             if (!panels->IsObject()) {

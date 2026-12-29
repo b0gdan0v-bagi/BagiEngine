@@ -1,13 +1,12 @@
 #pragma once
 
 #include <BECore/Types/Types.h>
-#include <BECore/Utils/Singleton.h>
 #include <Widgets/EditorLayout/EditorPlayModel.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/LayoutStore.h>
 #include <Widgets/EditorLayout/PanelShell/PanelList.h>
+#include <Widgets/EditorLayout/SingleRegistry.h>
 #include <Widgets/EditorLayout/WorkspaceCatalog.h>
-#include <cstdint>
 #include <expected>
 
 namespace BECore {
@@ -104,56 +103,15 @@ namespace BECore {
 
     class EditorLayoutHostRegistry;
 
-    /**
-     * @brief The registration of a host; the host is unregistered when the handle ends
-     *
-     * Move-only. A host registered again replaces the first, whose handle then unregisters nothing.
-     */
-    class EditorLayoutHostHandle {
-    public:
-        EditorLayoutHostHandle() = default;
-        ~EditorLayoutHostHandle();
-
-        EditorLayoutHostHandle(const EditorLayoutHostHandle&) = delete;
-        EditorLayoutHostHandle& operator=(const EditorLayoutHostHandle&) = delete;
-        EditorLayoutHostHandle(EditorLayoutHostHandle&& other) noexcept;
-        EditorLayoutHostHandle& operator=(EditorLayoutHostHandle&& other) noexcept;
-
-        /// Unregisters now (a no-op for an empty handle or one that a later registration replaced)
-        void Reset();
-
-        [[nodiscard]] explicit operator bool() const {
-            return _token != 0;
-        }
-
-    private:
-        friend class EditorLayoutHostRegistry;
-        explicit EditorLayoutHostHandle(uint64_t token) : _token(token) {}
-
-        uint64_t _token = 0;
-    };
+    /// The registration of a host (RegistrationHandle in EditorLayout/SingleRegistry.h)
+    using EditorLayoutHostHandle = RegistrationHandle<EditorLayoutHostRegistry>;
 
     /// The one host of the editor, found by the models of the panel assets. Main thread only, so it takes no lock
-    class EditorLayoutHostRegistry : public Singleton<EditorLayoutHostRegistry> {
+    class EditorLayoutHostRegistry : public SingleRegistry<EditorLayoutHostRegistry, IEditorLayoutHost> {
     public:
+        static constexpr StringView kReplacedWarning = "[EditorLayoutHost] a host is registered again, the new one replaces the old one";
+
         EditorLayoutHostRegistry() = default;
-
-        /// Makes @p host the one models find; it must outlive the handle. A host registered before is replaced (logged once)
-        [[nodiscard]] EditorLayoutHostHandle Register(IEditorLayoutHost& host);
-
-        /// The registered host, or null
-        [[nodiscard]] IEditorLayoutHost* Get() const {
-            return _host;
-        }
-
-    private:
-        friend class EditorLayoutHostHandle;
-
-        void Unregister(uint64_t token);
-
-        IEditorLayoutHost* _host = nullptr;
-        uint64_t _token = 0;
-        uint64_t _nextToken = 1;
     };
 
 }  // namespace BECore

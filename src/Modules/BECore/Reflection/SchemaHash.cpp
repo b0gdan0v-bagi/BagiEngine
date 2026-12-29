@@ -60,8 +60,7 @@ namespace BECore {
             }
 
             void MixByte(uint8_t byte) {
-                _hash ^= byte;
-                _hash *= StringUtils::kHashPrime;
+                _hash = StringUtils::FoldHash(_hash, byte);
             }
 
             void Desc(const TypeDesc* desc) {

@@ -216,6 +216,10 @@ namespace BECore::Tests {
         }
         const ContentValidateAnswer off = Validate(R"({"project":false})");
         EXPECT_EQ(off.document, "scene:Main");
+        // A null member is one left out
+        const ContentValidateAnswer nulls = Validate(R"({"project":null,"document":null})");
+        EXPECT_EQ(nulls.document, "scene:Main");
+        EXPECT_EQ(nulls.checked, 1u);
 
         EXPECT_EQ(CallControlText(_service, 1, "content_validate", R"({"project":true,"document":"scene:Main"})").ErrorCode(), "invalid_params");
         EXPECT_EQ(CallControlText(_service, 1, "content_validate", R"({"project":"yes"})").ErrorCode(), "invalid_params");

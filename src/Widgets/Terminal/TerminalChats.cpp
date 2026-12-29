@@ -5,6 +5,7 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/Time/FrameWake.h>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_platform_defines.h>
@@ -36,8 +37,6 @@ namespace BECore {
         };
         constexpr unsigned char kFirstPrintable = 0x20;
         constexpr unsigned char kDelete = 0x7F;
-        constexpr unsigned char kContinuationMask = 0xC0;
-        constexpr unsigned char kContinuation = 0x80;
 
 #if defined(SDL_PLATFORM_WINDOWS)
         String CommandProcessorPath() {
@@ -83,13 +82,7 @@ namespace BECore {
                 clean.push_back(c);
             }
         }
-        if (clean.size() > kMaxTerminalChatTitleBytes) {
-            size_t end = kMaxTerminalChatTitleBytes;
-            while (end > 0 && (static_cast<unsigned char>(clean[end]) & kContinuationMask) == kContinuation) {
-                --end;
-            }
-            clean.resize(end);
-        }
+        clean.resize(Utf8::CutToBytes(StringView(clean), kMaxTerminalChatTitleBytes).size());
         return clean;
     }
 

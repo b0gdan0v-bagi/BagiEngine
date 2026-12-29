@@ -114,7 +114,7 @@ ctest --preset macos-debug -j1                                   # one at a time
 - **Skip rule:** a driver that answers `SdlGpuError::NoDriver` is passed over, and only a machine where none offers a device skips, with `kNoSdlGpuDeviceMessage`; a driver that answers so after it offered one in the same process fails the case instead; nothing else may print it, and every case needs a device.
 - The devices are in SDL's debug mode: Metal's validation layer ends the process on a bad call, SDL's own checks are asserts (`SDL_ASSERT=abort` in the entry and set by the support for a run by hand), and the entry fails on a `Validation Error` line of the Vulkan driver's layer. The allocation case (`SdlGpuFrameAllocTest`, `macos-profile` only) alone runs without it, in a process of its own.
 
-`BagiWebGlTests` (`tests/WebGl/`, over `WebGlModule`) is gtest compiled by Emscripten into a page, so it needs the SDK and a browser and **no ctest preset runs it**: run it after a change of that module, of `config/shaders/`, of `IGpuDevice` or of the shared cases. From the engine root, with a Python that has Playwright (`tools/web/tests/CLAUDE.md`):
+`BagiWebGlTests` (`tests/WebGl/`, over `WebGlModule`) is gtest compiled by Emscripten into a page, so it needs the SDK and a browser and **only the full run runs it**, through `BagiWebGlPageTests`: run it yourself after a change of that module, of `config/shaders/`, of `IGpuDevice` or of the shared cases. From the engine root, with a Python that has Playwright (`tools/web/tests/CLAUDE.md`):
 
 ```bash
 cmake --build --preset macos-debug --target BagiDemoCook          # the page has no shader tool: a desktop cook gives it the .shaderbin files
@@ -127,7 +127,7 @@ python tools/web/tests/web_gl_tests.py --build build/web-gl-tests/bin
 - The runner also fails on a WebGL warning about an `INVALID_*` call, which a case does not see unless it asks `glGetError()`.
 - After a change of `config/shaders/` or of `WebGlModule` the page also runs on a real GPU (`web_gl_tests.py --build build/web-gl-tests/bin --chromium-arg=--use-angle=default`, on Windows Direct3D 11): the runner's default is SwiftShader, which does not show what ANGLE's translation changes (`rendering-module.md`, "GLSL ES 3.00"). On Windows, in Git Bash, the shader folder is `-DENGINE_WEB_SHADER_DIR="$(pwd -W)/build/windows-clang-debug/cooked/BagiDemo"`, and the Python with Playwright is the one `python3 CI/scripts/setup_web_venv.py --python` prints.
 
-`BagiWebGpuTests` (`tests/WebGpu/`, over `WebGpuModule`) is the same page for WebGPU, run by the same script and by no ctest preset: run it after a change of that module, of `web/webgpu_device.js`, of `config/shaders/`, of `IGpuDevice` or of the shared cases.
+`BagiWebGpuTests` (`tests/WebGpu/`, over `WebGpuModule`) is the same page for WebGPU, run by the same script and in the full run alone (`BagiWebGpuPageTests`): run it yourself after a change of that module, of `web/webgpu_device.js`, of `config/shaders/`, of `IGpuDevice` or of the shared cases.
 
 ```bash
 cmake --preset web-release-single-thread -B build/web-gpu-tests -DENGINE_WEB_GPU_TESTS=ON -DENGINE_WEB_SHADER_DIR=$PWD/build/macos-debug/cooked/BagiDemo

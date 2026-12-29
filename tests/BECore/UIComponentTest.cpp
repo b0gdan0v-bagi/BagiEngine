@@ -249,7 +249,8 @@ namespace BECore::Tests {
         // The defaults of a bare component: a show and a hide with no time, the fade on
         const UITransitionComponent bare;
         EXPECT_TRUE(bare.fade);
-        EXPECT_FALSE(bare.MakeSpec().IsActive());
+        EXPECT_EQ(bare.MakeSpec().ShowSeconds(), 0.0f);
+        EXPECT_EQ(bare.MakeSpec().HideSeconds(), 0.0f);
     }
 
     TEST_F(UIComponentTest, AnElementWithNoComponentsSavesNoneAndLoadsNone) {
@@ -467,7 +468,8 @@ namespace BECore::Tests {
 
     TEST_F(UIComponentTest, ThePreviewMarksTheTouchTargetsOfComposedElements) {
         Draw();
-        const auto marks = UIPreviewOverlay::TouchTargets(_canvas->GetLayout(), 48.0f, 1.0f);
+        Vector<TouchMark> marks;
+        UIPreviewOverlay::TouchTargets(_canvas->GetLayout(), 48.0f, 1.0f, marks);
         Vector<PoolString> names;
         for (const TouchMark& mark : marks) {
             names.push_back(mark.name);

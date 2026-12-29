@@ -36,7 +36,7 @@ namespace BECore {
         [[nodiscard]] float HideSeconds() const;
 
         /// Some change takes time: a show or a hide has a duration. An inactive spec changes in the same frame, whatever else it says
-        [[nodiscard]] bool IsActive() const {
+        [[deprecated("compare ShowSeconds() and HideSeconds() with 0")]] [[nodiscard]] bool IsActive() const {
             return ShowSeconds() > 0.0f || HideSeconds() > 0.0f;
         }
     };
@@ -98,7 +98,7 @@ namespace BECore {
         [[nodiscard]] bool TakeFinished(double now);
 
         /// The target set by the last `Sync` (false before the first one)
-        [[nodiscard]] bool TargetVisible() const {
+        [[deprecated("unused by the engine, removed in the next major release")]] [[nodiscard]] bool TargetVisible() const {
             return _targetVisible;
         }
 

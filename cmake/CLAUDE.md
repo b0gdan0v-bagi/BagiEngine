@@ -6,8 +6,8 @@
 
 | OS | Presets |
 |----|---------|
-| macOS | `macos-debug`, `macos-release` (Clang + Ninja), `macos-release-editor`; `macos-profile` (profiler and allocation tracking, no editor), `macos-profile-tracy`, `macos-profile-editor`, `macos-release-stats` (`src/Modules/BECore/Profiler/HowToProfile.md`); `macos-rmlui-debug` / `-release`; `macos-asan`, `macos-tsan`, `macos-coverage`, `macos-time-trace` and `macos-fuzz`, `macos-fuzz-shipped` (the sections below) |
-| Windows | `windows-clang-{debug,release}` (default), `windows-clang-profile-editor`, `windows-clang-release-stats`, `windows-clang-asan`; `windows-msvc-{debug,release,release-editor}` are fallbacks (their PDBs break parallel builds now and then: `LNK1103`, `C1090`) |
+| macOS | `macos-debug`, `macos-release` (Clang + Ninja), `macos-release-editor`; `macos-profile` (profiler and allocation tracking, no editor), `macos-profile-tracy`, `macos-profile-editor`, `macos-release-stats` (`src/Modules/BECore/Profiler/HowToProfile.md`); `macos-rmlui-debug` / `-release`; `macos-debug-single-thread` ("Web-like build on the desktop"); `macos-asan`, `macos-tsan`, `macos-coverage`, `macos-time-trace` and `macos-fuzz`, `macos-fuzz-shipped` (the sections below) |
+| Windows | `windows-clang-{debug,release}` (default), `windows-clang-profile-editor`, `windows-clang-release-stats`, `windows-clang-asan`, `windows-clang-debug-single-thread`; `windows-msvc-{debug,release,release-editor}` are fallbacks (their PDBs break parallel builds now and then: `LNK1103`, `C1090`) |
 | Linux | `linux-server-release`, only for the room server, built in the Docker image of `tools/rooms/Dockerfile` with Postgres (`tools/rooms/README.md`); no app or test is built or checked on Linux. It keeps `CMAKE_POSITION_INDEPENDENT_CODE=OFF`: SDL_image would turn it ON, and the executables then fail against the PCH of the libraries ("is pie differs") |
 | Android | `android-debug`, `android-release`, `android-release-stats` (no editor), `android-editor` (`android-release` with the editor); no tests; the APK takes the shaders of a desktop cook: `mobile/CLAUDE.md` |
 | Web | `web-release`, `web-debug` (threaded: the page needs cross-origin isolation, which `tools/web/serve.py` and the Docker image send), their `-single-thread` and `-stats` variants, `web-editor` (the only one with the editor). Build only, no tests. The toolchain file finds the Emscripten SDK that `CI/scripts/setup_emsdk.py` installs once per machine; without it configure stops and names that command. The browser side: `tools/web/CLAUDE.md` |
@@ -48,7 +48,7 @@ An app that keeps a changelog of its own (`tools/changelog/CLAUDE.md`, "An app's
 
 ## Web-like build on the desktop
 
-The platform options are in `BagiPlatformOptions.cmake`; Emscripten forces Vulkan, SDL GPU, remote control and static SDL to the web values, but not `ENGINE_SINGLE_THREAD` (the web default is the threaded page). To check the web configuration without emsdk: `cmake --preset <release preset> -B build/webcheck -DENGINE_WITH_VULKAN=OFF -DENGINE_SINGLE_THREAD=ON`, then build `BagiStress BagiEngineTests`; run it with `ENGINE_SINGLE_THREAD` ON and OFF. It has no preset.
+The platform options are in `BagiPlatformOptions.cmake`; Emscripten forces Vulkan, SDL GPU, remote control and static SDL to the web values, but not `ENGINE_SINGLE_THREAD` (the web default is the threaded page). The presets `macos-debug-single-thread` and `windows-clang-debug-single-thread` run the task system of the single-thread page on the desktop, with tests and without emsdk: `ENGINE_SINGLE_THREAD=ON` and no Vulkan, so no SDL GPU. The editor and the control API are built, unlike on the web, but the control server cannot start without a thread, and their test set is not green (`.claude/rules/build-project.md`, "Tests").
 
 ## Compile-time measurement
 

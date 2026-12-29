@@ -172,7 +172,7 @@ namespace BECore {
      * static_assert(ReflectedDerivedFrom<ConsoleSink, ILogSink>);
      */
     template <typename Derived, typename Base>
-    concept ReflectedDerivedFrom = HasReflection<Derived> && HasReflection<Base> && std::is_base_of_v<Base, Derived>;
+    concept ReflectedDerivedFrom [[deprecated("use std::derived_from")]] = HasReflection<Derived> && HasReflection<Base> && std::is_base_of_v<Base, Derived>;
 
     /**
      * @brief Calls @p func(MethodInfo or ConstMethodInfo) for every reflected method.

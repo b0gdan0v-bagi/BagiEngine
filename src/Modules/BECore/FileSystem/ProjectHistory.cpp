@@ -397,16 +397,6 @@ namespace BECore {
             return paths;
         }
 
-        /// Whether a name on the way from @p folder to @p path, the last one included, is a symbolic link
-        bool IsThroughLink(const Path& folder, const Path& path) {
-            for (Path step = path; step != folder && step.IsUnder(folder); step = step.Parent()) {
-                if (IsSymbolicLink(step.View())) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
         /// Whether only folders and files that go are below the folder @p path
         bool IsEmptiedBy(const Path& folder, const String& path, const HashSet<String>& removes) {
             const Path real = folder / path;
@@ -424,7 +414,7 @@ namespace BECore {
             const auto linked = [](StringView path) { return std::unexpected(Format("'{}' is reached through a symbolic link", path)); };
             const auto blocked = [](StringView path, StringView what) { return std::unexpected(Format("'{}' cannot be written: {} is in its way", path, what)); };
             for (const String& path : plan.removes) {
-                if (IsThroughLink(folder, folder / path)) {
+                if (IsReachedByLink(folder, folder / path)) {
                     return linked(path);
                 }
             }
@@ -433,7 +423,7 @@ namespace BECore {
                 const Path target = folder / file.path;
                 // The write goes through this name (WriteFileAtomically)
                 const String temp = Format("{}{}", file.path, kAtomicTempSuffix);
-                if (IsThroughLink(folder, target) || IsSymbolicLink((folder / temp).View())) {
+                if (IsReachedByLink(folder, target) || IsSymbolicLink((folder / temp).View())) {
                     return linked(file.path);
                 }
                 if (IsCovered(current.leftOut, temp) || (FindFile(current.files, temp) != nullptr && removes.find(temp) == removes.end())) {

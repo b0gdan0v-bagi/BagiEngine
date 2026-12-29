@@ -12,7 +12,7 @@ namespace BECore {
     class ControlRoots;
     class TypeRegistry;
 
-    /// Which types `MakeListTypesAnswer` lists
+    /// Which types `MakeListTypesSummary` and `MakeListTypesRows` list
     struct ListTypesFilter {
         /// Only the types derived from this one (the type itself is not listed); null for every type
         const TypeInfo* base = nullptr;
@@ -44,7 +44,8 @@ namespace BECore {
         bool help = false;
     };
 
-    // The reflection registry as the answer structs of `SchemaAnswers.h`: what `list_types`, `describe_type` and `schema` answer, and what `tools/schema` turns into XSD.
+    // The reflection registry as the answer structs of `SchemaAnswers.h`. `list_types` is answered by `MakeListTypesSummary` and `MakeListTypesRows`, `describe_type` by
+    // `DescribeTypeBrief`, `schema` (which `tools/schema` turns into XSD) by `MakeSchemaAnswer`.
     //
     // Pure over a registry, so a test builds its own and no control service is needed. Every list is sorted by name (fields and
     // parameters keep their declaration order), so the same registry gives the same text whatever order its types were registered in.
@@ -58,13 +59,13 @@ namespace BECore {
     /// The type as the `schema` lists it: name, parent, flags, own fields and methods
     [[nodiscard]] TypeSchemaEntry MakeTypeSchemaEntry(const TypeInfo& info, const TypeRegistry& registry);
 
-    /// `describe_type`: the entry of @p info plus `bases` (nearest first), `derived` (direct, by name), `allFields` and `allEvents` (the chain's, each with its `owner`;
+    /// The full description: the entry of @p info plus `bases` (nearest first), `derived` (direct, by name), `allFields` and `allEvents` (the chain's, each with its `owner`;
     /// the events are the members a client reaches by `root` and `path`, in the order of `TypeRegistry::AllEvents`, `[]` for a type with none). `schema` entries do not list them.
     /// With a @p help lookup every field of `fields` and `allFields` that it has a text for carries `help` (a view of the lookup's text: it must outlive the answer)
-    [[nodiscard]] TypeSchemaDescribed DescribeTypeSchema(const TypeInfo& info, const TypeRegistry& registry, const FieldHelpLookup& help = {});
+    [[deprecated("use DescribeTypeBrief")]] [[nodiscard]] TypeSchemaDescribed DescribeTypeSchema(const TypeInfo& info, const TypeRegistry& registry, const FieldHelpLookup& help = {});
 
-    /// `list_types`: one row per type, `fields` and `methods` the number of own fields and methods
-    [[nodiscard]] ListTypesAnswer MakeListTypesAnswer(const TypeRegistry& registry, const ListTypesFilter& filter);
+    /// Every type of @p filter, one row per type, `fields` and `methods` the number of own fields and methods
+    [[deprecated("use MakeListTypesRows")]] [[nodiscard]] ListTypesAnswer MakeListTypesAnswer(const TypeRegistry& registry, const ListTypesFilter& filter);
 
     /// `list_types` with no `base` and no `query`: one group per factory base of the registry, `count` the types of its whole subtree and `total` the types of the registry.
     /// Only `filter.creatableOnly` applies to it; a group with no type left is left out

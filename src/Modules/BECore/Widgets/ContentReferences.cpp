@@ -22,11 +22,7 @@ namespace BECore {
 
         bool IsFileAt(const FileSystem& files, StringView virtualPath) {
             const Path file = files.ResolvePath(virtualPath);
-            if (file.Empty()) {
-                return false;
-            }
-            const Optional<FileInfo> info = GetFileInfo(file);
-            return info && info->kind == FileKind::File;
+            return !file.Empty() && IsRegularFile(file);
         }
 
         /// A reference as `<node ref>` writes it, which an `asset(Node)` field takes besides a path

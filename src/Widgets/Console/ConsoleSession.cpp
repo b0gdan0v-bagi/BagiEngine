@@ -4,8 +4,9 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/Text/Utf8.h>
+#include <BECore/Utils/AsciiText.h>
 #include <Widgets/Console/ConsoleCommandLine.h>
-#include <Widgets/Console/ConsoleText.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 
 namespace BECore {
@@ -16,12 +17,6 @@ namespace BECore {
 
         /// What the control service's journal calls the command line
         constexpr StringView kClientName = "console";
-
-        bool IsUtf8Continuation(char c) {
-            constexpr unsigned char kMask = 0xC0;
-            constexpr unsigned char kContinuation = 0x80;
-            return (static_cast<unsigned char>(c) & kMask) == kContinuation;
-        }
 
         /// Prints the answer text of the control service: `result` as JSON, or `code: message`
         void PrintReply(ConsoleOutput& output, StringView replyText) {
@@ -62,12 +57,8 @@ namespace BECore {
         StringView kept = text;
         String cutMark;
         if (text.size() > kMaxLineBytes) {
-            size_t length = kMaxLineBytes;
-            while (length > 0 && IsUtf8Continuation(text[length])) {
-                --length;  // not in the middle of a character
-            }
-            kept = text.substr(0, length);
-            cutMark = Format("{}{} more bytes)", kCutMark, text.size() - length);
+            kept = Utf8::CutToBytes(text, kMaxLineBytes);
+            cutMark = Format("{}{} more bytes)", kCutMark, text.size() - kept.size());
         }
 
         ConsoleOutputLine* line = nullptr;
@@ -144,7 +135,7 @@ namespace BECore {
     ConsoleSession::ConsoleSession() : _output(New<ConsoleOutput>()) {}
 
     Optional<String> ConsoleSession::Submit(ControlService& service, StringView text) {
-        const StringView line = TrimBlanks(text);
+        const StringView line = AsciiText::TrimBlanks(text);
         if (line.empty()) {
             return std::nullopt;
         }

@@ -1,6 +1,7 @@
 #include "PanelInterpreter.h"
 
 #include <BECore/Reflection/TypedRef.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLimits.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
 #include <Widgets/EditorLayout/EditorBack.h>
@@ -131,19 +132,6 @@ namespace BECore {
             }
             text.append(hint.data(), hint.size());
             return text;
-        }
-
-        /// How many bytes of @p text fit in @p capacity without cutting a UTF-8 sequence in half
-        size_t FittingBytes(StringView text, size_t capacity) {
-            if (text.size() <= capacity) {
-                return text.size();
-            }
-            size_t size = capacity;
-            // A byte of the form 10xxxxxx continues the sequence before it
-            while (size > 0 && (static_cast<uint8_t>(text[size]) & 0xC0) == 0x80) {
-                --size;
-            }
-            return size;
         }
 
         void TextOf(StringView text) {
@@ -1264,7 +1252,7 @@ namespace BECore {
     }
 
     void PanelInterpreter::FillInputBuffer(StringView current) {
-        const size_t size = FittingBytes(current, kInputBufferSize - 1);
+        const size_t size = Utf8::CutToBytes(current, kInputBufferSize - 1).size();
         std::memcpy(_inputBuffer, current.data(), size);
         _inputBuffer[size] = '\0';
     }

@@ -4,6 +4,7 @@
 #include <BECore/Profiler/FrameStats/FrameStatsText.h>
 #include <EASTL/algorithm.h>
 #include <Widgets/ImGuiTheme.h>
+#include <Widgets/TableCells.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -28,28 +29,8 @@ namespace BECore {
 
         constexpr ImGuiTableFlags kTableFlags = ImGuiTableFlags_RowBg | ImGuiTableFlags_Borders | ImGuiTableFlags_ScrollY | ImGuiTableFlags_Resizable;
 
-        /// The height of a table of text rows that shows @p rows of them below its header
-        float TableHeight(size_t rows) {
-            const float rowHeight = ImGui::GetTextLineHeight() + ImGui::GetStyle().CellPadding.y * 2.0f;
-            return rowHeight * static_cast<float>(rows + 1);
-        }
-
-        void FixedColumn(const char* label, float widthEm) {
-            ImGui::TableSetupColumn(label, ImGuiTableColumnFlags_WidthFixed, widthEm * ImGui::GetFontSize());
-        }
-
         void NameColumn(const char* label) {
             ImGui::TableSetupColumn(label, ImGuiTableColumnFlags_WidthStretch);
-        }
-
-        void NumberCell(uint64_t value) {
-            ImGui::TableNextColumn();
-            ImGui::Text("%llu", static_cast<unsigned long long>(value));
-        }
-
-        void BytesCell(uint64_t bytes) {
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(FormatBytes(bytes).c_str());
         }
 
         void DrawHeap() {
@@ -57,11 +38,6 @@ namespace BECore {
             ImGui::Text("Allocations %llu (%s), frees %llu", static_cast<unsigned long long>(totals.count), FormatBytes(totals.bytes).c_str(), static_cast<unsigned long long>(totals.frees));
             ImGui::Text("Live %s, peak %s, largest %s", FormatBytes(totals.liveBytes).c_str(), FormatBytes(totals.peakLiveBytes).c_str(), FormatBytes(totals.largest).c_str());
             ImGui::Text("Allocations in no-alloc scopes: %llu", static_cast<unsigned long long>(totals.noAllocViolations));
-        }
-
-        void MsCell(double ms) {
-            ImGui::TableNextColumn();
-            ImGui::Text("%.2f", ms);
         }
 
         void DrawCache(const ProfilerAssets& assets) {
@@ -241,8 +217,8 @@ namespace BECore {
                     } else {
                         ImGui::TextUnformatted(load.path.CStr());
                     }
-                    MsCell(load.decodeMs);
-                    MsCell(load.mainMs);
+                    MsCell(load.decodeMs, 2);
+                    MsCell(load.mainMs, 2);
                     BytesCell(load.bytes);
                     ++_drawnLoadRows;
                 }

@@ -12,30 +12,7 @@ namespace BECore {
     namespace {
 
         constexpr StringView kOutputFolder = "artgen/out";
-        constexpr StringView kNoOrders = "the server takes no art orders yet";
         constexpr int kKeyWords = 4;
-
-        constexpr int kStatusUnauthorized = 401;
-        constexpr int kStatusForbidden = 403;
-        constexpr int kStatusNotFound = 404;
-        constexpr int kStatusTimeout = 408;
-        constexpr int kStatusGone = 410;
-        constexpr int kStatusTooMany = 429;
-
-        bool IsSuccess(int status) {
-            return status >= 200 && status < 300;
-        }
-
-        /// An answer that says nothing of the order: a redirect (never followed), a server in trouble or one that asks to wait
-        bool IsTransient(int status) {
-            return status < 200 || (status >= 300 && status < 400) || status >= 500 || status == kStatusTimeout || status == kStatusTooMany;
-        }
-
-        /// What the server said, else its status
-        String Said(const ArtGenGpuReply& reply) {
-            String detail = ReadArtGenGpuRefusal(reply.body);
-            return detail.empty() ? Format("the server answered HTTP {}", reply.status) : detail;
-        }
 
         String MakeKey() {
             std::random_device random;
@@ -92,7 +69,7 @@ namespace BECore {
         _login = std::move(login);
         _refusedToken = false;
         _statusChecked = false;
-        _failures = 0;
+        _backoff.Reset();
         _nextRequest = {};
         _link = ArtGenGpuLink::Ok;
         _notice.clear();
@@ -114,7 +91,7 @@ namespace BECore {
         _orders = {};
         _fetch.clear();
         _statusChecked = false;
-        _failures = 0;
+        _backoff.Reset();
         _nextRequest = {};
         _storeNotice.clear();
         _storeTrouble.clear();
@@ -140,7 +117,7 @@ namespace BECore {
             return std::unexpected(String("sign in to the GPU machine first"));
         }
         if (_refusedToken) {
-            return std::unexpected(String("the server refused the token: sign in again"));
+            return std::unexpected(String(kArtGenGpuTokenRefusedText));
         }
         if (_root.Empty()) {
             return std::unexpected(String("there is no project to order for"));
@@ -175,7 +152,7 @@ namespace BECore {
             return std::unexpected(Format("nothing is ordered, as the order cannot be kept: {}", written.error()));
         }
         _statusChecked = false;
-        _failures = 0;
+        _backoff.Reset();
         _nextRequest = {};
         ShowSaved();
         return {};
@@ -200,7 +177,7 @@ namespace BECore {
         }
         order.cancelRequested = true;
         _view.cancelRequested = true;
-        _failures = 0;
+        _backoff.Reset();
         _nextRequest = {};
         Save();
         ++_version;
@@ -346,7 +323,7 @@ namespace BECore {
         if (_unread && mayRead && Read()) {
             _restored = true;
             _statusChecked = false;
-            _failures = 0;
+            _backoff.Reset();
             _nextRequest = {};
             ShowSaved();
         }
@@ -447,10 +424,10 @@ namespace BECore {
             }
             return;
         }
-        if (reply.status == kStatusUnauthorized || reply.status == kStatusForbidden) {
+        if (reply.status == kArtGenGpuStatusUnauthorized || reply.status == kArtGenGpuStatusForbidden) {
             _refusedToken = true;
             _link = ArtGenGpuLink::SignIn;
-            _notice = "the server refused the token: sign in again";
+            _notice = String(kArtGenGpuTokenRefusedText);
             ++_version;
             return;
         }
@@ -476,17 +453,17 @@ namespace BECore {
     }
 
     void ArtGenGpuClient::OnStatus(const ArtGenGpuReply& reply, ArtGenGpuClock::time_point now) {
-        if (reply.status == kStatusNotFound) {
+        if (reply.status == kArtGenGpuStatusNotFound) {
             Reached();
             _link = ArtGenGpuLink::NoOrders;
-            _notice = String(kNoOrders);
+            _notice = String(kArtGenGpuNoOrdersText);
             if (_orders.open && _orders.open->id.empty() && CanReach(*_orders.open)) {
-                Abandon(String(kNoOrders));
+                Abandon(String(kArtGenGpuNoOrdersText));
             }
             return;
         }
-        if (!IsSuccess(reply.status)) {
-            Retry(Said(reply), now);
+        if (!IsArtGenGpuSuccess(reply.status)) {
+            Retry(ArtGenGpuSaid(reply), now);
             return;
         }
         auto status = ReadArtGenGpuStatus(reply.body);
@@ -503,21 +480,21 @@ namespace BECore {
     }
 
     void ArtGenGpuClient::OnPosted(const ArtGenGpuReply& reply, ArtGenGpuClock::time_point now) {
-        if (reply.status == kStatusNotFound) {
+        if (reply.status == kArtGenGpuStatusNotFound) {
             Reached();
             _link = ArtGenGpuLink::NoOrders;
-            _notice = String(kNoOrders);
-            Abandon(String(kNoOrders));
+            _notice = String(kArtGenGpuNoOrdersText);
+            Abandon(String(kArtGenGpuNoOrdersText));
             return;
         }
         // 429 is a refusal of this order, not a request to wait
-        if (reply.status != kStatusTooMany && IsTransient(reply.status)) {
-            Retry(Said(reply), now);
+        if (reply.status != kArtGenGpuStatusTooMany && IsArtGenGpuTransient(reply.status)) {
+            Retry(ArtGenGpuSaid(reply), now);
             return;
         }
-        if (!IsSuccess(reply.status)) {
+        if (!IsArtGenGpuSuccess(reply.status)) {
             Reached();
-            Abandon(Format("the server refused the order: {}", Said(reply)));
+            Abandon(Format("the server refused the order: {}", ArtGenGpuSaid(reply)));
             return;
         }
         auto id = ReadArtGenGpuOrderId(reply.body);
@@ -536,18 +513,18 @@ namespace BECore {
     }
 
     void ArtGenGpuClient::OnPolled(const ArtGenGpuReply& reply, ArtGenGpuClock::time_point now) {
-        if (reply.status == kStatusNotFound || reply.status == kStatusGone) {
+        if (IsArtGenGpuLost(reply.status)) {
             Reached();
             Abandon("the server no longer keeps this order");
             return;
         }
-        if (IsTransient(reply.status)) {
-            Retry(Said(reply), now);
+        if (IsArtGenGpuTransient(reply.status)) {
+            Retry(ArtGenGpuSaid(reply), now);
             return;
         }
-        if (!IsSuccess(reply.status)) {
+        if (!IsArtGenGpuSuccess(reply.status)) {
             Reached();
-            Abandon(Said(reply));
+            Abandon(ArtGenGpuSaid(reply));
             return;
         }
         auto answer = ReadArtGenGpuOrder(reply.body);
@@ -589,23 +566,23 @@ namespace BECore {
     }
 
     void ArtGenGpuClient::OnCanceled(const ArtGenGpuReply& reply, ArtGenGpuClock::time_point now) {
-        if (IsTransient(reply.status)) {
-            Retry(Said(reply), now);
+        if (IsArtGenGpuTransient(reply.status)) {
+            Retry(ArtGenGpuSaid(reply), now);
             return;
         }
         Reached();
-        const bool taken = IsSuccess(reply.status) || reply.status == kStatusNotFound || reply.status == kStatusGone;
-        Finish(ArtGenGpuEnd::Canceled, taken ? String() : Format("the server did not take the cancel: {}", Said(reply)));
+        const bool taken = IsArtGenGpuSuccess(reply.status) || IsArtGenGpuLost(reply.status);
+        Finish(ArtGenGpuEnd::Canceled, taken ? String() : Format("the server did not take the cancel: {}", ArtGenGpuSaid(reply)));
     }
 
     void ArtGenGpuClient::OnFile(const ArtGenGpuReply& reply, ArtGenGpuClock::time_point now) {
         const ArtGenGpuFile& file = _fetch[_fetchIndex];
-        if (reply.status != kStatusNotFound && reply.status != kStatusGone && IsTransient(reply.status)) {
-            Retry(Said(reply), now);
+        if (!IsArtGenGpuLost(reply.status) && IsArtGenGpuTransient(reply.status)) {
+            Retry(ArtGenGpuSaid(reply), now);
             return;
         }
-        if (!IsSuccess(reply.status)) {
-            Skip(file, reply.status == kStatusNotFound || reply.status == kStatusGone ? String("the server no longer keeps it") : Said(reply));
+        if (!IsArtGenGpuSuccess(reply.status)) {
+            Skip(file, IsArtGenGpuLost(reply.status) ? String("the server no longer keeps it") : ArtGenGpuSaid(reply));
             Advance(now);
             return;
         }
@@ -633,17 +610,12 @@ namespace BECore {
     void ArtGenGpuClient::Reached() {
         _link = ArtGenGpuLink::Ok;
         _notice.clear();
-        _failures = 0;
+        _backoff.Reset();
         ++_version;
     }
 
     void ArtGenGpuClient::Wait(String notice, ArtGenGpuClock::time_point now) {
-        std::chrono::seconds delay = kArtGenGpuFirstRetry;
-        for (uint32_t i = 0; i < _failures && delay < kArtGenGpuMaxRetry; ++i) {
-            delay *= 2;
-        }
-        ++_failures;
-        _nextRequest = now + std::min(delay, kArtGenGpuMaxRetry);
+        _nextRequest = now + _backoff.Next();
         _notice = std::move(notice);
         ++_version;
     }
@@ -672,7 +644,7 @@ namespace BECore {
         _view.cancelRequested = false;
         _orders.last = std::move(order);
         _fetch.clear();
-        _failures = 0;
+        _backoff.Reset();
         // Nothing is tried again for an order that is over
         if (_link == ArtGenGpuLink::Offline) {
             _notice.clear();
@@ -711,7 +683,7 @@ namespace BECore {
 
     void ArtGenGpuClient::Advance(ArtGenGpuClock::time_point now) {
         _fileAttempts = 0;
-        _failures = 0;
+        _backoff.Reset();
         _nextRequest = now;
         ++_version;
         if (++_fetchIndex < _fetch.size()) {

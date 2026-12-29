@@ -252,9 +252,7 @@ namespace BECore {
         _nodeStack.push_back(node);
 
         ArrayContext ctx;
-        ctx.parentNode = node;
         ctx.elementName = String(elementName.data(), elementName.size());
-        ctx.currentIndex = 0;
         _arrayStack.push_back(eastl::move(ctx));
 
         return true;

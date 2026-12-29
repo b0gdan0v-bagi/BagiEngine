@@ -1,7 +1,7 @@
 #include "TodoChangeSignal.h"
 
 #include <BECore/File/File.h>
-#include <SDL3/SDL_stdinc.h>
+#include <Widgets/Todo/TodoText.h>
 #include <chrono>
 
 namespace BECore {
@@ -9,39 +9,21 @@ namespace BECore {
     namespace {
 
         constexpr StringView kChangedFileVariable = "TODO_CHANGED_FILE";
-        constexpr StringView kHomeVariable = "HOME";
-        constexpr StringView kWindowsHomeVariable = "USERPROFILE";
-        constexpr StringView kHomePrefix = "~/";
         constexpr StringView kDefaultFile = ".claude/todo/changed.json";
 
     }  // namespace
 
     Path ResolveTodoChangedPath(FunctionRef<StringView(StringView)> variable) {
-        const StringView home = [&] {
-            const StringView posix = variable(kHomeVariable);
-            return posix.empty() ? variable(kWindowsHomeVariable) : posix;
-        }();
+        const StringView home = TodoHomeFolder(variable);
         if (const StringView file = variable(kChangedFileVariable); !file.empty()) {
-            if (file.starts_with(kHomePrefix) && !home.empty()) {
-                return Path(home) / file.substr(kHomePrefix.size());
-            }
-            return Path(file);
+            return ExpandTodoHome(file, home);
         }
         return home.empty() ? Path() : Path(home) / kDefaultFile;
     }
 
     Path ResolveTodoChangedFile() {
-        // The values are copied first so that the lookup can hand out views
-        HashMap<String, String> values;
-        for (const StringView name : {kChangedFileVariable, kHomeVariable, kWindowsHomeVariable}) {
-            if (const char* value = SDL_getenv(String(name).c_str())) {
-                values[String(name)] = value;
-            }
-        }
-        return ResolveTodoChangedPath([&values](StringView name) -> StringView {
-            const auto found = values.find(String(name));
-            return found == values.end() ? StringView() : StringView(found->second);
-        });
+        const TodoEnvironment environment({kChangedFileVariable});
+        return ResolveTodoChangedPath(environment);
     }
 
     double TodoSteadySeconds() {
