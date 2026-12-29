@@ -8,6 +8,7 @@
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetInspector/AssetInspectorText.h>
+#include <Widgets/AssetInspector/TexturePicture.h>
 #include <cfloat>
 #include <cmath>
 #include <imgui.h>
@@ -163,7 +164,7 @@ namespace BECore {
             const ImVec2 max(min.x + glyph->source.w / density, min.y + glyph->source.h / density);
             const ImVec2 uvMin(glyph->source.x / page->GetWidth(), glyph->source.y / page->GetHeight());
             const ImVec2 uvMax((glyph->source.x + glyph->source.w) / page->GetWidth(), (glyph->source.y + glyph->source.h) / page->GetHeight());
-            drawList->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(page->GetNativeHandle())), min, max, uvMin, uvMax, color);
+            drawList->AddImage(ToImTextureId(*page), min, max, uvMin, uvMax, color);
         }
         ImGui::Dummy(ImVec2(sample.layout.width / density, sample.layout.height / density));
     }

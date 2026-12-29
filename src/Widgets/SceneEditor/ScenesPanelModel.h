@@ -74,19 +74,12 @@ namespace BECore {
     /**
      * @brief The model of the scene switcher (`ScenesPanel.xml`, a `Bar` drawn in the top bar): names the open scene, lists the loaded ones, makes, opens and deletes one, with no ImGui
      *
-     * The switch goes through `SceneManager::SetActiveScene`, which the Scene Editor follows by itself (its selection and edit history belong to one scene). The scene the
-     * switch is for is kept by name, never by pointer: the question may stay open over frames, and a Discard makes the nodes of the scene being left anew.
+     * How a switch, a save and a delete treat the scenes, and why: `src/Widgets/SceneEditor/CLAUDE.md`, "Scene switcher".
      *
-     * - **New** checks the name (`ValidateSceneName`) and the template (`ValidateSceneTemplate`: an error is the line `templateError` and no scene), makes an empty scene, adds it, activates it,
-     *   instances the template node file in it (top level, where the file puts it, no step of the history) and **saves it at once** through the Scene Editor
-     *   (`ISceneEditorHost::SaveActiveScene`), so it is in `SceneConfig.xml` and in the list of the control API. When the placement or the save fails the scene is removed again and the previous one
-     * is active again.
-     * - **Open** of a scene with unsaved changes (`SceneInspectedNode::dirty`) opens a question first: Save writes the scene and switches only when that worked, Discard puts it back to what the file
-     *   says (`ReloadSceneFromConfig`) and switches, Cancel only closes it. New asks the same before it makes the scene.
-     * - **Delete** always asks, and there is no undo. The answer takes the `<scene>` out of `SceneConfig.xml` (`RemoveSceneFromConfig`) and only then the scene out of the loaded ones: a failed
-     *   write changes nothing. For the open scene another one is shown first (the one the game starts at when it is loaded) and the edit history is cleared, so its unsaved mark does not follow.
-     *   Refused for the only scene and for the one a run of the game starts at: the `startScene` of the project's manifest, without a project the scene of every registered game. Bindings and
-     *   scripts that name the deleted scene are not rewritten.
+     * - **Open** and **New** ask first when the open scene has unsaved changes (`SceneInspectedNode::dirty`): Save switches only when the write worked, Discard puts the scene back to what the file
+     *   says, Cancel only closes the question.
+     * - **Delete** always asks. Refused for the only scene and for the one a run of the game starts at: the `startScene` of the project's manifest, without a project the scene of every registered
+     *   game. The open scene is left for another one first, the one the game starts at when it is loaded. Bindings and scripts that name the deleted scene are not rewritten.
      * - **Refused** with a toast and the error line, and no change: while the play session blocks the Save (the scenes hold what a game did), in remote mode (the local scenes are not edited) and
      *   without a Scene Editor.
      *

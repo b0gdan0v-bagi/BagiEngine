@@ -55,12 +55,7 @@ namespace BECore {
         }
 
         String JoinFiles(const Vector<String>& files) {
-            String joined;
-            for (const String& file : files) {
-                joined += joined.empty() ? "" : ", ";
-                joined += file;
-            }
-            return joined;
+            return StringUtils::Join(files, ", ");
         }
 
         /// Whether @p item belongs to the card of @p component

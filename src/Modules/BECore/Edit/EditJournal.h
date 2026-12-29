@@ -63,11 +63,8 @@ namespace BECore {
     /**
      * @brief What a person or a control client edited through the history of the scene
      *
-     * A write that is no step (a draw, the code of a component in `Update`, a Play) is never in it: that tells an edit from a value the game wrote, which a
-     * save of the scene would carry all the same. `SceneEditHistory` records into it where an edit becomes a command; it is no scan of the steps, which go at
-     * their cap and at a node file swap. The keys a step added travel in the step (EditJournalCommand), so its undo takes them out and its redo puts them
-     * back. It is cleared when the history is bound to another scene, and not by a node file swap, which keeps the runtime ids of the nodes it pairs. Main
-     * thread only.
+     * A write that is no step (a draw, a component's `Update`, a Play) is never in it: that tells an edit from a value the game wrote, which a save of the
+     * scene would carry all the same. Main thread only. When it is fed, undone and cleared: `BECore/Edit/CLAUDE.md`, "The edit journal".
      */
     class EditJournal {
     public:

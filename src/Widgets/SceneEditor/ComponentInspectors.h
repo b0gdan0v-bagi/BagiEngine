@@ -47,25 +47,15 @@ namespace BECore {
      *
      * Changes are applied directly to the component (live editing).
      *
-     * With @p touches the fields a client of the control API changed are marked, and an edit removes the mark: the generic inspector marks each field where
-     * it stands, a custom one gets a line per mark of its fields at its top and an edit there removes all of those (every mark for one with no list). With
-     * no mark and no flash nothing differs.
-     *
-     * With @p baseline (the defaults of a ComponentDefaults, or the node file of an instance) the fields that differ from it are marked and have a reset
-     * arrow (DrawDefaultMark): the generic inspector beside each field, a custom one in a line per field of its own at its top. A click asks the baseline for the
-     * reset once the inspector has run and removes the field's touch mark; the answer is true then. A field that does not differ draws nothing more.
-     *
-     * With @p tooltips a top-level field of the generic inspector shows its help tooltip in place of the attribute's one, and a custom inspector gets the same
-     * tooltips through ShowFieldHelp.
-     *
-     * With @p references the generic inspector shows a node or component reference with a picker; without it such a field is its text.
-     *
      * @param component The component to inspect and edit (must not be null)
-     * @param touches What TouchHighlights knows of this component; null draws it unmarked
-     * @param baseline What the component is compared with and reset by; null marks no difference
-     * @param tooltips The help of the fields; null draws no more than the attributes say
-     * @param references The node of the component and how a picked node is named; null for a component that stands in no scene
-     * @return True if any field was changed
+     * @param touches Marks the fields a client of the control API changed, and an edit removes the mark; a custom inspector gets a line per mark of its fields at its top, where an edit removes
+     * all of those (every mark for one with no list). Null draws the component unmarked
+     * @param baseline The defaults or the node file (ComponentBaseline): a field that differs is marked and has a reset arrow, for a custom inspector in a line per field at its top. A click
+     * resets once the inspector has run and removes the field's touch mark. Null marks no difference
+     * @param tooltips The help of the fields, which a top-level field shows in place of the attribute's tooltip and a custom inspector gets through ShowFieldHelp; null draws no more than the
+     * attributes say
+     * @param references The node of the component and how a picked node is named, for the picker of a node or component reference; null, for a component that stands in no scene, shows its text
+     * @return True if any field was changed, by a reset too
      */
     bool RenderComponentInspector(IComponent* component, const ComponentTouches* touches = nullptr, ComponentBaseline* baseline = nullptr, FieldTooltips* tooltips = nullptr,
                                   const ReferenceHost* references = nullptr);

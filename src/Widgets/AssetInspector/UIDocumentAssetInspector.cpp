@@ -6,6 +6,7 @@
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetInspector/AssetInspectorText.h>
 #include <Widgets/AssetInspector/PreviewPicture.h>
+#include <Widgets/AssetInspector/TexturePicture.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -55,7 +56,7 @@ namespace BECore {
         if (fit.w <= 0.0f) {
             return;
         }
-        ImGui::Image(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(target.GetImGuiTextureId())), ImVec2(fit.w, fit.h));
+        ImGui::Image(ToImTextureId(target), ImVec2(fit.w, fit.h));
     }
 
 }  // namespace BECore

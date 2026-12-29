@@ -17,8 +17,6 @@
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Resource/ResourceManager.h>
-#include <BECore/Scene/Components/RectComponent.h>
-#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeFileEdit/NodeFileFromNode.h>
 #include <BECore/Scene/NodeFileEdit/NodeFileReplace.h>
 #include <BECore/Scene/NodeFileImages.h>
@@ -33,7 +31,6 @@
 #include <Events/ConfigEvents.h>
 #include <Events/SceneEvents.h>
 #include <Generated/SceneEditorWidget.gen.hpp>
-#include <Physics/Components/ColliderComponent.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
@@ -61,7 +58,6 @@
 #include <Widgets/SceneEditor/SceneEditorSplit.h>
 #include <Widgets/SceneEditor/UIRectInspector.h>
 #include <Widgets/SceneEditor/WorldPieceEdit.h>
-#include <Widgets/Viewport/ViewportDragScene.h>
 #include <Widgets/Viewport/ViewportGizmos.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -89,66 +85,6 @@ namespace BECore {
         /// What holds the unsaved mark of the local scene and the steps back to its saved state
         SceneEditHistory& History() {
             return CoreManager::GetSceneEditHistory();
-        }
-
-        /// The drag may be of a scene that was left by a switch, which still gets back what a step wrote under it
-        void CancelDragEdit(const Scene* dragged, SceneEditCapture& capture) {
-            if (Scene* const scene = FindDragScene(CoreManager::FindActiveScene(), dragged)) {
-                History().CancelEdit(*scene, capture);
-            }
-            capture.Release();
-        }
-
-        /// The serialized field of a canvas that an edit of an element's rect writes
-        constexpr StringView kCanvasElementsField = "elements";
-
-        /// What the history calls the step of a gizmo drag over @p edits, which is not empty
-        String TransformStepLabel(Span<const NodeTransformEdit> edits) {
-            if (edits.size() == 1) {
-                return "Transform {}"_format(edits.front().node->GetName().CStr());
-            }
-            return "Transform {} nodes"_format(edits.size());
-        }
-
-        /// A drag of a collider handle is the user's edit of the sizes it changed, so their marks go
-        void DismissResizedFieldMarks(const ColliderEditEvent& event) {
-            const ColliderDimensions& before = event.before;
-            const ColliderDimensions& after = event.after;
-            const struct {
-                StringView name;
-                bool changed;
-            } fields[] = {{"size", before.size != after.size}, {"radius", before.radius != after.radius}, {"height", before.height != after.height}};
-            for (const auto& field : fields) {
-                if (field.changed) {
-                    TouchHighlights::GetInstance().Dismiss(event.node->GetRuntimeId(), event.component->GetTypeMeta().typeName, field.name);
-                }
-            }
-        }
-
-        /// A drag of the gizmo is the user's edit of the fields it moved, so their marks go
-        void DismissMovedFieldMarks(const NodeTransformEdit& edit) {
-            const IComponent* const transform = edit.node->FindTransform();
-            if (transform == nullptr) {
-                return;
-            }
-            const IComponent* const rect = edit.node->FindRect();
-            const NodeGeometry& before = edit.storedBefore;
-            const NodeGeometry& after = edit.storedAfter;
-            struct MovedField {
-                const IComponent* holder;
-                StringView name;
-                bool moved;
-            };
-            const MovedField fields[] = {{transform, "x", before.position.x != after.position.x},
-                                         {transform, "y", before.position.y != after.position.y},
-                                         {rect, "width", before.size.x != after.size.x},
-                                         {rect, "height", before.size.y != after.size.y},
-                                         {transform, "rotation", before.rotation != after.rotation}};
-            for (const MovedField& field : fields) {
-                if (field.holder != nullptr && field.moved) {
-                    TouchHighlights::GetInstance().Dismiss(edit.node->GetRuntimeId(), field.holder->GetTypeMeta().typeName, field.name);
-                }
-            }
         }
     }  // namespace
 
@@ -189,9 +125,9 @@ namespace BECore {
         Subscribe<ViewportBoxSelectEvent, &SceneEditorWidget::OnViewportBoxSelect>(this);
         Subscribe<ViewportAssetDropEvent, &SceneEditorWidget::OnViewportAssetDrop>(this);
         Subscribe<ViewportDeleteRequestEvent, &SceneEditorWidget::OnViewportDelete>(this);
-        Subscribe<NodeTransformEditEvent, &SceneEditorWidget::OnTransformEdit>(this);
-        Subscribe<ColliderEditEvent, &SceneEditorWidget::OnColliderEdit>(this);
-        Subscribe<RopeEditEvent, &SceneEditorWidget::OnRopeEdit>(this);
+        Subscribe<NodeTransformEditEvent, &SceneDragRecorder::OnTransformEdit>(&_drags);
+        Subscribe<ColliderEditEvent, &SceneDragRecorder::OnColliderEdit>(&_drags);
+        Subscribe<RopeEditEvent, &SceneDragRecorder::OnRopeEdit>(&_drags);
         Subscribe<SceneEvents::SceneNodeEditedEvent, &SceneEditorWidget::OnNodeEdited>(this);
         Subscribe<SceneEvents::SceneSavedEvent, &SceneEditorWidget::OnSceneSaved>(this);
         Subscribe<SceneEvents::SceneStructureEditedEvent, &SceneEditorWidget::OnSceneStructureEdited>(this);
@@ -247,7 +183,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::FollowSceneConfig() {
-        const bool editUnderWay = _gizmoCapture.IsOpen() || _rectCapture.IsOpen() || _colliderCapture.IsOpen() || _ropeCapture.IsOpen() || History().GetOpenGroup() != nullptr;
+        const bool editUnderWay = _drags.IsOpen() || History().GetOpenGroup() != nullptr;
         if (_sceneConfigChanged && CoreManager::GetPlaySession().IsEditing() && !editUnderWay) {
             _sceneConfigChanged = false;
             ReloadUneditedScenes();
@@ -466,9 +402,7 @@ namespace BECore {
             return;
         }
         // A client's undo may come under a drag of the viewport, which has written values that no step holds
-        for (SceneEditCapture* const capture : {&_gizmoCapture, &_rectCapture, &_colliderCapture, &_ropeCapture}) {
-            History().SuspendEdit(*scene, *capture);
-        }
+        _drags.Suspend(*scene);
     }
 
     void SceneEditorWidget::OnSceneEditApplied(const SceneEditAppliedEvent& event) {
@@ -485,9 +419,7 @@ namespace BECore {
         }
 
         // The step of a drag under which this came must not bring back the values the undo took
-        for (SceneEditCapture* const capture : {&_gizmoCapture, &_rectCapture, &_colliderCapture, &_ropeCapture}) {
-            History().RebaseEdit(*scene, *capture);
-        }
+        _drags.Rebase(*scene);
 
         if (event.treeChanged) {
             // A node that is made again is a new object, which may have the address of one that is gone: a kept pointer could pass for alive
@@ -522,9 +454,7 @@ namespace BECore {
         _hierarchy.ForgetNodes();
         ResetUISelection();
         _edits.Release();
-        _announcedSelection = {};
-        _announcedNodesScene = nullptr;
-        _announcedUIScene = nullptr;
+        _announcer.Forget();
     }
 
     bool SceneEditorWidget::PruneSelection() {
@@ -615,10 +545,7 @@ namespace BECore {
         AnnounceSelection(nullptr);
         AnnounceUIElement(nullptr);
         ForgetTreePointers();
-        _gizmoCapture.Release();
-        _rectCapture.Release();
-        _colliderCapture.Release();
-        _ropeCapture.Release();
+        _drags.Release();
         // A Stop and a restart of the run throw away what was edited during the Play. Objects made anew otherwise keep the rects that wait for their file
         Scene* const scene = CoreManager::FindActiveScene();
         if (!stops && !session.IsRestarting() && scene != nullptr && scene == _lastScene) {
@@ -626,7 +553,7 @@ namespace BECore {
         } else {
             _uiFileSession.Clear();
         }
-        _announcedNodes.clear();
+        _announcer.ClearNodes();
         _boxHits.clear();
         _pathAncestors.clear();
     }
@@ -1010,97 +937,6 @@ namespace BECore {
         }
     }
 
-    void SceneEditorWidget::OnTransformEdit(const NodeTransformEditEvent& event) {
-        Scene* const scene = CoreManager::FindActiveScene();
-        const bool local = scene != nullptr && scene == event.scene && FindRemote() == nullptr;
-        switch (event.phase) {
-            case NodeTransformEditPhase::Begin:
-                if (local) {
-                    // Both components of a node's geometry: the gizmo writes the size and the pivot into the rect of a node that has one
-                    Vector<IComponent*> geometry;
-                    geometry.reserve(event.edits.size() * 2);
-                    for (const NodeTransformEdit& edit : event.edits) {
-                        // No file holds such a node, so its drag is no step, as a control client's write of it is none
-                        if (HierarchyModel::IsRefusedAsGenerated(*edit.node)) {
-                            continue;
-                        }
-                        if (TransformComponent* const transform = edit.node->FindTransform()) {
-                            geometry.push_back(transform);
-                        }
-                        if (RectComponent* const rect = edit.node->FindRect()) {
-                            geometry.push_back(rect);
-                        }
-                    }
-                    History().BeginEdit(*scene, _gizmoCapture, geometry);
-                }
-                break;
-            case NodeTransformEditPhase::Change:
-                break;
-            case NodeTransformEditPhase::Commit:
-                if (local && !event.edits.empty()) {
-                    History().CommitEdit(*scene, _gizmoCapture, TransformStepLabel(event.edits));
-                    for (const NodeTransformEdit& edit : event.edits) {
-                        DismissMovedFieldMarks(edit);
-                    }
-                }
-                _gizmoCapture.Release();
-                break;
-            case NodeTransformEditPhase::Cancel:
-                CancelDragEdit(event.scene, _gizmoCapture);
-                break;
-        }
-    }
-
-    void SceneEditorWidget::OnColliderEdit(const ColliderEditEvent& event) {
-        Scene* const scene = CoreManager::FindActiveScene();
-        const bool local = scene != nullptr && scene == event.scene && event.component != nullptr && FindRemote() == nullptr;
-        switch (event.phase) {
-            case ColliderEditPhase::Begin:
-                if (local && !HierarchyModel::IsRefusedAsGenerated(*event.node)) {
-                    IComponent* const edited[] = {event.component};
-                    History().BeginEdit(*scene, _colliderCapture, edited);
-                }
-                break;
-            case ColliderEditPhase::Change:
-                break;
-            case ColliderEditPhase::Commit:
-                if (local) {
-                    History().CommitEdit(*scene, _colliderCapture, "Resize the collider of {}"_format(event.node->GetName().CStr()));
-                    DismissResizedFieldMarks(event);
-                }
-                _colliderCapture.Release();
-                break;
-            case ColliderEditPhase::Cancel:
-                CancelDragEdit(event.scene, _colliderCapture);
-                break;
-        }
-    }
-
-    void SceneEditorWidget::OnRopeEdit(const RopeEditEvent& event) {
-        Scene* const scene = CoreManager::FindActiveScene();
-        const bool local = scene != nullptr && scene == event.scene && event.component != nullptr && FindRemote() == nullptr;
-        switch (event.phase) {
-            case RopeEditPhase::Begin:
-                if (local && !HierarchyModel::IsRefusedAsGenerated(*event.node)) {
-                    IComponent* const edited[] = {event.component};
-                    History().BeginEdit(*scene, _ropeCapture, edited);
-                }
-                break;
-            case RopeEditPhase::Change:
-                break;
-            case RopeEditPhase::Commit:
-                if (local) {
-                    History().CommitEdit(*scene, _ropeCapture, "Move a rope pin of {}"_format(event.node->GetName().CStr()));
-                    TouchHighlights::GetInstance().Dismiss(event.node->GetRuntimeId(), event.component->GetTypeMeta().typeName, event.end == RopeEnd::Start ? "start" : "end");
-                }
-                _ropeCapture.Release();
-                break;
-            case RopeEditPhase::Cancel:
-                CancelDragEdit(event.scene, _ropeCapture);
-                break;
-        }
-    }
-
     void SceneEditorWidget::OnNodeEdited(const SceneEvents::SceneNodeEditedEvent& event) {
         Scene* const scene = CoreManager::FindActiveScene();
         if (scene == nullptr || event.scene != scene) {
@@ -1131,45 +967,18 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnUIRectDrag(const UIRectDragEvent& event) {
-        // A Cancel is taken all the same: the drag has written its start values back here
-        if (FindRemote() != nullptr && event.phase != UIRectDragPhase::Cancel) {
-            _rectCapture.Release();
+        const bool selected = event.element != nullptr && event.element == _selectedUIElement.Get();
+        if (IntrusivePtr<UIElement> element = _drags.OnUIRectDrag(event)) {
+            _uiFileSession.Note(eastl::move(element));
+        }
+        // A Cancel is taken in remote mode too: the drag has written its start values back here
+        if (!selected || (FindRemote() != nullptr && event.phase != UIRectDragPhase::Cancel)) {
             return;
         }
-        const bool selected = event.element != nullptr && event.element == _selectedUIElement.Get();
-        // The node is alive in the active scene at Begin and Commit (the session ends a drag that lost it)
-        Scene* const scene = CoreManager::FindActiveScene();
-        SceneNode* const node = scene != nullptr && scene == event.scene ? HierarchyModel::FindNode(scene->GetRootNode(), event.node) : nullptr;
-        const IntrusivePtr<UICanvasComponent> canvas = node != nullptr ? node->GetComponent<UICanvasComponent>() : IntrusivePtr<UICanvasComponent>();
-        switch (event.phase) {
-            case UIRectDragPhase::Begin:
-                if (canvas && !HierarchyModel::IsRefusedAsGenerated(*node)) {
-                    IComponent* const edited[] = {canvas.Get()};
-                    History().BeginEdit(*scene, _rectCapture, edited);
-                }
-                break;
-            case UIRectDragPhase::Change:
-                if (selected) {
-                    _inexactUIElement = event.exact ? IntrusivePtr<UIElement>() : _selectedUIElement;
-                }
-                break;
-            case UIRectDragPhase::Commit:
-                // The element is found in its canvas by pointer, never dereferenced before
-                if (UIElement* const element = canvas ? ScenePick::FindElement(*canvas, event.element) : nullptr) {
-                    History().CommitEdit(*scene, _rectCapture, "Edit the rect of {}"_format(element->name.CStr()));
-                    if (!HierarchyModel::IsRefusedAsGenerated(*node)) {
-                        _uiFileSession.Note(IntrusivePtr<UIElement>(element));
-                    }
-                    TouchHighlights::GetInstance().Dismiss(node->GetRuntimeId(), canvas->GetTypeMeta().typeName, kCanvasElementsField);
-                }
-                _rectCapture.Release();
-                break;
-            case UIRectDragPhase::Cancel:
-                CancelDragEdit(event.scene, _rectCapture);
-                if (selected) {
-                    _inexactUIElement = nullptr;
-                }
-                break;
+        if (event.phase == UIRectDragPhase::Change) {
+            _inexactUIElement = event.exact ? IntrusivePtr<UIElement>() : _selectedUIElement;
+        } else if (event.phase == UIRectDragPhase::Cancel) {
+            _inexactUIElement = nullptr;
         }
     }
 
@@ -1190,15 +999,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::AnnounceSelection(const Scene* scene) {
-        if (_announcedSelection.Changed(scene, _hierarchy.selected)) {
-            SceneNodeSelectedEvent::Emit(scene, _hierarchy.selected);
-        }
-        const Span<SceneNode* const> nodes = _selection.Nodes();
-        if (scene != _announcedNodesScene || nodes.size() != _announcedNodes.size() || !eastl::equal(nodes.begin(), nodes.end(), _announcedNodes.begin())) {
-            _announcedNodesScene = scene;
-            _announcedNodes.assign(nodes.begin(), nodes.end());
-            SceneSelectionChangedEvent::Emit(scene, nodes);
-        }
+        _announcer.AnnounceNodes(scene, _hierarchy.selected, _selection);
     }
 
     void SceneEditorWidget::AnnounceUIElement(const Scene* scene) {
@@ -1206,13 +1007,7 @@ namespace BECore {
         const SceneNode* const node = _hierarchy.selected;
         // The inspector drops a UI selection that belongs to another node only when it draws, so the pair is checked here as well
         const UIElement* const element = node != nullptr && node == _uiSelectionNode ? _selectedUIElement.Get() : nullptr;
-        if (scene == _announcedUIScene && node == _announcedUINode && element == _announcedUIElement) {
-            return;
-        }
-        _announcedUIScene = scene;
-        _announcedUINode = node;
-        _announcedUIElement = element;
-        UIElementSelectedEvent::Emit(scene, node, element);
+        _announcer.AnnounceElement(scene, node, element);
     }
 
     void SceneEditorWidget::ForgetLocalSelection() {
@@ -1225,6 +1020,14 @@ namespace BECore {
     }
 
     void SceneEditorWidget::Update() {
+        RemoteSession* const remote = FollowActiveScene();
+        if (BeginSceneWindow()) {
+            DrawPanes(remote);
+            ImGui::End();
+        }
+    }
+
+    RemoteSession* SceneEditorWidget::FollowActiveScene() {
         _edits.SealFinishedGesture();
         // Also while the window is closed: the steps of a scene end when another one becomes active
         if (Scene* const active = CoreManager::FindActiveScene()) {
@@ -1256,7 +1059,10 @@ namespace BECore {
         if (remote == nullptr) {
             FollowSceneConfig();
         }
+        return remote;
+    }
 
+    bool SceneEditorWidget::BeginSceneWindow() {
         // A reveal (a pick in the viewport, a request) opens a closed panel too
         if (_focusRequested) {
             _open = true;
@@ -1264,14 +1070,14 @@ namespace BECore {
         if (!_open) {
             _focusArrival.Reset();
             _edits.Release();
-            return;
+            return false;
         }
         // The Phone layout draws one page at a time: another page is on screen, so this window has no focus and no `End`; a reveal waits for the page
         ImGuiWindowFlags flags = ImGuiWindowFlags_None;
         if (!BeginPhonePage(EditorPanelIds::kSceneEditor, PhoneWindowRole::Page, flags)) {
             _focusArrival.Reset();
             _edits.Release();
-            return;
+            return false;
         }
         SetNextDesktopWindowSize(ImVec2(kDefaultWindowWidth, kDefaultWindowHeight));
         if (_focusRequested) {
@@ -1288,12 +1094,14 @@ namespace BECore {
         if (!shown) {
             _edits.Release();
             ImGui::End();
-            return;
+            return false;
         }
+        return true;
+    }
 
+    void SceneEditorWidget::DrawPanes(RemoteSession* remote) {
         if (remote != nullptr) {
             _remoteView.Draw(*remote, kToolbarAsset, kInspectorAsset);
-            ImGui::End();
             return;
         }
 
@@ -1304,7 +1112,6 @@ namespace BECore {
             AnnounceSelection(nullptr);
             AnnounceUIElement(nullptr);
             EmptyState(ICON_LC_LAYERS, "No active scene");
-            ImGui::End();
             return;
         }
 
@@ -1347,8 +1154,6 @@ namespace BECore {
         }
 
         ImGui::EndChild();
-
-        ImGui::End();
     }
 
     void SceneEditorWidget::DrawSelectionPath(Scene& scene) {
@@ -1503,7 +1308,7 @@ namespace BECore {
                 bool changed = false;
                 if (typeMeta.typeHash == UICanvasComponent::GetStaticTypeMeta().typeHash && RenderUIElements(static_cast<UICanvasComponent&>(*component.Get()))) {
                     changed = true;
-                    highlights.Dismiss(nodeId, typeMeta.typeName, kCanvasElementsField);
+                    highlights.Dismiss(nodeId, typeMeta.typeName, SceneDragRecorder::kCanvasElementsField);
                 }
                 // Pieces are opened in authored data only, as overrides are
                 if (typeMeta.typeHash == WorldStreamingComponent::GetStaticTypeMeta().typeHash && CoreManager::GetPlaySession().IsEditing()) {

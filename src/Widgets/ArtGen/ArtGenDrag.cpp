@@ -4,6 +4,7 @@
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenDrag.h>
 #include <Widgets/ArtGen/ArtGenTiles.h>
+#include <Widgets/AssetInspector/TexturePicture.h>
 #include <Widgets/ImGuiTheme.h>
 #include <imgui.h>
 
@@ -92,7 +93,7 @@ namespace BECore {
         ImDrawList* drawList = ImGui::GetWindowDrawList();
         DrawArtGenChecker(drawList, origin, kDragPreviewSize, ImGui::GetColorU32(palette.panelBg), ImGui::GetColorU32(palette.frameBg));
         if (thumbnail != nullptr && thumbnail->GetState() == ResourceState::Loaded) {
-            const auto id = static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(thumbnail->GetNativeHandle()));
+            const auto id = ToImTextureId(*thumbnail);
             drawList->AddImage(id, origin, ImVec2(origin.x + kDragPreviewSize, origin.y + kDragPreviewSize));
         }
         ImGui::TextUnformatted(payload.suggestedName);

@@ -5,10 +5,10 @@
 #include <Widgets/AssetBrowser/AssetDetail.h>
 #include <Widgets/AssetBrowser/AssetDrag.h>
 #include <Widgets/AssetBrowser/AssetKindIcon.h>
+#include <Widgets/AssetInspector/TexturePicture.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
-#include <Widgets/TextureEditor/SpriteLibraryPanel.h>
 #include <cfloat>
 #include <cstdio>
 #include <imgui.h>
@@ -697,18 +697,9 @@ namespace BECore {
     void AssetBrowserSlots::DrawPicture(const AssetFile& file, const ImVec2& min, float side, float iconSize) {
         ImDrawList* drawList = ImGui::GetWindowDrawList();
         const ImGuiPalette& palette = GetImGuiPalette();
-        const ImVec2 max(min.x + side, min.y + side);
         const ITexture* texture = file.kind == AssetKind::Texture ? _thumbnails.Get(file.path) : nullptr;
         if (texture != nullptr) {
-            DrawCheckerRect(drawList, min, max, ImGui::GetColorU32(palette.panelBg), ImGui::GetColorU32(palette.frameBg), ImGui::GetFontSize() * kCheckerCellEm);
-            const FitSize fit = FitInside(texture->GetWidth(), texture->GetHeight(), side, side, true);
-            if (fit.w <= 0.0f || fit.h <= 0.0f) {
-                return;
-            }
-            const ImVec2 imageMin(min.x + (side - fit.w) * kHalf, min.y + (side - fit.h) * kHalf);
-            const ImVec2 imageMax(imageMin.x + fit.w, imageMin.y + fit.h);
-            const auto id = static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(texture->GetNativeHandle()));
-            drawList->AddImage(id, imageMin, imageMax);
+            DrawTextureInSquare(*drawList, *texture, Rect{}, min, side, ImGui::GetFontSize() * kCheckerCellEm);
             return;
         }
 

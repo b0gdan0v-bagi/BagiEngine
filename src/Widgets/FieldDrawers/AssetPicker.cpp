@@ -6,11 +6,11 @@
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
 #include <Widgets/AssetBrowser/AssetKindIcon.h>
+#include <Widgets/AssetInspector/TexturePicture.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/FieldDrawers/PickerParts.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
-#include <Widgets/TextureEditor/SpriteLibraryPanel.h>
 #include <Widgets/TextureEditor/SpriteLibraryView.h>
 #include <Widgets/TextureEditor/SpriteTextureCache.h>
 #include <cfloat>
@@ -45,22 +45,11 @@ namespace BECore {
 
         /// The rect @p srcRect of @p texture (empty: all of it) fitted into the square at @p min; a warning icon for a null texture, which did not load
         void DrawTexturePicture(ImDrawList& drawList, const ITexture* texture, const Rect& srcRect, ImVec2 min, float side) {
-            const ImGuiPalette& palette = GetImGuiPalette();
             if (texture == nullptr) {
-                DrawIcon(drawList, ICON_LC_IMAGE_OFF, palette.warning, min, side);
+                DrawIcon(drawList, ICON_LC_IMAGE_OFF, GetImGuiPalette().warning, min, side);
                 return;
             }
-            const ImVec2 max(min.x + side, min.y + side);
-            DrawCheckerRect(&drawList, min, max, ImGui::GetColorU32(palette.panelBg), ImGui::GetColorU32(palette.frameBg), ImGui::GetFontSize() * kCheckerCellEm);
-            const ThumbnailUv uv = ComputeThumbnailUv(srcRect, texture->GetWidth(), texture->GetHeight());
-            const FitSize fit = FitInside((uv.u1 - uv.u0) * texture->GetWidth(), (uv.v1 - uv.v0) * texture->GetHeight(), side, side, true);
-            if (fit.w <= 0.0f || fit.h <= 0.0f) {
-                return;
-            }
-            const ImVec2 imageMin(min.x + (side - fit.w) * kHalf, min.y + (side - fit.h) * kHalf);
-            const ImVec2 imageMax(imageMin.x + fit.w, imageMin.y + fit.h);
-            const auto id = static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(texture->GetNativeHandle()));
-            drawList.AddImage(id, imageMin, imageMax, ImVec2(uv.u0, uv.v0), ImVec2(uv.u1, uv.v1));
+            DrawTextureInSquare(drawList, *texture, srcRect, min, side, ImGui::GetFontSize() * kCheckerCellEm);
         }
 
         /// A row as tall as its picture, with the picture and @p text. Only a row in view calls @p drawPicture, so only it loads a texture
