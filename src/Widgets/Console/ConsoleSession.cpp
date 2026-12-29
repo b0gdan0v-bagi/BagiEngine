@@ -4,8 +4,8 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/Utils/AsciiText.h>
 #include <Widgets/Console/ConsoleCommandLine.h>
-#include <Widgets/Console/ConsoleText.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 
 namespace BECore {
@@ -144,7 +144,7 @@ namespace BECore {
     ConsoleSession::ConsoleSession() : _output(New<ConsoleOutput>()) {}
 
     Optional<String> ConsoleSession::Submit(ControlService& service, StringView text) {
-        const StringView line = TrimBlanks(text);
+        const StringView line = AsciiText::TrimBlanks(text);
         if (line.empty()) {
             return std::nullopt;
         }

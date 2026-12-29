@@ -45,6 +45,16 @@ namespace BECore::AsciiText {
         return byte < kFirstPrintable || byte == kDelete;
     }
 
+    /// A space or a tab: what splits the words of a command line
+    [[nodiscard]] constexpr bool IsBlank(char letter) noexcept {
+        return kHeaderBlanks.find(letter) != StringView::npos;
+    }
+
+    /// A blank or a line break
+    [[nodiscard]] constexpr bool IsWhitespace(char letter) noexcept {
+        return kWhitespace.find(letter) != StringView::npos;
+    }
+
     /// A letter, a digit, `_` or `-`: what a file name or an id may spell
     [[nodiscard]] constexpr bool IsNameCharacter(char letter) noexcept {
         return IsAlpha(letter) || IsDigit(letter) || letter == '_' || letter == '-';
@@ -121,6 +131,12 @@ namespace BECore::AsciiText {
             return text.substr(text.size());
         }
         return text.substr(first, text.find_last_not_of(blanks) - first + 1);
+    }
+
+    /// @p text without the characters of @p blanks at its end; a view from the same start
+    [[nodiscard]] constexpr StringView TrimEnd(StringView text, StringView blanks) noexcept {
+        const size_t last = text.find_last_not_of(blanks);
+        return text.substr(0, last == StringView::npos ? 0 : last + 1);
     }
 
     /// The spaces and tabs at both ends of a header value

@@ -16,10 +16,6 @@ namespace BECore {
         constexpr int kPrefixBonus = 16;
         constexpr int kTitleWeight = 2;
 
-        char ToLowerAscii(char c) {
-            return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
-        }
-
         // Best score of matching @p query (lower case, no spaces) as a subsequence of @p text, or kNoMatch. Tries every
         // placement (a short text and query, so the table of best scores stays small).
         int ScoreMatch(StringView query, StringView text) {
@@ -36,7 +32,7 @@ namespace BECore {
             for (size_t qi = 0; qi < query.size(); ++qi) {
                 next.assign(text.size(), kNoMatch);
                 for (size_t j = 0; j < text.size(); ++j) {
-                    if (ToLowerAscii(text[j]) != query[qi]) {
+                    if (AsciiText::ToLower(text[j]) != query[qi]) {
                         continue;
                     }
                     const int here = kCharScore + (IsWordStart(text, j) ? kWordStartBonus : 0);
@@ -64,23 +60,11 @@ namespace BECore {
             return result;
         }
 
-        bool StartsWithNoCase(StringView text, StringView prefix) {
-            if (prefix.size() > text.size()) {
-                return false;
-            }
-            for (size_t i = 0; i < prefix.size(); ++i) {
-                if (ToLowerAscii(text[i]) != prefix[i]) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
         void NormalizeQueryInto(StringView query, ArenaString& normalized) {
             normalized.reserve(query.size());
             for (const char c : query) {
                 if (c != ' ') {
-                    normalized.push_back(ToLowerAscii(c));
+                    normalized.push_back(AsciiText::ToLower(c));
                 }
             }
         }
@@ -126,7 +110,7 @@ namespace BECore {
         size_t index = 0;
         for (const EditorCommand& command : commands) {
             int titleScore = ScoreMatch(needle, command.title);
-            if (titleScore != kNoMatch && StartsWithNoCase(command.title, needle)) {
+            if (titleScore != kNoMatch && AsciiText::StartsWithIgnoreCase(command.title, needle)) {
                 titleScore += kPrefixBonus;
             }
             const int idScore = ScoreMatch(needle, command.id.ToStringView());

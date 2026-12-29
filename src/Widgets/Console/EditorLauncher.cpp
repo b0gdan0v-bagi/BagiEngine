@@ -1,8 +1,8 @@
 #include "EditorLauncher.h"
 
 #include <BECore/File/File.h>
+#include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/ToolProcess.h>
-#include <Widgets/Console/ConsoleText.h>
 
 namespace BECore {
 
@@ -24,7 +24,7 @@ namespace BECore {
             Vector<String> words;
             size_t i = 0;
             while (i < text.size()) {
-                if (IsBlank(text[i])) {
+                if (AsciiText::IsBlank(text[i])) {
                     ++i;
                     continue;
                 }
@@ -36,11 +36,11 @@ namespace BECore {
                     }
                     word.assign(text.data() + i + 1, close - i - 1);
                     i = close + 1;
-                    if (i < text.size() && !IsBlank(text[i])) {
+                    if (i < text.size() && !AsciiText::IsBlank(text[i])) {
                         return std::nullopt;
                     }
                 } else {
-                    while (i < text.size() && !IsBlank(text[i])) {
+                    while (i < text.size() && !AsciiText::IsBlank(text[i])) {
                         if (text[i] == '"') {
                             return std::nullopt;
                         }

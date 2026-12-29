@@ -1,5 +1,6 @@
 #include "CpuLoad.h"
 
+#include <BECore/Utils/AsciiText.h>
 #include <Widgets/EditorLayout/Hardware/HardwareTypes.h>
 #include <cmath>
 
@@ -19,24 +20,13 @@ namespace BECore {
 
         constexpr Array<StringView, 4> kCpuHwmonNames = {"coretemp", "k10temp", "zenpower", "cpu_thermal"};
 
-        constexpr bool IsBlank(char c) {
-            return c == ' ' || c == '\t' || c == '\r' || c == '\n';
-        }
-
-        StringView TrimEnd(StringView text) {
-            while (!text.empty() && IsBlank(text.back())) {
-                text.remove_suffix(1);
-            }
-            return text;
-        }
-
         /// The next blank-separated token; the rest of the line stays in @p line
         StringView NextToken(StringView& line) {
-            while (!line.empty() && IsBlank(line.front())) {
+            while (!line.empty() && AsciiText::IsWhitespace(line.front())) {
                 line.remove_prefix(1);
             }
             size_t length = 0;
-            while (length < line.size() && !IsBlank(line[length])) {
+            while (length < line.size() && !AsciiText::IsWhitespace(line[length])) {
                 ++length;
             }
             const StringView token = line.substr(0, length);
@@ -79,7 +69,7 @@ namespace BECore {
             StringView line = text.substr(0, end);
             text = end == StringView::npos ? StringView{} : text.substr(end + 1);
 
-            if (!line.starts_with(kPrefix) || line.size() == kPrefix.size() || !IsBlank(line[kPrefix.size()])) {
+            if (!line.starts_with(kPrefix) || line.size() == kPrefix.size() || !AsciiText::IsWhitespace(line[kPrefix.size()])) {
                 continue;
             }
             Array<uint64_t, kProcStatSummedFields> values{};
@@ -101,7 +91,7 @@ namespace BECore {
     }
 
     Optional<int32_t> ParseMilliCelsius(StringView text) {
-        const Optional<int64_t> milli = StringUtils::ParseNumber<int64_t>(TrimEnd(text));
+        const Optional<int64_t> milli = StringUtils::ParseNumber<int64_t>(AsciiText::TrimEnd(text, AsciiText::kWhitespace));
         if (!milli) {
             return std::nullopt;
         }
@@ -119,7 +109,7 @@ namespace BECore {
     }
 
     bool IsCpuHwmonName(StringView name) {
-        name = TrimEnd(name);
+        name = AsciiText::TrimEnd(name, AsciiText::kWhitespace);
         for (const StringView known : kCpuHwmonNames) {
             if (name == known) {
                 return true;
@@ -139,14 +129,14 @@ namespace BECore {
             }
             line.remove_prefix(kKey.size());
             const size_t colon = line.find(':');
-            if (colon == StringView::npos || !TrimEnd(line.substr(0, colon)).empty()) {
+            if (colon == StringView::npos || !AsciiText::TrimEnd(line.substr(0, colon), AsciiText::kWhitespace).empty()) {
                 continue;
             }
             line.remove_prefix(colon + 1);
-            while (!line.empty() && IsBlank(line.front())) {
+            while (!line.empty() && AsciiText::IsWhitespace(line.front())) {
                 line.remove_prefix(1);
             }
-            return TrimEnd(line);
+            return AsciiText::TrimEnd(line, AsciiText::kWhitespace);
         }
         return {};
     }
