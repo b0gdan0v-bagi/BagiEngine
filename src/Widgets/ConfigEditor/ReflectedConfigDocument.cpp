@@ -569,6 +569,19 @@ namespace BECore {
         return LoadReflectedField(RefOf(object), field, text);
     }
 
+    std::expected<void, String> ReflectedConfigDocument::ReadField(const TypedRef& object, const FieldRef& field, IDeserializer& data) const {
+        const ValueLinkScope scope(_stem);
+        if (auto declared = DeclareContext(); !declared) {
+            return declared;
+        }
+        // A scope of its own, as in `LoadField`
+        const ValueLinkScope fieldScope(_stem);
+        // `FieldDesc::load` takes the part of the object that declares the field
+        field.field->load(static_cast<char*>(object.object) + field.offset - field.field->offset, data);
+        data.FinishLoad();
+        return {};
+    }
+
     std::expected<ReflectedConfigDocument::Element, String> ReflectedConfigDocument::MakeElement(const List& list, const TypeInfo& type, IDeserializer* data) {
         const ValueLinkScope scope(_stem);
         if (auto declared = DeclareContext(); !declared) {

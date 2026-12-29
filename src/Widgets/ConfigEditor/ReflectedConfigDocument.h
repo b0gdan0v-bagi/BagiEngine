@@ -7,6 +7,8 @@
 #include <BECore/Edit/ReflectedEditState.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/TypeInfo.h>
+#include <BECore/Reflection/TypeRegistry.h>
+#include <BECore/Reflection/TypedRef.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Types/Types.h>
 #include <Widgets/ConfigEditor/ConfigEditCommands.h>
@@ -150,6 +152,13 @@ namespace BECore {
          * False, with the field as it was, when the text is refused. Records nothing: `NoteChange` after it makes the step.
          */
         [[nodiscard]] bool LoadField(const Object& object, const FieldDesc& field, const String& text);
+
+        /**
+         * @brief Reads @p field of @p object from @p data as a value of this document: a `from` or an `expr` links against the declarations it holds now
+         *
+         * The refusals of the value stay in @p data. The error here is a declaration that cannot be declared, and nothing is then read.
+         */
+        [[nodiscard]] std::expected<void, String> ReadField(const TypedRef& object, const FieldRef& field, IDeserializer& data) const;
 
         /// Records the edit and compares every object with its load again: after an edit, not once a frame (it serializes them all)
         void NoteChange();

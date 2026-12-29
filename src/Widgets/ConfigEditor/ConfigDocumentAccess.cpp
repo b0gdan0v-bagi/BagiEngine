@@ -199,11 +199,6 @@ namespace BECore {
             return FormatPropertyPath(target.inner.segments, target.inner.segments.size());
         }
 
-        /// What `FieldDesc::save` and `load` of @p field take: the part of @p object that declares the field
-        void* OwnerOf(const TypedRef& object, const FieldRef& field) {
-            return static_cast<char*>(object.object) + field.offset - field.field->offset;
-        }
-
         std::expected<FieldRef, ControlError> FindField(const ConfigTarget& target, StringView name) {
             for (const FieldRef& candidate : TypeRegistry::GetInstance().AllFields(*target.object->type)) {
                 if (candidate.field->name == name && candidate.field->save != nullptr && candidate.field->load != nullptr) {
@@ -266,8 +261,9 @@ namespace BECore {
                 JsonDeserializer reader;
                 reader.SetDiagnostics(DiagnosticsMode::Error);
                 reader.Load(StringView(wrapped));
-                field->field->load(OwnerOf(fresh, *field), reader);
-                reader.FinishLoad();
+                if (const auto read = document.ReadField(fresh, *field, reader); !read) {
+                    return RefuseParams(Format("{}.{}: {}", LabelOf(target), name, read.error()));
+                }
                 if (reader.HasErrors()) {
                     const DeserializeError& first = reader.GetErrors().front();
                     return RefuseParams(Format("{}.{}: the value does not read: {}: {}", LabelOf(target), name, first.path, first.errorMessage));
