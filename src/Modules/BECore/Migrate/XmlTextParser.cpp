@@ -1,5 +1,6 @@
 #include "XmlTextParser.h"
 
+#include <BECore/Text/Utf8.h>
 #include <BECore/Utils/AsciiText.h>
 
 namespace BECore::Migrate {
@@ -112,7 +113,7 @@ namespace BECore::Migrate {
     }
 
     std::expected<void, XmlTextError> XmlTextParser::ParseDocument() {
-        size_t pos = IsAt(0, kByteOrderMark) ? kByteOrderMark.size() : 0;
+        size_t pos = _source.size() - Utf8::WithoutByteOrderMark(_source).size();
         while (true) {
             pos = SkipWhitespace(pos);
             if (IsAt(pos, kInstructionOpen)) {
@@ -254,8 +255,8 @@ namespace BECore::Migrate {
         if (nameEnd == offset + 1) {
             return Fail("an element name expected after '<'", offset + 1);
         }
-        if (depth > kMaxXmlDepth) {
-            return Fail(Format("elements nested deeper than {} levels", kMaxXmlDepth), offset);
+        if (depth > ReaderLimits::kMaxXmlNesting) {
+            return Fail(Format("elements nested deeper than {} levels", ReaderLimits::kMaxXmlNesting), offset);
         }
         element = &_document.CreateElement(_source.substr(offset + 1, nameEnd - offset - 1));
         const Position position = Locate(offset);

@@ -9,6 +9,8 @@ namespace BECore {
 
     /// How long Acquire() waits for another holder unless told otherwise. A holder keeps a file for the time of one read and one write
     inline constexpr uint32_t kEditorFileLockWaitMs = 2000;
+    /// The wait of a try that a frame makes again by itself (`UserFileRetry`): one try, since waiting out a stuck holder would stall every such frame
+    inline constexpr uint32_t kEditorFileLockRetryWaitMs = 0;
 
     /**
      * @brief A lock on a file that running editors agree on, exclusive between processes and between two objects of one process

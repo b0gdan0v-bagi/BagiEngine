@@ -9,6 +9,7 @@
 #include <Common/TestFiles.h>
 #include <Widgets/EditorLayout/EditorFileLock.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
+#include <Widgets/EditorLayout/UserFile.h>
 #include <Widgets/Viewport/ViewportCapture.h>
 #ifdef _WIN32
 #include <BECore/Utils/WideText.h>
@@ -229,9 +230,10 @@ namespace BECore::Tests {
     TEST_F(EditorSettingsTest, AnUnreadableFileThatCannotBeMovedAsideIsNeverOverwritten) {
         const char* garbage = "{ not json";
         WriteFile("preferences.json", garbage);
-        // A folder with something in it where the `.bad` file should go makes the move fail
-        MakeDirectory(_directory / "preferences.json.bad");
-        WriteFile("preferences.json.bad/kept", "kept");
+        // With every `.bad` name taken there is nowhere to move it
+        for (int number = 1; number <= kMaxBadCopies; ++number) {
+            Tests::WriteFile(BadCopyPath(_directory / "preferences.json", number), "kept");
+        }
         EditorSettings settings(_directory);
         settings.Load();
 

@@ -111,7 +111,8 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
     play_config = package_app.play_application_config(manifest, PLATFORM_CONFIG) if play else b""
     suffix = manifest.executable.suffix
     app_folder = manifest.executable.stem if play else APP_FOLDER
-    archive = play_zip_name(app_folder) if play else zip_name(package_app.engine_version(manifest.engine_root))
+    archive = (play_zip_name(app_folder) if play else
+               zip_name(package_app.changelog_version(manifest) or package_app.engine_version(manifest.engine_root)))
     out = out_dir.resolve()
     # The manifest lies in <build folder>/export/
     package_desktop.check_output(out, (manifest.engine_root, manifest.app_root, *sources), project_dir, manifest_file.resolve().parent.parent)

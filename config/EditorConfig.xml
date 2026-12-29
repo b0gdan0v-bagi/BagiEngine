@@ -4,5 +4,7 @@
      workspace: what a first start shows, until the user's panels have been set, and View > Reset to Defaults gives again (PanelShell/CLAUDE.md,
      "The dock shell"). Scene (the default)
      and Chat give the start layout, the Viewport and the chat column with no panel; UI, Animation, Profiling, Agents or one the app declares in
-     config/EditorWorkspaces.xml opens its panels. -->
+     config/EditorWorkspaces.xml opens its panels.
+     startDocument: the app document, kind/name, the first start opens; later ones open the last. Without it the editor starts on the scene.
+     layoutFolder: a name (letters, digits, _ and -): the person's arrangement of this product is kept apart from the other products'. -->
 <root layout="Auto" workspace="Scene" />

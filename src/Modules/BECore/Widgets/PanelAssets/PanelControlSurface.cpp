@@ -1,5 +1,6 @@
 #include "PanelControlSurface.h"
 
+#include <BECore/Utils/AsciiText.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLimits.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
 #include <cmath>
@@ -7,9 +8,6 @@
 namespace BECore {
 
     namespace {
-
-        constexpr uint8_t kFirstPrintable = 0x20;
-        constexpr uint8_t kDelete = 0x7F;
 
         PanelChainTerm MakeTerm(StringView text, bool whenUnreadable) {
             PanelChainTerm term;
@@ -332,8 +330,7 @@ namespace BECore {
 
         bool HasControlCharacter(StringView text, bool allowLayout) {
             for (const char c : text) {
-                const auto byte = static_cast<uint8_t>(c);
-                if ((byte < kFirstPrintable && !(allowLayout && (c == '\n' || c == '\t'))) || byte == kDelete) {
+                if (AsciiText::IsControl(c) && !(allowLayout && (c == '\n' || c == '\t'))) {
                     return true;
                 }
             }

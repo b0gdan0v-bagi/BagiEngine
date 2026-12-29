@@ -110,7 +110,6 @@ ENGINE_PANELS_DIR = ENGINE_CONFIG_DIR / "panels"  # panel assets: the root eleme
 ENGINE_CONFIG_BINDINGS = {
     "LoggerConfig": Binding("LoggerManager"),
     "AssertHandlersConfig": Binding("AssertHandlerManager"),
-    "TestsConfig": Binding("TestList"),
     "WidgetsConfig": Binding("WidgetList"),
     "PlayWidgetsConfig": Binding("WidgetList"),
     "SDLWindowConfig": Binding("SDLWindowConfig", "window"),

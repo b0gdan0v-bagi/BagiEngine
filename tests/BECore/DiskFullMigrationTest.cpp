@@ -1,7 +1,5 @@
 // A migration that a full disk (tests/Common/DiskFull.h) stops at some of its files, then is run again. POSIX only: Windows has no
 // limit of the size of a file.
-// Not asserted: the order of content files and documents, and what a project open does after a partial run
-// (unreadable-is-not-empty-win).
 #if !defined(_WIN32)
 
 #include <BECore/Migrate/MigrationCommand.h>
@@ -52,15 +50,17 @@ namespace BECore::Tests {
             StringView opening;
             size_t filler;  ///< bytes of a comment, so that no two files are of one size
             StringView closing;
+            bool isDocument = false;
         };
 
         constexpr StringView kManifestRel = "project.xml";
 
+        /// The documents first and the manifest last, as a run writes them
         constexpr Array<ProjectFile, 5> kProject{{
+            {"config/Panel.xml", "config/Panel.xml", "<PanelAsset><old/>", 1100, "</PanelAsset>\n", true},
+            {"config/GamesConfig.xml", "config/AppsConfig.xml", "<root><old/>", 1500, "</root>\n", true},
             {"config/SceneConfig.xml", "config/SceneConfig.xml", "<SceneManager>", 300, "</SceneManager>\n"},
             {"config/nodes/Card.xml", "config/nodes/Card.xml", "<node><old/>", 700, "</node>\n"},
-            {"config/Panel.xml", "config/Panel.xml", "<PanelAsset><old/>", 1100, "</PanelAsset>\n"},
-            {"config/GamesConfig.xml", "config/AppsConfig.xml", "<root><old/>", 1500, "</root>\n"},
             {kManifestRel, kManifestRel, "<project name=\"Game\" startScene=\"Main\">", 900, "</project>\n"},
         }};
 
@@ -138,15 +138,18 @@ namespace BECore::Tests {
 
                 size_t written = 0;
                 bool failedBelowManifest = false;
+                bool documentFailed = false;
                 for (size_t i = 0; i < kProject.size(); ++i) {
                     const ProjectFile& file = kProject[i];
                     SCOPED_TRACE(file.rel.data());
                     const String old = OldText(file);
                     const bool isManifest = file.rel == kManifestRel;
-                    // The manifest is the last row, so what fails below it is known by now
-                    const bool fits = limit >= _migrated[i].size() && (!backsUp || limit >= old.size()) && !(isManifest && failedBelowManifest);
+                    // What fails before a row is known by now: a failed document holds the content files, any failure the manifest
+                    const bool held = isManifest ? failedBelowManifest : !file.isDocument && documentFailed;
+                    const bool fits = !held && limit >= _migrated[i].size() && (!backsUp || limit >= old.size());
                     written += fits ? 1 : 0;
                     failedBelowManifest |= !fits;
+                    documentFailed |= file.isDocument && !fits;
 
                     EXPECT_EQ(PathExists(root / file.migratedRel), fits || file.rel == file.migratedRel);
                     EXPECT_EQ(PathExists(root / file.rel), !fits || file.rel == file.migratedRel);

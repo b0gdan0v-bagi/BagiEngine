@@ -2,24 +2,16 @@
 
 #include <BECore/UI/UIDocument.h>
 #include <Generated/UIDocumentLoader.gen.hpp>
-#include <TaskSystem/Awaitables.h>
 
 namespace BECore {
+
+    UIDocumentLoader::UIDocumentLoader() : BackgroundResourceLoader(BE_TASK_LABEL("Load UI document")) {}
 
     bool UIDocumentLoader::CanLoad(StringView extension) const {
         return extension == ".ui.xml";
     }
 
-    Task<IntrusivePtr<IResource>> UIDocumentLoader::LoadAsync(PoolString path) {
-        co_await SwitchToBackground(TaskPriority::Normal, BE_TASK_LABEL("Load UI document"));
-        co_return LoadInternal(path);
-    }
-
-    IntrusivePtr<IResource> UIDocumentLoader::LoadSync(PoolString path) {
-        return LoadInternal(path);
-    }
-
-    IntrusivePtr<UIDocument> UIDocumentLoader::LoadInternal(PoolString path) {
+    IntrusivePtr<IResource> UIDocumentLoader::Load(PoolString path) {
         auto document = UIDocument::Create();
 
         auto config = XmlConfig::Create();

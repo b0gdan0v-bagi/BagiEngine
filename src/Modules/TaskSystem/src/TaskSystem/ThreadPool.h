@@ -95,7 +95,7 @@ namespace BECore {
         /** Round-robin over the worker queues; dropped with a warning once stopped. Inline pool: runs the job at once. */
         void Submit(TaskQueue::TaskFunc task);
 
-        /** Like Submit, into the queue of one worker (the index wraps around the worker count); the others may still steal it. */
+        /** Like Submit, into the queue of one worker (the index wraps around the worker count); the others may still steal it. For tests. */
         void SubmitToThread(size_t threadIndex, TaskQueue::TaskFunc task);
 
         /**

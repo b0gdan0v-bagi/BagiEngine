@@ -1,11 +1,13 @@
 #include "XmlFileDocument.h"
 
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/XmlDepth.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/ProjectFolder.h>
+#include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Widgets/ContentFindings.h>
 #include <EASTL/algorithm.h>
 
@@ -61,6 +63,10 @@ namespace BECore {
         }
         Optional<String> text = XmlDocument::ReadFileBytes(*file);
         if (!text) {
+            const Optional<FileInfo> info = GetFileInfo(file->View());
+            if (info && info->size > ReaderLimits::kMaxXmlDocumentBytes) {
+                return refuse(Format("it is over the {} bytes of an XML document", ReaderLimits::kMaxXmlDocumentBytes));
+            }
             return refuse("it cannot be read");
         }
         std::expected<String, String> dependencies = ReadDependencies(*text);
@@ -73,7 +79,7 @@ namespace BECore {
         }
         XmlDocument document;
         if (!document.LoadFromString(*text)) {
-            return refuse(DescribeParseError(*text));
+            return refuse(document.GetRefusal().empty() ? DescribeParseError(*text) : String(document.GetRefusal()));
         }
         const pugi::xml_node root = document.GetRoot().GetPugiNode();
         std::expected<String, String> loaded = LoadForm(root, *text);
@@ -166,7 +172,8 @@ namespace BECore {
         }
         XmlDocument document;
         if (!document.LoadFromString(String(text))) {
-            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{}: {}", ClientName(), DescribeParseError(text))));
+            const String reason = document.GetRefusal().empty() ? DescribeParseError(text) : String(document.GetRefusal());
+            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{}: {}", ClientName(), reason)));
         }
         const std::expected<String, String> form = LoadForm(document.GetRoot().GetPugiNode(), text);
         if (!form || *form != _current) {
@@ -198,12 +205,17 @@ namespace BECore {
         const pugi::xml_node root = document.GetRoot().GetPugiNode();
         PatchRoot(root, _current, _base);
         // The patch reads the file as the writers spell it, the loader may take more: only its own reading says that nothing is lost
-        if (const std::expected<String, String> patched = LoadForm(root, _fileText); patched && *patched == _current) {
-            return Optional<String>();
+        Optional<String> rewritten;
+        if (const std::expected<String, String> patched = LoadForm(root, _fileText); !patched || *patched != _current) {
+            rewritten = RewriteRoot(root, _current);
+            if (!rewritten) {
+                const String reason = DescribeRewriteRefusal();
+                return std::unexpected(
+                    MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{} cannot be edited to load as the document does{}{}", ClientName(), reason.empty() ? "" : ": ", reason)));
+            }
         }
-        Optional<String> rewritten = RewriteRoot(root, _current);
-        if (!rewritten) {
-            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{} cannot be edited to load as the document does", ClientName())));
+        if (FindTooDeepElement(document.GetRoot().GetPugiNode())) {
+            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{} would be nested deeper than {} elements", ClientName(), ReaderLimits::kMaxXmlNesting)));
         }
         return rewritten;
     }

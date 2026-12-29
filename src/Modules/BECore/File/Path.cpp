@@ -1,5 +1,6 @@
 #include "Path.h"
 
+#include <BECore/Math/NumberUtils.h>
 #include <BECore/Utils/AsciiText.h>
 
 namespace BECore {
@@ -17,10 +18,6 @@ namespace BECore {
         /// A numbered device is its port name and one digit
         constexpr size_t kDevicePortLength = 3;
         constexpr size_t kNumberedDeviceLength = kDevicePortLength + 1;
-        /// The odd constant of the hash combine of boost (the golden ratio in 32 bits)
-        constexpr size_t kHashCombine = 0x9e3779b9;
-        constexpr size_t kHashShiftLeft = 6;
-        constexpr size_t kHashShiftRight = 2;
 
         /// The length of the root name: a drive `C:` or the `//host` of a UNC path on Windows, nothing elsewhere
         size_t RootNameLength([[maybe_unused]] StringView text) {
@@ -133,10 +130,6 @@ namespace BECore {
                 return 0;
             }
             return left.size() < right.size() ? -1 : 1;
-        }
-
-        size_t CombineHash(size_t seed, size_t value) {
-            return seed ^ (value + kHashCombine + (seed << kHashShiftLeft) + (seed >> kHashShiftRight));
         }
 
         bool HasFilename(StringView text) {
@@ -329,11 +322,11 @@ namespace BECore {
     size_t PathHash(StringView path) {
         const Parts parts = Split(path);
         size_t hash = eastl::hash<StringView>{}(path.substr(0, parts.rootNameEnd));
-        hash = CombineHash(hash, parts.hasRootDirectory ? 1 : 0);
+        HashCombine(hash, size_t{parts.hasRootDirectory});
         NameCursor names(path.substr(parts.relativeBegin));
         StringView name;
         while (names.Next(name)) {
-            hash = CombineHash(hash, eastl::hash<StringView>{}(name));
+            HashCombine(hash, eastl::hash<StringView>{}(name));
         }
         return hash;
     }

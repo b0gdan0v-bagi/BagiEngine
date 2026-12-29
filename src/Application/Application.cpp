@@ -48,6 +48,7 @@
 #include <BECore/Utils/EngineVersion.h>
 #include <BECore/Utils/ToolProcess.h>
 #include <BECore/Widgets/WidgetManager.h>
+#include <CoreSDL/SDLApplication.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <Events/SDLEvents.h>
@@ -133,7 +134,8 @@ namespace BECore {
             if (const auto finished = Profiler::Finish(); !finished) {
                 LOG_ERROR("Profiler: {}", finished.error());
             }
-            LogEvent::Flush();
+            // The sinks' flush too: the process may end without destroying them, and a buffered file would lose its last lines
+            Logger::FlushOnMainThread();
         }
     }  // namespace
 
@@ -372,7 +374,23 @@ namespace BECore {
         options.density = settings.control.density;
         options.backend = settings.control.backend;
         options.hiddenWindow = settings.control.hiddenWindow;
+        if (StringView(settings.config._type) == kSdlApplicationType) {
+            return CreateSdlApplication(settings.config, options);
+        }
+        // An app's own IApplicationFabric still starts through the deprecated factory
+#if defined(_MSC_VER) && !defined(__clang__)
+#pragma warning(push)
+#pragma warning(disable : 4996)
+#else
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
         return ApplicationFabric::GetInstance().Create(settings.config, options);
+#if defined(_MSC_VER) && !defined(__clang__)
+#pragma warning(pop)
+#else
+#pragma GCC diagnostic pop
+#endif
     }
 
     void Application::StartScenesAndApps(const StartSettings& settings) {

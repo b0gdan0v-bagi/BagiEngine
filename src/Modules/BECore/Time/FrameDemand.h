@@ -139,7 +139,7 @@ namespace BECore {
         void NoteInput(Clock::time_point now);
 
         /// Changes `FramePacingParams::lowPower`; a change asks for a frame, so that what it holds or lets go can act
-        void SetLowPower(bool lowPower);
+        [[deprecated("use Configure, then Request")]] void SetLowPower(bool lowPower);
 
         /// Whether decorative loops stand still now: they neither ask for frames nor should they advance in one that runs anyway
         [[nodiscard]] bool IsDecorativeHeld() const;

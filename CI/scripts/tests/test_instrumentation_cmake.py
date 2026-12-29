@@ -160,6 +160,16 @@ def test_the_tsan_test_presets_name_a_suppressions_file_that_exists(name):
     assert (ENGINE_ROOT / options_text.removeprefix(prefix).removesuffix("'")).is_file()
 
 
+@pytest.mark.parametrize("name", ["macos-asan", "macos-asan-all", "macos-asan-fast", "macos-asan-smoke", "macos-asan-scenarios"])
+def test_the_asan_test_presets_name_a_suppressions_file_that_exists(name):
+    # A wrong path stops every instrumented process at its start. The quotes keep a checkout path with a space or a colon whole
+    options_text = resolve(load_presets(), "testPresets", name)["environment"]["ASAN_OPTIONS"]
+    older, separator, quoted = options_text.partition(":suppressions='${fileDir}/")
+    assert older == "detect_stack_use_after_return=1:strict_string_checks=1", options_text
+    assert separator and quoted.endswith("'"), options_text
+    assert (ENGINE_ROOT / quoted.removesuffix("'")).is_file()
+
+
 def test_macos_coverage_is_a_debug_build_that_shares_no_cached_object():
     presets = load_presets()
     configure_preset = resolve(presets, "configurePresets", "macos-coverage")

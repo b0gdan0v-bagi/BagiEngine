@@ -33,11 +33,21 @@ namespace BECore {
          */
         static Optional<StringView> ReadFileInto(const Path& path, LinearArena& arena, size_t maxBytes);
 
-        /// @return false when the file is missing, is not a regular file or does not parse
+        /// @return false when the file is missing, is not a regular file, does not parse or is refused (GetRefusal(), then logged with the path)
         bool LoadFromFile(const Path& filepath);
 
-        /// @return false for an empty string or one that does not parse
+        /// @return false for an empty string, one that does not parse and one that is refused (GetRefusal())
         bool LoadFromString(StringView xmlContent);
+
+        /**
+         * @brief Why the last load was refused beyond a parse error, or empty
+         *
+         * A text nested deeper than ReaderLimits::kMaxXmlNesting elements (both loads; the reason names the line) and a file over
+         * ReaderLimits::kMaxXmlDocumentBytes (LoadFromFile). The document is then empty.
+         */
+        [[nodiscard]] StringView GetRefusal() const {
+            return _refusal;
+        }
 
         /// Makes the document a copy of the element @p root and what is below it, as its document element; the source is not changed
         void LoadFromNode(pugi::xml_node root);
@@ -83,6 +93,7 @@ namespace BECore {
 
         pugi::xml_document _doc;
         XmlLineIndex _lines;
+        String _refusal;
         bool _hasByteOrderMark = false;
     };
 

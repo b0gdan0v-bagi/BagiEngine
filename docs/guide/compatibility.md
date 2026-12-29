@@ -89,7 +89,6 @@ The folders of `src/Modules/BECore/`:
 | `Skeleton2D/` | experimental |
 | `Telemetry/` | experimental |
 | `Terrain/` | experimental |
-| `Tests/` | internal |
 | `Text/` | stable |
 | `Threading/` | stable |
 | `Time/` | stable |

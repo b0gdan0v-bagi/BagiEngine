@@ -36,11 +36,11 @@ namespace BECore {
 
         // Every `data-*` name the compile reads, so another one is a typo or a wish
         constexpr StringView kDataAttributes[] = {
-            "data-action", "data-allowed", "data-badge",       "data-badge-kind",    "data-bind",    "data-close",   "data-counter",       "data-counter-time", "data-dim-time",  "data-filter",
-            "data-grid",   "data-heatmap", "data-icon",        "data-icon-position", "data-indent",  "data-label",   "data-legend",        "data-max",          "data-min",       "data-mode",
-            "data-multi",  "data-off",     "data-on",          "data-open",          "data-preview", "data-readout", "data-rename-action", "data-resizable",    "data-select",    "data-select-action",
-            "data-series", "data-sort",    "data-sort-action", "data-sort-key",      "data-state",   "data-step",    "data-value",         "data-value-max",    "data-value-min", "data-widget",
-            "data-width",  "data-x-max",   "data-x-min",       "data-x-title",       "data-y-max",   "data-y-min",   "data-y-title",       "data-zoom"};
+            "data-action",        "data-allowed", "data-axes",    "data-badge",       "data-badge-kind",    "data-bind",    "data-close",   "data-counter",       "data-counter-time", "data-dim-time",
+            "data-filter",        "data-grid",    "data-heatmap", "data-icon",        "data-icon-position", "data-indent",  "data-label",   "data-legend",        "data-max",          "data-min",
+            "data-mode",          "data-multi",   "data-off",     "data-on",          "data-open",          "data-preview", "data-readout", "data-rename-action", "data-resizable",    "data-select",
+            "data-select-action", "data-series",  "data-sort",    "data-sort-action", "data-sort-key",      "data-state",   "data-step",    "data-value",         "data-value-max",    "data-value-min",
+            "data-widget",        "data-width",   "data-x-max",   "data-x-min",       "data-x-title",       "data-y-max",   "data-y-min",   "data-y-title",       "data-zoom"};
         constexpr StringView kDataPrefix = "data-";
         // What makes a component or a state of an element, so it is lost on what makes no element
         constexpr const char* kElementOnlyAttributes[] = {"data-badge", "data-counter", "data-state", "data-open", "data-close"};
@@ -748,13 +748,10 @@ namespace BECore {
                             report(Format("{} only applies to an element with data-widget=\"chart\"", attribute));
                         }
                     };
-                    for (const auto* table : {&kChartSwitches, &kChartTexts}) {
-                        for (const ChartAttribute& entry : *table) {
+                    for (const Span<const ChartAttribute> table : {Span<const ChartAttribute>(kChartSwitches), Span<const ChartAttribute>(kChartTexts), Span<const ChartAttribute>(kChartNumbers)}) {
+                        for (const ChartAttribute& entry : table) {
                             stray(entry.attribute);
                         }
-                    }
-                    for (const ChartAttribute& entry : kChartNumbers) {
-                        stray(entry.attribute);
                     }
                     stray(kChartZoomAttribute);
                     return;

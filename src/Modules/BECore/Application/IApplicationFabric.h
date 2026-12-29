@@ -10,7 +10,7 @@ namespace BECore {
 
     struct ApplicationConfig;
 
-    class IApplicationFabric : public RefCounted, public ApplicationMainAccess, public MainWindowAccessor {
+    class [[deprecated("use CreateSdlApplication")]] IApplicationFabric : public RefCounted, public ApplicationMainAccess, public MainWindowAccessor {
         BE_CLASS(IApplicationFabric, FACTORY_BASE)
     public:
         IApplicationFabric() = default;

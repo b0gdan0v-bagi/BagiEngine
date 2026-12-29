@@ -69,7 +69,6 @@ namespace BECore {
     class ShaderReloader;
     class TaskManager;
     class Telemetry;
-    class TestManager;
     class UIBoxTextureCache;
     class TextureLibrary;
     class Time;
@@ -126,10 +125,6 @@ namespace BECore {
 
         static AssertHandlerManager& GetAssertHandlerManager() {
             return *GetInstance()._assertHandlerManager;
-        }
-
-        static TestManager& GetTestManager() {
-            return *GetInstance()._testManager;
         }
 
         static LoggerManager& GetLoggerManager() {
@@ -293,7 +288,7 @@ namespace BECore {
             return *GetInstance()._uiDocumentHotReload;
         }
 
-        /// The sound: clips on the voices of the backend the application fabric sets (`Audio/CLAUDE.md`); no backend in the gtest executable
+        /// The sound: clips on the voices of the backend CreateSdlApplication sets (`Audio/CLAUDE.md`); no backend in the gtest executable
         static AudioManager& GetAudio() {
             return *GetInstance()._audioManager;
         }
@@ -356,7 +351,7 @@ namespace BECore {
             return *GetInstance()._uiThemes;
         }
 
-        // Pre-initialization function (FileSystem, AssertHandlers, runtime ITests)
+        // Pre-initialization function (FileSystem, AssertHandlers)
         void OnApplicationPreInit(PassKey<Application>);
 
         // The services of `--cook=<dir>` (Cook/CLAUDE.md): the file system with its mounts and the task manager that ConfigManager loads on, nothing
@@ -365,7 +360,7 @@ namespace BECore {
         void OnCookDeinit(PassKey<Application>);
 
         // Core services for the gtest executable: the same services as OnApplicationPreInit,
-        // without running the runtime ITests and with the debugger break on assert disabled
+        // with the debugger break on assert disabled
         void OnTestEnvironmentInit(PassKey<Tests::EngineEnvironment>);
         void OnTestEnvironmentDeinit(PassKey<Tests::EngineEnvironment>);
 
@@ -459,7 +454,6 @@ namespace BECore {
         UniquePtr<ConfigManager> _configManager;
         IntrusivePtr<LoggerManager> _loggerManager;
         IntrusivePtr<AssertHandlerManager> _assertHandlerManager;
-        UniquePtr<TestManager> _testManager;
         UniquePtr<ResourceManager> _resourceManager;
         UniquePtr<ModelHotReload> _modelHotReload;            // over _resourceManager; its watch goes before _fileWatcher
         UniquePtr<TextureHotReload> _textureHotReload;        // over _resourceManager; its watch goes before _fileWatcher

@@ -73,6 +73,7 @@ namespace BECore {
     }
 
     void ArtGenSession::TickArtInbox(std::chrono::steady_clock::time_point now) {
+        _inbox.Update(now);
         if (_inboxServer) {
             // The client's version moves with every sign-in, which the address alone does not show
             const ArtGenGpuClient* client = GetGpuClient();
@@ -205,7 +206,9 @@ namespace BECore {
             AskGpuFrame();
         }
         ArtInboxAnswer answer;
-        if (_inboxServer && !_inboxServer->GetNotice().empty()) {
+        if (!inbox.GetNotice().empty()) {
+            answer.notice = inbox.GetNotice();
+        } else if (_inboxServer && !_inboxServer->GetNotice().empty()) {
             answer.notice = _inboxServer->GetNotice();
         }
         if (!hasOrder) {

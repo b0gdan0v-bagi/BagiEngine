@@ -5,6 +5,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/EngineVersion.h>
+#include <BECore/Utils/Environment.h>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_stdinc.h>
 
@@ -59,6 +60,11 @@ namespace BECore {
         return String(program);
     }
 
+    String EditorApplicationName(StringView program) {
+        const String name = PackageApplicationName(program);
+        return StringView(name) == kPlainEditorProgram ? String(kEditorUserApplication) : Format("{} Editor", name);
+    }
+
     Path ExecutableDirectory() {
         const char* basePath = SDL_GetBasePath();  // owned by SDL
         return basePath != nullptr ? Path(basePath) : Path();
@@ -82,9 +88,9 @@ namespace BECore {
     }
 
     Path PackageUserDirectory(const char* application) {
-        if (const char* configured = SDL_getenv(kPackageUserDirectoryVariable); configured != nullptr && configured[0] != '\0') {
+        if (const Optional<String> configured = ReadEnvironmentVariable(kPackageUserDirectoryVariable)) {
             // Absolute now: the program may move its working folder afterwards
-            return AbsoluteNormalPath(Path(configured));
+            return AbsoluteNormalPath(Path(*configured));
         }
         char* pref = SDL_GetPrefPath(kUserOrganization, application);
         if (pref == nullptr) {

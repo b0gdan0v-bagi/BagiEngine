@@ -665,7 +665,8 @@ namespace BECore {
             return isUnused(entry) &&
                    std::none_of(_preparations.begin(), _preparations.end(), [&entry](const IntrusivePtr<ModelPreparation>& preparation) { return preparation->_resource == entry.second.resource; });
         };
-        if (std::none_of(_meshes.begin(), _meshes.end(), isUnused) && std::none_of(_models.begin(), _models.end(), isUnusedModel)) {
+        // Not std::, which with libstdc++ does not compile over the iterators of an EASTL hash map
+        if (eastl::none_of(_meshes.begin(), _meshes.end(), isUnused) && eastl::none_of(_models.begin(), _models.end(), isUnusedModel)) {
             return;
         }
         renderer.WaitIdle();  // a frame in flight may still draw from them

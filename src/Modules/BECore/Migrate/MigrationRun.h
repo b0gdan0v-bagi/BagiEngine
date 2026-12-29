@@ -43,9 +43,11 @@ namespace BECore::Migrate {
      * submodule; nor the backup and output folders of the run, nor, outside `config`, a folder that holds kMigrationBackupMarker.
      * A run that writes, with a backup folder below the root that the scan would search, marks that folder before the first write, and
      * is refused (kMigrationExitError, nothing written) when the folder is in a `config` folder or holds files and no marker.
-     * Every file is processed in memory before one is written; a file is written only when every step of it
-     * succeeded, a manifest only when the content files and documents below it did. A renamed document is written under its new name
-     * and the old file removed, unless that name is taken.
+     * Every file is processed in memory before one is written; documents are written first, then content files, manifests last. A
+     * file is written only when every step of it succeeded, a manifest only when the content files and documents below it did, and
+     * no content file is rewritten in place when a document failed. A manifest, and an `*.xml` or a folder of a `config` folder, that
+     * cannot be read fails. A renamed document is written under its new name and the old file removed, unless that name is taken by
+     * anything but a copy of the new text, which a run that stopped left.
      */
     [[nodiscard]] MigrationRunReport RunMigration(const Path& root, const MigrationRegistry& registry, const MigrationRunOptions& options = {});
 

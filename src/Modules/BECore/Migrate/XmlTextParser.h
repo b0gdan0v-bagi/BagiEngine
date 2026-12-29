@@ -8,7 +8,7 @@
 
 namespace BECore::Migrate {
 
-    inline constexpr StringView kByteOrderMark = "\xEF\xBB\xBF";
+    [[deprecated("use Utf8::WithoutByteOrderMark")]] inline constexpr StringView kByteOrderMark = "\xEF\xBB\xBF";
 
     /// Reads one text into the elements of a document; one object, one call. Only the model itself uses it
     class XmlTextParser {

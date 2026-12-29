@@ -78,6 +78,23 @@ namespace BECore {
         _stats.Record(path, heldMain ? 0.0 : ms, heldMain ? ms : 0.0, resource);
     }
 
+    IResourceLoader* ResourceManager::FindLoaderOrReport(PoolString path) {
+        IResourceLoader* const loader = FindLoaderForPath(path.ToStringView());
+        if (!loader) {
+            LOG_ERROR("No loader found for: {}", path.ToStringView());
+            _stats.Record(path, 0.0, 0.0, nullptr);
+        }
+        return loader;
+    }
+
+    bool ResourceManager::RecordLoadResult(PoolString path, uint64_t startTicks, const IResource* resource) {
+        RecordLoad(path, startTicks, resource);
+        if (!resource) {
+            LOG_ERROR("Failed to load resource: {}", path.ToStringView());
+        }
+        return resource != nullptr;
+    }
+
     uint64_t ResourceManager::GetBudgetBytes() const {
         return _settings._budgetMB * kBytesPerMB;
     }

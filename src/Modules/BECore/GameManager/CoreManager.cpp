@@ -82,7 +82,6 @@
 #include <BECore/Scene/Spatial/FrameCostControl.h>
 #include <BECore/Scene/Spatial/SceneClickControl.h>
 #include <BECore/Telemetry/Telemetry.h>
-#include <BECore/Tests/TestManager.h>
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/FrameWake.h>
@@ -133,7 +132,7 @@ namespace BECore {
           _commandLine(MakeUnique<CommandLine>()), _fileSystem(MakeUnique<FileSystem>()), _remoteContent(MakeUnique<RemoteContent>()), _fileWatcher(MakeUnique<FileWatcher>(*_fileSystem)),
           _editorDocuments(MakeUnique<EditorDocuments>()), _contentDocuments(MakeUnique<ContentDocuments>()), _sceneEditHistory(MakeUnique<SceneEditHistory>()),
           _playSession(MakeUnique<PlaySession>()), _nodeFileImages(MakeUnique<NodeFileImages>(*_fileSystem)), _nodeFileSync(MakeUnique<NodeFileSync>(*_nodeFileImages)),
-          _configManager(MakeUnique<ConfigManager>()), _testManager(MakeUnique<TestManager>()), _resourceManager(MakeUnique<ResourceManager>()),
+          _configManager(MakeUnique<ConfigManager>()), _resourceManager(MakeUnique<ResourceManager>()),
           _modelHotReload(MakeUnique<ModelHotReload>(*_fileSystem, *_resourceManager, [] { return GetWidgetManager().GetMode() == RunMode::Editor; })),
           _textureHotReload(MakeUnique<TextureHotReload>(*_fileSystem, *_resourceManager)), _uiDocumentHotReload(MakeUnique<UIDocumentHotReload>(*_fileSystem, *_resourceManager)),
           _widgetManager(MakeUnique<WidgetManager>()), _eventsProviderManager(MakeUnique<EventsProviderManager>()), _clipboard(MakeUnique<Clipboard>()), _audioManager(MakeUnique<AudioManager>()),
@@ -163,7 +162,6 @@ namespace BECore {
     void CoreManager::OnApplicationPreInit(PassKey<Application>) {
         BE_PROFILE_SCOPE("CoreManager::OnApplicationPreInit");
         InitializeCoreServices();
-        _testManager->RunAllTests();
     }
 
     void CoreManager::OnCookInit(PassKey<Application>) {

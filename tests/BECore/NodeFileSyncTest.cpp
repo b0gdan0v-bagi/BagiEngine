@@ -60,6 +60,15 @@ namespace BECore::Tests {
         constexpr const char* kDot = R"(<node name="Dot"><components><component type="TransformComponent" x="1"/></components></node>)";
         constexpr const char* kStar = R"(<node name="Star"/>)";
 
+        /// @p levels nodes one inside another, with @p inside below the deepest
+        String NodeChain(size_t levels, StringView inside = {}) {
+            String chain(inside);
+            for (size_t level = 0; level < levels; ++level) {
+                chain = Format(R"(<node name="Link"><children>{}</children></node>)", chain);
+            }
+            return chain;
+        }
+
         constexpr const char* kPanelChildren = R"(<node ref="nodes/Leaf" name="Inner"><components><component type="TransformComponent" y="2"/></components></node>)";
 
         constexpr float kBadgeX = 10.0f;
@@ -114,13 +123,7 @@ namespace BECore::Tests {
                 WritePanel(0.0f);
                 _fileSystem.AddContentRoot(_folder / "root");
                 _fileSystem.Initialize();
-                ASSERT_TRUE(_config.LoadFromString(kSceneConfig));
-                const NodeFileLoader loader = _images.MakeLoader();
-                _manager = LoadSceneManager(_config.GetRoot(), loader);
-                _manager->Initialize();
-                _scene = _manager->GetSceneByName("Main"_intern);
-                ASSERT_NE(_scene, nullptr);
-                EngineEnvironment::UseSceneManager(_manager);
+                ASSERT_NO_FATAL_FAILURE(LoadScene());
                 CoreManager::GetSceneEditHistory().Clear();
                 CoreManager::GetPlaySession().Reset();
                 CoreManager::GetPlaySession().BeginEditing();
@@ -132,6 +135,19 @@ namespace BECore::Tests {
                 EngineEnvironment::UseSceneManager({});
                 _manager.Reset();
                 RemoveDirectory(_folder);
+            }
+
+            /// The scene of kSceneConfig, loaded through the images in place of the one held. Use through ASSERT_NO_FATAL_FAILURE
+            void LoadScene() {
+                EngineEnvironment::UseSceneManager({});
+                _manager.Reset();
+                ASSERT_TRUE(_config.LoadFromString(kSceneConfig));
+                const NodeFileLoader loader = _images.MakeLoader();
+                _manager = LoadSceneManager(_config.GetRoot(), loader);
+                _manager->Initialize();
+                _scene = _manager->GetSceneByName("Main"_intern);
+                ASSERT_NE(_scene, nullptr);
+                EngineEnvironment::UseSceneManager(_manager);
             }
 
             Path NodeFile(StringView name) const {
@@ -179,14 +195,54 @@ namespace BECore::Tests {
                 return Require(node.GetComponent<QuadRendererComponent>())._color.r;
             }
 
-            /// The scene document as a save through the images writes it now
-            String Written() {
-                XmlDocument document;
+            /// Writes the scene into @p document, loaded with kSceneConfig, as a save through the images does; false when it is refused
+            bool TryWrite(XmlDocument& document) {
                 EXPECT_TRUE(document.LoadFromString(kSceneConfig));
                 const NodeFileLoader loader = _images.MakeLoader();
                 const AuthoredView authored(*_scene);
-                EXPECT_TRUE(WriteSceneToConfig(document.GetRoot().GetPugiNode(), *_scene, &loader));
+                return WriteSceneToConfig(document.GetRoot().GetPugiNode(), *_scene, &loader);
+            }
+
+            /// The scene document as a save through the images writes it now
+            String Written() {
+                XmlDocument document;
+                EXPECT_TRUE(TryWrite(document));
                 return XmlFieldDiff::CompactText(document.GetRoot().GetPugiNode());
+            }
+
+            /// Makes the Panel file nest, as `Inner`, a reference whose override the file of nodes/Late refuses until RepairLate()
+            void WritePanelWithRefusedReference() const {
+                WriteNodeFile("Late", "", R"(<component type="TransformComponent"/>)", "");
+                WriteNodeFile("Panel", "", R"(<component type="TransformComponent"/>)" + String(kRect),
+                              R"(<node ref="nodes/Late" name="Inner"><components><component type="RectComponent" width="7"/></components></node>)");
+            }
+
+            void RepairLate() const {
+                WriteNodeFile("Late", "", R"(<component type="TransformComponent"/>)" + String(kRect), "");
+            }
+
+            /// Makes the Panel file nest a reference to nodes/Gone, with @p x as its own position
+            void WritePanelWithGone(float x) const {
+                WriteNodeFile("Panel", "", Format(R"(<component type="TransformComponent" x="{}"/>)", x), Format("{}{}", kPanelChildren, R"(<node ref="nodes/Gone"/>)"));
+            }
+
+            void WriteGone(float x) const {
+                WriteNodeFile("Gone", "", Format(R"(<component type="TransformComponent" x="{}"/>)", x), "");
+            }
+
+            /// The scene was built while nodes/Gone was missing. Use through ASSERT_NO_FATAL_FAILURE
+            void LoadSceneWithoutGone() {
+                WritePanelWithGone(0.0f);
+                _sync.Apply();
+                ASSERT_NO_FATAL_FAILURE(LoadScene());
+                ASSERT_FALSE(Has("Gone"));
+            }
+
+            /// A save is refused, or the scene has the node: it never writes the node as one the user removed
+            void ExpectGoneIsNotSavedAsRemoved() {
+                XmlDocument document;
+                EXPECT_TRUE(!TryWrite(document) || Has("Gone"));
+                EXPECT_EQ(XmlFieldDiff::CompactText(document.GetRoot().GetPugiNode()).find("children[Gone]"), String::npos);
             }
 
             /// The reference of the top level node @p name in the scene document a save writes now
@@ -247,6 +303,21 @@ namespace BECore::Tests {
             EXPECT_TRUE(Node("Three").GetComponent<ClickableComponent>());
             EXPECT_NE(FindNodeBelow(Node("Three"), "Star"), nullptr);
             EXPECT_EQ(Child("Three", "Added").GetSourceRef(), "nodes/Leaf"_intern);
+        }
+
+        TEST_F(NodeFileSyncTest, AnInstanceTheNewFilesWouldComposePastTheDepthLimitKeepsItsValues) {
+            const SceneNode* const panel = &Node("Panel");
+            // Each file is within the limit of its own, the two composed are not
+            WriteNodeFile("Panel", "", R"(<component type="TransformComponent"/>)", NodeChain(100, R"(<node ref="nodes/Leaf"/>)"));
+            WriteNodeFile("Leaf", "", R"(<component type="TransformComponent"/>)", NodeChain(40));
+
+            Vector<String> kept;
+            _sync.Apply(&kept);
+
+            EXPECT_EQ(&Node("Panel"), panel);
+            EXPECT_TRUE(Has("Inner"));
+            ASSERT_EQ(kept.size(), 1u);
+            EXPECT_NE(kept.front().find("size or nesting limit"), String::npos) << kept.front().c_str();
         }
 
         TEST_F(NodeFileSyncTest, ANestedFileReachesTheInstancesThatHoldIt) {
@@ -625,6 +696,84 @@ namespace BECore::Tests {
             EXPECT_EQ(XOf(Node("One")), kBadgeX);
             const AuthoredView authored(*_scene);
             EXPECT_EQ(XOf(Node("One")), kBadgeX);
+        }
+
+        TEST_F(NodeFileSyncTest, ASaveIsRefusedOnceAReferenceThatAChangedFileGainedLoads) {
+            WriteNodeFile("Panel", "", R"(<component type="TransformComponent"/>)", Format("{}{}", kPanelChildren, R"(<node ref="nodes/Gone"/>)"));
+            EXPECT_EQ(_sync.Apply(), 0u);
+            static_cast<void>(Written());
+
+            // A file that never loaded has no image, so no apply follows
+            WriteNodeFile("Gone", "", R"(<component type="TransformComponent"/>)", "");
+            EXPECT_EQ(_sync.Apply(), 0u);
+            XmlDocument document;
+            EXPECT_FALSE(TryWrite(document));
+            EXPECT_EQ(XmlFieldDiff::CompactText(document.GetRoot().GetPugiNode()), XmlFieldDiff::CompactText(_config.GetRoot().GetPugiNode()));
+        }
+
+        TEST_F(NodeFileSyncTest, ASceneIsSavedAgainOnceTheApplyBringsWhatItWasBuiltWithout) {
+            WritePanelWithRefusedReference();
+            _sync.Apply();
+            ASSERT_NO_FATAL_FAILURE(LoadScene());
+            ASSERT_FALSE(Has("Inner"));
+
+            RepairLate();
+            ASSERT_EQ(_sync.Apply(), 1u);
+
+            EXPECT_TRUE(Has("Inner"));
+            static_cast<void>(Written());
+        }
+
+        TEST_F(NodeFileSyncTest, ASaveStaysRefusedWhileAnInstanceThatKeepsItsValuesLacksAReference) {
+            WritePanelWithRefusedReference();
+            _sync.Apply();
+            ASSERT_NO_FATAL_FAILURE(LoadScene());
+            const NodeFileLoader loader = _images.MakeLoader();
+            const auto added = AddSceneNodeOfAsset(*_scene, {AssetKind::Node, "config/nodes/Panel.xml"_intern, Vec2{}, Vec2{}}, loader);
+            ASSERT_TRUE(added.has_value()) << added.error().c_str();
+            // No reference can say another order of the components, so this one cannot take a new file
+            const IntrusivePtr<TransformComponent> transform = (*added)->GetComponent<TransformComponent>();
+            (*added)->RemoveComponent("TransformComponent"_intern);
+            (*added)->AddComponent(transform);
+
+            RepairLate();
+            ASSERT_EQ(_sync.Apply(), 1u);
+
+            XmlDocument document;
+            EXPECT_FALSE(TryWrite(document));
+        }
+
+        TEST_F(NodeFileSyncTest, AFileThatAppearedIsNotSavedAsRemovedOnceAnotherChangeIsTakenIn) {
+            ASSERT_NO_FATAL_FAILURE(LoadSceneWithoutGone());
+            WriteGone(0.0f);
+            XmlDocument document;
+            EXPECT_FALSE(TryWrite(document));
+
+            WritePanelWithGone(kNewX);
+            _sync.Apply();
+
+            ExpectGoneIsNotSavedAsRemoved();
+        }
+
+        TEST_F(NodeFileSyncTest, AFileThatAppearedTogetherWithAnotherChangeIsNotSavedAsRemoved) {
+            ASSERT_NO_FATAL_FAILURE(LoadSceneWithoutGone());
+            WriteGone(0.0f);
+            WritePanelWithGone(kNewX);
+            _sync.Apply();
+
+            ExpectGoneIsNotSavedAsRemoved();
+        }
+
+        TEST_F(NodeFileSyncTest, AFileThatAppearedAndChangedAgainIsNotSavedAsRemoved) {
+            ASSERT_NO_FATAL_FAILURE(LoadSceneWithoutGone());
+            WriteGone(0.0f);
+            XmlDocument document;
+            EXPECT_FALSE(TryWrite(document));
+
+            WriteGone(kNewX);
+            _sync.Apply();
+
+            ExpectGoneIsNotSavedAsRemoved();
         }
 
         TEST_F(NodeFileSyncTest, ASaveBeforeAndAfterTheApplyWritesTheSameScene) {

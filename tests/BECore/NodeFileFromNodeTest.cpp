@@ -229,6 +229,24 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadFile(OverlayFile("nodes/deeper/still/Hud")), before);
     }
 
+    TEST_F(NodeFileFromNodeTest, AFileWrittenIntoTheOpenProjectIsCountedAsAWriteOfIt) {
+        ASSERT_NO_FATAL_FAILURE(Load(kHud));
+        const Path project = _folder / "project";
+        WriteFile(project / "project.xml", R"(<project name="Sample" startScene="Main"/>)");
+        FileSystem fileSystem;
+        fileSystem.AddContentRoot(_folder / "root");
+        ASSERT_TRUE(fileSystem.SetProjectFolder(project).has_value());
+        fileSystem.Initialize();
+        pugi::xml_document made;
+        ASSERT_TRUE(MakeNodeFileDocument(Node("Hud"), _loader, made).has_value());
+
+        const uint64_t before = fileSystem.GetProjectWriteCount();
+        ASSERT_TRUE(WriteNodeFile(fileSystem, "nodes/Hud"_intern, made).has_value());
+
+        EXPECT_GT(fileSystem.GetProjectWriteCount(), before);
+        EXPECT_NE(ReadFile(project / "project.xml").find("contentVersion"), String::npos);
+    }
+
     TEST_F(NodeFileFromNodeTest, TheDefaultRefIsMadeOfTheNameOrEmpty) {
         ASSERT_NO_FATAL_FAILURE(Load(R"(<node name="My Hud!"/><node name="Plain_1-2"/><node name="Кнопка"/>)"));
         EXPECT_EQ(DefaultNodeFileRef(Node("My Hud!")), "nodes/My_Hud_");

@@ -7,11 +7,22 @@ Every file under `config/` (the engine's and the app's layers) is loaded at star
 ## Components
 
 - `XmlDocument` keeps what a person wrote (comments, declaration, text outside the root). `GetRoot()` is the root **element**, not the first child. `SaveToFile` lays the text out like the file on disk (`XmlLayoutMerge`; canonical text when the old layout cannot be carried, the DOM always wins), writes nothing when nothing changed, is atomic and follows a symbolic link.
+- **Refused whole** (`GetRefusal()`): a text nested deeper than `ReaderLimits::kMaxXmlNesting` elements, and a file over `kMaxXmlDocumentBytes`. Whole, not cut: pugixml removes a subtree recursively and the indented writer takes time square in the depth, so a deep tree is refused right after the parse, before anything edits it, and a save over such a file on disk keeps none of its layout. Code that may remove a deep subtree of a DOM uses `XmlDepth.h`.
 - `XmlTextPatch` edits start tags and removes or inserts elements in the text and leaves every other byte: a pugixml re-save loses quote style, `<a />` forms and wrapping, and a person's files (`config/nodes/*.xml`) are read in a diff.
 - `StringXmlWriter`: every XML save to a `String` goes through it, no local writer.
 - `CreateDeserializer(name)` is the one way to read a named config through the reflection; the result must not outlive a `ReloadConfig` of it. `OpenDeserializer(virtualPath)` does the same for a file, `.xml` or `.bin` by extension.
 - A loader of a config that holds one type and refuses it as a whole goes through `TypedConfig.h`: a cooked document has no element name, so its stamp is what keeps another type from passing for an empty one.
 - `MakeFromConfig<T>(name)` (`ConfigFactory.h`) returns defaults for a missing config, keeps what could be read and logs each error and finding, under a `ValueLinkScope` of the config's name (`Values/CLAUDE.md`). Include it from `.cpp` files only (pulls in `CoreManager.h`).
+
+## Content file limits
+
+A content file is untrusted input. A scene or node file past a limit of `XmlDocument` ("Components") is refused whole by the scene loader too, what files and patches compose deeper than the depth limit is cut, and a reference past a limit of the nesting (`kMaxNodeNestingDepth`, `kMaxNestedNodeReferences`) is dropped. Each sets `cutByLimit` (`Scene/SceneNodeFiles.h`).
+
+**What a limit cut is not saved over.** A scene save, in both `SceneSaveMode`s, is refused when a load of the file's `<scene>` is `cutByLimit`, and for as long as the live scene is `Scene::IsCutByLimit()` (built without the content), since the files may be fixed after the load: only loading it again clears that (a `SceneStateSnapshot` carries the mark, and a changed node file that would compose past a limit is not taken into its instances). A node file document's save is refused when what it nests is cut. No scene save, document save or node file made from a node writes a file deeper than the limit.
+
+**What did not load is kept.** A `<node ref>` of a `<scene>` that did not load, whatever the reason, stays in the file as written, with its overrides and comments, when the scene is saved, also after its file was repaired: the live scene has nothing for it, so only loading the scene again brings it back. `Scene::GetUnloadedReferences()` holds these.
+
+Where the written scene would lose one, the save is refused in both `SceneSaveMode`s, writes nothing and names the node file: what holds its line was moved, removed (on purpose too, which the writer cannot tell) or is written anew, or the `<scene>` would be rewritten whole; an instance would be written inline while its node file nests one that does not load; or one that a node file writes, and the scene was built without, loads by now, so it takes loading the scene again.
 
 ## ConfigManager
 
@@ -56,7 +67,7 @@ Read configs through `CoreManager::GetConfigManager()`; do not load engine confi
 
 **Findings of a config load:** a read through `CreateDeserializer` reports an unknown key, a missing `required` field and a value outside `range` as `LOG_WARNING` `Config 'X': path: message`, so a typo never silently does nothing. `--strict-config` makes them errors, and also what a read would pass over, such as a repeated element (`reflection-module.md`, "Serialization"). A reader that drives the deserializer itself calls `FinishLoad()` before it logs; one that takes keys of the same file beside the reflected struct calls `NoteKnownKey`. Never switch the mode off to silence a config. An app checks its own files with `ExpectConfigFilesClean` (`tests/Common/ConfigFilesCheck.h`).
 
-A list of factory objects (widgets, runtime tests, log sinks, assert handlers) is a reflected holder with one `Vector<IntrusivePtr<Base>>` field read by `MakeFromConfig<Holder>`, not a `type` loop with your own `AbstractFactory` call. The loader skips `enabled="false"` and an element without `type`, reports an unknown `type`, and drops an element whose `Initialize` returns `false`, where the base declares one.
+A list of factory objects (widgets, log sinks, assert handlers) is a reflected holder with one `Vector<IntrusivePtr<Base>>` field read by `MakeFromConfig<Holder>`, not a `type` loop with your own `AbstractFactory` call. The loader skips `enabled="false"` and an element without `type`, reports an unknown `type`, and drops an element whose `Initialize` returns `false`, where the base declares one.
 
 ## Adding a config
 

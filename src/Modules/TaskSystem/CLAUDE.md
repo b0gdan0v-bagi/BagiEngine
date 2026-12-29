@@ -26,7 +26,7 @@ Coroutine-based asynchronous tasks (C++20 coroutines, no exceptions: results are
 | `SwitchToMainThread()` / `SwitchToBackground(priority)` | continue on the main thread / a pool thread |
 | `DelayMs` / `DelaySec` | WALL-CLOCK delay: ignores clamp, pause and manual clock; does not return to the main thread. Not for animation |
 | `DelayGameMs` / `DelayGameSec` / `DelayGame` | GAME-time delay (the frame deltas `CoreManager::OnGameCycle` feeds: clamp and manual clock apply, a pause does not count). Default `MainThread`: released in `Update` right before the main-thread queue drains, so it resumes in that frame. Zero, negative or NaN does not suspend. A delay equal to the sum of the frame deltas releases on that frame, but a decimal delay equal to a float frame delta (0.7) may release one frame later |
-| `Yield()` | always a real re-queue. Threaded: back to the pool (a main-thread job: next frame). Single-thread: a background job goes to the cooperative queue, a main-thread job keeps the main-thread queue |
+| `Yield()` | always a real re-queue; where it resumes: `TaskScheduler::ProcessBackgroundSlices` |
 | `YieldIfNeeded()` | suspends only when the frame budget is spent; never on a threaded build or in a main-thread job. The call for a long background loop |
 
 ## Lifecycle
@@ -64,14 +64,13 @@ A loop that sleeps between frames (`BECore/Time/CLAUDE.md`) is woken by the task
 
 A coroutine cannot be preempted, so a long background task shares the only thread by calling `co_await YieldIfNeeded()` in its loop.
 
-- **Threaded build:** `YieldIfNeeded()` never suspends (`ShouldYield()` reads only the stop flag and the pool kind).
-- **Single-thread build:** a background task's first slice (to its first suspension) runs inline in `Run()`; the rest run in `Update`, within the budget, **at least one slice per frame** even at budget 0 (nothing starves), FIFO and round robin while time remains.
-- **Only background jobs, only where the coroutine suspends.** A task that never yields runs to its end in one go. A main-thread job is never budgeted.
-- The logic lives in `TaskScheduler`, chosen by `ThreadPool::IsInline()` at run time, not by `#if`, so it is testable in every build. The window is open before the first frame (the start-up `WaitAll` is safe) and spent between drains (a task started then yields at its first check): `TaskScheduler.h`.
+- **Budgeted:** only background jobs of a single-thread build, and only where the coroutine suspends: a task that never yields runs to its end in one go. On a threaded build `YieldIfNeeded()` never suspends.
+- **Slices:** a background task's first one (to its first suspension) runs inline in `Run()`, the rest in `Update`. The order, the budget and when `ShouldYield()` is true: `TaskScheduler::ProcessBackgroundSlices`.
+- The logic lives in `TaskScheduler`, chosen by `ThreadPool::IsInline()` at run time, not by `#if`, so it is testable in every build. The window is open before the first frame, so the start-up `WaitAll` is safe.
 - "A background job is on this stack" is `ThreadPool::IsRunningInlineJob()` (the outermost inline `Submit`, the jobs it queued included); `ScheduleYielded` and `ShouldYield` read it, so a main-thread job outside an inline `Submit` is never budgeted.
-- `Yield()` routing: `TaskScheduler::ScheduleYielded`. `GetPendingTaskCount()` counts parked continuations. `SetBudgetClock` is for tests and not synchronized.
+- `GetPendingTaskCount()` counts parked continuations.
 - **Cancellation** stays cooperative: check the token before `YieldIfNeeded()`. A drain never drops a parked slice (the frame must run to its end to free itself); `Shutdown` clears the queue and abandons the handles.
-- **Limits:** `Wait()` / `WaitAll()` on the main thread for a task that yielded deadlocks. Before the first frame an explicit `Yield()` parks until frames start; `YieldIfNeeded()` never parks at start-up. The budget state needs no lock only because an inline pool has one thread.
+- **Limits:** `Wait()` / `WaitAll()` on the main thread for a task that yielded deadlocks. Before the first frame an explicit `Yield()` parks until frames start; `YieldIfNeeded()` never parks at start-up.
 - Set with `SetFrameBudget` or the `taskFrameBudgetMs` attribute of `ApplicationConfig.xml` (fractional ms; missing or negative keeps the default).
 
 ### Browser

@@ -1,11 +1,14 @@
 #include "SceneNodeFiles.h"
 
 #include <BECore/Config/ContentVersion.h>
+#include <BECore/Config/XmlDepth.h>
+#include <BECore/Config/XmlLineIndex.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Memory/ScratchArena.h>
 #include <BECore/Reflection/BinaryDeserializer.h>
 #include <BECore/Reflection/ReaderLimits.h>
+#include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Scene/Overrides/NodeOverridePatch.h>
 #include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/Utils/AsciiText.h>
@@ -148,6 +151,29 @@ namespace BECore {
             ApplyNodePatches(node, reference, warnings, placed, &skippedWrites);
         }
 
+        /// The line of the first element of @p document past the depth limit (0 when @p parsed gives no lines), or -1 when there is none.
+        /// Asked right after the parse, before anything edits the document: pugixml removes a subtree recursively
+        int32_t LineOfTooDeepElement(const pugi::xml_document& document, Span<const uint8_t> bytes, const pugi::xml_parse_result& parsed) {
+            const pugi::xml_node tooDeep = FindTooDeepElement(document);
+            if (!tooDeep) {
+                return -1;
+            }
+            // The offsets of a text of another encoding are those of its conversion
+            if (parsed.encoding != pugi::encoding_utf8) {
+                return 0;
+            }
+            return XmlLineIndex(StringView(reinterpret_cast<const char*>(bytes.data()), bytes.size())).LineOf(tooDeep);
+        }
+
+        /// The depth of @p node, the document element being 1
+        size_t ElementDepth(pugi::xml_node node) {
+            size_t depth = 0;
+            for (; node.type() == pugi::node_element; node = node.parent()) {
+                ++depth;
+            }
+            return depth;
+        }
+
         /// Parses @p file into @p out and checks that its document element is a node that is not a reference itself and, when
         /// @p versionLabel is not empty, that its content version is the engine's (the label names the file in the message)
         bool ReadNodeFile(const Path& file, pugi::xml_document& out, String& error, StringView versionLabel = {}) {
@@ -156,9 +182,13 @@ namespace BECore {
                 error = info ? "the node file cannot be read: it is not a regular file" : "the node file does not exist";
                 return false;
             }
+            if (info->size > ReaderLimits::kMaxXmlDocumentBytes) {
+                error = Format("{}'{}' is {} bytes, over the {} of an XML document", kNodeFileLimitError, file.View(), info->size, ReaderLimits::kMaxXmlDocumentBytes);
+                return false;
+            }
             // load_file(const char*) is the ANSI code page on Windows, which a UTF-8 path is not
             const ScratchScope scratch;
-            const auto read = ReadFileBytesScratch(file, scratch.GetArena(), ReaderLimits::kMaxScratchXmlBytes);
+            const auto read = ReadFileBytesScratch(file, scratch.GetArena(), ReaderLimits::kMaxScratchXmlBytes, ReaderLimits::kMaxXmlDocumentBytes);
             if (!read) {
                 error = Format("the node file does not parse: {}", read.error());
                 return false;
@@ -167,6 +197,11 @@ namespace BECore {
             const pugi::xml_parse_result parsed = out.load_buffer(bytes.data(), bytes.size(), pugi::parse_default, pugi::encoding_auto);
             if (!parsed) {
                 error = Format("the node file does not parse: {}", parsed.description());
+                return false;
+            }
+            if (const int32_t line = LineOfTooDeepElement(out, bytes, parsed); line >= 0) {
+                out.reset();
+                error = Format("{}'{}', line {} is nested deeper than {} elements", kNodeFileLimitError, file.View(), line, ReaderLimits::kMaxXmlNesting);
                 return false;
             }
             if (auto checked = CheckNodeFileRoot(out.document_element(), versionLabel); !checked) {
@@ -262,10 +297,11 @@ namespace BECore {
 
         /// Where an expansion puts what it meets below the references it was asked for. The two lists of warnings may be one
         struct NestedSinks {
-            Vector<String>& errors;                       // one per nested reference that was dropped
-            Vector<String>& textWarnings;                 // of patches written where the expansion was asked to look
-            Vector<String>& fileWarnings;                 // of patches written in the node files it opened
-            Vector<String>* textSkippedWrites = nullptr;  // NestedNodeFindings::skippedWrites of the nested references of the text
+            Vector<String>& errors;                         // one per nested reference that was dropped
+            Vector<String>& textWarnings;                   // of patches written where the expansion was asked to look
+            Vector<String>& fileWarnings;                   // of patches written in the node files it opened
+            Vector<String>* textSkippedWrites = nullptr;    // NestedNodeFindings::skippedWrites of the nested references of the text
+            Vector<UnloadedReference>* unloaded = nullptr;  // the dropped nested references, those of node files too
         };
 
         /// The one implementation of a reference, for one call: the files it read, the ones it has open and what it took up
@@ -299,12 +335,14 @@ namespace BECore {
                 }
                 if (_chain.size() >= kMaxNodeNestingDepth) {
                     error = Format("the reference is nested deeper than {} node files", kMaxNodeNestingDepth);
+                    ++_cuts;
                     return false;
                 }
 
                 const CachedNodeFile& file = LoadCached(_cache, ref, loader);
                 if (!file.error.empty()) {
                     error = file.error;
+                    _cuts += StringView(error).starts_with(kNodeFileLimitError) ? 1 : 0;
                     return false;
                 }
 
@@ -314,7 +352,7 @@ namespace BECore {
                 node.remove_attribute(kContentVersionAttribute.data());
                 Vector<ComponentOverride> overrides;
                 if (!CollectOverrides(node, reference, overrides, error)) {
-                    parent.remove_child(node);
+                    RemoveSubtree(node);
                     return false;
                 }
                 // The file's own references come first, so the overrides of this one find their nodes
@@ -322,10 +360,36 @@ namespace BECore {
                 ExpandChildren(node, loader);
                 _chain.pop_back();
                 ApplyCollected(node, reference, overrides, warnings, skippedWrites, [this, loader](pugi::xml_node placed) { ExpandNode(placed, loader); });
+                // The copy stands below what holds it and patches add to it, so the whole can be deeper than each file
+                CutToLimit(node, "node file", ref, _sinks.errors);
                 if (_markSource) {
                     SetXmlAttribute(node, kNodeSourceAttribute.data(), ref);
                 }
                 return true;
+            }
+
+            /**
+             * @brief Removes what stands past the depth limit below @p node, with one error in @p errors that names the node it was in
+             * and, when @p name is not empty, the @p kind of thing named @p name (a scene, a node file)
+             */
+            void CutToLimit(pugi::xml_node node, StringView kind, StringView name, Vector<String>& errors) {
+                const size_t depth = ElementDepth(node);
+                const size_t maxBelow = depth < ReaderLimits::kMaxXmlNesting ? ReaderLimits::kMaxXmlNesting - depth + 1 : 1;
+                pugi::xml_node cut = RemoveTooDeepElements(node, maxBelow);
+                if (!cut) {
+                    return;
+                }
+                while (cut.type() == pugi::node_element && StringView{cut.name()} != kNodeElementName) {
+                    cut = cut.parent();
+                }
+                const String where = name.empty() ? String() : Format("{} '{}', ", kind, name);
+                errors.push_back(Format("{}node '{}': what is nested deeper than {} elements is dropped", where, cut.attribute(kSceneNameAttribute.data()).value(), ReaderLimits::kMaxXmlNesting));
+                ++_cuts;
+            }
+
+            /// How often something was dropped for a limit
+            size_t Cuts() const {
+                return _cuts;
             }
 
             /// Expands what is a reference in the `<children>` of @p node, at any depth
@@ -341,6 +405,10 @@ namespace BECore {
         private:
             /// @p node stands where a node does, below what the expansion was asked for: replaces it when it is a reference
             void ExpandNode(pugi::xml_node node, NodeFileLoaderRef loader) {
+                // Left for the cut: going on would recurse as deep as the files compose
+                if (ElementDepth(node) > ReaderLimits::kMaxXmlNesting) {
+                    return;
+                }
                 const pugi::xml_attribute refAttribute = node.attribute(kNodeRefAttribute.data());
                 if (!refAttribute) {
                     ExpandChildren(node, loader);
@@ -356,9 +424,11 @@ namespace BECore {
                 Vector<String> warnings;
                 Vector<String> skippedWrites;
                 bool inserted = false;
+                const size_t knownCuts = _cuts;
                 // What a text nests is as long as the text; what node files bring can multiply
                 if (!_chain.empty() && ++_takenFromFiles > kMaxNestedNodeReferences) {
                     error = Format("more than {} references nested in node files in one expansion", kMaxNestedNodeReferences);
+                    ++_cuts;
                 } else {
                     inserted = Insert(node, loader, parent, node, error, warnings, skippedWrites);
                 }
@@ -374,8 +444,19 @@ namespace BECore {
                     }
                 } else {
                     _sinks.errors.push_back(Format("{}: {}", label(), error));
+                    // What a limit cuts from node files refuses a save anyway, and there may be any number of them
+                    if (_sinks.unloaded != nullptr && (inText || _cuts == knownCuts)) {
+                        UnloadedReference& dropped = _sinks.unloaded->emplace_back();
+                        dropped.ref = refAttribute.as_string();
+                        dropped.reason = eastl::move(error);
+                        dropped.element = XmlFieldDiff::CompactText(node);
+                        dropped.chain.assign(_chain.begin(), _chain.end());
+                        dropped.inText = inText;
+                        // A reference of the text gets here only by a patch: ExpandSceneNode walks those written without one
+                        dropped.patched = inText;
+                    }
                 }
-                parent.remove_child(node);
+                RemoveSubtree(node);
             }
 
             NodeFileCache _cache;
@@ -384,6 +465,7 @@ namespace BECore {
             size_t _textDepth = 0;
             size_t _takenFromFiles = 0;
             size_t _expandedInText = 0;
+            size_t _cuts = 0;
             bool _markSource = false;
         };
 
@@ -394,6 +476,10 @@ namespace BECore {
 
         /// The node @p el of the text of the scene @p scene: replaced when it is a reference, else looked through for more
         void ExpandSceneNode(pugi::xml_node el, StringView scene, NodeExpander& expander, NodeFileLoaderRef loader, NodeExpansion& result) {
+            // Left for the cut of the scene
+            if (ElementDepth(el) > ReaderLimits::kMaxXmlNesting) {
+                return;
+            }
             const pugi::xml_attribute refAttr = el.attribute(kNodeRefAttribute.data());
             if (!refAttr) {
                 VisitChildNodes(el, [&](pugi::xml_node child) { ExpandSceneNode(child, scene, expander, loader, result); });
@@ -415,15 +501,29 @@ namespace BECore {
                 ++result.expanded;
             } else {
                 result.errors.push_back(Format("{}: {}", ReferenceLabel(scene, refAttr.as_string()), error));
+                UnloadedReference& dropped = result.unloaded.emplace_back();
+                dropped.ref = refAttr.as_string();
+                dropped.reason = eastl::move(error);
+                dropped.element = XmlFieldDiff::CompactText(el);
+                dropped.inText = true;
             }
-            parent.remove_child(el);
+            RemoveSubtree(el);
         }
 
         void ExpandScene(pugi::xml_node sceneEl, NodeExpander& expander, NodeFileLoaderRef loader, NodeExpansion& result) {
             const StringView sceneName = sceneEl.attribute(kSceneNameAttribute.data()).as_string();
+            const size_t knownCuts = expander.Cuts();
+            const size_t knownUnloaded = result.unloaded.size();
 
             for (pugi::xml_node nodesEl = sceneEl.child(kNodesElementName.data()); nodesEl; nodesEl = nodesEl.next_sibling(kNodesElementName.data())) {
                 VisitListedNodes(nodesEl, [&](pugi::xml_node el) { ExpandSceneNode(el, sceneName, expander, loader, result); });
+            }
+            expander.CutToLimit(sceneEl, "scene", sceneName, result.errors);
+            if (expander.Cuts() != knownCuts) {
+                result.cutScenes.emplace_back(sceneName);
+            }
+            for (size_t i = knownUnloaded; i < result.unloaded.size(); ++i) {
+                result.unloaded[i].scene = sceneName;
             }
         }
 
@@ -493,21 +593,25 @@ namespace BECore {
         Vector<String> unheard;
         NestedNodeFindings& below = nested != nullptr ? *nested : unheardNested;
         Vector<String>& own = warnings != nullptr ? *warnings : unheard;
-        NodeExpander expander(markSource, chain, {below.errors, own, below.warnings, &below.skippedWrites});
-        return expander.Insert(reference, loader, out, {}, error, own, below.skippedWrites);
+        NodeExpander expander(markSource, chain, {below.errors, own, below.warnings, &below.skippedWrites, &below.unloaded});
+        const bool inserted = expander.Insert(reference, loader, out, {}, error, own, below.skippedWrites);
+        below.cutByLimit = below.cutByLimit || expander.Cuts() != 0;
+        return inserted;
     }
 
     NodeExpansion ExpandChildReferences(pugi::xml_node node, NodeFileLoaderRef loader, NodeFileChain chain, bool markSource) {
         NodeExpansion result;
-        NodeExpander expander(markSource, chain, {result.errors, result.warnings, result.warnings});
+        NodeExpander expander(markSource, chain, {result.errors, result.warnings, result.warnings, nullptr, &result.unloaded});
         expander.ExpandChildren(node, loader);
+        expander.CutToLimit(node, "node file", chain.empty() ? StringView{} : chain.back(), result.errors);
+        result.cutByLimit = expander.Cuts() != 0;
         result.expanded = expander.ExpandedInText();
         return result;
     }
 
     NodeExpansion ExpandNodeReferences(pugi::xml_node configRoot, NodeFileLoaderRef loader, bool markSource) {
         NodeExpansion result;
-        NodeExpander expander(markSource, {}, {result.errors, result.warnings, result.warnings});
+        NodeExpander expander(markSource, {}, {result.errors, result.warnings, result.warnings, nullptr, &result.unloaded});
         for (pugi::xml_node scenesEl = configRoot.child(kScenesElement.data()); scenesEl; scenesEl = scenesEl.next_sibling(kScenesElement.data())) {
             for (pugi::xml_node sceneEl = scenesEl.child(kSceneElement.data()); sceneEl; sceneEl = sceneEl.next_sibling(kSceneElement.data())) {
                 ExpandScene(sceneEl, expander, loader, result);
@@ -515,6 +619,7 @@ namespace BECore {
         }
         // Those a patch written in the scene brought
         result.expanded += expander.ExpandedInText();
+        result.cutByLimit = expander.Cuts() != 0;
         return result;
     }
 
@@ -616,10 +721,15 @@ namespace BECore {
             result.errors.push_back(Format("scene file '{}' cannot be read: it is not a regular file", sceneConfigFile.View()));
             return result;
         }
+        if (info->size > ReaderLimits::kMaxXmlDocumentBytes) {
+            result.errors.push_back(Format("scene file '{}' is {} bytes, over the {} of an XML document", sceneConfigFile.View(), info->size, ReaderLimits::kMaxXmlDocumentBytes));
+            result.cutByLimit = true;
+            return result;
+        }
         // load_file(const char*) is the ANSI code page on Windows, which a UTF-8 path is not
         {
             const ScratchScope scratch;
-            const auto read = ReadFileBytesScratch(sceneConfigFile, scratch.GetArena(), ReaderLimits::kMaxScratchXmlBytes);
+            const auto read = ReadFileBytesScratch(sceneConfigFile, scratch.GetArena(), ReaderLimits::kMaxScratchXmlBytes, ReaderLimits::kMaxXmlDocumentBytes);
             if (!read) {
                 result.errors.push_back(Format("scene file '{}' cannot be read: {}", sceneConfigFile.View(), read.error()));
                 return result;
@@ -629,6 +739,12 @@ namespace BECore {
             if (!parsed) {
                 out.reset();
                 result.errors.push_back(Format("scene file '{}' does not parse: {}", sceneConfigFile.View(), parsed.description()));
+                return result;
+            }
+            if (const int32_t line = LineOfTooDeepElement(out, bytes, parsed); line >= 0) {
+                out.reset();
+                result.errors.push_back(Format("scene file '{}', line {} is nested deeper than {} elements", sceneConfigFile.View(), line, ReaderLimits::kMaxXmlNesting));
+                result.cutByLimit = true;
                 return result;
             }
         }

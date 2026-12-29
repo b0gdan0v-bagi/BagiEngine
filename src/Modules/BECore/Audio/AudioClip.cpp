@@ -6,25 +6,17 @@ namespace BECore {
 
     IntrusivePtr<AudioClip> AudioClip::Create(PoolString path, DecodedAudio audio) {
         auto clip = New<AudioClip>();
-        clip->_path = path;
         clip->_audio = std::move(audio);
-        clip->_state = clip->_audio.samples.empty() || clip->_audio.format.channels == 0 ? ResourceState::Failed : ResourceState::Loaded;
+        if (clip->_audio.samples.empty() || clip->_audio.format.channels == 0) {
+            clip->MarkFailed(path);
+        } else {
+            clip->MarkLoaded(path);
+        }
         return clip;
     }
 
     IntrusivePtr<AudioClip> AudioClip::CreateFailed(PoolString path) {
-        auto clip = New<AudioClip>();
-        clip->_path = path;
-        clip->_state = ResourceState::Failed;
-        return clip;
-    }
-
-    ResourceState AudioClip::GetState() const {
-        return _state;
-    }
-
-    PoolString AudioClip::GetPath() const {
-        return _path;
+        return MakeFailed<AudioClip>(path);
     }
 
     uint64_t AudioClip::GetMemoryUsage() const {

@@ -1,7 +1,7 @@
 #include "UIBoxTextureCache.h"
 
-#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/WaitForRenderer.h>
 #include <BECore/UI/UIGeometryBounds.h>
 #include <cmath>
 
@@ -120,10 +120,7 @@ namespace BECore {
             return;
         }
         // A frame in flight may still read a texture: the GPU has to be idle before one is freed
-        const auto& renderer = CoreManager::GetRenderer();
-        if (renderer && renderer->GetId() == _rendererId) {
-            renderer->WaitIdle();
-        }
+        WaitForRenderer(_rendererId);
         _entries.clear();
         _bytes = 0;
         _rendererId = 0;

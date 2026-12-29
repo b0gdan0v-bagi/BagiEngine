@@ -178,7 +178,8 @@ namespace BECore {
     }
 
     Optional<ArtGenGpuClock::time_point> ArtInboxServer::GetNextRequestTime() const {
-        if (_asked != ArtInboxAsked::Nothing || !_login || _refusedToken || _root.empty()) {
+        // With no state read, nothing says which orders are fetched already
+        if (_asked != ArtInboxAsked::Nothing || !_login || _refusedToken || _root.empty() || !_inbox.IsRead()) {
             return std::nullopt;
         }
         if (!_current.empty() || _listWanted || !_sync.empty() || NextOrder() != nullptr) {
@@ -365,12 +366,16 @@ namespace BECore {
             Retry(ArtInboxAsked::List, rows.error(), now);
             return;
         }
-        Reached();
-        _listWanted = false;
-
         // The client takes the files of its open order itself
         const auto kept = LoadArtGenGpuOrders(_userDirectory, Path(StringView(_root)).View());
-        const ArtGenGpuSavedOrder* open = kept && kept->orders.open ? &*kept->orders.open : nullptr;
+        if (!kept) {
+            // Which order that is cannot be told now, so nothing of the list is taken
+            Wait(Format("{}; trying again", kept.error()), now);
+            return;
+        }
+        const ArtGenGpuSavedOrder* open = kept->orders.open ? &*kept->orders.open : nullptr;
+        Reached();
+        _listWanted = false;
 
         Vector<ArtInboxRemoteOrder> remote;
         for (const ArtGenGpuOrderRow& row : *rows) {

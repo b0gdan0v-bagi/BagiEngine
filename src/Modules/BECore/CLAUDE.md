@@ -6,7 +6,7 @@ Service locator (`GameManager/CoreManager.h`): a static getter per subsystem. A 
 
 **Lifecycle** (called from `Application`, each takes `PassKey<Application>`):
 
-- `OnApplicationPreInit` runs `InitializeCoreServices()`, then the enabled runtime `ITest`s.
+- `OnApplicationPreInit` runs `InitializeCoreServices()`.
 - `StartFileWatching` comes between the two inits and starts the `FileWatcher` backend when `Application` asks for it (`fileWatch`, see "Run mode").
 - `OnApplicationInit(requested)` creates the widgets of the run mode, then `SceneManager` from `SceneConfig`.
 - `OnGameCycle` is one frame ("Frame order and time"). `RunIdleCycle` replaces it on the manual clock between steps and in the background: control requests are served, no frame runs, and the wait is no part of the next frame's time.
@@ -74,7 +74,7 @@ On the manual clock (`--manual-clock`) a frame runs only when a `step` or anothe
 
 **Pause** (`CoreManager::GetPause()`, `Time/PlayPause.h`) is the one object that stops the app: the editor, the control API and the manual clock all drive it, none keeps a pause of its own. A frame is `Running`, `Stepped` (paused, uses up one pending step) or `Held` (paused, nothing pending). Resuming drops pending steps, pausing keeps them. A held frame is not a game frame: total time and frame count stay, delta and fixed steps read 0, and the first frame after the pause does not measure the time spent paused. Window, input, control API and drawing still run.
 
-The GoogleTest executable brings up the same services through `OnTestEnvironmentInit`, which skips the runtime `ITest`s and disables `DebugBreakHandler`, so a failed assert is reported by gtest instead of trapping the process.
+The GoogleTest executable brings up the same services through `OnTestEnvironmentInit`, which disables `DebugBreakHandler`, so a failed assert is reported by gtest instead of trapping the process.
 
 ## Assert (CRTDebugHook, StackTrace)
 
@@ -88,7 +88,7 @@ Hooks, stack capture and the handler rules: `Assert/CLAUDE.md`; the macros: `.cl
 ## File Organization
 
 - One class per file: `ClassName.h` + `ClassName.cpp`.
-- GoogleTest tests live in `tests/<Module>/` of their repository; only runtime `ITest`s live in `BECore/Tests/`.
+- GoogleTest tests live in `tests/<Module>/` of their repository.
 - A new directory with reflected engine classes is added to `CI/meta_generator/reflection_targets.json` (`.claude/rules/reflection-module.md`).
 
 ## Subsystem guides

@@ -200,6 +200,44 @@ namespace BECore {
         }
 
         /**
+         * @brief Whether the scene was built without content that a size or nesting limit cut, at its load or at an InstantiateNode()
+         *
+         * A save refuses such a scene: it would write what is missing as removed, also once the files are fixed. Never saved; a
+         * SceneStateSnapshot carries it, so a reload takes the mark of what it read and a Stop puts back the one of the Play.
+         */
+        bool IsCutByLimit() const {
+            return _cutByLimit;
+        }
+
+        void SetCutByLimit(bool cut) {
+            _cutByLimit = cut;
+        }
+
+        /**
+         * @brief The references the scene was built without, since they did not load
+         *
+         * A save keeps those the text of the scene writes in the file and is refused where it cannot, or where one that a node file writes
+         * loads by now (SceneUnloadedReferences.h). Those of a load, of an InstantiateNode() and of a changed node file taken in. Never
+         * saved; a SceneStateSnapshot carries them as it does IsCutByLimit().
+         */
+        Span<const UnloadedReference> GetUnloadedReferences() const {
+            return _unloadedReferences;
+        }
+
+        void SetUnloadedReferences(Vector<UnloadedReference> references) {
+            _unloadedReferences = eastl::move(references);
+        }
+
+        /// Records @p references, which the text of the scene does not write, as ones it was built without; one recorded already is not added again
+        void AddUnloadedReferences(Vector<UnloadedReference> references);
+
+        /// Keeps @p reason, why a save of this scene was refused, and returns a view of it that holds until the next refusal
+        StringView SetSaveRefusal(String reason) {
+            _saveRefusal = eastl::move(reason);
+            return _saveRefusal;
+        }
+
+        /**
          * @brief A tool's override of the pick: nullopt picks by the output as always, -1 forces the default view, `i` forces the variant `i`.
          *
          * An index out of range is the same as nullopt. It is not saved and not reflected: a tool (the editor viewport) sets it right before
@@ -335,6 +373,9 @@ namespace BECore {
          * Refused, with nothing changed, and false returned: the root, a node or a parent that is not in the tree of this scene
          * (another scene, or taken out by RemoveChild()), and a parent that is the node itself or below it. Also refused, with one LOG_ERROR, while a
          * subtree of this scene is being removed.
+         *
+         * Rewrites no reference: one that the move takes from its node stays as written. An edit of authored content keeps them through
+         * `NodeFileEdit/NodeFileReferences.h`.
          */
         bool MoveNode(SceneNode& node, SceneNode* newParent, size_t index = kAppend);
 
@@ -555,6 +596,9 @@ namespace BECore {
         SceneUpdateList _simulationUpdaters;
         Vector<SystemEntry> _systems;  // in the order they were made
         String _sourceElement;         // see GetSourceElement(); never saved
+        bool _cutByLimit = false;      // see IsCutByLimit()
+        Vector<UnloadedReference> _unloadedReferences;
+        String _saveRefusal;  // see SetSaveRefusal()
         uint64_t _moveCount = 0;
         bool _drawListValid = false;  // what the draw list was built from still holds: cleared by every edit of the tree, of the components of a node and of what hides a node
     };

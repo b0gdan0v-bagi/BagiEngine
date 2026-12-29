@@ -308,7 +308,8 @@ namespace BECore {
             _group->nestedMarks.push_back(_group->commands.size());
             return;
         }
-        OpenGroup& group = _group.emplace();
+        // Moved in: libstdc++ takes a nested class with member initializers for not default constructible, and emplace() without arguments does not compile
+        OpenGroup& group = _group.emplace(OpenGroup{});
         group.label = eastl::move(label);
         group.author = AskAuthor();
         group.owner = owner;

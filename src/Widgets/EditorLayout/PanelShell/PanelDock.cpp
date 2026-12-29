@@ -33,15 +33,6 @@ namespace BECore {
             return String(text, size);
         }
 
-        const char* ViewportWindowName() {
-            for (const WorkspacePanel& panel : GetWorkspacePanels()) {
-                if (panel.id == EditorPanelIds::kViewport) {
-                    return panel.window.data();
-                }
-            }
-            return "";
-        }
-
         /// The dock node of a window, also of one that is not drawn or not yet made in this run; 0 for a floating one
         ImGuiID DockOfWindow(ImGuiID windowId) {
             if (const ImGuiWindow* const window = ImGui::FindWindowByID(windowId)) {
@@ -382,9 +373,7 @@ namespace BECore {
     }
 
     void PanelDock::Shutdown() {
-        if (_model.IsChanged()) {
-            _model.Save();
-        }
+        _model.Flush();
     }
 
     ImGuiID PanelDock::GetNodeId(PanelPlace place) const {
@@ -512,7 +501,7 @@ namespace BECore {
         if (const ImGuiDockNode* const bottom = ImGui::DockBuilderGetNode(_nodes.bottom)) {
             bottomTab = bottom->SelectedTabId;
         }
-        const ImGuiID viewportWindow = ImHashStr(ViewportWindowName());
+        const ImGuiID viewportWindow = ImHashStr(WorkspaceWindowName(EditorPanelIds::kViewport).data());
         for (const ImGuiWindow* window : GImGui->Windows) {
             if (window->DockNode == nullptr || ImGui::DockNodeGetRootNode(window->DockNode)->ID != _dockspace || window->ID == viewportWindow) {
                 continue;
@@ -547,7 +536,7 @@ namespace BECore {
         ImGui::DockBuilderSplitNode(main, ImGuiDir_Left, leftOfMain, &_nodes.left, &center);
         ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, _model.GetBottomHeight(), &_nodes.bottom, &_nodes.viewport);
 
-        ImGui::DockBuilderDockWindow(ViewportWindowName(), _nodes.viewport);
+        ImGui::DockBuilderDockWindow(WorkspaceWindowName(EditorPanelIds::kViewport).data(), _nodes.viewport);
         for (Shown& shown : _panels) {
             PlaceWindow(shown);
             shown.placed = true;
@@ -749,7 +738,7 @@ namespace BECore {
     void PanelDock::GuardNodes() {
         const ImGuiWindow* const moving = GImGui->MovingWindow;
         // The viewport and a chat window can still be dragged back to their own places
-        SetNodeGuard(_nodes.viewport, moving == nullptr || moving->ID != ImHashStr(ViewportWindowName()));
+        SetNodeGuard(_nodes.viewport, moving == nullptr || moving->ID != ImHashStr(WorkspaceWindowName(EditorPanelIds::kViewport).data()));
         const bool movingChat = moving != nullptr && IsChatWindow(moving->ID);
         // ImGui delivers a drop in the frame of the release, in which nothing moves any more
         const bool draggedChat = std::exchange(_movingChat, movingChat) || movingChat;

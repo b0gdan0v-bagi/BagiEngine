@@ -18,7 +18,7 @@
 #include <Events/SDLEvents.h>
 #include <Generated/ImGuiWidget.gen.hpp>
 #if BE_WITH_EDITOR
-#include <Widgets/EditorLayout/EditorSettings.h>
+#include <Widgets/EditorLayout/EditorConfig.h>
 #endif
 #include <Widgets/ImGuiLayoutText.h>
 #include <Widgets/ImGuiTheme.h>
@@ -64,7 +64,7 @@ namespace BECore {
 
     Path ImGuiIniPath() {
 #if BE_WITH_EDITOR
-        const Path directory = EditorUserDirectory();
+        const Path directory = EditorLayoutDirectory(ReadEditorConfig());
         return directory.Empty() ? Path{} : directory / kIniFileName;
 #else
         return CoreManager::GetFileSystem().GetRootPath() / "config" / kIniFileName;

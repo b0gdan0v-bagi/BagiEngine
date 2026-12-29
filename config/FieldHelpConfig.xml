@@ -259,6 +259,7 @@
     <item component="UICanvasComponent" field="useSafeArea" text="Lays the content out inside the safe area of the display (Screen and SceneView only)." />
     <item component="UICanvasComponent" field="variants" text="Responsive variants: overrides of elements that apply while their condition holds for the size of the canvas." />
     <item component="UICanvasComponent" field="visible" text="Whether the canvas is drawn and, with input enabled, takes input. A change starts the transition." />
+    <item component="UIChartComponent" field="axes" text="The two axes with the grid lines, the numbers and the titles of the axes. Off, the plot is the element but for the ink of its series; the legend, readout and zoom keep their own switches." />
     <item component="UIChartComponent" field="axisColor" text="The colour of the two axes; transparent is a translucent white." />
     <item component="UIChartComponent" field="grid" text="Lines across the plot at the ticks." />
     <item component="UIChartComponent" field="gridColor" text="The colour of the grid lines; transparent is a fainter white." />

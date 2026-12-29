@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/FunctionRef.h>
@@ -11,10 +12,8 @@
 /// A lossless XML model for the migration of content files: `CLAUDE.md` of this folder
 namespace BECore::Migrate {
 
-    /// Longest text XmlTextDocument::Parse takes
-    inline constexpr size_t kMaxXmlDocumentBytes = 16 * 1024 * 1024;
-    /// Most elements on one path, the root included; bounds what a recursive walk over a model may nest
-    inline constexpr size_t kMaxXmlDepth = 256;
+    [[deprecated("use ReaderLimits::kMaxXmlDocumentBytes")]] inline constexpr size_t kMaxXmlDocumentBytes = ReaderLimits::kMaxXmlDocumentBytes;
+    [[deprecated("use ReaderLimits::kMaxXmlNesting")]] inline constexpr size_t kMaxXmlDepth = ReaderLimits::kMaxXmlNesting;
 
     /// Why a text is refused. Line and column are 1-based, the column counts code points
     struct XmlTextError {
@@ -129,7 +128,7 @@ namespace BECore::Migrate {
          * element that stands inline and has no child elements loses its text and comments.
          *
          * @return The new element, or why nothing changed: a bad fragment (positions are in the indented fragment), a position
-         * past the child elements, a result deeper than kMaxXmlDepth
+         * past the child elements, a result deeper than ReaderLimits::kMaxXmlNesting
          */
         std::expected<XmlTextElement*, XmlTextError> AddChild(StringView fragment, Optional<size_t> position = std::nullopt, bool expand = true);
         /// Removes a child element with the whitespace line before it; false when @p child is no child of this element
@@ -188,7 +187,7 @@ namespace BECore::Migrate {
      */
     class XmlTextDocument {
     public:
-        /// UTF-8 text of at most kMaxXmlDocumentBytes, or why it is refused
+        /// UTF-8 text of at most ReaderLimits::kMaxXmlDocumentBytes, or why it is refused
         [[nodiscard]] static std::expected<UniquePtr<XmlTextDocument>, XmlTextError> Parse(StringView bytes);
 
         explicit XmlTextDocument(PassKey<XmlTextDocument>) {}

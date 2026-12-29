@@ -23,18 +23,10 @@ namespace BECore {
     /**
      * @brief Registers the control API methods `imgui_input` and `imgui_find`, which drive and read the editor's ImGui.
      *
-     * `imgui_input {events: [event], space?: "output" (default) or "imgui"}` answers `{events, frames, wantCaptureMouse, wantCaptureKeyboard, wantTextInput}`.
-     *
-     * `imgui_find {label?, labelContains?, id?, window?: string, kind?: "window" or "item", visibleOnly?: bool, limit?: 1 to kMaxImGuiFindLimit}` answers
-     * `{frame, display, wantCapture*, wantTextInput, hoveredWindow?, focusedWindow?, matches, truncated?}`.
-     *
-     * Both fail with `no_imgui`, `invalid_params` or `imgui_timeout`.
-     *
-     * An event is `{type: "move", x, y}`, `{type: "click", x?, y?, button?, count?, mods?}`, `{type: "down" / "up", button?}`, `{type: "wheel", dx?, dy?}`,
-     * `{type: "key", key, action?, mods?}` or `{type: "text", text}` (`ImGuiInputEvents.h`). `imgui_input` answers after ImGui has taken the whole queue and one frame
-     * has reacted; it runs the frames itself, one of zero seconds at a time, so the manual clock needs no `step`. `imgui_find` arms the item index (`ImGuiItemIndex`)
-     * for one frame and answers from that frame's list, with the rects in output pixels, so the centre of a match goes straight into `imgui_input` and `click_at`.
-     * With no filter it lists the windows only. Both are `no_imgui` when no ImGui context exists.
+     * Both fail with `no_imgui`, `invalid_params` or `imgui_timeout`. `imgui_input` takes the events of `ImGuiInputEvents.h` and answers after
+     * ImGui has taken the whole queue and one frame has reacted; it runs the frames itself, one of zero seconds at a time, so the manual clock
+     * needs no `step`. `imgui_find` arms the item index (`ImGuiItemIndex`) for one frame and answers from that frame's list, with the rects in
+     * output pixels, so the centre of a match goes straight into `imgui_input` and `click_at`.
      *
      * Registering twice replaces the handlers.
      */

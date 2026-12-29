@@ -48,6 +48,8 @@ include(${CMAKE_CURRENT_LIST_DIR}/BagiWeb.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/BagiPlatformOptions.cmake)
 # THIRD_PARTY_NOTICES.txt next to every game executable (be_add_third_party_notices)
 include(${CMAKE_CURRENT_LIST_DIR}/BagiNotices.cmake)
+# The version of an app that keeps a changelog of its own (be_app_changelog_version)
+include(${CMAKE_CURRENT_LIST_DIR}/BagiAppChangelog.cmake)
 # The manifest the export of a desktop game reads (be_add_export_manifest)
 include(${CMAKE_CURRENT_LIST_DIR}/BagiExport.cmake)
 # The version and the icon of a Windows executable (be_add_windows_resource)
@@ -513,13 +515,18 @@ function(be_link_engine TARGET_NAME)
     # The main thread's stack of macOS and Linux (8 MB) on Windows too, whose default is 1 MB: a script's re-entry into C++ is bounded by
     # Luau's count of nested C calls, which an unoptimised Debug frame of cl outgrows long before that count, and ends as a crash, not
     # as the script's "stack overflow" error. AddressSanitizer's redzones make those frames several times larger again, so its build
-    # reserves more; not without need, because it clears the shadow of a thread's whole reserve at every thread
+    # reserves more; not without need, because on Windows it clears the shadow of a thread's whole reserve at every thread. Apple
+    # clang's instrumented frames are larger than the Windows ones, so macOS takes its own size; only the linker sets it there
+    # (ulimit -s does not help)
     if(WIN32)
         set(BE_STACK_BYTES 8388608)
         if("address" IN_LIST BE_SANITIZERS)
             set(BE_STACK_BYTES 33554432)
         endif()
         target_link_options(${TARGET_NAME} PRIVATE "LINKER:/STACK:${BE_STACK_BYTES}")
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND "address" IN_LIST BE_SANITIZERS)
+        # ld reads the size as hexadecimal
+        target_link_options(${TARGET_NAME} PRIVATE "LINKER:-stack_size,0x8000000")
     endif()
 
     # ScriptComponent registers in a static initializer as well: every game can name it in a scene file
@@ -1010,16 +1017,25 @@ endfunction()
 # CONTROL_SERVER: the app serves the control API (--control, --mcp) also in a release build, as a tool does; without it a release build refuses
 # them (Application::SetControlServerAllowed, BagiAppTraits::kControlServer). The target property BAGI_CONTROL_SERVER holds the declaration.
 # VERSION (x.y.z, default the engine's): the version of the app, in the export manifest, in the version resource of a Windows executable
-# (cmake/BagiWindowsResource.cmake) and in the macOS app that tools/export makes of it.
+# (cmake/BagiWindowsResource.cmake) and in the macOS app that tools/export makes of it. An APP_ROOT with changelog/version.txt gives the
+# version itself (VERSION is then an error) and registers the test <Name>ChangelogCheck.
 function(be_add_app_executable NAME)
     cmake_parse_arguments(ARG "CONTROL_SERVER" "APP_ROOT;NOTICES;VERSION" "SOURCES;MODULES" ${ARGN})
-    if(NOT ARG_VERSION)
+    if(NOT ARG_APP_ROOT)
+        set(ARG_APP_ROOT ${CMAKE_CURRENT_SOURCE_DIR})
+    endif()
+    get_filename_component(_APP_ROOT_ABSOLUTE "${ARG_APP_ROOT}" ABSOLUTE)
+    be_app_changelog_version("${_APP_ROOT_ABSOLUTE}" _CHANGELOG_VERSION)
+    if(_CHANGELOG_VERSION)
+        if(ARG_VERSION)
+            message(FATAL_ERROR "be_add_app_executable(${NAME}): VERSION and ${_APP_ROOT_ABSOLUTE}/changelog/version.txt both name a version")
+        endif()
+        set(ARG_VERSION "${_CHANGELOG_VERSION}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_APP_ROOT_ABSOLUTE}/changelog/version.txt")
+    elseif(NOT ARG_VERSION)
         set(ARG_VERSION "${BAGI_ENGINE_VERSION}")
     elseif(NOT ARG_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
         message(FATAL_ERROR "be_add_app_executable(${NAME}): VERSION '${ARG_VERSION}' is not x.y.z")
-    endif()
-    if(NOT ARG_APP_ROOT)
-        set(ARG_APP_ROOT ${CMAKE_CURRENT_SOURCE_DIR})
     endif()
 
     set(ENGINE_MAIN ${BAGI_ENGINE_DIR}/src/main.cpp)
@@ -1096,6 +1112,12 @@ function(be_add_app_executable NAME)
         endif()
         add_test(NAME ${NAME}ThirdPartyNotices COMMAND ${_NOTICES_VERIFY})
         set_tests_properties(${NAME}ThirdPartyNotices PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 LABELS smoke)
+
+        if(_CHANGELOG_VERSION)
+            add_test(NAME ${NAME}ChangelogCheck COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/changelog/changelog.py
+                check --root "${_APP_ROOT_ABSOLUTE}")
+            set_tests_properties(${NAME}ChangelogCheck PROPERTIES TIMEOUT 60 LABELS smoke)
+        endif()
 
         # A build that refuses --control and --mcp (be_target_serves_control) has no control smoke: this one checks the refusal instead
         be_target_serves_control(${NAME} _SERVES_CONTROL)

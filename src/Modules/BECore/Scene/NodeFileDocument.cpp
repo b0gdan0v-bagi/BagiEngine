@@ -420,7 +420,22 @@ namespace BECore {
             }
         }
         _dropped = std::move(nested.errors);
+        _cutByLimit = nested.cutByLimit;
+        _lostByRewrite.clear();
+        const auto written = eastl::find_if(nested.unloaded.begin(), nested.unloaded.end(), [](const UnloadedReference& reference) { return reference.inText; });
+        if (written != nested.unloaded.end()) {
+            _lostByRewrite = Format("node reference '{}' did not load, and a whole rewrite of the node would remove it: {}", written->ref, written->reason);
+        }
         return read;
+    }
+
+    Vector<String> NodeFileDocument::FindSaveProblems() const {
+        // A patch keeps a reference that was refused, but an override made below a cut would remove for good what the cut left out
+        Vector<String> problems;
+        if (_cutByLimit) {
+            problems.push_back(String("what it nests is past a size or nesting limit, which a save could drop: the log says what"));
+        }
+        return problems;
     }
 
     void NodeFileDocument::PatchRoot(pugi::xml_node root, StringView current, StringView base) {
@@ -442,6 +457,9 @@ namespace BECore {
     }
 
     Optional<String> NodeFileDocument::RewriteRoot(pugi::xml_node root, StringView form) {
+        if (!_lostByRewrite.empty()) {
+            return {};
+        }
         pugi::xml_document parsed;
         ParseForm(parsed, form);
         pugi::xml_node parent = root.parent();
@@ -452,6 +470,10 @@ namespace BECore {
         }
         parent.remove_child(root);
         return String(kRewrittenNote);
+    }
+
+    String NodeFileDocument::DescribeRewriteRefusal() const {
+        return _lostByRewrite;
     }
 
     String NodeFileDocument::TakeInChange(pugi::xml_node root, StringView current, StringView base, const String& /*loaded*/) {

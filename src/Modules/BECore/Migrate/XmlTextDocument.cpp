@@ -584,8 +584,8 @@ namespace BECore::Migrate {
     // =============================================================================
 
     std::expected<UniquePtr<XmlTextDocument>, XmlTextError> XmlTextDocument::Parse(StringView bytes) {
-        if (bytes.size() > kMaxXmlDocumentBytes) {
-            return std::unexpected(XmlTextError{Format("the file is longer than {} bytes", kMaxXmlDocumentBytes), 1, 1});
+        if (bytes.size() > ReaderLimits::kMaxXmlDocumentBytes) {
+            return std::unexpected(XmlTextError{Format("the file is longer than {} bytes", ReaderLimits::kMaxXmlDocumentBytes), 1, 1});
         }
         if (const Optional<uint32_t> line = FindBadUtf8(bytes); line) {
             return std::unexpected(XmlTextError{"the file is not UTF-8", *line, 1});
@@ -597,10 +597,7 @@ namespace BECore::Migrate {
         if (bytes.find("\r\n") != StringView::npos) {
             document->_newline = "\r\n";
         }
-        StringView prolog = document->_prolog;
-        if (prolog.starts_with(kByteOrderMark)) {
-            prolog.remove_prefix(kByteOrderMark.size());
-        }
+        const StringView prolog = Utf8::WithoutByteOrderMark(document->_prolog);
         if (const Optional<StringView> indent = TrailingIndent(prolog, true); indent) {
             document->_root->_rootIndent = String(*indent);
         }

@@ -1,22 +1,19 @@
 ---
 paths:
   - "tests/**/*"
-  - "src/Modules/BECore/Tests/**/*"
   - "src/Modules/BECore/Assert/**/*"
-  - "config/TestsConfig.xml"
   - "config/AssertHandlersConfig.xml"
 ---
 
 # Test System & Assertions
 
-Two kinds of tests, in two places:
+One kind of unit test, GoogleTest:
 
 | Kind | Where | Runs | Use for |
 |------|-------|------|---------|
 | GoogleTest (unit / module) | `tests/` (target `BagiEngineTests`), `tests/Vulkan/` (`BagiVulkanTests`) and `tests/SdlGpu/` (`BagiSdlGpuTests`, both "GPU tests"), `tools/stress/tests/` (`StressTests`), `tools/demo/tests/` (`DemoTests`) and `tools/player/tests/` (`PlayerTests`); an app's tests live in its repository | `ctest --preset <preset>`, or the binary directly | Everything that can run without the app loop: containers, reflection, serialization, events, tasks, file system layering, app rules |
-| `ITest` (runtime) | `src/Modules/BECore/Tests/`, listed in `config/TestsConfig.xml` | At app startup, from `CoreManager::OnApplicationPreInit()` | Checks that need the live engine (window, renderer, scene) |
 
-Default to GoogleTest. Add an `ITest` only when the check cannot run in the test executable.
+A check that needs the running program is a control smoke test or a scenario. The shipped configs are held by `EngineConfigFilesTest`.
 
 ## GoogleTest (`tests/`)
 
@@ -142,21 +139,6 @@ python tools/web/tests/web_gl_tests.py --build build/web-gpu-tests/bin
 - The browser answers a read-back from its own loop, so the page is linked with Asyncify and `WaitIdle()` sleeps until the answer; `CaptureFrame()` calls it. A release page cannot wait, and there a capture comes frames later.
 - A case runs inside `WithWebGpuBackend()` (`WebGpuTestSupport.h`), which fails it on an error of the device; the runner fails on the page's warning of one too.
 
-## Runtime tests (`ITest`)
-
-Managed by `TestManager`, which fills a `Tests::TestList` from `TestsConfig` with `MakeFromConfig` (an unknown `type` is logged and dropped, `enabled="false"` is skipped); run in `CoreManager::OnApplicationPreInit()` after the core services are up. The reference example is `BECore/Tests/EngineSmokeTest.h`.
-
-1. Create a class in `BECore/Tests/` implementing `ITest`
-2. Add `BE_CLASS(TestName)` inside the class
-3. Implement `bool Run() override` and `StringView GetName() override`
-4. Add `static_assert(ValidTest<TestName>)` after the class
-5. Enable it in `config/TestsConfig.xml`: `<test type="TestName" enabled="true" />`
-6. Re-run `cmake --preset ...` (registration is generated code)
-
-`ValidTest` checks that `Run()` returns `bool`, that `GetStaticTypeName()` exists (from `BE_CLASS`) and that the class derives from `ITest`.
-
-`ITest` is a `FACTORY_BASE`. The generator registers a base that has no derived class itself, unless the class is abstract (a pure virtual method in its body), so `ITest` needs no concrete descendant for the build to work. Keep `EngineSmokeTest` anyway: it is the startup check.
-
 ## Assertion System
 
 **Macros** (from `BECore/Assert/AssertMacros.h`):
@@ -182,9 +164,3 @@ Managed by `TestManager`, which fills a `Tests::TestList` from `TestsConfig` wit
 - [ ] `static_assert` checks at file scope + `CompileTimeChecks` case
 - [ ] Re-ran `cmake --preset ...` and `ctest --preset ...` is green
 - [ ] If the test has reflected data: directory in `reflection_targets.json`
-
-## Checklist for New Runtime Test
-- [ ] Inherit from `ITest`, add `BE_CLASS(TestName)`
-- [ ] `Run()` returns `bool`; failures are reported by returning `false` (and `LOG_ERROR`)
-- [ ] `static_assert(ValidTest<TestName>)` after the class
-- [ ] Add to `TestsConfig.xml`

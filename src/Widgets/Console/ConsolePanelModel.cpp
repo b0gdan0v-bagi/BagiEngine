@@ -84,7 +84,8 @@ namespace BECore {
 
     void ConsolePanelModel::OnPreferencesChanged(const EditorPreferencesChangedEvent& event) {
         _externalEditor = event.externalEditor;
-        if (!_historyLoaded) {
+        // An empty one is not taken: it may be of a file that was not read yet
+        if (!_historyLoaded && !event.consoleHistory.empty()) {
             _historyLoaded = true;
             _session.GetHistory().Set(event.consoleHistory);
         }

@@ -33,6 +33,9 @@ namespace BECore::ShaderToolRun {
     /// with @p reflectionJsonPath it also writes the reflection of the compile there (`ShaderReflection.h`)
     [[nodiscard]] Vector<String> SlangArguments(const ShaderCompileRequest& request, ShaderForm form, ShaderStage stage, const String& entry, const String& output, StringView reflectionJsonPath = {});
 
+    /// `spirv-cross` over the SPIR-V of one stage of the GLSL ES form: clip space and Y as GL has them, the interface by location as `bagiVarying<n>`
+    [[nodiscard]] Vector<String> SpirvCrossArguments(const ShaderCompileRequest& request, ShaderStage stage, const String& input, const String& output);
+
     /// The files one compile makes in its work folder. Each is named before the tool runs, so one a failed tool half wrote is removed too, and the
     /// destructor removes them all, on success and on failure
     class WorkFiles {

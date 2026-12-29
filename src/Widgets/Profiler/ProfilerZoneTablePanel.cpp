@@ -3,6 +3,7 @@
 #include <BECore/Profiler/Alloc/AllocTracker.h>
 #include <BECore/Profiler/FrameStats/FrameStatsText.h>
 #include <EASTL/algorithm.h>
+#include <Widgets/TableCells.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -18,11 +19,6 @@ namespace BECore {
 
         void SetupNumberColumn(const char* label, ZoneStatColumn column) {
             ImGui::TableSetupColumn(label, ImGuiTableColumnFlags_PreferSortDescending | ImGuiTableColumnFlags_WidthFixed, kNumberColumnWidth, static_cast<ImGuiID>(+column));
-        }
-
-        void NumberCell(double ms) {
-            ImGui::TableNextColumn();
-            ImGui::Text("%.3f", ms);
         }
 
     }  // namespace
@@ -108,11 +104,11 @@ namespace BECore {
                 ImGui::TextUnformatted(row.site->name);
                 ImGui::TableNextColumn();
                 ImGui::Text("%llu", static_cast<unsigned long long>(row.calls));
-                NumberCell(row.totalMs);
-                NumberCell(row.selfMs);
-                NumberCell(row.meanMs);
-                NumberCell(row.maxMs);
-                NumberCell(row.p95Ms);
+                MsCell(row.totalMs, 3);
+                MsCell(row.selfMs, 3);
+                MsCell(row.meanMs, 3);
+                MsCell(row.maxMs, 3);
+                MsCell(row.p95Ms, 3);
                 ImGui::TableNextColumn();
                 if (AllocTracker::kEnabled) {
                     ImGui::Text("%llu (%s)", static_cast<unsigned long long>(row.allocCount), FormatBytes(row.allocBytes).c_str());

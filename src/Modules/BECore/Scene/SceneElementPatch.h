@@ -26,6 +26,7 @@ namespace BECore {
      *   in order, then the rest in order when `ref`, `type` and, for an inline node, the types of the components agree. An inline node never pairs with a
      *   reference. The list takes the current order: a paired element is moved, an unpaired current node is inserted as its normal form, an unpaired element
      *   of the file (one that loads as nothing among them) is removed. The comments directly above a node element go where it goes and are removed with it.
+     *   An element that loads as nothing and is to stay is not in @p target during the patch (SceneUnloadedReferences.h).
      * - **Inline node:** its own fields are patched; its components are paired by type (several of one by identity) and patched the same way, in the current order (the comments
      *   directly above one go with it, also when it is removed); a component of the file that does not load stays; `<children>` is a node list. A list element that loses its last child is
      *   removed, a new `<components>` stands before `<children>`.

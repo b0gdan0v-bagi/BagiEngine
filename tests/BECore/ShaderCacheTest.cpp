@@ -160,6 +160,35 @@ namespace BECore::Tests {
         EXPECT_NE(KeyOf(tree), afterSource);
     }
 
+    TEST(ShaderCacheTest, AnotherArgumentOfAToolIsAnotherKey) {
+        CookTestTree tree;
+        WriteSources(tree);
+        ShaderCompileRequest request = MakeRequest(tree);
+        request.forms = {ShaderForm::Metal};
+        const Optional<String> base = ShaderCache::Key(kTinyDescriptor, request, kVersions);
+
+        request.lineDirectives = false;
+
+        EXPECT_NE(ShaderCache::Key(kTinyDescriptor, request, kVersions), base);
+    }
+
+    TEST(ShaderCacheTest, TheKeyHoldsNoPath) {
+        CookTestTree tree;
+        CookTestTree elsewhere;
+        WriteSources(tree);
+        WriteSources(elsewhere);
+        ShaderCompileRequest request = MakeRequest(tree);
+        ShaderCompileRequest moved = MakeRequest(elsewhere);
+        request.forms = moved.forms = {ShaderForm::Metal, ShaderForm::GlslEs};
+        moved.tools = {.slangc = "/elsewhere/slangc", .spirvCross = "/elsewhere/spirv-cross"};
+        moved.workFolder = "/elsewhere/work";
+
+        const Optional<String> key = ShaderCache::Key(kTinyDescriptor, request, kVersions);
+
+        ASSERT_TRUE(key.has_value());
+        EXPECT_EQ(ShaderCache::Key(kTinyDescriptor, moved, kVersions), key);
+    }
+
     TEST(ShaderCacheTest, TheSameTextInAnotherLayerIsAnotherKey) {
         CookTestTree tree;
         WriteSources(tree);

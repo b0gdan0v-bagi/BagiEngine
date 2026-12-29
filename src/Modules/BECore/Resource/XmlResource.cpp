@@ -7,17 +7,9 @@ namespace BECore {
         return New<XmlResource>();
     }
 
-    ResourceState XmlResource::GetState() const {
-        return _state;
-    }
-
-    PoolString XmlResource::GetPath() const {
-        return _path;
-    }
-
     uint64_t XmlResource::GetMemoryUsage() const {
         // The size of the XML document itself is not counted.
-        return sizeof(*this) + _path.ToStringView().size();
+        return sizeof(*this) + GetPath().ToStringView().size();
     }
 
     PoolString XmlResource::GetTypeName() const {
@@ -33,14 +25,12 @@ namespace BECore {
     }
 
     void XmlResource::SetLoaded(PoolString path, XmlConfig config) {
-        _path = path;
         _config = std::move(config);
-        _state = ResourceState::Loaded;
+        MarkLoaded(path);
     }
 
     void XmlResource::SetFailed(PoolString path) {
-        _path = path;
-        _state = ResourceState::Failed;
+        MarkFailed(path);
     }
 
 }  // namespace BECore

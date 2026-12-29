@@ -51,7 +51,8 @@ namespace BECore::Details {
     /// Invariants:
     /// - An entry lies inside one block: a string never runs past the memory it was copied into. A string that does not
     ///   fit the rest of the current block starts a standard block (the rest is lost); one larger than a standard block
-    ///   gets a block of exactly its size and the current block stays current for the next small strings.
+    ///   gets a block of exactly its size and the current block stays current for the next small strings. The new strings
+    ///   of a batch that do not fit the rest get one block of exactly their total size, which does not become current either.
     /// - Blocks come from the source. A source that has none (`PoolMemory` empty) is answered with a block from the
     ///   heap, held by the storage and counted in `heapFallbackBlocks`: `Intern` never fails.
     /// - Entries never move and are never freed; only the table's slots move when it grows, so a `PoolString` taken out
@@ -87,14 +88,12 @@ namespace BECore::Details {
         /// The pooled string equal to `str`, or nullopt; never adds. The empty text is the empty `PoolString`.
         [[nodiscard]] Optional<PoolString> Find(StringView str);
 
-        /// `PoolString::InternBatch`: `out[i]` is the string of `texts[i]`. A hit takes the shared lock only, once for the whole
-        /// batch; the misses take the unique lock once, the table grows once and every new string of the batch is placed in
-        /// one allocation (see `AllocateEntryMemory`). A text twice in a batch is one miss and one hit.
+        /// `PoolString::InternBatch` (its locking is described there). The table grows once and the new strings of the batch are
+        /// placed in one allocation. A text twice in a batch is one miss and one hit.
         void InternBatch(Span<const StringView> texts, Span<PoolString> out);
         void InternBatch(Span<const StringView> texts, Span<const uint64_t> hashes, Span<PoolString> out);
 
-        /// `PoolString::RegisterStatic`. Pointers of the entries enter the table: nothing is hashed, copied or allocated for the
-        /// text, and an entry is never written to, so it must outlive the storage. The first entry of a text wins.
+        /// `PoolString::RegisterStatic`; here an entry has to outlive the storage.
         void RegisterStatic(Span<const PoolStaticRegistration> registrations);
 
         /// `PoolString::Reserve`
@@ -104,7 +103,7 @@ namespace BECore::Details {
         [[nodiscard]] PoolBlock AllocateBlock(size_t bytes);
 
         /// `PoolString::AdoptBlock`. The checks of the token and of the block's bytes run outside the unique lock (they hash
-        /// every text), so a big block does not stall the interns of other threads; the lock is taken to link. A success empties `block`.
+        /// every text), so a big block does not stall the interns of other threads; the lock is taken to link.
         std::expected<PoolAdoptResult, PoolAdoptError> AdoptBlock(PoolBlock& block, size_t usedBytes, Span<PoolString> out, PoolAdoptOptions options);
 
         [[nodiscard]] PoolStringStats GetStats();
@@ -198,10 +197,8 @@ namespace BECore::Details {
         /// `NotOwned` when `block` is not a block this storage gave out (an empty or spent token included); the caller holds either lock
         [[nodiscard]] Optional<PoolAdoptError> CheckToken(const PoolBlock& block) const;
 
-        /// Memory for `entryCount` entries that take `bytes` (a multiple of 8) together; the caller holds the unique lock.
-        /// What fits the rest of the current block goes there. Otherwise a single entry of at most one standard block starts a
-        /// new standard block, which becomes current (the rest of the old one is lost); anything larger, or several entries
-        /// of a batch, gets a block of exactly `bytes` and the current block stays current.
+        /// Memory for `entryCount` entries that take `bytes` (a multiple of 8) together, placed as the class invariants say;
+        /// the caller holds the unique lock.
         char* AllocateEntryMemory(size_t bytes, size_t entryCount);
 
         /// The slow half of `InternBatch`: re-checks the texts at `missing` under the unique lock and places the new ones.

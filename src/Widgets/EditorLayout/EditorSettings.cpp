@@ -18,6 +18,11 @@ namespace BECore {
 
     namespace {
 
+        using EditorJson::ReadBool;
+        using EditorJson::ReadClampedInt;
+        using EditorJson::SetValue;
+        using EditorJson::WarnWrongType;
+
         constexpr int kFileVersion = 1;
         constexpr const char* kEditorOrganization = "BagiEngine";
         constexpr const char* kEditorApplication = "Editor";
@@ -60,10 +65,6 @@ namespace BECore {
         // The one member of the "viewportPreview" object that is not in VisitPreviewMembers: the file names the device, the settings hold its index
         constexpr StringView kPreviewDeviceKey = "device";
 
-        void WarnWrongType(StringView file, StringView key, StringView expected) {
-            LOG_WARNING("Editor settings: '{}' in {} is not {}; using the default", key, file, expected);
-        }
-
         // The index of the device called @p name in the table of this build, -1 when there is none
         int32_t FindDeviceByName(StringView name) {
             const auto devices = UIPreview::GetDevices();
@@ -73,30 +74,6 @@ namespace BECore {
                 }
             }
             return -1;
-        }
-
-        // A bool member of @p object: left in @p value when absent, a warning and left when of another type
-        void ReadBool(JsonView object, StringView key, bool& value) {
-            if (!FindParam(object, key)) {
-                return;
-            }
-            if (const Optional<bool> read = GetParamBool(object, key)) {
-                value = *read;
-            } else {
-                WarnWrongType(kPreferencesFileName, key, "true or false");
-            }
-        }
-
-        // A side of the custom size: clamped into its range like the grid step
-        void ReadSide(JsonView object, StringView key, uint32_t& value) {
-            if (!FindParam(object, key)) {
-                return;
-            }
-            if (const Optional<int64_t> read = GetParamInt(object, key)) {
-                value = static_cast<uint32_t>(std::clamp<int64_t>(*read, kMinPreviewSide, kMaxPreviewSide));
-            } else {
-                WarnWrongType(kPreferencesFileName, key, "an integer");
-            }
         }
 
         // An enum member of @p object by name
@@ -141,9 +118,9 @@ namespace BECore {
                 using TValue = std::remove_reference_t<decltype(value)>;
                 extra.Erase(key);
                 if constexpr (std::is_same_v<TValue, bool>) {
-                    ReadBool(object, key, value);
+                    ReadBool(object, kPreferencesFileName, key, value);
                 } else if constexpr (std::is_same_v<TValue, uint32_t>) {
-                    ReadSide(object, key, value);
+                    ReadClampedInt(object, kPreferencesFileName, key, kMinPreviewSide, kMaxPreviewSide, value);
                 } else {
                     ReadEnum(object, key, value);
                 }
@@ -271,11 +248,6 @@ namespace BECore {
                 --end;
             }
             text.resize(end);
-        }
-
-        template <typename T>
-        void SetValue(JsonMemberMap& map, StringView key, T value) {
-            map.SetWith(key, [&](JsonWriter& writer) { writer.Value(value); });
         }
 
         void SetStrings(JsonMemberMap& map, StringView key, const Vector<String>& strings) {
@@ -436,24 +408,36 @@ namespace BECore {
         _preferences = ClampPreferences(preferences);
     }
 
-    void EditorSettings::Load() {
-        LoadPreferences();
-        LoadHotkeys();
-        _preferencesFile.SetBase(BuildPreferences());
-        _hotkeysFile.SetBase(BuildHotkeys());
+    void EditorSettings::Load(UserFileRetry::Clock::time_point now) {
+        ResetPreferences();
+        ResetHotkeys();
+        _retry.Succeed();
+        _preferencesFile.unread = ReadPreferences() == UserFileState::Unreadable;
+        _hotkeysFile.unread = ReadHotkeys() == UserFileState::Unreadable;
+        for (StoredFile* const file : {&_preferencesFile, &_hotkeysFile}) {
+            file->refused = false;
+            file->shared.SetBase(Build(*file));
+            if (file->unread) {
+                _retry.Fail(file->name, now);
+            }
+        }
     }
 
-    void EditorSettings::LoadPreferences() {
+    void EditorSettings::ResetPreferences() {
         _preferences = EditorPreferences{};
         _legacyChatLayout = false;
         _extraPreferences.Clear();
         _extraViewportPreview.Clear();
+    }
 
+    UserFileState EditorSettings::ReadPreferences() {
         String fileText;
         JsonTape tape;
-        if (!_preferencesFile.Read(_directory / kPreferencesFileName, fileText, tape)) {
-            return;
+        const UserFileState state = _preferencesFile.shared.Read(_directory / kPreferencesFileName, fileText, tape);
+        if (state != UserFileState::Text) {
+            return state;
         }
+        ResetPreferences();
         const JsonView content(tape, 0);
         _extraPreferences.Assign(content, {kVersionKey, kFontScaleKey, kViewportGridKey, kViewportGridStepKey, kViewportPreviewKey, kViewportInputModeKey, kLayoutKey, kExternalEditorKey,
                                            kConsoleHistoryKey, kRecentFilesKey, kAutostartMcpKey, kKeepAgentChangesKey});
@@ -466,14 +450,8 @@ namespace BECore {
                 WarnWrongType(kPreferencesFileName, kFontScaleKey, "a number");
             }
         }
-        ReadBool(content, kViewportGridKey, preferences.viewportGrid);
-        if (FindParam(content, kViewportGridStepKey)) {
-            if (const Optional<int64_t> step = GetParamInt(content, kViewportGridStepKey)) {
-                preferences.viewportGridStep = static_cast<int32_t>(std::clamp<int64_t>(*step, kMinViewportGridStep, kMaxViewportGridStep));
-            } else {
-                WarnWrongType(kPreferencesFileName, kViewportGridStepKey, "an integer");
-            }
-        }
+        ReadBool(content, kPreferencesFileName, kViewportGridKey, preferences.viewportGrid);
+        ReadClampedInt(content, kPreferencesFileName, kViewportGridStepKey, kMinViewportGridStep, kMaxViewportGridStep, preferences.viewportGridStep);
         if (const Optional<JsonView> preview = FindParam(content, kViewportPreviewKey)) {
             if (preview->IsObject()) {
                 ReadViewportPreview(*preview, preferences.viewportPreview, _extraViewportPreview);
@@ -486,9 +464,10 @@ namespace BECore {
         ReadString(content, kExternalEditorKey, preferences.externalEditor);
         ReadStringArray(content, kConsoleHistoryKey, preferences.consoleHistory);
         ReadStringArray(content, kRecentFilesKey, preferences.recentFiles);
-        ReadBool(content, kAutostartMcpKey, preferences.autostartMcp);
-        ReadBool(content, kKeepAgentChangesKey, preferences.keepAgentChanges);
+        ReadBool(content, kPreferencesFileName, kAutostartMcpKey, preferences.autostartMcp);
+        ReadBool(content, kPreferencesFileName, kKeepAgentChangesKey, preferences.keepAgentChanges);
         _preferences = ClampPreferences(preferences);
+        return state;
     }
 
     bool EditorSettings::TakeLegacyChatLayout() {
@@ -497,26 +476,30 @@ namespace BECore {
         return taken;
     }
 
-    void EditorSettings::LoadHotkeys() {
+    void EditorSettings::ResetHotkeys() {
         _hotkeys = HotkeyMap();
         _extraHotkeys.Clear();
         _unknownBindings.Clear();
+    }
 
+    UserFileState EditorSettings::ReadHotkeys() {
         String fileText;
         JsonTape tape;
-        if (!_hotkeysFile.Read(_directory / kHotkeysFileName, fileText, tape)) {
-            return;
+        const UserFileState state = _hotkeysFile.shared.Read(_directory / kHotkeysFileName, fileText, tape);
+        if (state != UserFileState::Text) {
+            return state;
         }
+        ResetHotkeys();
         const JsonView content(tape, 0);
         _extraHotkeys.Assign(content, {kVersionKey, kBindingsKey});
 
         const Optional<JsonView> bindings = FindParam(content, kBindingsKey);
         if (!bindings) {
-            return;
+            return state;
         }
         if (!bindings->IsObject()) {
             WarnWrongType(kHotkeysFileName, kBindingsKey, "an object");
-            return;
+            return state;
         }
 
         struct Override {
@@ -580,30 +563,99 @@ namespace BECore {
             }
             _hotkeys.ResetOne(entry.id);
         }
+        return state;
     }
 
-    bool EditorSettings::Save(StringView name, EditorSharedFile& file, const JsonMemberMap& content, Span<const EditorMergeRule> rules) {
+    bool EditorSettings::Save(StoredFile& file, const JsonMemberMap& content, Span<const EditorMergeRule> rules, UserFileRetry::Clock::time_point now, uint32_t lockWaitMs) {
         _lastSaveError.clear();
         if (_directory.Empty()) {
             _lastSaveError = "There is no folder for the editor settings";
             return false;
         }
 
-        const std::expected<void, String> written = file.Write(_directory / name, content, content, rules);
+        const std::expected<void, String> written = file.shared.Write(_directory / file.name, content, content, rules, nullptr, lockWaitMs);
         if (!written) {
             _lastSaveError = written.error();
-            LOG_ERROR("Editor settings: {}", _lastSaveError);
+            // The retries would fill the log with the same line
+            if (!file.refused) {
+                LOG_ERROR("Editor settings: {}", _lastSaveError);
+            }
+            file.refused = true;
+            _retry.Fail(file.name, now);
             return false;
         }
+        file.refused = false;
+        SettleRetry();
         return true;
     }
 
-    bool EditorSettings::SavePreferences() {
-        return Save(kPreferencesFileName, _preferencesFile, BuildPreferences(), {kPreferenceRules.data(), kPreferenceRules.size()});
+    bool EditorSettings::SavePreferences(UserFileRetry::Clock::time_point now, uint32_t lockWaitMs) {
+        return Save(_preferencesFile, BuildPreferences(), {kPreferenceRules.data(), kPreferenceRules.size()}, now, lockWaitMs);
     }
 
-    bool EditorSettings::SaveHotkeys() {
-        return Save(kHotkeysFileName, _hotkeysFile, BuildHotkeys(), {kHotkeyRules.data(), kHotkeyRules.size()});
+    bool EditorSettings::SaveHotkeys(UserFileRetry::Clock::time_point now, uint32_t lockWaitMs) {
+        return Save(_hotkeysFile, BuildHotkeys(), {kHotkeyRules.data(), kHotkeyRules.size()}, now, lockWaitMs);
+    }
+
+    bool EditorSettings::Retry(UserFileRetry::Clock::time_point now) {
+        bool taken = false;
+        if (_retry.IsDue(now)) {
+            taken = RetryFile(_preferencesFile, now);
+            taken = RetryFile(_hotkeysFile, now) || taken;
+            SettleRetry();
+        }
+        _retry.Update();
+        return taken;
+    }
+
+    bool EditorSettings::RetryFile(StoredFile& file, UserFileRetry::Clock::time_point now) {
+        if (!file.unread && !file.refused) {
+            return false;
+        }
+        // Asked first: a read or a save of a held file would log at every try
+        if (ReadUserFile(_directory / file.name).state == UserFileState::Unreadable) {
+            _retry.Fail(file.name, now);
+            return false;
+        }
+        const bool preferences = &file == &_preferencesFile;
+        // A file nothing was changed for here is not rewritten
+        if (file.shared.IsChanged(Build(file)) && !(preferences ? SavePreferences(now, kEditorFileLockRetryWaitMs) : SaveHotkeys(now, kEditorFileLockRetryWaitMs))) {
+            return false;
+        }
+        file.refused = false;
+        if (!file.unread) {
+            return false;
+        }
+        const UserFileState state = preferences ? ReadPreferences() : ReadHotkeys();
+        if (state == UserFileState::Unreadable) {
+            _retry.Fail(file.name, now);
+            return false;
+        }
+        file.unread = false;
+        file.shared.SetBase(Build(file));
+        return state == UserFileState::Text;
+    }
+
+    void EditorSettings::SettleRetry() {
+        const auto pending = [](const StoredFile& file) { return file.unread || file.refused; };
+        if (!pending(_preferencesFile) && !pending(_hotkeysFile)) {
+            _retry.Succeed();
+        }
+    }
+
+    void EditorSettings::Flush() {
+        for (StoredFile* const file : {&_preferencesFile, &_hotkeysFile}) {
+            if ((!file->unread && !file->refused) || !file->shared.IsChanged(Build(*file))) {
+                continue;
+            }
+            if (!(file == &_preferencesFile ? SavePreferences() : SaveHotkeys())) {
+                LOG_WARNING("Editor settings: the changes of '{}' are lost: {}", file->name, _lastSaveError);
+            }
+        }
+    }
+
+    JsonMemberMap EditorSettings::Build(const StoredFile& file) const {
+        return &file == &_preferencesFile ? BuildPreferences() : BuildHotkeys();
     }
 
     JsonMemberMap EditorSettings::BuildPreferences() const {

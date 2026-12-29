@@ -1,10 +1,12 @@
 #include "XmlDocument.h"
 
 #include <BECore/Config/StringXmlWriter.h>
+#include <BECore/Config/XmlDepth.h>
 #include <BECore/Config/XmlLayoutMerge.h>
 #include <BECore/File/File.h>
 #include <BECore/Memory/ScratchArena.h>
 #include <BECore/Reflection/ReaderLimits.h>
+#include <BECore/Text/Utf8.h>
 
 namespace BECore {
 
@@ -22,14 +24,8 @@ namespace BECore {
         /// thread must not keep one the size of the biggest file it ever saved over (ConfigManager's bound for its reads)
         constexpr size_t kMaxScratchSaveBytes = 256 * 1024;
 
-        constexpr StringView kByteOrderMark = "\xEF\xBB\xBF";
-
         bool StartsWithByteOrderMark(StringView text) {
-            return text.size() >= kByteOrderMark.size() && text.substr(0, kByteOrderMark.size()) == kByteOrderMark;
-        }
-
-        StringView WithoutByteOrderMark(StringView text) {
-            return StartsWithByteOrderMark(text) ? text.substr(kByteOrderMark.size()) : text;
+            return Utf8::WithoutByteOrderMark(text).size() != text.size();
         }
 
         /// The canonical text of @p document, the one every save without a layout to keep writes
@@ -45,7 +41,8 @@ namespace BECore {
         /// serializes to, and a mistake of the merge costs the layout, never the content.
         Optional<String> LayOutLikeFile(StringView onDisk, StringView updated) {
             pugi::xml_document diskDocument;
-            if (!diskDocument.load_buffer(onDisk.data(), onDisk.size(), kParseFlags, pugi::encoding_utf8)) {
+            // The indented writer takes time square in the depth, and the merge serializes the file's own document
+            if (!diskDocument.load_buffer(onDisk.data(), onDisk.size(), kParseFlags, pugi::encoding_utf8) || FindTooDeepElement(diskDocument)) {
                 return std::nullopt;
             }
             // The canonical text of a hand-laid file is about its size: one reserve instead of growth by doubling
@@ -92,6 +89,7 @@ namespace BECore {
     }
 
     bool XmlDocument::LoadFromFile(const Path& filepath) {
+        _refusal.clear();
         // One read, into the block the document parses in place: a file that cannot be opened (missing, a folder) or is over the
         // limit does not load, and the byte-order mark and the lines come from the same bytes the parser sees
         auto file = File::Open(filepath, FileMode::Read);
@@ -100,7 +98,13 @@ namespace BECore {
         }
         const auto fileSize = file->Size();
         // The size of a file is untrusted: it is checked before the block is asked for
-        if (!fileSize || *fileSize > ReaderLimits::kMaxXmlDocumentBytes) {
+        if (!fileSize) {
+            return false;
+        }
+        if (*fileSize > ReaderLimits::kMaxXmlDocumentBytes) {
+            Clear();
+            _refusal = Format("the file is {} bytes, over the {} of an XML document", *fileSize, ReaderLimits::kMaxXmlDocumentBytes);
+            LOG_ERROR("XmlDocument: '{}' is not loaded: {}", filepath.View(), _refusal);
             return false;
         }
         const size_t size = static_cast<size_t>(*fileSize);
@@ -120,10 +124,15 @@ namespace BECore {
         const StringView text(data, size);
         _lines.Assign(text);
         const bool startsWithMark = StartsWithByteOrderMark(text);
-        return FinishLoad(LoadXmlKeepingOuterTextInPlace(_doc, data, size, pugi::encoding_auto, kParseFlags), startsWithMark);
+        const bool loaded = FinishLoad(LoadXmlKeepingOuterTextInPlace(_doc, data, size, pugi::encoding_auto, kParseFlags), startsWithMark);
+        if (!_refusal.empty()) {
+            LOG_ERROR("XmlDocument: '{}' is not loaded: {}", filepath.View(), _refusal);
+        }
+        return loaded;
     }
 
     bool XmlDocument::LoadFromString(StringView xmlContent) {
+        _refusal.clear();
         if (xmlContent.empty()) {
             return false;
         }
@@ -142,6 +151,15 @@ namespace BECore {
         // The offsets of a text of another encoding are those of its conversion
         if (!result || result.encoding != pugi::encoding_utf8) {
             _lines.Clear();
+        }
+        // Refused here, before anything edits the document: pugixml removes a subtree recursively (XmlDepth.h)
+        if (result) {
+            if (const pugi::xml_node tooDeep = FindTooDeepElement(_doc)) {
+                const int32_t line = _lines.LineOf(tooDeep);
+                Clear();
+                _refusal = Format("line {} is nested deeper than {} elements", line, ReaderLimits::kMaxXmlNesting);
+                return false;
+            }
         }
         _hasByteOrderMark = result && startsWithByteOrderMark;
         return result;
@@ -170,9 +188,9 @@ namespace BECore {
             const StringView onDisk(reinterpret_cast<const char*>(bytes.data()), bytes.size());
             text = SerializeCanonical(_doc, _hasByteOrderMark, onDisk.size());
             if (read) {
-                const StringView updatedBody = WithoutByteOrderMark(text);
+                const StringView updatedBody = Utf8::WithoutByteOrderMark(text);
                 const size_t markSize = text.size() - updatedBody.size();
-                if (const Optional<String> laidOut = LayOutLikeFile(WithoutByteOrderMark(onDisk), updatedBody)) {
+                if (const Optional<String> laidOut = LayOutLikeFile(Utf8::WithoutByteOrderMark(onDisk), updatedBody)) {
                     text.resize(markSize);
                     text.append(laidOut->data(), laidOut->size());
                 }
@@ -205,6 +223,7 @@ namespace BECore {
     void XmlDocument::Clear() {
         _doc.reset();
         _lines.Clear();
+        _refusal.clear();
         _hasByteOrderMark = false;
     }
 

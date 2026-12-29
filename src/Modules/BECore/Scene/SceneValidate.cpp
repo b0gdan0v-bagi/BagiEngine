@@ -20,6 +20,7 @@
 #include <BECore/Scene/SceneNodePath.h>
 #include <BECore/Scene/SceneReferences.h>
 #include <BECore/Scene/SceneRoundTrip.h>
+#include <BECore/Scene/SceneUnloadedReferences.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIFileDocument.h>
 #include <BECore/Widgets/ContentFindings.h>
@@ -134,7 +135,7 @@ namespace BECore {
                 if (!read.node) {
                     ContentFinding finding;
                     finding.kind = ContentFindingKind::Dropped;
-                    finding.message = Format("the node reference '{}' cannot be used, so the scene lacks the node and a save removes it: {}", ShownClientText(read.ref), read.expansionError);
+                    finding.message = Format("the node reference '{}' cannot be used, so the scene lacks the node (a save keeps the line): {}", ShownClientText(read.ref), read.expansionError);
                     findings.Add(eastl::move(finding));
                     continue;
                 }
@@ -154,11 +155,15 @@ namespace BECore {
             if (!sceneEl) {
                 ContentFinding finding;
                 finding.kind = ContentFindingKind::RoundTrip;
-                finding.message = "the text a save writes does not load as a file that holds the scene";
+                finding.message = saved.GetRefusal().empty() ? String("the text a save writes does not load as a file that holds the scene")
+                                                             : Format("the text a save writes would not load: {}", saved.GetRefusal());
                 findings.Add(eastl::move(finding));
                 return;
             }
             const NodeFileLoader loader = MakeFileSystemNodeLoader(files);
+            // What the save keeps because it did not load is no part of the live scene, and `Dropped` names it already
+            HeldReferences kept;
+            kept.TakeOut(sceneEl, scene.GetUnloadedReferences());
             CheckSceneRoundTrip(scene, sceneEl, loader, ConfigManager::GetDiagnostics(), reported, findings);
             if (cook) {
                 for (SceneCookFinding& found : CookSceneElement(rootEl, sceneEl, loader, kSceneConfigName)) {
@@ -177,9 +182,17 @@ namespace BECore {
             copy.LoadFromNode(configRoot);
             const NodeFileLoader loader = MakeFileSystemNodeLoader(files);
             Vector<SceneWriteNote> notes;
-            WriteSceneToConfig(copy.GetRoot().GetPugiNode(), scene, &loader, nullptr, &notes, "Content check");
+            const bool written = WriteSceneToConfig(copy.GetRoot().GetPugiNode(), scene, &loader, nullptr, &notes, "Content check");
+            // SaveSceneToConfig refuses it ahead of the writer
+            if (scene.IsCutByLimit()) {
+                notes.push_back({SceneWriteNoteKind::Refused, nullptr, String("the scene was built without what a size or nesting limit cuts")});
+            }
             for (SceneWriteNote& note : notes) {
-                const ContentSeverity severity = note.kind == SceneWriteNoteKind::NotSaved ? ContentSeverity::Error : ContentSeverity::Warning;
+                if (note.kind == SceneWriteNoteKind::KeptReference) {
+                    continue;
+                }
+                const bool refused = note.kind == SceneWriteNoteKind::Refused;
+                const ContentSeverity severity = refused || note.kind == SceneWriteNoteKind::NotSaved ? ContentSeverity::Error : ContentSeverity::Warning;
                 ContentFinding finding;
                 if (note.node != nullptr) {
                     finding = AtNode(PlaceOfLive(*note.node), ContentFindingKind::SaveNote, severity);
@@ -187,10 +200,13 @@ namespace BECore {
                     finding.kind = ContentFindingKind::SaveNote;
                     finding.severity = severity;
                 }
-                finding.message = eastl::move(note.text);
+                finding.message = refused ? Format("the scene is not saved: {}", note.text) : eastl::move(note.text);
                 findings.Add(eastl::move(finding));
             }
-            CheckSavedText(scene, StringView(copy.ToText()), files, cook, reported, findings);
+            // A refused write leaves the copy as the file is, which is nothing a save would write
+            if (written) {
+                CheckSavedText(scene, StringView(copy.ToText()), files, cook, reported, findings);
+            }
         }
 
         /// The checks of @p scene against its file

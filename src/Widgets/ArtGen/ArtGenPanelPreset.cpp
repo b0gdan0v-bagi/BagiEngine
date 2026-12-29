@@ -3,7 +3,6 @@
 #include <Widgets/ArtGen/ArtGenPanelModel.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
 #include <Widgets/Icons/IconsLucide.h>
-#include <Widgets/TextBuffer.h>
 
 namespace BECore {
 
@@ -73,7 +72,7 @@ namespace BECore {
             SetFormMessage(std::move(saved.error()), true);
             return;
         }
-        CopyTextToBuffer(_form.name, name);
+        Utf8::CopyToBuffer(_form.name, name);
         _form.MarkSaved();
         SetFormMessage(Format("Saved {}", *saved), false);
     }
@@ -86,7 +85,7 @@ namespace BECore {
             const String suffix = Format("_{}", number);
             candidate = Format("{}{}", Utf8::CutToBytes(StringView(base), ArtGenPresetForm::kNameSize - 1 - suffix.size()), suffix);
         }
-        if (CopyTextToBuffer(_form.name, StringView(candidate))) {
+        if (Utf8::CopyToBuffer(_form.name, StringView(candidate))) {
             _form.Touch();
         }
     }
@@ -187,7 +186,7 @@ namespace BECore {
             }
             view.index = _shownIndex;
         }
-        bool touched = CopyTextToBuffer(_form.name, StringView(view.name));
+        bool touched = Utf8::CopyToBuffer(_form.name, StringView(view.name));
         touched = AssignIfChanged(StringView(view.title), _form.title) || touched;
         touched = AssignIfChanged(StringView(view.prompt), _form.prompt) || touched;
         touched = AssignIfChanged(StringView(view.negative), _form.negative) || touched;

@@ -1,6 +1,8 @@
 #include "ContentDocuments.h"
 
 #include <BECore/Control/ControlProperty.h>
+#include <BECore/File/Path.h>
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 
 namespace BECore {
@@ -10,9 +12,8 @@ namespace BECore {
         constexpr size_t kMaxNewNameBytes = 64;
 
         bool IsNewName(StringView name) {
-            return !name.empty() && name.size() <= kMaxNewNameBytes && eastl::all_of(name.begin(), name.end(), [](char symbol) {
-                return (symbol >= 'a' && symbol <= 'z') || (symbol >= 'A' && symbol <= 'Z') || (symbol >= '0' && symbol <= '9') || symbol == '_' || symbol == '-';
-            });
+            // A device name is refused on every system: a file of that name cannot be checked out on Windows
+            return !name.empty() && name.size() <= kMaxNewNameBytes && eastl::all_of(name.begin(), name.end(), AsciiText::IsNameCharacter) && !PathIsDeviceName(name);
         }
 
         /// The row of a kind of asset that is no document; none for a kind a source answers for
@@ -78,8 +79,9 @@ namespace BECore {
             fits = fits && IsNewName(names);
         }
         if (!fits) {
-            return std::unexpected(
-                MakeControlError(ControlErrors::kInvalidParams, Format("create '{}' takes a path '{}', names of up to {} characters A-Z a-z 0-9 _ -", word, place.Pattern(), kMaxNewNameBytes)));
+            return std::unexpected(MakeControlError(
+                ControlErrors::kInvalidParams,
+                Format("create '{}' takes a path '{}', names of up to {} characters A-Z a-z 0-9 _ -, none a Windows device name such as con or com1", word, place.Pattern(), kMaxNewNameBytes)));
         }
         return {};
     }

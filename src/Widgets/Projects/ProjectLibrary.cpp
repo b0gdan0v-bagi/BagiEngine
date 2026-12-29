@@ -10,16 +10,15 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
+#include <Widgets/EditorLayout/UserFile.h>
 #include <Widgets/Projects/ProjectFolders.h>
 
 namespace BECore {
 
     namespace {
 
-        constexpr StringView kBadSuffix = ".bad";
         constexpr size_t kMaxFileBytes = 4 * 1024 * 1024;
         constexpr int kWriteIndent = 2;
-        constexpr StringView kByteOrderMark = "\xEF\xBB\xBF";
 
         struct Row {
             Path folder;
@@ -41,9 +40,6 @@ namespace BECore {
         /// The store @p text holds; `bad` for whatever of it is not understood
         Store ParseStore(StringView text) {
             Store store;
-            if (text.starts_with(kByteOrderMark)) {
-                text.remove_prefix(kByteOrderMark.size());
-            }
             JsonTape tape;
             const bool parsed = tape.Parse(text).has_value();
             const JsonView root(tape, 0);
@@ -70,26 +66,21 @@ namespace BECore {
             return store;
         }
 
-        /// An error only for a file that is there and cannot be read: it is then neither used nor replaced
+        /// An error only for a file that is there and cannot be read now: it is then neither used nor replaced
         std::expected<Store, String> ReadStore(const Path& userDirectory) {
             if (userDirectory.Empty()) {
                 return Store{};
             }
             const Path file = userDirectory / kProjectLibraryFile;
-            const Optional<FileInfo> info = GetFileInfo(file.View());
-            if (!info) {
-                return Store{};
+            const UserFileRead read = ReadUserFile(file, kMaxFileBytes);
+            if (read.state == UserFileState::Unreadable) {
+                return std::unexpected(Format("{} cannot be read: {}", kProjectLibraryFile, read.error));
             }
             Store store;
-            if (info->size > kMaxFileBytes) {
-                store.bad = true;
-            } else {
-                const auto text = ReadTextFile(file.View(), kMaxFileBytes);
-                if (!text) {
-                    return std::unexpected(Format("{} cannot be read: {}", kProjectLibraryFile, text.error()));
-                }
-                store = ParseStore(*text);
+            if (read.state == UserFileState::Text) {
+                store = ParseStore(read.text);
             }
+            store.bad = store.bad || read.state == UserFileState::Broken;
             if (store.bad) {
                 LOG_WARNING("Projects: '{}' is not read whole", file.View());
             }
@@ -133,7 +124,7 @@ namespace BECore {
         return found != projects.end() ? Optional<Path>(found->folder) : std::nullopt;
     }
 
-    Vector<LibraryProject> ProjectLibrary::List() const {
+    Vector<LibraryProject> ProjectLibrary::List(String* error) const {
         Vector<LibraryProject> projects;
         const auto listed = [&projects](const Path& folder) { return std::any_of(projects.begin(), projects.end(), [&folder](const LibraryProject& project) { return project.folder == folder; }); };
         if (auto store = ReadStore(_userDirectory)) {
@@ -144,6 +135,9 @@ namespace BECore {
             }
         } else {
             LOG_WARNING("Projects: {}", store.error());
+            if (error != nullptr) {
+                *error = std::move(store.error());
+            }
         }
 
         const size_t recorded = projects.size();
@@ -184,8 +178,8 @@ namespace BECore {
 
         const Path file = _userDirectory / kProjectLibraryFile;
         if (store->bad) {
-            if (const auto moved = RenameFile(file.View(), Format("{}{}", file.View(), kBadSuffix)); !moved) {
-                return std::unexpected(Format("{} is not read whole and could not be put aside: {}", kProjectLibraryFile, moved.error()));
+            if (auto kept = MoveUserFileAside(file); !kept) {
+                return std::unexpected(std::move(kept.error()));
             }
         }
         return WriteFileAtomically(file.View(), WriteStore(*store));

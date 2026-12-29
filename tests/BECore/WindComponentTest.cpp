@@ -144,11 +144,11 @@ namespace BECore::Tests {
         CoreManager::GetTime().Advance(kStep);
         const double held = Fill().time;
 
-        demand.SetLowPower(true);
+        demand.Configure({.mode = FramePacingMode::OnDemand, .lowPower = true});
         CoreManager::GetTime().Advance(kStep);
         EXPECT_EQ(Fill().time, held);
 
-        demand.SetLowPower(false);
+        demand.Configure({.mode = FramePacingMode::OnDemand});
         EXPECT_EQ(Fill().time, CoreManager::GetTime().GetTotalTime());
     }
 
@@ -184,7 +184,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(AsksForAFrame(demand, [&] { clock.Advance(2.0, true, demand); })) << "a pause";
         EXPECT_FALSE(AsksForAFrame(demand, [&] { clock.Advance(3.0, false, demand); })) << "nothing is bent";
 
-        demand.SetLowPower(true);
+        demand.Configure({.mode = FramePacingMode::OnDemand, .lowPower = true});
         EXPECT_FALSE(AsksForAFrame(demand, [&] { EXPECT_EQ(clock.Advance(4.0, true, demand), 3.0); })) << "decoration is held";
     }
 

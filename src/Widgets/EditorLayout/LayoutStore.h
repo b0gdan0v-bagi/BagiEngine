@@ -44,7 +44,7 @@ namespace BECore {
         explicit LayoutStore(Path userDirectory);
 
         /// Writes @p text under @p name, replacing a layout of the same name; another text it replaces is kept in `<name>.ini.bak`, which List() does
-        /// not show and Delete() leaves. Refuses a bad name and an empty text.
+        /// not show and Delete() leaves. Refuses a bad name, an empty text and a layout that cannot be read now.
         std::expected<void, LayoutError> Save(StringView name, StringView text);
 
         [[nodiscard]] std::expected<String, LayoutError> Load(StringView name) const;

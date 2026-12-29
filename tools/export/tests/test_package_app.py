@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from export_support import TARGET, FakeGame, tree, write
+from export_support import TARGET, FakeGame, keep_changelog, tree, write
 
 import export
 import package_app
@@ -173,6 +173,47 @@ def test_the_plist_names_the_program_the_version_and_the_oldest_system(tmp_path)
     assert plist["NSHighResolutionCapable"] is True
     assert plist["NSDocumentsFolderUsageDescription"]
     assert plist["CFBundleIconFile"] == "AppIcon"
+
+
+@pytest.mark.parametrize(("play", "archive"), [(False, "BagiEngine-4.5.6-macos-arm64.zip"), (True, f"{TARGET}-macos-arm64.zip")])
+def test_an_app_with_a_changelog_shows_its_version_and_carries_it(tmp_path, play, archive):
+    # The build's manifest may be older than the file
+    game = make_game(tmp_path, version="0.0.9")
+    keep_changelog(game.app_root)
+
+    out = make(game, tmp_path / "out", play=play)
+
+    bundle = out / (f"{TARGET}.app" if play else "BagiEngine.app") / "Contents"
+    plist = plistlib.loads((bundle / "Info.plist").read_bytes())
+    assert plist["CFBundleShortVersionString"] == "4.5.6"
+    assert plist["BagiEngineVersion"] == VERSION
+    assert (out / archive).is_file()
+    packaged = bundle / "Resources" / "content" / "app"
+    assert {name for name in files_of(packaged) if "change" in name.lower()} == {"CHANGELOG.md", "changelog/version.txt"}
+
+
+@pytest.mark.parametrize("play", [False, True])
+def test_an_app_without_a_changelog_has_no_second_version(tmp_path, play):
+    game = make_game(tmp_path, version="2.0.0")
+    write(game.app_root / "CHANGELOG.md")
+
+    out = make(game, tmp_path / "out", play=play)
+
+    bundle = out / (f"{TARGET}.app" if play else "BagiEngine.app") / "Contents"
+    plist = plistlib.loads((bundle / "Info.plist").read_bytes())
+    assert plist["CFBundleShortVersionString"] == ("2.0.0" if play else VERSION)
+    assert "BagiEngineVersion" not in plist
+    assert not (bundle / "Resources" / "content" / "app" / "CHANGELOG.md").exists()
+
+
+def test_a_malformed_app_version_is_refused_before_anything_is_written(tmp_path):
+    game = MacGame(tmp_path)
+    keep_changelog(game.app_root, "4.5\n")
+
+    with pytest.raises(PackageError, match="app version"):
+        make(game, tmp_path / "out")
+
+    assert not (tmp_path / "out").exists()
 
 
 def test_the_build_number_is_the_commit_count_and_1_outside_git(tmp_path):
@@ -425,6 +466,8 @@ def last_line(capsys) -> str:
     ["--app", "--zip-name", "..\\a.zip"],
     ["--app", "--zip-name", ".zip"],
     ["--require-identity"],
+    ["--arch", "arm64"],
+    ["--app", "--arch", "i386"],
     ["--web-player"],
     ["--app", "--play", "--web-player"],
     # The project here is not the engine's own editor
@@ -525,7 +568,7 @@ def test_the_command_passes_chat_and_the_zip_name_on(tmp_path):
     assert (out / "BagiEngine.app/Contents" / CHAT_CONFIG).is_file()
 
 
-@pytest.mark.parametrize("option", [["--chat"], ["--zip-name", "a.zip"], ["--require-identity"]])
+@pytest.mark.parametrize("option", [["--chat"], ["--zip-name", "a.zip"], ["--require-identity"], ["--arch", "x86_64"]])
 def test_the_options_of_the_macos_app_are_refused_on_windows(tmp_path, capsys, option):
     code = export.main(["build", "--project", str(tmp_path), "--target", TARGET, "--config", "release", "--app", *option, "--dry-run"],
                        system="Windows")
@@ -544,14 +587,21 @@ def test_a_dry_run_of_the_chat_app_is_the_dry_run_of_the_editor_app(tmp_path, ca
 
 
 @pytest.mark.parametrize("config, preset", [("release", "macos-release-editor"), ("debug", "macos-debug")])
-def test_a_dry_run_shows_the_build_of_the_app(tmp_path, capsys, config, preset):
-    code = export.main(["build", "--project", str(tmp_path), "--target", TARGET, "--config", config, "--app", "--dry-run"], system="Darwin")
+@pytest.mark.parametrize("option, architecture, suffix", [
+    ([], "arm64", "-app"),
+    (["--arch", "arm64"], "arm64", "-app"),
+    (["--arch", "x86_64"], "x86_64", "-app-x86_64"),
+])
+def test_a_dry_run_shows_the_build_of_the_app(tmp_path, capsys, config, preset, option, architecture, suffix):
+    code = export.main(["build", "--project", str(tmp_path), "--target", TARGET, "--config", config, "--app", *option, "--dry-run"],
+                       system="Darwin")
 
     output = capsys.readouterr().out
     assert code == 0
-    # A folder of the app's own, so what it defines does not reach the cache of a plain export
-    assert f"cmake --preset {preset} -B {tmp_path.resolve() / 'build' / 'export' / f'{preset}-app'} " in output
+    # A folder of the app's own, so what it defines does not reach the cache of a plain export, and one per processor
+    assert f"cmake --preset {preset} -B {tmp_path.resolve() / 'build' / 'export' / f'{preset}{suffix}'} " in output
     assert "-DCMAKE_OSX_DEPLOYMENT_TARGET=26.0" in output
+    assert f"-DCMAKE_OSX_ARCHITECTURES={architecture}" in output
     assert str(Path("dist") / f"{TARGET}-app" / "BagiEngine.app") in output
 
 
@@ -568,6 +618,111 @@ def test_the_command_builds_and_packages_the_app(tmp_path):
 
     assert code == 0
     assert (game.project / "dist" / f"{TARGET}-app" / "BagiEngine.app" / "Contents" / "MacOS" / TARGET).is_file()
+
+
+@pytest.mark.parametrize("play, stem", [([], f"BagiEngine-{VERSION}"), (["--play"], TARGET)])
+def test_the_zip_of_an_intel_app_is_named_after_its_processor(tmp_path, play, stem):
+    game = make_game(tmp_path, preset="preset-app-x86_64")
+
+    code = export_app(game, FakeTools(), FakeSecurity(), "--arch", "x86_64", *play)
+
+    assert code == 0
+    assert [path.name for path in (game.project / "dist" / f"{TARGET}-app").glob("*.zip")] == [f"{stem}-macos-x86_64.zip"]
+
+
+EDITOR_NAME = "Field Lab"
+EDITOR_ID = "dev.example.field-editor"
+
+
+def name_the_editor(game: MacGame, **values: object) -> None:
+    write(game.app_root / "macos" / "editor.json", json.dumps({"name": EDITOR_NAME, "bundleId": EDITOR_ID, **values}))
+
+
+def test_an_app_names_its_editors_app_and_gives_it_an_id(tmp_path, monkeypatch):
+    # The app's own file wins over the table of the site's pages
+    monkeypatch.setitem(package_app.EDITOR_BUNDLE_IDS, TARGET, "dev.bagi.own")
+    game = MacGame(tmp_path)
+    name_the_editor(game)
+
+    out = make(game, tmp_path / "out")
+
+    bundle = f"{EDITOR_NAME}.app"
+    assert (out / "bagi-package.txt").read_text(encoding="utf-8") == f"{bundle}/Contents/MacOS/{TARGET}\n"
+    assert (out / f"{EDITOR_NAME}-{VERSION}-macos-arm64.zip").is_file()
+    assert not (out / "BagiEngine.app").exists()
+    assert (out / bundle / "Contents/Resources/bagi-package.txt").read_text(encoding="utf-8") == f"{TARGET}\neditor\n"
+    plist = plistlib.loads((out / bundle / "Contents" / "Info.plist").read_bytes())
+    assert plist["CFBundleName"] == plist["CFBundleDisplayName"] == EDITOR_NAME
+    assert plist["CFBundleIdentifier"] == EDITOR_ID
+    assert plist["NSDocumentsFolderUsageDescription"].startswith(f"{EDITOR_NAME} opens")
+
+
+def test_an_apps_own_documents_text_wins_over_the_one_with_its_name(tmp_path):
+    game = MacGame(tmp_path)
+    name_the_editor(game)
+    write(game.app_root / "permissions.json", '{"apple": {"usage": {"NSDocumentsFolderUsageDescription": "For the runs."}}}')
+
+    out = make(game, tmp_path / "out")
+
+    plist = plistlib.loads((out / f"{EDITOR_NAME}.app" / "Contents" / "Info.plist").read_bytes())
+    assert plist["NSDocumentsFolderUsageDescription"] == "For the runs."
+
+
+def test_the_name_of_the_editors_app_is_not_the_apps_own_apps(tmp_path):
+    game = make_game(tmp_path)
+    name_the_editor(game)
+
+    out = make(game, tmp_path / "out", play=True)
+
+    assert plistlib.loads((out / APP / "Contents" / "Info.plist").read_bytes())["CFBundleIdentifier"] == "dev.bagiengine.game"
+
+
+@pytest.mark.parametrize("text, reason", [
+    ("{", "cannot read"),
+    ("null", "must be an object"),
+    ('{"name": "A"}', "'bundleId' is missing"),
+    ('{"bundleId": "a.b"}', "'name' is missing"),
+    ('{"name": "A", "bundleId": "a.b", "icon": "x"}', "unknown key 'icon'"),
+    *((json.dumps({"name": name, "bundleId": "a.b"}), "name must be") for name in
+      ("", "a/b", "a:b", "a\nb", ".a", "a.", " a", "a ", "x" * 65, 7)),
+    *((json.dumps({"name": "A", "bundleId": identifier}), "bundleId must be") for identifier in
+      ("", "editor", "a..b", "a.b.", "a b.c", "a_b.c", 7)),
+])
+def test_an_editor_file_that_is_wrong_is_refused_naming_it(tmp_path, text, reason):
+    game = MacGame(tmp_path)
+    write(game.app_root / "macos" / "editor.json", text)
+
+    with pytest.raises(PackageError, match=reason) as refused:
+        make(game, tmp_path / "out")
+
+    assert "editor.json" in str(refused.value)
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_wrong_editor_file_is_refused_after_the_configure_and_before_the_build(tmp_path, capsys):
+    game = MacGame(tmp_path, preset="preset-app")
+    name_the_editor(game, name="a/b")
+
+    code = export_app(game, FakeTools(), FakeSecurity())
+
+    output = capsys.readouterr().out
+    assert code == 1
+    assert "$ cmake --preset" in output and "$ cmake --build" not in output
+    assert "editor.json" in output.splitlines()[-1]
+
+
+@pytest.mark.parametrize("manifest", [True, False])
+def test_a_dry_run_names_the_editors_app_of_the_app_root(tmp_path, capsys, manifest):
+    game = MacGame(tmp_path, preset="preset-app")
+    if manifest:
+        name_the_editor(game)
+    else:
+        game.manifest.unlink()
+        write(game.project / "macos" / "editor.json", json.dumps({"name": EDITOR_NAME, "bundleId": EDITOR_ID}))
+
+    assert export_app(game, FakeTools(), FakeSecurity(), "--dry-run") == 0
+
+    assert str(Path("dist") / f"{TARGET}-app" / f"{EDITOR_NAME}.app") in capsys.readouterr().out
 
 
 def signers(tools: FakeTools) -> list[str]:

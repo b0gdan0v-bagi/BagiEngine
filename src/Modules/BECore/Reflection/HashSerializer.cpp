@@ -43,11 +43,7 @@ namespace BECore {
     }
 
     void HashSerializer::AddBytes(const void* data, size_t size) {
-        const auto* bytes = static_cast<const uint8_t*>(data);
-        for (size_t i = 0; i < size; ++i) {
-            _hash ^= bytes[i];
-            _hash *= StringUtils::kHashPrime;
-        }
+        _hash = StringUtils::HashBytes({static_cast<const uint8_t*>(data), size}, _hash);
     }
 
 }  // namespace BECore

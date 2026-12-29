@@ -10,6 +10,8 @@ namespace BECore {
 
     namespace {
 
+        using EditorJson::SetValue;
+
         constexpr int kFileVersion = 1;
 
         constexpr StringView kVersionKey = "version";
@@ -32,6 +34,8 @@ namespace BECore {
 
         // How a save over another editor's text merges; every other member is one value
         constexpr Array<EditorMergeRule, 1> kMergeRules = {{{kPanelsKey, EditorMergeKind::Object}}};
+        // A model that never read the file has no order of the open panels to replace theirs with: it only adds those it opened
+        constexpr Array<EditorMergeRule, 2> kUnreadMergeRules = {{{kPanelsKey, EditorMergeKind::Object}, {kOrderKey, EditorMergeKind::OldestFirstList, ~size_t{0}}}};
 
         /// The section of a saved layout, after ImGui's own, and the one line it holds: compact JSON has no line break
         constexpr StringView kLayoutSection = "[PanelShell][State]";
@@ -79,42 +83,38 @@ namespace BECore {
             return slot == WorkspaceSlot::Window ? PanelPlace::Window : PanelPlace::Bottom;
         }
 
-        template <typename T>
-        void SetValue(JsonMemberMap& map, StringView key, T value) {
-            map.SetWith(key, [&](JsonWriter& writer) { writer.Value(value); });
-        }
-
         void WarnWrongType(StringView key, StringView expected) {
-            LOG_WARNING("Editor settings: '{}' in {} is not {}; using the default", key, kPanelsFileName, expected);
-        }
-
-        void ReadShare(JsonView content, StringView key, float& share) {
-            const Optional<JsonView> value = FindParam(content, key);
-            if (!value) {
-                return;
-            }
-            if (const Optional<double> number = value->AsDouble()) {
-                share = eastl::clamp(static_cast<float>(*number), kMinDockShare, kMaxDockShare);
-            } else {
-                WarnWrongType(key, "a number");
-            }
+            EditorJson::WarnWrongType(kPanelsFileName, key, expected);
         }
 
     }  // namespace
 
     PanelShellModel::PanelShellModel(Path userDirectory) : _directory(std::move(userDirectory)) {}
 
-    bool PanelShellModel::Load() {
+    bool PanelShellModel::Load(UserFileRetry::Clock::time_point now) {
         if (_directory.Empty()) {
             return false;
         }
         String fileText;
         JsonTape tape;
-        if (!_file.Read(_directory / kPanelsFileName, fileText, tape)) {
+        const UserFileState state = _file.Read(_directory / kPanelsFileName, fileText, tape);
+        _retry.Succeed();
+        _unread = state == UserFileState::Unreadable;
+        _refused = false;
+        if (state != UserFileState::Text) {
+            // The start layout of a first start would be saved over the panels of a person whose file is only held
+            if (_unread) {
+                _startDue = false;
+                _retry.Fail(kPanelsFileName, now);
+            }
             _file.SetBase(BuildContent(true));
             return false;
         }
-        const JsonView content(tape, 0);
+        TakeFile(JsonView(tape, 0));
+        return true;
+    }
+
+    void PanelShellModel::TakeFile(JsonView content) {
         _extra.Assign(content, {kVersionKey, kChatKey, kPresetKey, kLeftWidthKey, kBottomHeightKey, kChatWidthKey, kRightBottomHeightKey, kOrderKey, kPanelsKey, kStartDueKey, kWholePinsKey});
         ReadContent(content, false);
         _startDue = false;
@@ -126,7 +126,6 @@ namespace BECore {
             }
         }
         _file.SetBase(BuildContent(true));
-        return true;
     }
 
     String PanelShellModel::AppendLayoutState(StringView layoutText) const {
@@ -215,10 +214,10 @@ namespace BECore {
                 WarnWrongType(kWholePinsKey, "true or false");
             }
         }
-        ReadShare(content, kLeftWidthKey, _leftWidth);
-        ReadShare(content, kBottomHeightKey, _bottomHeight);
-        ReadShare(content, kChatWidthKey, _chatWidth);
-        ReadShare(content, kRightBottomHeightKey, _rightBottomHeight);
+        EditorJson::ReadClampedNumber(content, kPanelsFileName, kLeftWidthKey, kMinDockShare, kMaxDockShare, _leftWidth);
+        EditorJson::ReadClampedNumber(content, kPanelsFileName, kBottomHeightKey, kMinDockShare, kMaxDockShare, _bottomHeight);
+        EditorJson::ReadClampedNumber(content, kPanelsFileName, kChatWidthKey, kMinDockShare, kMaxDockShare, _chatWidth);
+        EditorJson::ReadClampedNumber(content, kPanelsFileName, kRightBottomHeightKey, kMinDockShare, kMaxDockShare, _rightBottomHeight);
 
         if (const Optional<JsonView> panels = FindParam(content, kPanelsKey)) {
             if (!panels->IsObject()) {
@@ -310,18 +309,82 @@ namespace BECore {
         }
     }
 
-    bool PanelShellModel::Save() {
+    bool PanelShellModel::Save(UserFileRetry::Clock::time_point now, uint32_t lockWaitMs) {
         if (_directory.Empty()) {
             return false;
         }
-        // A write that fails is not tried again until something else moves: the caller saves whenever IsChanged(), which would be every frame
+        // The caller saves whenever IsChanged(), which after a failed write would be every frame: Retry tries that one again
         _changed = false;
-        const std::expected<void, String> written = _file.Write(_directory / kPanelsFileName, BuildContent(false), BuildContent(true), {kMergeRules.data(), kMergeRules.size()}, &_copyDue);
+        const Span<const EditorMergeRule> rules =
+            _unread ? Span<const EditorMergeRule>(kUnreadMergeRules.data(), kUnreadMergeRules.size()) : Span<const EditorMergeRule>(kMergeRules.data(), kMergeRules.size());
+        const std::expected<void, String> written = _file.Write(_directory / kPanelsFileName, BuildContent(false), BuildContent(true), rules, &_copyDue, lockWaitMs);
         if (!written) {
-            LOG_ERROR("Editor settings: {}", written.error());
+            if (!_refused) {
+                LOG_ERROR("Editor settings: {}", written.error());
+            }
+            _refused = true;
+            _retry.Fail(kPanelsFileName, now);
             return false;
         }
+        _refused = false;
+        if (!_unread) {
+            _retry.Succeed();
+        }
         return true;
+    }
+
+    bool PanelShellModel::Retry(UserFileRetry::Clock::time_point now) {
+        bool taken = false;
+        if (_retry.IsDue(now)) {
+            taken = RetryFile(now);
+            if (!_unread && !_refused) {
+                _retry.Succeed();
+            }
+        }
+        _retry.Update();
+        return taken;
+    }
+
+    bool PanelShellModel::RetryFile(UserFileRetry::Clock::time_point now) {
+        const Path path = _directory / kPanelsFileName;
+        // Asked first: a read or a save of a held file would log at every try
+        if (ReadUserFile(path).state == UserFileState::Unreadable) {
+            _retry.Fail(kPanelsFileName, now);
+            return false;
+        }
+        // A file nothing was changed for here is not rewritten
+        if (_file.IsChanged(BuildContent(true)) && !Save(now, kEditorFileLockRetryWaitMs)) {
+            return false;
+        }
+        _refused = false;
+        if (!_unread) {
+            return false;
+        }
+        String fileText;
+        JsonTape tape;
+        const UserFileState state = _file.Read(path, fileText, tape);
+        if (state == UserFileState::Unreadable) {
+            _retry.Fail(kPanelsFileName, now);
+            return false;
+        }
+        _unread = false;
+        if (state != UserFileState::Text) {
+            _file.SetBase(BuildContent(true));
+            return false;
+        }
+        // The order is the file's; Note adds the panels that are open and it does not name
+        _order.clear();
+        TakeFile(JsonView(tape, 0));
+        RebuildRail();
+        FollowStored();
+        return true;
+    }
+
+    void PanelShellModel::Flush() {
+        const bool unwritten = !_directory.Empty() && (_changed || ((_unread || _refused) && _file.IsChanged(BuildContent(true))));
+        if (unwritten && !Save()) {
+            LOG_WARNING("Editor settings: the changes of '{}' are lost", kPanelsFileName);
+        }
     }
 
     JsonMemberMap PanelShellModel::BuildContent(bool chosenOnly) const {

@@ -33,6 +33,8 @@ namespace BECore {
 
         constexpr float kAxisAlpha = 0.6f;
         constexpr float kGridAlpha = 0.15f;
+        /// The most of each side of a bare plot the ink of its series takes, so that a tiny element still has a plot
+        constexpr float kMaxReachShare = 0.25f;
 
         /// The bar of the colour scale, in lines of text: between the plot and it, its width, between it and its numbers
         constexpr float kScaleGap = 0.5f;
@@ -392,7 +394,7 @@ namespace BECore {
     }
 
     bool UIChartComponent::IsCurrent(const Frame& frame) const {
-        if (!_built || _inputs.frame != frame || _inputs.grid != grid || _inputs.legend != legend || _inputs.viewRevision != _view.GetRevision()) {
+        if (!_built || _inputs.frame != frame || _inputs.axes != axes || _inputs.grid != grid || _inputs.legend != legend || _inputs.viewRevision != _view.GetRevision()) {
             return false;
         }
         if (_inputs.xMin != xMin || _inputs.xMax != xMax || _inputs.yMin != yMin || _inputs.yMax != yMax || _inputs.series != series) {
@@ -416,6 +418,7 @@ namespace BECore {
     void UIChartComponent::Remember(const Frame& frame) {
         _built = true;
         _inputs.frame = frame;
+        _inputs.axes = axes;
         _inputs.grid = grid;
         _inputs.legend = legend;
         _inputs.viewRevision = _view.GetRevision();
@@ -472,6 +475,21 @@ namespace BECore {
             rows = row + 1;
         }
         return static_cast<float>(rows) * line;
+    }
+
+    float UIChartComponent::SeriesReach(float pixelsPerUnit) const {
+        float reach = 0.0f;
+        for (size_t i = 0; i < ShownSeries(); ++i) {
+            const float width = LineWidth(series[i].width);
+            if (width == 0.0f) {
+                continue;
+            }
+            // A line has half a pixel of ramp outside its width, as AppendLine draws it
+            const float line = DrawsLine(series[i].mode) ? (width + 1.0f / pixelsPerUnit) * 0.5f : 0.0f;
+            const float mark = DrawsMarks(series[i].mode) ? width * kMarkWidths * 0.5f : 0.0f;
+            reach = std::max({reach, line, mark});
+        }
+        return reach;
     }
 
     void UIChartComponent::LayOutYTicks(const Frame& frame, float line) {
@@ -587,17 +605,23 @@ namespace BECore {
             return height;
         };
         const bool text = line > 0.0f && wide;
-        const float xRow = take(text, line * (1.0f + kTickGap));
-        const float overhang = take(text, line * 0.5f);  // the top number of the y axis sticks out of the plot by half
+        const bool axisText = axes && text;
+        const float xRow = take(axisText, line * (1.0f + kTickGap));
+        const float overhang = take(axisText, line * 0.5f);  // the top number of the y axis sticks out of the plot by half
         const size_t rows = text && spare >= line ? static_cast<size_t>(spare / line) : 0;
         const float legendHeight = rows > 0 ? LayOutLegend(frame, rows, line) : 0.0f;
         spare -= legendHeight;
         const float xTitleRow = take(xRow > 0.0f && !_labels[0]->shown.empty(), line);
-        const float yTitleRow = take(text && !_labels[1]->shown.empty(), line);
+        const float yTitleRow = take(axisText && !_labels[1]->shown.empty(), line);
 
         Rect& plot = _mapping.plot;
         plot.y += legendHeight + yTitleRow + overhang;
         plot.h -= legendHeight + yTitleRow + overhang + xRow + xTitleRow;
+        if (!axes) {
+            const float reach = SeriesReach(frame.pixelsPerUnit);
+            const Vec2 inset{std::min(reach, plot.w * kMaxReachShare), std::min(reach, plot.h * kMaxReachShare)};
+            plot = {plot.x + inset.x, plot.y + inset.y, plot.w - 2.0f * inset.x, plot.h - 2.0f * inset.y};
+        }
         _yTicks = UIChartMath::MakeTicks(ranges.y, plot.h, frame.fontSize * kYTickSpacing);
         if (overhang > 0.0f) {
             LayOutYTicks(frame, line);
@@ -664,7 +688,7 @@ namespace BECore {
         _gridLines.clear();
         _axes.clear();
         const Rect& plot = _mapping.plot;
-        if (!(plot.w > 0.0f && plot.h > 0.0f)) {
+        if (!axes || !(plot.w > 0.0f && plot.h > 0.0f)) {
             return;
         }
         const float thickness = std::max(kAxisThickness, 1.0f / pixelsPerUnit);

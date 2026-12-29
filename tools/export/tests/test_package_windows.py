@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from export_support import TARGET, FakeGame, tree, write
+from export_support import TARGET, FakeGame, keep_changelog, tree, write
 
 import export
 import package_windows
@@ -93,6 +93,17 @@ def test_the_package_is_a_folder_and_its_zip(tmp_path):
         names = packed.namelist()
         assert names == sorted(f"BagiEngine/{name}" for name in FILES)
         assert all(packed.read(name) == (out / name).read_bytes() for name in names)
+
+
+def test_the_editors_zip_of_an_app_with_a_changelog_has_its_version(tmp_path):
+    game = WindowsGame(tmp_path)
+    keep_changelog(game.app_root)
+
+    out = make(game, tmp_path / "out")
+
+    changelog_files = {"BagiEngine/content/app/CHANGELOG.md", "BagiEngine/content/app/changelog/version.txt"}
+    assert files_of(out) == {"bagi-package.txt", "BagiEngine-4.5.6-windows-x64.zip", *(f"BagiEngine/{name}" for name in FILES),
+                             *changelog_files}
 
 
 def test_the_cook_runs_without_the_platform_layer(tmp_path):

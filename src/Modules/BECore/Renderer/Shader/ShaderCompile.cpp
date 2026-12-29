@@ -8,34 +8,10 @@ namespace BECore {
 
     namespace {
 
-        using namespace ShaderFormArguments;
-
         struct StageEntry {
             ShaderStage stage;
             const String* entry;
         };
-
-        /// `spirv-cross` over the SPIR-V of one stage of the GLSL ES form: clip space and Y as GL has them, the interface by location as `bagiVarying<n>`
-        Vector<String> SpirvCrossArguments(const ShaderCompileRequest& request, ShaderStage stage, const String& input, const String& output) {
-            Vector<String> arguments;
-            arguments.push_back(request.tools.spirvCross);
-            arguments.push_back(input);
-            arguments.emplace_back("--es");
-            arguments.emplace_back("--version");
-            arguments.emplace_back(kGlslEsVersion);
-            arguments.emplace_back("--flip-vert-y");
-            arguments.emplace_back("--fixup-clipspace");
-            const StringView side = stage == ShaderStage::Vertex ? "out" : "in";
-            for (uint32_t location = 0; location < kGlslEsVaryingCount; ++location) {
-                arguments.emplace_back("--rename-interface-variable");
-                arguments.emplace_back(side);
-                arguments.push_back(Format("{}", location));
-                arguments.push_back(Format("{}{}", kGlslEsVaryingPrefix, location));
-            }
-            arguments.emplace_back("--output");
-            arguments.push_back(output);
-            return arguments;
-        }
 
         StringView Extension(ShaderForm form) {
             switch (form) {
@@ -66,7 +42,7 @@ namespace BECore {
                 if (auto step = ShaderToolRun::Run(ShaderToolRun::SlangArguments(_request, form, stage, entry, spirvPath), _request.toolDidNotRun); !step) {
                     return std::unexpected(std::move(step.error()));
                 }
-                if (auto step = ShaderToolRun::Run(SpirvCrossArguments(_request, stage, spirvPath, finalPath), _request.toolDidNotRun); !step) {
+                if (auto step = ShaderToolRun::Run(ShaderToolRun::SpirvCrossArguments(_request, stage, spirvPath, finalPath), _request.toolDidNotRun); !step) {
                     return std::unexpected(std::move(step.error()));
                 }
                 return Read(finalPath);

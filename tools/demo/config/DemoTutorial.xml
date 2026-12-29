@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- The tour of the demo scene (tools/demo/CLAUDE.md): `BagiDemo --tutorial` starts it, and so does the control method tutorial_start with the id demoTour.
+<!-- The tour of the demo scene (tools/demo/CLAUDE.md): BagiDemo starts it with its flag `tutorial`, and so does the control method tutorial_start with the id demoTour.
      The grammar: src/Modules/BECore/Tutorial/CLAUDE.md. The host is DemoTutorialComponent, its words are in UIStrings.xml. -->
 <Tutorials>
   <context view="DemoTutorialView"/>
