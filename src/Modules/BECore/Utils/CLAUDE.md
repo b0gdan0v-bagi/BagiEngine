@@ -72,6 +72,14 @@
 - **A Windows command line and environment block** are made in `WindowsProcessText.h`, for every code that calls `CreateProcessW` with arguments of its own: the quoting is the C runtime's, which `cmd.exe` does not follow.
 - **The whole answer of a program** is collected by `ProcessAnswer` (`ProcessAnswer.h`): bounded, with a time limit if asked, and it ends a program past either. It gives the fault, not a sentence, because each caller words it for its own reader.
 
+## Request worker
+
+`RequestWorker<TRequest, TReply>` (`RequestWorker.h`) is the thread, the lock and the reply slot of a transport that may not block its caller: one request at a time. It knows no HTTP, because Android posts telemetry without `HttpClient`.
+
+- `Start` waits behind the running request and replaces one already waiting (the Todo store, "My GPU machine"): a cancelled request still answers, so the caller tells replies apart.
+- `Replace` gives the running one up, and only the newest request is ever answered (telemetry).
+- The destructor cancels and joins; an `abort` hook, for a call that reads no flag, is repeated until the ask has returned. An owner declares the worker after what the ask reads.
+
 ## EASTL operators
 
 `EASTLOperators.cpp` defines the `operator new` overloads with EASTL's debug parameters (name, flags, file, line) and forwards to the plain and the aligned global operators. EASTL allocates an over-aligned array with the aligned `new[]` but frees it with the plain `delete[]`, so the pair must be safe: on Windows the replacement of the global operators (`Profiler/Alloc/GlobalOperatorNew.cpp`, in every build but the ASan one) frees every block through `_aligned_free`, where the MSVC runtime's `delete` is `free` and corrupts the Debug CRT's heap; on macOS and Linux an aligned block is `posix_memalign` memory, which `free()` takes. `tests/BECore/EastlAlignedAllocTest.cpp` holds it.
