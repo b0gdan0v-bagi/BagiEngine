@@ -106,7 +106,9 @@ namespace BECore {
         }
         String text;
         JsonTape tape;
-        if (ReadEditorJsonFile(file, text, tape, settings.unreadable)) {
+        const UserFileState state = ReadEditorJsonFile(file, text, tape);
+        settings.broken = state == UserFileState::Broken;
+        if (state == UserFileState::Text) {
             ReadFrom(JsonView(tape, 0), settings);
         }
         return settings;
@@ -131,7 +133,11 @@ namespace BECore {
             }
             writer.EndArray();
         });
-        return WriteEditorJsonFile(file, content, settings.unreadable);
+        std::expected<void, String> written = WriteEditorJsonFile(file, content);
+        if (written) {
+            settings.broken = false;
+        }
+        return written;
     }
 
     TerminalSettings TerminalChatStore::Open(Path file) {

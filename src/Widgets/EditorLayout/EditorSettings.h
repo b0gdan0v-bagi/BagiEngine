@@ -95,10 +95,10 @@ namespace BECore {
      * Two JSON files in one folder (`preferences.json`, `hotkeys.json`, both with `"version": 1`). Needs no ImGui context and no engine services.
      *
      * Load never throws, asserts or writes. A missing file gives the defaults silently. A file that does not parse, or a value of the wrong type, gives the default
-     * for that field and one warning; the file stays until the user changes something, and the first save over a file that did not parse moves it to
-     * `<name>.json.bad`. Unknown keys are kept and written back, so the file of a newer build survives. `hotkeys.json` holds only the commands whose chord differs
-     * from the command table (`""`: unbound), so a changed default reaches users who never rebound; an entry of an unknown command is kept, not applied, and one
-     * with a bad chord, for a fixed command or in conflict is dropped with a warning.
+     * for that field and one warning; the file stays until the user changes something, and a save over a file that does not parse first moves it to a
+     * free `.bad` name. A save over a file that cannot be read now is refused, and one not read at Load is merged onto (UserFileState). Unknown keys are kept and written back, so the file of a newer
+     * build survives. `hotkeys.json` holds only the commands whose chord differs from the command table (`""`: unbound), so a changed default reaches users who never rebound; an entry of an unknown
+     * command is kept, not applied, and one with a bad chord, for a fixed command or in conflict is dropped with a warning.
      *
      * Every running editor saves the same two files (EditorSharedFile): over a file another one changed, a save puts only what this instance changed since its last
      * one (each preference, member of `viewportPreview` and hotkey binding on its own; added or moved items of the two lists). The values here stay this

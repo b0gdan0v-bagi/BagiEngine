@@ -46,7 +46,7 @@ namespace BECore {
      *
      * The contract of its rules is in `PanelShell/CLAUDE.md`. The file follows the rules of the other per-user files (EditorSettings): atomic writes, unknown
      * keys kept and written back, a value of a wrong type gives the default with a warning, a file that does not parse gives the defaults with one warning and
-     * is moved to `.bad` by the first Save, the text the first Save replaces is kept in `panels.json.bak`, Load never writes. Without a folder (an empty path)
+     * is moved to a free `.bad` name by the first Save, the text the first Save replaces is kept in `panels.json.bak`, Load never writes. Without a folder (an empty path)
      * the model works in memory.
      *
      * Every running editor saves the same file (EditorSharedFile): over a file another one changed, Save puts only what this model changed, per panel and

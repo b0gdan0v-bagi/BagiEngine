@@ -25,8 +25,8 @@ namespace BECore {
         TerminalChatId nextChatId = 1;
         /// Keys of the file this build does not know, written back with it
         JsonMemberMap extra;
-        /// The file existed and could not be read; the first write moves it to `terminal.json.bad` instead of replacing it
-        bool unreadable = false;
+        /// The file is no JSON object; the next write moves it aside (`MoveUserFileAside`) instead of replacing it
+        bool broken = false;
     };
 
     /// Reads the text of `terminal.json`: `launcher` is a key of `GetTerminalLauncherKey`, `chats` a list of `{id, kind, title, slot}` and `nextChatId` a
@@ -34,11 +34,11 @@ namespace BECore {
     /// is cleaned and cut (`CleanTerminalChatTitle`), and a missing or wrong `slot` is the first
     [[nodiscard]] TerminalSettings ParseTerminalSettings(StringView text);
 
-    /// The settings of @p file; the defaults when there is no file, @p file is empty or its text is bad (an unreadable file is one warning). Never writes
+    /// The settings of @p file; the defaults when there is no file, @p file is empty or its text is bad (a file that cannot be read or parsed is one warning). Never writes
     [[nodiscard]] TerminalSettings LoadTerminalSettings(const Path& file);
 
-    /// Writes @p settings to @p file atomically with the unknown keys back; the error is a sentence for the log. A moved-aside unreadable file clears
-    /// `settings.unreadable`, so a later write does not move the person's new file over `.bad`
+    /// Writes @p settings to @p file atomically with the unknown keys back, by the rules of WriteEditorJsonFile; the error is a sentence for the log.
+    /// A write that succeeds clears `settings.broken`
     [[nodiscard]] std::expected<void, String> WriteTerminalSettings(const Path& file, TerminalSettings& settings);
 
     /**

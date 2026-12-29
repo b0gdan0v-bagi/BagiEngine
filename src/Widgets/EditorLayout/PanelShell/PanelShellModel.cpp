@@ -110,7 +110,7 @@ namespace BECore {
         }
         String fileText;
         JsonTape tape;
-        if (!_file.Read(_directory / kPanelsFileName, fileText, tape)) {
+        if (_file.Read(_directory / kPanelsFileName, fileText, tape) != UserFileState::Text) {
             _file.SetBase(BuildContent(true));
             return false;
         }

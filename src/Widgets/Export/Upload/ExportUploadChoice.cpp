@@ -20,7 +20,7 @@ namespace BECore {
         _stored = false;
         String text;
         JsonTape tape;
-        if (_shared.Read(file, text, tape)) {
+        if (_shared.Read(file, text, tape) == UserFileState::Text) {
             const JsonView root(tape, 0);
             _extra.Assign(root, {kUploadKey});
             _stored = GetParamBool(root, kUploadKey).value_or(false);

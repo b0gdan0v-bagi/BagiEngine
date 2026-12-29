@@ -451,7 +451,7 @@ namespace BECore {
 
         String fileText;
         JsonTape tape;
-        if (!_preferencesFile.Read(_directory / kPreferencesFileName, fileText, tape)) {
+        if (_preferencesFile.Read(_directory / kPreferencesFileName, fileText, tape) != UserFileState::Text) {
             return;
         }
         const JsonView content(tape, 0);
@@ -504,7 +504,7 @@ namespace BECore {
 
         String fileText;
         JsonTape tape;
-        if (!_hotkeysFile.Read(_directory / kHotkeysFileName, fileText, tape)) {
+        if (_hotkeysFile.Read(_directory / kHotkeysFileName, fileText, tape) != UserFileState::Text) {
             return;
         }
         const JsonView content(tape, 0);
