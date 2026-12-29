@@ -660,6 +660,7 @@ namespace BECore {
         }
         capture._ids.clear();
         capture._scene = _scene;
+        capture._rebased = false;
     }
 
     Optional<PoolString> SceneEditHistory::MakeReference(Scene& scene, SceneEditCapture& capture, const SceneNode& from, SceneNode& target) {
@@ -723,6 +724,36 @@ namespace BECore {
         JournalInto(step, eastl::move(keys));
         PushStep(eastl::move(step));
         return true;
+    }
+
+    void SceneEditHistory::RebaseEdit(Scene& scene, SceneEditCapture& capture) {
+        Bind(scene);
+        if (capture._scene != _scene) {
+            return;
+        }
+        for (SceneEditCapture::Target& target : capture._targets) {
+            target.state.Capture(*target.component);
+        }
+        capture._rebased = true;
+    }
+
+    void SceneEditHistory::CancelEdit(Scene& scene, SceneEditCapture& capture) {
+        if (capture._rebased) {
+            SceneEditEffect effect;
+            for (const SceneEditCapture::Target& target : capture._targets) {
+                IComponent& component = *target.component;
+                const SceneNode* const node = component.TryGetNode();
+                if (node == nullptr || !IsInScene(scene, *node)) {
+                    continue;
+                }
+                if (ComponentEdit edit = target.state.Diff(component); !edit.fields.empty()) {
+                    ComponentEditCommand command(AddressOf(component), eastl::move(edit));
+                    // False only for a component that is gone, which was just looked at
+                    static_cast<void>(ApplySceneEditCommand(scene, command, EditSide::Before, effect));
+                }
+            }
+        }
+        capture.Release();
     }
 
     EditResult SceneEditHistory::Undo(Scene& scene) {

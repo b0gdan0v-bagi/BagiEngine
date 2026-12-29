@@ -470,6 +470,11 @@ namespace BECore {
             return;
         }
 
+        // A client's undo may come under a drag of the viewport, whose step must not bring back the value the undo took
+        for (SceneEditCapture* const capture : {&_gizmoCapture, &_rectCapture, &_colliderCapture, &_ropeCapture}) {
+            History().RebaseEdit(*scene, *capture);
+        }
+
         if (event.treeChanged) {
             // A node that is made again is a new object, which may have the address of one that is gone: a kept pointer could pass for alive
             ForgetTreePointers();
@@ -1027,6 +1032,9 @@ namespace BECore {
                 _gizmoCapture.Release();
                 break;
             case NodeTransformEditPhase::Cancel:
+                if (local) {
+                    History().CancelEdit(*scene, _gizmoCapture);
+                }
                 _gizmoCapture.Release();
                 break;
         }
@@ -1052,6 +1060,9 @@ namespace BECore {
                 _colliderCapture.Release();
                 break;
             case ColliderEditPhase::Cancel:
+                if (local) {
+                    History().CancelEdit(*scene, _colliderCapture);
+                }
                 _colliderCapture.Release();
                 break;
         }
@@ -1077,6 +1088,9 @@ namespace BECore {
                 _ropeCapture.Release();
                 break;
             case RopeEditPhase::Cancel:
+                if (local) {
+                    History().CancelEdit(*scene, _ropeCapture);
+                }
                 _ropeCapture.Release();
                 break;
         }
@@ -1153,6 +1167,9 @@ namespace BECore {
                 _rectCapture.Release();
                 break;
             case UIRectDragPhase::Cancel:
+                if (scene != nullptr && scene == event.scene) {
+                    History().CancelEdit(*scene, _rectCapture);
+                }
                 _rectCapture.Release();
                 if (selected) {
                     _inexactUIElement = nullptr;

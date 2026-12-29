@@ -23,6 +23,7 @@ namespace BECore {
             _targets.clear();
             _ids.clear();
             _scene = 0;
+            _rebased = false;
         }
 
         /// Between SceneEditHistory::Capture() and the end of the edit
@@ -47,7 +48,8 @@ namespace BECore {
 
         Vector<Target> _targets;
         Vector<GivenId> _ids;
-        uint64_t _scene = 0;  // the runtime id of the root of the scene of the open edit; 0 while none is open
+        uint64_t _scene = 0;    // the runtime id of the root of the scene of the open edit; 0 while none is open
+        bool _rebased = false;  // SceneEditHistory::RebaseEdit() took the components anew: the values the editor began from are older
     };
 
 }  // namespace BECore

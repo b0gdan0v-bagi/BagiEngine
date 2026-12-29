@@ -143,6 +143,14 @@ namespace BECore {
          */
         bool CommitEdit(Scene& scene, SceneEditCapture& capture, StringView label, StringView mergeTarget = {});
 
+        /// For an edit open while a step is undone or redone under it: takes the components of @p capture as they are now, so that CommitEdit() records
+        /// what changes from here on. Nothing when no edit of @p scene is open on it
+        void RebaseEdit(Scene& scene, SceneEditCapture& capture);
+
+        /// Closes an edit whose editor has put back the values it began from. After a RebaseEdit() those are older than the step applied under the edit,
+        /// so the components get what the rebase took instead
+        void CancelEdit(Scene& scene, SceneEditCapture& capture);
+
         /// While one is alive nothing the history records goes into the edit journal: a revert writes the prefab's values, which no person edited
         class JournalPause {
         public:

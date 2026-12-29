@@ -97,6 +97,11 @@ namespace BECore::Tests {
         /// Widgets that share the frames of the viewport, after it as WidgetsConfig.xml has them
         virtual void UpdateOtherWidgets() {}
 
+        /// When the windows of the widgets are put at their places: every frame, which takes a docked window out of its node
+        [[nodiscard]] virtual ImGuiCond WindowPlacement() const {
+            return ImGuiCond_Always;
+        }
+
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
         }
@@ -147,7 +152,7 @@ namespace BECore::Tests {
             io.DeltaTime = kFrameSeconds;
             ImGui::NewFrame();
             _touch.Update(io);
-            ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+            ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), WindowPlacement());
             _viewport->Update();
             UpdateOtherWidgets();
             ImGui::Render();
