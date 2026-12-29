@@ -8,7 +8,7 @@ namespace BECore {
     class Scene;
 
     /**
-     * @brief SceneEditHistory is about to undo or redo steps in `scene`: whoever holds an edit open on it takes its writes back, so the steps meet what they
+     * @brief SceneEditHistory is about to undo, redo or roll back steps in `scene`: whoever holds an edit open on it takes its writes back, so the steps meet what they
      * were recorded over (`SceneEditHistory::SuspendEdit`). SceneEditAppliedEvent follows
      */
     struct SceneEditApplyingEvent : public EventBase<SceneEditApplyingEvent> {

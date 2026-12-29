@@ -4,6 +4,8 @@
 #include <BECore/DockTabsTestSupport.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Input/ImGuiItemIndex.h>
+#include <BECore/Scene/SceneControl.h>
+#include <BECore/Scene/SceneControlGroup.h>
 #include <BECore/Scene/SceneControlStructure.h>
 #include <BECore/Scene/SceneControlUndo.h>
 #include <BECore/Scene/Spatial/Camera3DComponent.h>
@@ -25,9 +27,10 @@ namespace BECore::Tests {
     namespace {
 
         CORE_ENUM(GestureKind, uint8_t, NodeGizmo, Element, ColliderHandle, RopePin, NumberDrag, TypedValue)
-        // An undo of a client takes back a step of the number the gesture changes, or, Elsewhere, one of another node
-        CORE_ENUM(Interruption, uint8_t, FocusLost, Tab, Closed, NodeRemoved, SceneSwitch, Play, Stop, ClientUndo, ClientUndoThenTab, ClientUndoThenSwitch, ClientUndoElsewhere,
-                  ClientUndoElsewhereThenTab)
+        // An undo of a client takes back a step of the number the gesture changes, or, Elsewhere, one of another node. StillRelease: the button goes up with no
+        // further move of the pointer
+        CORE_ENUM(Interruption, uint8_t, FocusLost, Tab, Closed, NodeRemoved, SceneSwitch, Play, Stop, ClientUndo, ClientUndoThenTab, ClientUndoThenSwitch, ClientUndoStillRelease, ClientUndoElsewhere,
+                  ClientUndoElsewhereThenTab, ClientUndoElsewhereStillRelease)
         /// Which of the two the property allows the cell gives
         CORE_ENUM(Kept, uint8_t, Nothing, OneStep)
 
@@ -52,6 +55,8 @@ namespace BECore::Tests {
             {GestureKind::NodeGizmo, Interruption::ClientUndoThenSwitch, Kept::Nothing},
             {GestureKind::NodeGizmo, Interruption::ClientUndoElsewhere, Kept::OneStep},
             {GestureKind::NodeGizmo, Interruption::ClientUndoElsewhereThenTab, Kept::Nothing},
+            {GestureKind::NodeGizmo, Interruption::ClientUndoStillRelease, Kept::OneStep},
+            {GestureKind::NodeGizmo, Interruption::ClientUndoElsewhereStillRelease, Kept::OneStep},
             {GestureKind::Element, Interruption::Tab, Kept::Nothing},
             {GestureKind::Element, Interruption::Closed, Kept::Nothing},
             {GestureKind::Element, Interruption::Stop, Kept::Nothing},
@@ -60,6 +65,8 @@ namespace BECore::Tests {
             {GestureKind::Element, Interruption::ClientUndoThenSwitch, Kept::Nothing},
             {GestureKind::Element, Interruption::ClientUndoElsewhere, Kept::OneStep},
             {GestureKind::Element, Interruption::ClientUndoElsewhereThenTab, Kept::Nothing},
+            {GestureKind::Element, Interruption::ClientUndoStillRelease, Kept::OneStep},
+            {GestureKind::Element, Interruption::ClientUndoElsewhereStillRelease, Kept::OneStep},
             {GestureKind::ColliderHandle, Interruption::Tab, Kept::Nothing},
             {GestureKind::ColliderHandle, Interruption::Closed, Kept::Nothing},
             {GestureKind::ColliderHandle, Interruption::Stop, Kept::Nothing},
@@ -68,6 +75,8 @@ namespace BECore::Tests {
             {GestureKind::ColliderHandle, Interruption::ClientUndoThenSwitch, Kept::Nothing},
             {GestureKind::ColliderHandle, Interruption::ClientUndoElsewhere, Kept::OneStep},
             {GestureKind::ColliderHandle, Interruption::ClientUndoElsewhereThenTab, Kept::Nothing},
+            {GestureKind::ColliderHandle, Interruption::ClientUndoStillRelease, Kept::OneStep},
+            {GestureKind::ColliderHandle, Interruption::ClientUndoElsewhereStillRelease, Kept::OneStep},
             {GestureKind::RopePin, Interruption::Tab, Kept::Nothing},
             {GestureKind::RopePin, Interruption::Closed, Kept::Nothing},
             {GestureKind::RopePin, Interruption::Play, Kept::Nothing},
@@ -77,6 +86,8 @@ namespace BECore::Tests {
             {GestureKind::RopePin, Interruption::ClientUndoThenSwitch, Kept::Nothing},
             {GestureKind::RopePin, Interruption::ClientUndoElsewhere, Kept::OneStep},
             {GestureKind::RopePin, Interruption::ClientUndoElsewhereThenTab, Kept::Nothing},
+            {GestureKind::RopePin, Interruption::ClientUndoStillRelease, Kept::OneStep},
+            {GestureKind::RopePin, Interruption::ClientUndoElsewhereStillRelease, Kept::OneStep},
             // A field of the inspector is still held over a Stop and goes on in the restored scene, where a drag of the viewport is dropped
             {GestureKind::NumberDrag, Interruption::FocusLost, Kept::OneStep},
             {GestureKind::NumberDrag, Interruption::Tab, Kept::OneStep},
@@ -111,7 +122,10 @@ namespace BECore::Tests {
     </components></node>
     <node name="Hud" layer="1"><components>
       <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
-        <elements><element type="UIElement" name="Panel" x="100" y="350" width="150" height="100" color="10,20,30,255"/></elements>
+        <elements>
+          <element type="UIElement" name="Panel" x="100" y="350" width="150" height="100" color="10,20,30,255"/>
+          <element type="UIElement" name="Side" x="300" y="500" width="60" height="40" color="40,50,60,255"/>
+        </elements>
       </component>
     </components></node>
     <node name="Locked"><components><component type="TransformComponent" x="700" y="500"/></components></node>
@@ -160,6 +174,8 @@ namespace BECore::Tests {
                 const auto active = [this] { return _scenes ? _scenes->GetActiveScene() : nullptr; };
                 RegisterSceneStructureControl(_service, active, [] { return true; }, CoreManager::GetSceneEditHistory());
                 RegisterSceneUndoControl(_service, active, CoreManager::GetSceneEditHistory());
+                RegisterSceneControl(_service, active);
+                RegisterSceneGroupControl(_service, active, CoreManager::GetSceneEditHistory());
 
                 ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DockingEnable;
                 ImGui::GetIO().DisplaySize = kDisplay;
@@ -364,6 +380,11 @@ namespace BECore::Tests {
                 Frames(3);
             }
 
+            void Release() {
+                MouseButton(false);
+                Frames(3);
+            }
+
             /// The number the gesture changes
             [[nodiscard]] float Value(GestureKind gesture) const {
                 switch (gesture) {
@@ -449,13 +470,18 @@ namespace BECore::Tests {
                         Stop();
                         break;
                     case Interruption::ClientUndo:
+                    case Interruption::ClientUndoStillRelease:
                         ASSERT_NO_FATAL_FAILURE(UndoByClient());
-                        // Ahead of the frames, in which a gesture that still holds its value may write it again
-                        _baseline = SceneText();
+                        // A held field has a step of its own, which the undo takes back: ahead of the frames, in which the field writes again. A drag has none,
+                        // so the undo takes the step before it, the baseline stays the text of before and what the drag shows on top is its own
+                        if (IsOfInspector(gesture)) {
+                            _baseline = SceneText();
+                        }
                         _steps = Position();
                         Frames(3);
                         break;
                     case Interruption::ClientUndoElsewhere:
+                    case Interruption::ClientUndoElsewhereStillRelease:
                         // The baseline stays the text of before: the undo takes back the one step that changed it
                         ASSERT_NO_FATAL_FAILURE(UndoByClient());
                         _steps = Position();
@@ -495,9 +521,11 @@ namespace BECore::Tests {
             const Cell cell = GetParam();
             const String pristine = SceneText();
             const String other = OtherText();
-            const bool undoneByClient =
-                cell.interruption == Interruption::ClientUndo || cell.interruption == Interruption::ClientUndoThenTab || cell.interruption == Interruption::ClientUndoThenSwitch;
-            const bool elsewhere = cell.interruption == Interruption::ClientUndoElsewhere || cell.interruption == Interruption::ClientUndoElsewhereThenTab;
+            const bool still = cell.interruption == Interruption::ClientUndoStillRelease || cell.interruption == Interruption::ClientUndoElsewhereStillRelease;
+            const bool undoneByClient = cell.interruption == Interruption::ClientUndo || cell.interruption == Interruption::ClientUndoThenTab ||
+                                        cell.interruption == Interruption::ClientUndoThenSwitch || cell.interruption == Interruption::ClientUndoStillRelease;
+            const bool elsewhere = cell.interruption == Interruption::ClientUndoElsewhere || cell.interruption == Interruption::ClientUndoElsewhereThenTab ||
+                                   cell.interruption == Interruption::ClientUndoElsewhereStillRelease;
             ASSERT_NO_FATAL_FAILURE(Prepare(cell.gesture));
             if (undoneByClient) {
                 // The step before the gesture is one of the very number it changes
@@ -517,8 +545,14 @@ namespace BECore::Tests {
             // What the scene is to hold with no step of the gesture: its text of before, unless a client's undo leaves another
             _baseline = pristine;
             _steps = 0;
+            const float shown = Value(cell.gesture);
             ASSERT_NO_FATAL_FAILURE(Interrupt(cell.gesture, cell.interruption));
-            Finish(cell.gesture);
+            if (still) {
+                Release();
+                EXPECT_EQ(Value(cell.gesture), shown) << "the release did not keep what the drag showed";
+            } else {
+                Finish(cell.gesture);
+            }
             if (cell.interruption == Interruption::Play) {
                 ASSERT_NO_FATAL_FAILURE(Stop());
             }
@@ -556,6 +590,176 @@ namespace BECore::Tests {
             Finish(GestureKind::TypedValue);
             EXPECT_EQ(SceneText(), saved);
             EXPECT_FALSE(IsDirty());
+        }
+
+        constexpr float kWrittenFriction = 0.75f;
+
+        // A client writes into what a held drag captured, beside the field the drag writes, and the history then moves under the drag
+        class GestureInterruptionClientWriteTest : public GestureInterruptionTest {
+        protected:
+            void Set(StringView node, StringView component, StringView path, StringView value) {
+                ASSERT_NO_FATAL_FAILURE(ClientCall("scene_set", "{{\"node\":\"{}\",\"component\":\"{}\",\"path\":\"{}\",\"value\":{}}}"_format(node, component, path, value)));
+            }
+
+            /// A step of another node, for the client to undo
+            void WriteElsewhere() {
+                ASSERT_NO_FATAL_FAILURE(Set("Locked", "TransformComponent", "x", "640"));
+            }
+
+            void SetFriction() {
+                ASSERT_NO_FATAL_FAILURE(Set("Walls", "BoxColliderComponent", "friction", "0.75"));
+                ASSERT_FLOAT_EQ(Collider().GetFriction(), kWrittenFriction);
+            }
+
+            [[nodiscard]] UIElement& Side() const {
+                return Require(Require(Node("Hud")->GetComponent<UICanvasComponent>()).GetRoot().FindByName("Side"_intern));
+            }
+
+            /// The friction survives the undo of another step and the end of the drag, which @p hidden takes away from under the pointer
+            void CheckColliderWrite(bool hidden) {
+                ASSERT_NO_FATAL_FAILURE(Prepare(GestureKind::ColliderHandle));
+                const float pressed = Value(GestureKind::ColliderHandle);
+                ASSERT_NO_FATAL_FAILURE(Begin(GestureKind::ColliderHandle, {}));
+                ASSERT_NO_FATAL_FAILURE(SetFriction());
+                ASSERT_NO_FATAL_FAILURE(WriteElsewhere());
+                ASSERT_NO_FATAL_FAILURE(UndoByClient());
+                EXPECT_FLOAT_EQ(Collider().GetFriction(), kWrittenFriction);
+                Frames(3);
+                if (hidden) {
+                    ASSERT_NO_FATAL_FAILURE(Interrupt(GestureKind::ColliderHandle, Interruption::Tab));
+                }
+                Finish(GestureKind::ColliderHandle);
+                EXPECT_FLOAT_EQ(Collider().GetFriction(), kWrittenFriction);
+                EXPECT_EQ(Value(GestureKind::ColliderHandle) == pressed, hidden);
+                EXPECT_EQ(Position(), hidden ? 1u : 2u);
+            }
+
+            void CheckElementWrite(bool hidden) {
+                ASSERT_NO_FATAL_FAILURE(Prepare(GestureKind::Element));
+                const float pressed = Value(GestureKind::Element);
+                const UIColor side = Side().color;
+                const UIColor panel = Panel().color;
+                ASSERT_NO_FATAL_FAILURE(Begin(GestureKind::Element, {}));
+                ASSERT_NO_FATAL_FAILURE(Set("Hud", "UICanvasComponent", "elements[1].color", "\"200,100,0,255\""));
+                ASSERT_NO_FATAL_FAILURE(Set("Hud", "UICanvasComponent", "elements[0].color", "\"0,100,200,255\""));
+                const UIColor writtenSide = Side().color;
+                const UIColor writtenPanel = Panel().color;
+                ASSERT_NE(writtenSide, side);
+                ASSERT_NE(writtenPanel, panel);
+                ASSERT_NO_FATAL_FAILURE(WriteElsewhere());
+                ASSERT_NO_FATAL_FAILURE(UndoByClient());
+                EXPECT_EQ(Side().color, writtenSide);
+                EXPECT_EQ(Panel().color, writtenPanel);
+                Frames(3);
+                if (hidden) {
+                    ASSERT_NO_FATAL_FAILURE(Interrupt(GestureKind::Element, Interruption::Tab));
+                }
+                Finish(GestureKind::Element);
+                EXPECT_EQ(Side().color, writtenSide);
+                EXPECT_EQ(Panel().color, writtenPanel);
+                EXPECT_EQ(Value(GestureKind::Element) == pressed, hidden);
+                EXPECT_EQ(Position(), hidden ? 2u : 3u);
+            }
+
+            /// A write after the undo, under the same drag, which @p end then takes away
+            void CheckWriteAfterUndo(Interruption end) {
+                ASSERT_TRUE(CoreManager::GetSceneEditHistory().SetNodeLayer(*_main, *Node("Locked"), 3));
+                ASSERT_NO_FATAL_FAILURE(Prepare(GestureKind::ColliderHandle));
+                const float pressed = Value(GestureKind::ColliderHandle);
+                ASSERT_NO_FATAL_FAILURE(Begin(GestureKind::ColliderHandle, {}));
+                ASSERT_NO_FATAL_FAILURE(UndoByClient());
+                Frames(3);
+                ASSERT_NO_FATAL_FAILURE(SetFriction());
+                BoxColliderComponent& collider = Collider();
+                ASSERT_NO_FATAL_FAILURE(Interrupt(GestureKind::ColliderHandle, end));
+                Finish(GestureKind::ColliderHandle);
+                EXPECT_FLOAT_EQ(collider.GetFriction(), kWrittenFriction);
+                EXPECT_EQ(collider.GetSize().x, pressed);
+            }
+        };
+
+        TEST_F(GestureInterruptionClientWriteTest, AnUndoKeepsTheWriteIntoTheDraggedColliderOfAFinishedDrag) {
+            CheckColliderWrite(false);
+        }
+
+        TEST_F(GestureInterruptionClientWriteTest, AnUndoKeepsTheWriteIntoTheDraggedColliderOfAHiddenDrag) {
+            CheckColliderWrite(true);
+        }
+
+        TEST_F(GestureInterruptionClientWriteTest, AnUndoKeepsTheWritesIntoTheCanvasOfAFinishedElementDrag) {
+            CheckElementWrite(false);
+        }
+
+        TEST_F(GestureInterruptionClientWriteTest, AnUndoKeepsTheWritesIntoTheCanvasOfAHiddenElementDrag) {
+            CheckElementWrite(true);
+        }
+
+        TEST_F(GestureInterruptionClientWriteTest, AnAbortAfterAnUndoKeepsALaterWrite) {
+            CheckWriteAfterUndo(Interruption::Tab);
+        }
+
+        TEST_F(GestureInterruptionClientWriteTest, ASwitchOfSceneAfterAnUndoKeepsALaterWrite) {
+            CheckWriteAfterUndo(Interruption::SceneSwitch);
+        }
+
+        TEST_F(GestureInterruptionClientWriteTest, ARollbackUnderADragTakesBackWhatItsGroupWroteAndLeavesTheDrag) {
+            ASSERT_NO_FATAL_FAILURE(Prepare(GestureKind::ColliderHandle));
+            const float friction = Collider().GetFriction();
+            ASSERT_NO_FATAL_FAILURE(Begin(GestureKind::ColliderHandle, {}));
+            const float shown = Value(GestureKind::ColliderHandle);
+            ASSERT_NO_FATAL_FAILURE(ClientCall("edit_begin", R"({"label":"Friction"})"));
+            ASSERT_NO_FATAL_FAILURE(SetFriction());
+            ASSERT_NO_FATAL_FAILURE(ClientCall("edit_rollback", "{}"));
+            EXPECT_FLOAT_EQ(Collider().GetFriction(), friction);
+            Frames(3);
+            Release();
+            EXPECT_FLOAT_EQ(Collider().GetFriction(), friction);
+            EXPECT_EQ(Value(GestureKind::ColliderHandle), shown);
+            EXPECT_EQ(Position(), 1u);
+        }
+
+        TEST_F(GestureInterruptionClientWriteTest, AnUndoOfARenameOfTheDraggedElementLeavesItDragged) {
+            ASSERT_NO_FATAL_FAILURE(Prepare(GestureKind::Element));
+            const float pressed = Value(GestureKind::Element);
+            UIElement& panel = Panel();
+            ASSERT_NO_FATAL_FAILURE(Set("Hud", "UICanvasComponent", "elements[0].name", "\"Side\""));
+            ASSERT_EQ(panel.name, "Side"_intern);
+            Frames(2);
+            Frames(kFramesBetweenClicks);
+            MouseMoveTo(At(kOnPanel.x, kOnPanel.y));
+            MouseButton(true);
+            MouseMoveTo(At(kOnPanel.x + kDragBy.x, kOnPanel.y + kDragBy.y));
+            const float shown = panel.style.rect.x.value;
+            ASSERT_NE(shown, pressed);
+            ASSERT_NO_FATAL_FAILURE(UndoByClient());
+            Frames(3);
+            Release();
+            EXPECT_EQ(panel.name, "Panel"_intern);
+            EXPECT_EQ(panel.style.rect.x.value, shown);
+            EXPECT_EQ(Position(), 1u);
+        }
+
+        // The drag writes the rect, which is a part of the one field `style`: the rest of it is what the undo left
+        TEST_F(GestureInterruptionClientWriteTest, AnUndoOfAnotherPartOfTheDraggedFieldStaysUndone) {
+            ASSERT_NO_FATAL_FAILURE(Prepare(GestureKind::Element));
+            const float fontSize = Panel().style.fontSize;
+            const float pressed = Value(GestureKind::Element);
+            ASSERT_NO_FATAL_FAILURE(Set("Hud", "UICanvasComponent", "elements[0].fontSize", "30"));
+            ASSERT_NE(Panel().style.fontSize, fontSize);
+            Frames(2);
+            ASSERT_NO_FATAL_FAILURE(Begin(GestureKind::Element, {}));
+            const float shown = Value(GestureKind::Element);
+            ASSERT_NO_FATAL_FAILURE(UndoByClient());
+            Frames(3);
+            EXPECT_EQ(Panel().style.fontSize, fontSize);
+            EXPECT_EQ(Value(GestureKind::Element), shown);
+            Release();
+            EXPECT_EQ(Panel().style.fontSize, fontSize);
+            EXPECT_EQ(Value(GestureKind::Element), shown);
+            ASSERT_EQ(Position(), 1u);
+            ASSERT_NO_FATAL_FAILURE(Undo());
+            EXPECT_EQ(Value(GestureKind::Element), pressed);
+            EXPECT_EQ(Panel().style.fontSize, fontSize);
         }
 
         INSTANTIATE_TEST_SUITE_P(Cells, GestureInterruptionTest, ::testing::ValuesIn(kCells), [](const ::testing::TestParamInfo<Cell>& info) {

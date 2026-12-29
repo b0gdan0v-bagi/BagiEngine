@@ -1,6 +1,7 @@
 #include "SceneEditHistory.h"
 
 #include <BECore/Edit/DrawWriteLedger.h>
+#include <BECore/Edit/FieldTextMerge.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditCommands.h>
 #include <BECore/Edit/SceneEditEvents.h>
@@ -186,6 +187,31 @@ namespace BECore {
             }
         }
 
+        /// Whether @p a of @p edit and @p b of @p other, two differences of one component from the values it holds now, are of the same field
+        bool IsSameField(const ComponentEdit& edit, const EditedField& a, const ComponentEdit& other, const EditedField& b) {
+            if (a.field != b.field || a.part != b.part || a.element.has_value() != b.element.has_value()) {
+                return false;
+            }
+            return !a.element || (edit.elements[*a.element].path == other.elements[*b.element].path && edit.elements[*a.element].nameAfter == other.elements[*b.element].nameAfter);
+        }
+
+        const EditedField* FindSameField(const ComponentEdit& edit, const EditedField& field, const ComponentEdit& other) {
+            const auto found = eastl::find_if(other.fields.begin(), other.fields.end(), [&](const EditedField& candidate) { return IsSameField(edit, field, other, candidate); });
+            return found != other.fields.end() ? found : nullptr;
+        }
+
+        void DropUnchanged(ComponentEdit& edit) {
+            edit.fields.erase(eastl::remove_if(edit.fields.begin(), edit.fields.end(), [](const EditedField& field) { return field.before == field.after; }), edit.fields.end());
+        }
+
+        /// Writes `before` of @p edit into @p component
+        void WriteBack(IComponent& component, ComponentEdit edit) {
+            if (!edit.fields.empty()) {
+                // False only for what is gone, which the difference does not name
+                static_cast<void>(ComponentEditCommand(AddressOf(component), eastl::move(edit)).Apply(component, EditSide::Before));
+            }
+        }
+
     }  // namespace
 
     void SceneEditHistory::Bind(Scene& scene) {
@@ -324,6 +350,10 @@ namespace BECore {
     EditResult SceneEditHistory::RollbackGroup(Scene& scene) {
         if (!_group || !IsBoundTo(scene) || !_group->nestedMarks.empty()) {
             return EditResult::NothingToDo;
+        }
+        // Ahead of dropping the group, whose values an edit under it must leave alone
+        if (eastl::any_of(_group->commands.begin(), _group->commands.end(), [](const UniquePtr<IEditCommand>& command) { return !command->HasNoChange(); })) {
+            SceneEditApplyingEvent::Emit(&scene);
         }
         OpenGroup group = eastl::move(*_group);
         _group.reset();
@@ -657,10 +687,12 @@ namespace BECore {
             SceneEditCapture::Target& target = capture._targets[i];
             target.component = IntrusivePtr<IComponent>(components[i]);
             target.state.Capture(*components[i]);
+            target.begun.reset();
+            target.suspended.reset();
         }
         capture._ids.clear();
         capture._scene = _scene;
-        capture._rebased = false;
+        capture._stepNumber = _steps.GetStepNumber();
     }
 
     Optional<PoolString> SceneEditHistory::MakeReference(Scene& scene, SceneEditCapture& capture, const SceneNode& from, SceneNode& target) {
@@ -727,8 +759,22 @@ namespace BECore {
     }
 
     void SceneEditHistory::SuspendEdit(Scene& scene, SceneEditCapture& capture) {
-        if (capture._scene == _scene) {
-            WriteBack(scene, capture);
+        if (capture._scene != _scene) {
+            return;
+        }
+        for (SceneEditCapture::Target& target : capture._targets) {
+            IComponent& component = *target.component;
+            const SceneNode* const node = component.TryGetNode();
+            if (node == nullptr || !IsInScene(scene, *node)) {
+                continue;
+            }
+            ComponentEdit edit = target.state.Diff(component);
+            KeepRecorded(component, capture._stepNumber, edit);
+            if (!edit.fields.empty()) {
+                target.suspended = MakeUnique<ComponentEditCommand>(AddressOf(component), eastl::move(edit));
+                // False only for what is gone, which the difference does not name
+                static_cast<void>(target.suspended->Apply(component, EditSide::Before));
+            }
         }
     }
 
@@ -738,30 +784,119 @@ namespace BECore {
             return;
         }
         for (SceneEditCapture::Target& target : capture._targets) {
-            target.state.Capture(*target.component);
+            IComponent& component = *target.component;
+            const SceneNode* const node = component.TryGetNode();
+            const bool attached = node != nullptr && IsInScene(scene, *node);
+            UniquePtr<ComponentEditCommand> suspended = eastl::move(target.suspended);
+            if (suspended && attached) {
+                // A field may hold several settings: of one that the steps changed too, only what the edit had changed is written again
+                const ComponentEdit stepped = target.state.Diff(component);
+                ComponentEdit again = suspended->GetEdit();
+                // The steps may have renamed an element, which is written under the name it has now
+                for (EditedElement& element : again.elements) {
+                    for (const EditedElement& renamed : stepped.elements) {
+                        if (renamed.path == element.path && renamed.nameBefore == element.nameBefore) {
+                            element.nameBefore = renamed.nameAfter;
+                            element.nameAfter = renamed.nameAfter;
+                            break;
+                        }
+                    }
+                }
+                for (EditedField& field : again.fields) {
+                    if (const EditedField* const left = FindSameField(again, field, stepped)) {
+                        field.after = MergeFieldText(field.before, field.after, left->after);
+                    }
+                }
+                suspended = MakeUnique<ComponentEditCommand>(suspended->GetAddress(), eastl::move(again));
+            }
+            if (!target.begun) {
+                target.begun = eastl::move(target.state);
+            }
+            target.state.Capture(component);
+            if (suspended && attached) {
+                // False for an element that the steps moved or renamed, which the edit can no longer name
+                static_cast<void>(suspended->Apply(component, EditSide::After));
+            }
         }
-        capture._rebased = true;
+        capture._stepNumber = _steps.GetStepNumber();
     }
 
     void SceneEditHistory::CancelEdit(Scene& scene, SceneEditCapture& capture) {
-        if (capture._rebased) {
-            WriteBack(scene, capture);
+        for (SceneEditCapture::Target& target : capture._targets) {
+            IComponent& component = *target.component;
+            const SceneNode* const node = component.TryGetNode();
+            if (!target.begun || node == nullptr || !IsInScene(scene, *node)) {
+                continue;
+            }
+            // From what the rebase took to what is there now, and from what the editor began from to the same
+            ComponentEdit edit = target.state.Diff(component);
+            const ComponentEdit sinceBegun = target.begun->Diff(component);
+            for (EditedField& field : edit.fields) {
+                // What the editor put back gives way to the rebase whole; of a field written since then, only what still is as the editor began
+                if (const EditedField* const others = FindSameField(edit, field, sinceBegun); others != nullptr && others->before != field.after) {
+                    field.before = MergeFieldText(others->before, field.after, field.before);
+                }
+            }
+            DropUnchanged(edit);
+            // The steps of a scene that was left by a switch are dropped, and name nothing
+            if (capture._scene == _scene) {
+                KeepRecorded(component, capture._stepNumber, edit);
+            }
+            WriteBack(component, eastl::move(edit));
         }
         capture.Release();
     }
 
-    void SceneEditHistory::WriteBack(Scene& scene, const SceneEditCapture& capture) {
-        SceneEditEffect effect;
-        for (const SceneEditCapture::Target& target : capture._targets) {
-            IComponent& component = *target.component;
-            const SceneNode* const node = component.TryGetNode();
-            if (node == nullptr || !IsInScene(scene, *node)) {
-                continue;
+    void SceneEditHistory::KeepRecorded(const IComponent& component, size_t stepNumber, ComponentEdit& edit) const {
+        const ComponentAddress address = AddressOf(component);
+        // The name of each element of the edit, followed from the one it had when it was captured through the renames of the steps
+        Vector<PoolString> names;
+        names.reserve(edit.elements.size());
+        for (const EditedElement& element : edit.elements) {
+            names.push_back(element.nameBefore);
+        }
+        const auto keep = [&](const Vector<UniquePtr<IEditCommand>>& commands) {
+            for (const UniquePtr<IEditCommand>& command : commands) {
+                const auto* const recorded = dynamic_cast<const ComponentEditCommand*>(command.get());
+                if (recorded == nullptr || recorded->GetAddress() != address) {
+                    continue;
+                }
+                const ComponentEdit& step = recorded->GetEdit();
+                // The element of the edit that each element of the step is, by its path and the name it had then
+                Vector<Optional<size_t>> matched(step.elements.size());
+                for (size_t i = 0; i < step.elements.size(); ++i) {
+                    for (size_t k = 0; k < edit.elements.size(); ++k) {
+                        if (edit.elements[k].path == step.elements[i].path && names[k] == step.elements[i].nameBefore) {
+                            matched[i] = k;
+                            names[k] = step.elements[i].nameAfter;
+                            break;
+                        }
+                    }
+                }
+                for (const EditedField& change : step.fields) {
+                    for (EditedField& field : edit.fields) {
+                        const bool sameObject = change.element ? field.element && matched[*change.element] == field.element : !field.element;
+                        if (sameObject && field.field == change.field && field.part == change.part) {
+                            field.before = change.after;
+                        }
+                    }
+                }
             }
-            if (ComponentEdit edit = target.state.Diff(component); !edit.fields.empty()) {
-                ComponentEditCommand command(AddressOf(component), eastl::move(edit));
-                // False only for a component that is gone, which was just looked at
-                static_cast<void>(ApplySceneEditCommand(scene, command, EditSide::Before, effect));
+        };
+        const size_t position = _steps.GetPosition();
+        for (size_t i = _steps.FindPositionOf(stepNumber).value_or(0); i < position; ++i) {
+            keep(_steps.GetStep(i).commands);
+        }
+        if (_group) {
+            keep(_group->commands);
+        }
+        DropUnchanged(edit);
+        // ComponentEditCommand::Apply() looks an element up by the name it has ahead of the write: one whose name is not written keeps it
+        for (size_t k = 0; k < edit.elements.size(); ++k) {
+            const bool renamed = eastl::any_of(edit.fields.begin(), edit.fields.end(),
+                                               [k](const EditedField& field) { return field.element == k && field.part.empty() && StringView(field.field->name) == kElementNameField; });
+            if (!renamed) {
+                edit.elements[k].nameBefore = edit.elements[k].nameAfter;
             }
         }
     }
@@ -782,12 +917,12 @@ namespace BECore {
         if (_group || position == _steps.GetPosition() || position > _steps.GetStepCount()) {
             return EditResult::NothingToDo;
         }
+        SceneEditApplyingEvent::Emit(&scene);
         return ApplySteps(scene, [&](CommandHistory::ApplyCommand apply) { return _steps.JumpTo(position, apply); });
     }
 
     EditResult SceneEditHistory::ApplySteps(Scene& scene, FunctionRef<EditResult(CommandHistory::ApplyCommand)> run) {
         SceneEditEffect effect;
-        SceneEditApplyingEvent::Emit(&scene);
         DrawWriteLedger& drawn = CoreManager::GetDrawWriteLedger();
         drawn.Observe(scene);  // ahead of the steps, so that it can tell a drawn value they bring back from one that was there
         // A step puts its nodes back one at a time, and they may name each other
