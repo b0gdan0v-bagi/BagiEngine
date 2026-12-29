@@ -32,6 +32,7 @@ The store also holds grids of values for a heat map, under names apart from thos
 | `series` | drawn in this order. `data`: the name in the store; `label`: the legend's name (empty: `data`); `color` (transparent: a palette colour by position); `mode`: `Line`, `Points`, `Both`; `width` of the line, the marks follow it, 0 draws nothing |
 | `xMin`, `xMax`, `yMin`, `yMax` | fixed ends of the axes, each on its own; an end that is not written follows the data |
 | `xTitle`, `yTitle`, `legend` | the titles (the y one stands above its axis, not turned) and the row of names |
+| `axes` | on unless written off. Off: no axis lines, grid, numbers or axis titles, whatever `grid` and the titles say, and the plot is the element but for the reach of the widest line or mark, the same on all sides, so the middle of an axis stays the middle of the element. `legend` (with the heat map's bar), `readout` and `zoom` stay their own: a bare line writes `legend="false"`, as the legend takes rows above the plot |
 | `grid`, `axisColor`, `gridColor`, `textColor` | transparent colours are shades of white, made for a dark plate |
 | `readout` | the value under the pointer ("The pointer"); on unless written off |
 | `zoom` | `None`, `X`, `Y`, `Both`: the axes of "Zoom and pan". `None` unless written, so no chart takes the wheel unasked |

@@ -940,6 +940,14 @@ Entry: `job-cancel-crash`. Bump: patch.
 
 - `job_cancel` (control API and the editor's MCP server) no longer crashes the program, or answers with the state of another job, when the cancelled job ends at once and 32 finished jobs are already kept.
 
+## 1.85.0 - 2026-12-27 - A chart's axes can be turned off
+
+Entry: `ui-chart-no-axes`. Bump: minor.
+
+### Added
+
+- `UIChartComponent` has the field `axes` (on unless written off; `data-axes` in an HTML screen). Off, a chart draws no axis lines, grid, numbers or axis titles, and the plot takes the whole element: a small line of numbers in a HUD. The legend, the readout and the zoom keep their own switches.
+
 ## 1.84.0 - 2026-12-27 - Agents: a new version of an asset over the old one, restore points of a project, and changes kept without asking
 
 Entry: `agent-asset-iteration`. Bump: minor.
