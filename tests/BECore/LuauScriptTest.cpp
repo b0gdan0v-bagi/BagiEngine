@@ -8,6 +8,7 @@
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/Wait.h>
 #include <LuauHost/LuauVm.h>
 #include <gtest/gtest.h>
 #include <lua.h>
@@ -242,8 +243,7 @@ namespace BECore::Tests {
         ASSERT_LT(_vm.GetMemoryStats().heapBytes, grown);
 
         const double collected = lua_clock();
-        while (lua_clock() - collected < kMeasuredSeconds) {
-        }
+        ASSERT_TRUE(WaitUntil([&] { return lua_clock() - collected >= kMeasuredSeconds; }));
         int64_t rate = -1;
         ASSERT_TRUE(_vm.Access(scriptClass, [&](lua_State* thread) { rate = lua_allocationrate(thread); }).has_value());
         EXPECT_EQ(rate, 0) << "nothing was allocated since the full collection";

@@ -1,6 +1,6 @@
 # LuauHost: the Luau binding of the script host, and `ScriptComponent`
 
-The one code that includes a header of the vendored Luau (`src/Modules/Luau`). It turns Luau values into `ScriptValue` and back over `ScriptHost` and holds no reflection rule: handles, writes, calls, codes and lifetimes are those of `BECore/Scripting/CLAUDE.md`. Public headers only declare `lua_State`. `be_link_engine` links it whole into every executable.
+The one engine code that includes a header of the vendored Luau (`src/Modules/Luau`); a test may too, through `LuauVm::Access`. It turns Luau values into `ScriptValue` and back over `ScriptHost` and holds no reflection rule: handles, writes, calls, codes and lifetimes are those of `BECore/Scripting/CLAUDE.md`. Public headers only declare `lua_State`. `be_link_engine` links it whole into every executable.
 
 `LuauVm` owns one state over a borrowed host: `Run(chunk, source)`, `CallGlobal(name)`, `SetGlobal(name, handle)` (how C++ gives a script an object it attached) and the script classes below. A script reaches `bagi`, `input` and the frozen standard library ("The sandbox") within the budgets of "Limits". `print` and `warn` write to the engine log, not to stdout. A compile or run error is a value; no script text may make the VM panic or assert. Main thread.
 
