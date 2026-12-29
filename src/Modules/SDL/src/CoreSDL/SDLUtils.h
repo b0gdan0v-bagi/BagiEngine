@@ -40,9 +40,6 @@ namespace BECore {
          */
         [[nodiscard]] static RenderBackendChoice WindowBackendFor(RenderBackendChoice requested, bool configNamesSdlGpuApi);
 
-        /// Every flag name `GetWindowFlagValue` knows, sorted.
-        static Vector<String> GetWindowFlagNames();
-
         /// The SDL blend mode of an IRenderer blend mode: straight alpha, additive, and `src * dst + dst * (1 - a)`
         [[nodiscard]] static SDL_BlendMode ToSDLBlendMode(BlendMode mode);
     };

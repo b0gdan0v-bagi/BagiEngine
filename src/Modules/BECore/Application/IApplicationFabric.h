@@ -2,7 +2,6 @@
 
 #include <BECore/Application/ApplicationMainAccess.h>
 #include <BECore/Application/ApplicationOptions.h>
-#include <BECore/MainWindow/MainWindowAccessor.h>
 #include <BECore/RefCounted/RefCounted.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 
@@ -10,7 +9,7 @@ namespace BECore {
 
     struct ApplicationConfig;
 
-    class [[deprecated("use CreateSdlApplication")]] IApplicationFabric : public RefCounted, public ApplicationMainAccess, public MainWindowAccessor {
+    class [[deprecated("use CreateSdlApplication")]] IApplicationFabric : public RefCounted, public ApplicationMainAccess {
         BE_CLASS(IApplicationFabric, FACTORY_BASE)
     public:
         IApplicationFabric() = default;
