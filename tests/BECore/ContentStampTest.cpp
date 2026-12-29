@@ -116,7 +116,7 @@ namespace BECore::Tests {
             const auto stamp = CheckContentStamp(reader, kSource);
             ASSERT_TRUE(stamp.has_value()) << "version " << version;
             int32_t id = 0;
-            EXPECT_TRUE(reader.Read("id", id));
+            EXPECT_TRUE(reader.ReadAttribute("id", id));
             EXPECT_EQ(id, 5);
         }
     }
@@ -164,7 +164,7 @@ namespace BECore::Tests {
     TEST(ContentStamp, ReadingTheStampKeepsTheErrorsTheReaderHad) {
         BinaryDeserializer reader = Open(Streams::Build({Streams::Number("a", static_cast<int32_t>(1))}));
         String wrong;
-        EXPECT_FALSE(reader.Read("a", wrong));
+        EXPECT_FALSE(reader.ReadAttribute("a", wrong));
         ASSERT_TRUE(reader.HasErrors());
         const size_t errors = reader.GetErrors().size();
         EXPECT_FALSE(ReadContentStamp(reader).has_value());

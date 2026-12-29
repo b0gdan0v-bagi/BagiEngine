@@ -81,8 +81,8 @@ namespace BECore::Tests {
         ExpectSaved(RegMode::Auto, R"({"k":"Auto"})");
         ExpectSaved(String(), R"({"k":""})");
         EXPECT_EQ(StreamText([](auto& serializer) {
-                      serializer.Write("k", StringView("a\xff"
-                                                       "b"));
+                      serializer.WriteAttribute("k", StringView("a\xff"
+                                                                "b"));
                   }),
                   "{\"k\":\"a\xEF\xBF\xBD"
                   "b\"}");
@@ -92,7 +92,7 @@ namespace BECore::Tests {
         constexpr StringView kNeverInterned = "json_stream_serializer_never_interned_text";
 
         const String text = StreamText([&](auto& serializer) {
-            serializer.Write("view", kNeverInterned);
+            serializer.WriteAttribute("view", kNeverInterned);
             serializer.WriteAttribute("attribute", kNeverInterned);
         });
 
@@ -185,12 +185,12 @@ namespace BECore::Tests {
 
     TEST(JsonStreamSerializerTest, MembersComeOutInTheOrderTheyWereWritten) {
         const String text = StreamText([](auto& serializer) {
-            serializer.Write("zebra", int32_t{1});
+            serializer.WriteAttribute("zebra", int32_t{1});
             ASSERT_TRUE(serializer.BeginObject("middle"));
-            serializer.Write("b", int32_t{2});
-            serializer.Write("a", int32_t{3});
+            serializer.WriteAttribute("b", int32_t{2});
+            serializer.WriteAttribute("a", int32_t{3});
             serializer.EndObject();
-            serializer.Write("apple", int32_t{4});
+            serializer.WriteAttribute("apple", int32_t{4});
         });
 
         EXPECT_EQ(text, R"({"zebra":1,"middle":{"b":2,"a":3},"apple":4})");
@@ -226,15 +226,15 @@ namespace BECore::Tests {
 
     TEST(JsonStreamSerializerTest, ANameWrittenTwiceIsWrittenOnce) {
         const String text = StreamText([](auto& serializer) {
-            serializer.Write("a", int32_t{1});
-            serializer.Write("a", int32_t{2});
+            serializer.WriteAttribute("a", int32_t{1});
+            serializer.WriteAttribute("a", int32_t{2});
             ASSERT_TRUE(serializer.BeginObject("o"));
-            serializer.Write("x", int32_t{1});
+            serializer.WriteAttribute("x", int32_t{1});
             serializer.EndObject();
             EXPECT_FALSE(serializer.BeginObject("o"));
             size_t count = 0;
             EXPECT_FALSE(serializer.BeginArray("a", "item", count));
-            serializer.Write("b", int32_t{3});
+            serializer.WriteAttribute("b", int32_t{3});
         });
 
         EXPECT_EQ(text, R"({"a":1,"o":{"x":1},"b":3})");
@@ -277,12 +277,12 @@ namespace BECore::Tests {
     TEST(JsonStreamSerializerTest, TheSameNameInTwoObjectsIsNotARepeat) {
         const String text = StreamText([](auto& serializer) {
             ASSERT_TRUE(serializer.BeginObject("first"));
-            serializer.Write("x", int32_t{1});
+            serializer.WriteAttribute("x", int32_t{1});
             serializer.EndObject();
             ASSERT_TRUE(serializer.BeginObject("second"));
-            serializer.Write("x", int32_t{2});
+            serializer.WriteAttribute("x", int32_t{2});
             serializer.EndObject();
-            serializer.Write("x", int32_t{3});
+            serializer.WriteAttribute("x", int32_t{3});
         });
 
         EXPECT_EQ(text, R"({"first":{"x":1},"second":{"x":2},"x":3})");
@@ -296,10 +296,10 @@ namespace BECore::Tests {
             serializer.EndArray();
             serializer.EndArrayElement();
             EXPECT_FALSE(serializer.BeginArrayElement());
-            serializer.Write("a", int32_t{1});
+            serializer.WriteAttribute("a", int32_t{1});
 
             ASSERT_TRUE(serializer.BeginArray("list", "item", count));
-            serializer.Write("ignored", int32_t{2});
+            serializer.WriteAttribute("ignored", int32_t{2});
             serializer.WriteAttribute("ignored", true);
             EXPECT_FALSE(serializer.BeginObject("ignored"));
             EXPECT_FALSE(serializer.BeginArray("ignored", "item", count));
@@ -310,7 +310,7 @@ namespace BECore::Tests {
             serializer.EndArrayElement();
             serializer.EndArray();
             serializer.EndObject();
-            serializer.Write("b", int32_t{3});
+            serializer.WriteAttribute("b", int32_t{3});
         });
 
         EXPECT_EQ(text, R"({"a":1,"list":[{}],"b":3})");
@@ -327,7 +327,7 @@ namespace BECore::Tests {
         serializer.WriteAttribute("value", int32_t{1});
         EXPECT_FALSE(serializer.BeginArrayElement());
         serializer.Finish();
-        serializer.Write("late", int32_t{2});
+        serializer.WriteAttribute("late", int32_t{2});
         EXPECT_FALSE(serializer.BeginObject("late"));
         serializer.Finish();
 

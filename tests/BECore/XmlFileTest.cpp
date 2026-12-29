@@ -15,7 +15,7 @@ namespace BECore::Tests {
 
         XmlSerializer serializer;
         ASSERT_TRUE(serializer.BeginObject("doc"));
-        serializer.Write("value", int32_t{7});
+        serializer.WriteAttribute("value", int32_t{7});
         serializer.EndObject();
         ASSERT_TRUE(serializer.SaveToFile(file));
 
@@ -23,10 +23,13 @@ namespace BECore::Tests {
         ASSERT_TRUE(deserializer.LoadFromFile(file));
         ASSERT_TRUE(deserializer.BeginObject("doc"));
         int32_t value = 0;
-        EXPECT_TRUE(deserializer.Read("value", value));
+        EXPECT_TRUE(deserializer.ReadAttribute("value", value));
         EXPECT_EQ(value, 7);
     }
 
+// The element form is the subject here
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     TEST(XmlFileTest, ATextWithANulByteIsNotedAndNoFileIsWrittenOfIt) {
         TestTempFolder folder("XmlFileTest");
         const Path file(folder.Write("kept.xml", "<root><doc name=\"old\"/></root>"));
@@ -54,6 +57,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(deserializer.ReadAttribute("name", name));
         EXPECT_EQ(name, "old");
     }
+#pragma GCC diagnostic pop
 
     TEST(XmlFileTest, AFileThatCannotBeParsedIsRefused) {
         TestTempFolder folder("XmlFileTest");

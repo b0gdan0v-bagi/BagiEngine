@@ -31,14 +31,14 @@ namespace BECore::Tests {
         /// A document `doc { number, text, items[count] { id, label } }`, the shape of a library file
         void BuildDocument(BinarySerializer& serializer, size_t elements, StringView text = kText) {
             serializer.BeginObject("doc");
-            serializer.Write("number", kNumber);
-            serializer.Write("text", text);
+            serializer.WriteAttribute("number", kNumber);
+            serializer.WriteAttribute("text", text);
             size_t count = elements;
             serializer.BeginArray("items", "item", count);
             for (size_t i = 0; i < elements; ++i) {
                 serializer.BeginArrayElement();
-                serializer.Write("id", static_cast<int32_t>(i));
-                serializer.Write("label", Format("label_{}", i));
+                serializer.WriteAttribute("id", static_cast<int32_t>(i));
+                serializer.WriteAttribute("label", Format("label_{}", i));
                 serializer.EndArrayElement();
             }
             serializer.EndArray();
@@ -55,10 +55,10 @@ namespace BECore::Tests {
         void ExpectDocument(BinaryDeserializer& deserializer, size_t elements, StringView text = kText) {
             ASSERT_TRUE(deserializer.BeginObject("doc"));
             int32_t number = 0;
-            ASSERT_TRUE(deserializer.Read("number", number));
+            ASSERT_TRUE(deserializer.ReadAttribute("number", number));
             EXPECT_EQ(number, kNumber);
             String readText;
-            ASSERT_TRUE(deserializer.Read("text", readText));
+            ASSERT_TRUE(deserializer.ReadAttribute("text", readText));
             EXPECT_EQ(readText, String(text));
 
             size_t count = 0;
@@ -67,7 +67,7 @@ namespace BECore::Tests {
             for (size_t i = 0; i < elements; ++i) {
                 ASSERT_TRUE(deserializer.BeginArrayElement());
                 int32_t id = -1;
-                EXPECT_TRUE(deserializer.Read("id", id));
+                EXPECT_TRUE(deserializer.ReadAttribute("id", id));
                 EXPECT_EQ(id, static_cast<int32_t>(i));
                 deserializer.EndArrayElement();
             }
@@ -77,7 +77,7 @@ namespace BECore::Tests {
 
         bool NothingReadable(BinaryDeserializer& deserializer) {
             int32_t value = 0;
-            return !deserializer.HasKey("doc") && !deserializer.BeginObject("doc") && !deserializer.Read("doc", value);
+            return !deserializer.HasKey("doc") && !deserializer.BeginObject("doc") && !deserializer.ReadAttribute("doc", value);
         }
 
         /// The index of the first byte of @p needle in @p bytes, or the size when it is not there
@@ -104,7 +104,7 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(deserializer.BeginObject("doc"));
         String text;
-        ASSERT_TRUE(deserializer.Read("text", text));
+        ASSERT_TRUE(deserializer.ReadAttribute("text", text));
         EXPECT_EQ(text, "BAAA");
     }
 
@@ -532,17 +532,17 @@ namespace BECore::Tests {
         }
 
         void WriteElementFields(BinarySerializer& writer, int32_t id) {
-            writer.Write("id", id);
-            writer.Write("label", Format("label_{}", id));
+            writer.WriteAttribute("id", id);
+            writer.WriteAttribute("label", Format("label_{}", id));
             writer.BeginObject("pos");
-            writer.Write("x", static_cast<float>(id) * 0.5f);
-            writer.Write("y", static_cast<float>(id) * 1.5f);
+            writer.WriteAttribute("x", static_cast<float>(id) * 0.5f);
+            writer.WriteAttribute("y", static_cast<float>(id) * 1.5f);
             writer.EndObject();
             size_t tagCount = 2;
             writer.BeginArray("tags", "tag", tagCount);
             for (int32_t tag = 0; tag < 2; ++tag) {
                 writer.BeginArrayElement();
-                writer.Write("t", id * 10 + tag);
+                writer.WriteAttribute("t", id * 10 + tag);
                 writer.EndArrayElement();
             }
             writer.EndArray();
@@ -562,12 +562,12 @@ namespace BECore::Tests {
             writer.WriteAttribute("ulong", static_cast<uint64_t>(10000000000ull));
             writer.WriteAttribute("single", 1.25f);
             writer.WriteAttribute("double", 2.5);
-            writer.Write("text", StringView("plain"));
+            writer.WriteAttribute("text", StringView("plain"));
             writer.BeginObject("nested");
-            writer.Write("x", 1);
-            writer.Write("label", StringView("n"));
+            writer.WriteAttribute("x", 1);
+            writer.WriteAttribute("label", StringView("n"));
             writer.BeginObject("deep");
-            writer.Write("v", 7);
+            writer.WriteAttribute("v", 7);
             writer.EndObject();
             writer.EndObject();
             size_t count = 5;
@@ -588,11 +588,11 @@ namespace BECore::Tests {
         Vector<uint8_t> WideDocument(size_t fields) {
             BinarySerializer writer;
             for (size_t k = 0; k < fields; ++k) {
-                writer.Write(Format("f{}", k), static_cast<int32_t>(k));
+                writer.WriteAttribute(Format("f{}", k), static_cast<int32_t>(k));
             }
             writer.BeginObject("inner");
             for (size_t k = 0; k < fields; ++k) {
-                writer.Write(Format("g{}", k), static_cast<float>(k));
+                writer.WriteAttribute(Format("g{}", k), static_cast<float>(k));
             }
             writer.EndObject();
             return writer.GetData();
@@ -637,29 +637,29 @@ namespace BECore::Tests {
 
     TEST(BinaryDeserializerTest, AScalarWrittenTwiceReadsAsTheLastWrite) {
         BinarySerializer writer;
-        writer.Write("before", 0);
-        writer.Write("x", 1);
+        writer.WriteAttribute("before", 0);
+        writer.WriteAttribute("x", 1);
         writer.WriteAttribute("x", 2);
-        writer.Write("after", 3);
+        writer.WriteAttribute("after", 3);
         ExpectLookupMatchesScan(writer.GetData(), true, "scalar twice");
 
         BinaryDeserializer reader;
         ASSERT_TRUE(reader.LoadFromBuffer(writer.GetData()));
         int32_t value = 0;
-        ASSERT_TRUE(reader.Read("x", value));
+        ASSERT_TRUE(reader.ReadAttribute("x", value));
         EXPECT_EQ(value, 2);
     }
 
     TEST(BinaryDeserializerTest, ScalarsOfTwoTypesUnderOneNameResolveToTheLastOne) {
         BinarySerializer writer;
-        writer.Write("x", 1);
-        writer.Write("x", 2.5f);
+        writer.WriteAttribute("x", 1);
+        writer.WriteAttribute("x", 2.5f);
         ExpectLookupMatchesScan(writer.GetData(), true, "int then float");
 
         BinaryDeserializer reader;
         ASSERT_TRUE(reader.LoadFromBuffer(writer.GetData()));
         float value = 0;
-        ASSERT_TRUE(reader.Read("x", value));
+        ASSERT_TRUE(reader.ReadAttribute("x", value));
         EXPECT_EQ(value, 2.5f);
         int32_t asInt = 0;
         EXPECT_FALSE(reader.ReadAttribute("x", asInt));
@@ -669,13 +669,13 @@ namespace BECore::Tests {
         BinarySerializer writer;
         for (int32_t round = 0; round < 2; ++round) {
             writer.BeginObject("o");
-            writer.Write(round == 0 ? "first" : "second", round);
+            writer.WriteAttribute(round == 0 ? "first" : "second", round);
             writer.EndObject();
             size_t count = static_cast<size_t>(round + 1);
             writer.BeginArray("a", "item", count);
             for (int32_t i = 0; i <= round; ++i) {
                 writer.BeginArrayElement();
-                writer.Write("v", i + 10 * round);
+                writer.WriteAttribute("v", i + 10 * round);
                 writer.EndArrayElement();
             }
             writer.EndArray();
@@ -698,12 +698,12 @@ namespace BECore::Tests {
         BinarySerializer writer;
         writer.WriteAttribute("x", 5);
         writer.BeginObject("x");
-        writer.Write("inside", 6);
+        writer.WriteAttribute("inside", 6);
         writer.EndObject();
         size_t count = 1;
         writer.BeginArray("x", "item", count);
         writer.BeginArrayElement();
-        writer.Write("v", 7);
+        writer.WriteAttribute("v", 7);
         writer.EndArrayElement();
         writer.EndArray();
         const Vector<uint8_t> bytes = writer.GetData();
@@ -712,10 +712,10 @@ namespace BECore::Tests {
         BinaryDeserializer reader;
         ASSERT_TRUE(reader.LoadFromView(bytes.data(), bytes.size()));
         int32_t value = 0;
-        ASSERT_TRUE(reader.Read("x", value));
+        ASSERT_TRUE(reader.ReadAttribute("x", value));
         EXPECT_EQ(value, 5);
         ASSERT_TRUE(reader.BeginObject("x"));
-        ASSERT_TRUE(reader.Read("inside", value));
+        ASSERT_TRUE(reader.ReadAttribute("inside", value));
         EXPECT_EQ(value, 6);
         reader.EndObject();
         size_t elements = 0;
@@ -725,8 +725,8 @@ namespace BECore::Tests {
     TEST(BinaryDeserializerTest, ARepeatInsideANestedScopeOrAnArrayElementMarksTheFile) {
         BinarySerializer inObject;
         inObject.BeginObject("outer");
-        inObject.Write("a", 1);
-        inObject.Write("a", 2);
+        inObject.WriteAttribute("a", 1);
+        inObject.WriteAttribute("a", 2);
         inObject.EndObject();
         ExpectLookupMatchesScan(inObject.GetData(), true, "repeat in an object");
 
@@ -735,9 +735,9 @@ namespace BECore::Tests {
         inElement.BeginArray("items", "item", count);
         for (int32_t i = 0; i < 3; ++i) {
             inElement.BeginArrayElement();
-            inElement.Write("v", i);
+            inElement.WriteAttribute("v", i);
             if (i == 2) {
-                inElement.Write("v", 100);
+                inElement.WriteAttribute("v", 100);
             }
             inElement.EndArrayElement();
         }
@@ -749,33 +749,33 @@ namespace BECore::Tests {
         for (const size_t repeated : {kInlineKeyLimit - 1, kInlineKeyLimit, kInlineKeyLimit + 1, size_t{99}}) {
             BinarySerializer writer;
             for (size_t k = 0; k < 100; ++k) {
-                writer.Write(Format("f{}", k), static_cast<int32_t>(k));
+                writer.WriteAttribute(Format("f{}", k), static_cast<int32_t>(k));
             }
-            writer.Write(Format("f{}", repeated), -1);
+            writer.WriteAttribute(Format("f{}", repeated), -1);
             ExpectLookupMatchesScan(writer.GetData(), true, "repeat of a late name");
         }
         // A repeat of the first name found only after the keys spilled out of the stack array
         BinarySerializer first;
-        first.Write("f0", 1);
+        first.WriteAttribute("f0", 1);
         for (size_t k = 1; k < 3 * kInlineKeyLimit; ++k) {
-            first.Write(Format("f{}", k), static_cast<int32_t>(k));
+            first.WriteAttribute(Format("f{}", k), static_cast<int32_t>(k));
         }
-        first.Write("f0", 2);
+        first.WriteAttribute("f0", 2);
         ExpectLookupMatchesScan(first.GetData(), true, "repeat of the first name");
     }
 
     TEST(BinaryDeserializerTest, AScopeBeyondTheTrackedEntriesIsTakenAsRepeatingAndStillReadsTheLastWrite) {
         BinarySerializer writer;
         for (size_t k = 0; k < kMaxTrackedEntriesForTest + 1; ++k) {
-            writer.Write(Format("n{}", k), static_cast<int32_t>(k));
+            writer.WriteAttribute(Format("n{}", k), static_cast<int32_t>(k));
         }
         BinaryDeserializer reader;
         ASSERT_TRUE(reader.LoadFromBuffer(writer.GetData()));
         EXPECT_TRUE(BinaryDeserializerAccess::HasDuplicateNames(reader));
         int32_t value = -1;
-        ASSERT_TRUE(reader.Read("n0", value));
+        ASSERT_TRUE(reader.ReadAttribute("n0", value));
         EXPECT_EQ(value, 0);
-        ASSERT_TRUE(reader.Read(Format("n{}", kMaxTrackedEntriesForTest), value));
+        ASSERT_TRUE(reader.ReadAttribute(Format("n{}", kMaxTrackedEntriesForTest), value));
         EXPECT_EQ(value, static_cast<int32_t>(kMaxTrackedEntriesForTest));
     }
 
@@ -787,9 +787,9 @@ namespace BECore::Tests {
             ASSERT_TRUE(reader.HasKey(name)) << name;
         }
         double value = 0;
-        EXPECT_TRUE(reader.Read("double", value));
+        EXPECT_TRUE(reader.ReadAttribute("double", value));
         bool flag = false;
-        EXPECT_TRUE(reader.Read("flag", flag));
+        EXPECT_TRUE(reader.ReadAttribute("flag", flag));
         EXPECT_TRUE(flag);
     }
 
@@ -833,7 +833,7 @@ namespace BECore::Tests {
         template <typename T>
         void ExpectNumberRead(BinaryDeserializer& reader, const BinaryStreams::Entry& entry, const String& where) {
             T value{};
-            ASSERT_TRUE(reader.Read(entry.name, value)) << where.c_str();
+            ASSERT_TRUE(reader.ReadAttribute(entry.name, value)) << where.c_str();
             T expected{};
             std::memcpy(&expected, &entry.bits, sizeof(T));
             EXPECT_EQ(std::memcmp(&value, &expected, sizeof(T)), 0) << where.c_str();
@@ -880,10 +880,10 @@ namespace BECore::Tests {
                     case BinaryFormat::Tag::String:
                     case BinaryFormat::Tag::PoolString: {
                         String asString;
-                        ASSERT_TRUE(reader.Read(entry.name, asString)) << here.c_str();
+                        ASSERT_TRUE(reader.ReadAttribute(entry.name, asString)) << here.c_str();
                         EXPECT_EQ(asString, entry.text) << here.c_str();
                         PoolString asPool;
-                        ASSERT_TRUE(reader.Read(entry.name, asPool)) << here.c_str();
+                        ASSERT_TRUE(reader.ReadAttribute(entry.name, asPool)) << here.c_str();
                         EXPECT_EQ(String(asPool.ToStringView()), entry.text) << here.c_str();
                         break;
                     }
@@ -956,7 +956,7 @@ namespace BECore::Tests {
             EXPECT_FALSE(fromView.HasKey("a")) << what;
             EXPECT_FALSE(fromView.BeginObject("o")) << what;
             int32_t value = 0;
-            EXPECT_FALSE(fromView.Read("a", value)) << what;
+            EXPECT_FALSE(fromView.ReadAttribute("a", value)) << what;
 
             BinaryDeserializer fromBuffer;
             EXPECT_FALSE(fromBuffer.LoadFromBuffer(bytes)) << what;
@@ -1025,7 +1025,7 @@ namespace BECore::Tests {
             BinaryDeserializer first;
             ASSERT_TRUE(first.LoadFromBuffer(bytes));
             PoolString kind;
-            ASSERT_TRUE(first.Read("square", kind));
+            ASSERT_TRUE(first.ReadAttribute("square", kind));
             BinaryDeserializer movedAfterRead(eastl::move(first));
             ExpectReadsEntries(movedAfterRead, tree, "moved after a PoolString read");
         }
@@ -1159,7 +1159,7 @@ namespace BECore::Tests {
             const Vector<uint8_t> ordered = BinaryStreams::Build(tree, options);
             ASSERT_TRUE(reader.LoadFromView(ordered.data(), ordered.size()));
             int32_t value = 0;
-            ASSERT_TRUE(reader.Read(high, value));
+            ASSERT_TRUE(reader.ReadAttribute(high, value));
             EXPECT_EQ(value, 2);
 
             options.table = {high, "a"};
@@ -1187,10 +1187,10 @@ namespace BECore::Tests {
             int32_t number = 0;
             String text;
             PoolString pooled;
-            ASSERT_TRUE(reader.Read(name, number));
-            ASSERT_TRUE(reader.Read(stringName, text));
+            ASSERT_TRUE(reader.ReadAttribute(name, number));
+            ASSERT_TRUE(reader.ReadAttribute(stringName, text));
             EXPECT_EQ(text, stringValue);
-            ASSERT_TRUE(reader.Read(poolName, pooled));
+            ASSERT_TRUE(reader.ReadAttribute(poolName, pooled));
 
             EXPECT_FALSE(PoolString::Find(StringView(name)).has_value());
             EXPECT_FALSE(PoolString::Find(StringView(stringName)).has_value());
@@ -1223,16 +1223,16 @@ namespace BECore::Tests {
             ASSERT_TRUE(reader.LoadFromView(bytes.data(), bytes.size()));
             int32_t number = 0;
             String text;
-            ASSERT_TRUE(reader.Read("n", number));
-            ASSERT_TRUE(reader.Read("s", text));
+            ASSERT_TRUE(reader.ReadAttribute("n", number));
+            ASSERT_TRUE(reader.ReadAttribute("s", text));
             EXPECT_EQ(PoolString::GetStats().batchCalls, before) << "a load and the other fields intern nothing";
 
             PoolString first;
-            ASSERT_TRUE(reader.Read("p0", first));
+            ASSERT_TRUE(reader.ReadAttribute("p0", first));
             EXPECT_EQ(PoolString::GetStats().batchCalls, before + 1);
             for (size_t i = 0; i < values.size(); ++i) {
                 PoolString value;
-                ASSERT_TRUE(i % 2 == 0 ? reader.Read(Format("p{}", i), value) : reader.ReadAttribute(Format("p{}", i), value));
+                ASSERT_TRUE(reader.ReadAttribute(Format("p{}", i), value));
                 EXPECT_EQ(String(value.ToStringView()), valueOf(i));
                 EXPECT_EQ(value, *PoolString::Find(StringView(valueOf(i))));
             }
@@ -1249,7 +1249,7 @@ namespace BECore::Tests {
 
         const uint64_t before = PoolString::GetStats().batchCalls;
         PoolString pooled;
-        ASSERT_TRUE(reader.Read("p", pooled));
+        ASSERT_TRUE(reader.ReadAttribute("p", pooled));
         EXPECT_EQ(String(pooled.ToStringView()), value);
         EXPECT_TRUE(PoolString::Find(StringView(value)).has_value());
         EXPECT_EQ(PoolString::GetStats().batchCalls, before);
@@ -1266,18 +1266,18 @@ namespace BECore::Tests {
         const String keptText = FreshText("bin_kept");
         const PoolString before = PoolString::Intern(StringView(keptText));
         PoolString kept = before;
-        EXPECT_FALSE(reader.Read("long", kept));
+        EXPECT_FALSE(reader.ReadAttribute("long", kept));
         EXPECT_TRUE(reader.HasErrors());
         EXPECT_EQ(kept, before);
 
         PoolString readFine;
-        ASSERT_TRUE(reader.Read("fine", readFine));
+        ASSERT_TRUE(reader.ReadAttribute("fine", readFine));
         EXPECT_EQ(String(readFine.ToStringView()), fine);
-        EXPECT_FALSE(reader.Read("inline", kept));
+        EXPECT_FALSE(reader.ReadAttribute("inline", kept));
 
         // A String field has no such limit
         String asString;
-        ASSERT_TRUE(reader.Read("long", asString));
+        ASSERT_TRUE(reader.ReadAttribute("long", asString));
         EXPECT_EQ(asString, tooLong);
         EXPECT_FALSE(PoolString::Find(StringView(tooLong)).has_value());
     }
@@ -1290,22 +1290,22 @@ namespace BECore::Tests {
             ASSERT_TRUE(reader.LoadFromView(bytes.data(), bytes.size()));
 
             String asString;
-            ASSERT_TRUE(reader.Read("pooled", asString));
+            ASSERT_TRUE(reader.ReadAttribute("pooled", asString));
             EXPECT_EQ(asString, "from the table");
             PoolString asPool;
-            ASSERT_TRUE(reader.Read("inline", asPool));
+            ASSERT_TRUE(reader.ReadAttribute("inline", asPool));
             EXPECT_EQ(String(asPool.ToStringView()), "from the entry");
 
-            EXPECT_FALSE(reader.Read("number", asString));
+            EXPECT_FALSE(reader.ReadAttribute("number", asString));
             EXPECT_EQ(LastError(reader), "Type mismatch");
             reader.ClearErrors();
             EXPECT_FALSE(reader.ReadAttribute("number", asPool));
             EXPECT_EQ(LastError(reader), "Type mismatch");
             reader.ClearErrors();
             int32_t number = 0;
-            EXPECT_FALSE(reader.Read("pooled", number));
+            EXPECT_FALSE(reader.ReadAttribute("pooled", number));
             EXPECT_EQ(LastError(reader), "Type mismatch");
-            EXPECT_TRUE(reader.Read("number", number));
+            EXPECT_TRUE(reader.ReadAttribute("number", number));
         }
     }
 
@@ -1359,9 +1359,9 @@ namespace BECore::Tests {
         PoolString a;
         PoolString b;
         PoolString c;
-        ASSERT_TRUE(reader.Read("a", a));
-        ASSERT_TRUE(reader.Read("b", b));
-        ASSERT_TRUE(reader.Read("c", c));
+        ASSERT_TRUE(reader.ReadAttribute("a", a));
+        ASSERT_TRUE(reader.ReadAttribute("b", b));
+        ASSERT_TRUE(reader.ReadAttribute("c", c));
         EXPECT_EQ(a, c);
         // A text put where its wrong hash points would not be found by the hash of the text
         EXPECT_EQ(PoolString::Find(StringView(stale)), a);
@@ -1384,9 +1384,9 @@ namespace BECore::Tests {
         PoolString a;
         PoolString b;
         PoolString empty = PoolString::Intern(StringView(FreshText("bin_not_empty")));
-        ASSERT_TRUE(reader.Read("a", a));
-        ASSERT_TRUE(reader.Read("b", b));
-        ASSERT_TRUE(reader.Read("e", empty));
+        ASSERT_TRUE(reader.ReadAttribute("a", a));
+        ASSERT_TRUE(reader.ReadAttribute("b", b));
+        ASSERT_TRUE(reader.ReadAttribute("e", empty));
         EXPECT_EQ(String(a.ToStringView()), first);
         EXPECT_EQ(String(b.ToStringView()), second);
         EXPECT_EQ(empty, PoolString());
@@ -1401,10 +1401,10 @@ namespace BECore::Tests {
         ASSERT_TRUE(reader.LoadFromView(built.bytes.data(), built.bytes.size()));
         const uint64_t strings = PoolString::GetStats().stringCount;
         int32_t number = 0;
-        ASSERT_TRUE(reader.Read("n", number));
+        ASSERT_TRUE(reader.ReadAttribute("n", number));
         EXPECT_TRUE(reader.HasKey("p"));
         String text;
-        ASSERT_TRUE(reader.Read("p", text));
+        ASSERT_TRUE(reader.ReadAttribute("p", text));
         ASSERT_TRUE(reader.ReadAttribute("p", text));
         EXPECT_EQ(text, value);
         EXPECT_EQ(PoolString::GetStats().stringCount, strings);
@@ -1472,14 +1472,14 @@ namespace BECore::Tests {
         BinaryDeserializer reader;
         ASSERT_TRUE(reader.LoadFromView(built.bytes.data(), built.bytes.size()));
         int32_t number = 0;
-        ASSERT_TRUE(reader.Read("n", number));
+        ASSERT_TRUE(reader.ReadAttribute("n", number));
         EXPECT_FALSE(PoolString::Find(StringView(value)).has_value()) << "a load and the other fields intern nothing";
 
         const uint64_t batches = PoolString::GetStats().batchCalls;
         PoolString pooled;
-        ASSERT_TRUE(reader.Read("p", pooled));
+        ASSERT_TRUE(reader.ReadAttribute("p", pooled));
         EXPECT_EQ(PoolString::GetStats().batchCalls, batches + 1);
-        ASSERT_TRUE(reader.Read("p", pooled));
+        ASSERT_TRUE(reader.ReadAttribute("p", pooled));
         EXPECT_EQ(PoolString::GetStats().batchCalls, batches + 1);
         EXPECT_EQ(PoolString::Find(StringView(value)), pooled);
     }

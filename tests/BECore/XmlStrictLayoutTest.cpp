@@ -55,6 +55,9 @@ namespace BECore::Tests {
 
     }  // namespace
 
+// The element form is the subject here
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     TEST(XmlStrictLayoutTest, OffByDefaultEveryFaultLoadsInSilence) {
         XmlDeserializer reader;
         EXPECT_FALSE(reader.IsStrictLayout());
@@ -76,7 +79,11 @@ namespace BECore::Tests {
         EXPECT_FALSE(reader.LoadFromString("<root>\n<open>\n</root>"));
         EXPECT_EQ(Errors(reader), String("0||Failed to parse XML string\n"));
     }
+#pragma GCC diagnostic pop
 
+// The element form is the subject here
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     TEST(XmlStrictLayoutTest, ARepeatedAttributeIsAnErrorInEveryKindOfScope) {
         XmlDeserializer reader = LoadStrict("<root a=\"1\" z=\"0\" a=\"2\" a=\"3\">\n"
                                             "  <obj b=\"1\" b=\"2\"/>\n"
@@ -97,7 +104,11 @@ namespace BECore::Tests {
                                          "6|text.d|Repeated attribute 'd'\n"
                                          "1|a|Repeated attribute 'a'\n"));
     }
+#pragma GCC diagnostic pop
 
+// The element form is the subject here
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     TEST(XmlStrictLayoutTest, ASecondElementOfAnAskedNameIsOneError) {
         XmlDeserializer reader = LoadStrict("<root>\n"
                                             "<read/>\n"
@@ -127,6 +138,7 @@ namespace BECore::Tests {
                                          "7|array|Repeated element 'array'\n"
                                          "9|key|Repeated element 'key'\n"));
     }
+#pragma GCC diagnostic pop
 
     TEST(XmlStrictLayoutTest, ItemsOfArraysKnownKeysBlanksAndCommentsAreNoFault) {
         XmlDeserializer reader = LoadStrict("<?xml version=\"1.0\"?>\n"
@@ -176,6 +188,9 @@ namespace BECore::Tests {
                                          "2||Text between the elements is not read\n"));
     }
 
+// The element form is the subject here
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     TEST(XmlStrictLayoutTest, AReadElementHoldsOneText) {
         XmlDeserializer reader = LoadStrict("<root>\n"
                                             "<split>1<!-- x -->\n"
@@ -201,6 +216,7 @@ namespace BECore::Tests {
                                          "4|inner|Element 'b' inside a value is not read\n"
                                          "5|section|Text after the first part of a value is not read\n"));
     }
+#pragma GCC diagnostic pop
 
     TEST(XmlStrictLayoutTest, ADocumentIsOneElementAndNothingAroundIt) {
         EXPECT_EQ(RootErrors("<a/>\n<b/>\n<c/>"), String("2||More than one root element: 'b'\n"));
@@ -275,6 +291,9 @@ namespace BECore::Tests {
                                          "7|referred|Text between the elements is not read\n"));
     }
 
+// The element form is the subject here
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     TEST(XmlStrictLayoutTest, EveryErrorOfTheLoadHasTheLineOfTheElementItIsReadIn) {
         XmlDeserializer reader;
         reader.SetStrictLayout(true);
@@ -291,6 +310,7 @@ namespace BECore::Tests {
                                          "3|n.needed|Required value is missing\n"
                                          "1|absent|Element not found\n"));
     }
+#pragma GCC diagnostic pop
 
     TEST(XmlStrictLayoutTest, AFileHasItsLinesWhenItIsUtf8) {
         const TestTempFolder folder("XmlStrictLayout");

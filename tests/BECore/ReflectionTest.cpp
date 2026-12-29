@@ -263,7 +263,7 @@ namespace BECore::Tests {
                 Ser::Save(serializer, state, "state");
                 Ser::Save(serializer, players, "players");
                 Ser::Save(serializer, scores, "scores");
-                serializer.Write("title", StringView("a title"));
+                serializer.WriteAttribute("title", StringView("a title"));
                 serializer.EndObject();
             }
             return serializer.GetData();
@@ -285,6 +285,9 @@ namespace BECore::Tests {
             deserializer.EndObject();
         }
 
+// The element form is the subject here
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
         /// Write() and WriteAttribute() must produce entries that Read() and ReadAttribute() both find.
         template <typename T>
         void ExpectScalarRoundTrip(T value) {
@@ -348,6 +351,7 @@ namespace BECore::Tests {
             reader.EndObject();
             EXPECT_FALSE(reader.HasErrors());
         }
+#pragma GCC diagnostic pop
 
     }  // namespace
 
@@ -658,21 +662,21 @@ namespace BECore::Tests {
         const char embeddedNul[] = {'a', '\0', 'b'};
 
         BinarySerializer serializer;
-        serializer.Write("empty", StringView(""));
-        serializer.Write("utf8", StringView("h\xC3\xA9llo w\xC3\xB6rld \xE2\x9C\x93"));
-        serializer.Write("embeddedNul", StringView(embeddedNul, sizeof(embeddedNul)));
+        serializer.WriteAttribute("empty", StringView(""));
+        serializer.WriteAttribute("utf8", StringView("h\xC3\xA9llo w\xC3\xB6rld \xE2\x9C\x93"));
+        serializer.WriteAttribute("embeddedNul", StringView(embeddedNul, sizeof(embeddedNul)));
         serializer.WriteAttribute("long", StringView(longText));
-        serializer.Write("pool", "Hero"_intern);
+        serializer.WriteAttribute("pool", "Hero"_intern);
         serializer.WriteAttribute("emptyPool", PoolString{});
 
         BinaryDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromBuffer(serializer.GetData())) << DescribeErrors(deserializer).c_str();
 
         String text = "stale";
-        ASSERT_TRUE(deserializer.Read("empty", text));
+        ASSERT_TRUE(deserializer.ReadAttribute("empty", text));
         EXPECT_TRUE(text.empty());
 
-        ASSERT_TRUE(deserializer.Read("utf8", text));
+        ASSERT_TRUE(deserializer.ReadAttribute("utf8", text));
         EXPECT_EQ(text, String("h\xC3\xA9llo w\xC3\xB6rld \xE2\x9C\x93"));
 
         ASSERT_TRUE(deserializer.ReadAttribute("embeddedNul", text));
@@ -681,7 +685,7 @@ namespace BECore::Tests {
         EXPECT_EQ(text[1], '\0');
         EXPECT_EQ(text[2], 'b');
 
-        ASSERT_TRUE(deserializer.Read("long", text));
+        ASSERT_TRUE(deserializer.ReadAttribute("long", text));
         EXPECT_EQ(text, longText);
 
         PoolString pool;
@@ -689,7 +693,7 @@ namespace BECore::Tests {
         EXPECT_EQ(pool, "Hero"_intern);
 
         PoolString emptyPool = "stale"_intern;
-        ASSERT_TRUE(deserializer.Read("emptyPool", emptyPool));
+        ASSERT_TRUE(deserializer.ReadAttribute("emptyPool", emptyPool));
         EXPECT_TRUE(emptyPool.Empty());
 
         EXPECT_FALSE(deserializer.HasErrors()) << DescribeErrors(deserializer).c_str();
@@ -719,7 +723,7 @@ namespace BECore::Tests {
         {
             SCOPED_TRACE("scalars and an object");
             BinarySerializer serializer;
-            serializer.Write("a", int32_t{1});
+            serializer.WriteAttribute("a", int32_t{1});
             if (serializer.BeginObject("o")) {
                 serializer.WriteAttribute("b", true);
                 serializer.EndObject();
@@ -800,7 +804,7 @@ namespace BECore::Tests {
         BinaryDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromBuffer(v2)) << DescribeErrors(deserializer).c_str();
         int32_t a = 0;
-        EXPECT_TRUE(deserializer.Read("a", a));
+        EXPECT_TRUE(deserializer.ReadAttribute("a", a));
         EXPECT_EQ(a, 1);
         bool b = false;
         ASSERT_TRUE(deserializer.BeginObject("o"));
@@ -810,9 +814,9 @@ namespace BECore::Tests {
 
     TEST(ReflectionTest, BinaryEntriesAreMatchedByName) {
         BinarySerializer serializer;
-        serializer.Write("first", int32_t{1});
-        serializer.Write("second", int32_t{2});
-        serializer.Write("third", int32_t{3});
+        serializer.WriteAttribute("first", int32_t{1});
+        serializer.WriteAttribute("second", int32_t{2});
+        serializer.WriteAttribute("third", int32_t{3});
 
         BinaryDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromBuffer(serializer.GetData()));
@@ -820,8 +824,8 @@ namespace BECore::Tests {
         // Reading in a different order than writing, and skipping an entry, works because entries are looked up by name
         int32_t third = 0;
         int32_t first = 0;
-        ASSERT_TRUE(deserializer.Read("third", third));
-        ASSERT_TRUE(deserializer.Read("first", first));
+        ASSERT_TRUE(deserializer.ReadAttribute("third", third));
+        ASSERT_TRUE(deserializer.ReadAttribute("first", first));
         EXPECT_EQ(third, 3);
         EXPECT_EQ(first, 1);
         EXPECT_FALSE(deserializer.HasErrors());
@@ -829,14 +833,14 @@ namespace BECore::Tests {
 
     TEST(ReflectionTest, BinaryDuplicateNameLastWriteWins) {
         BinarySerializer serializer;
-        serializer.Write("x", int32_t{1});
-        serializer.Write("x", int32_t{2});
+        serializer.WriteAttribute("x", int32_t{1});
+        serializer.WriteAttribute("x", int32_t{2});
         if (serializer.BeginObject("o")) {
-            serializer.Write("a", int32_t{10});
+            serializer.WriteAttribute("a", int32_t{10});
             serializer.EndObject();
         }
         if (serializer.BeginObject("o")) {
-            serializer.Write("a", int32_t{20});
+            serializer.WriteAttribute("a", int32_t{20});
             serializer.EndObject();
         }
 
@@ -844,21 +848,21 @@ namespace BECore::Tests {
         ASSERT_TRUE(deserializer.LoadFromBuffer(serializer.GetData()));
 
         int32_t x = 0;
-        ASSERT_TRUE(deserializer.Read("x", x));
+        ASSERT_TRUE(deserializer.ReadAttribute("x", x));
         EXPECT_EQ(x, 2);
 
         ASSERT_TRUE(deserializer.BeginObject("o"));
         int32_t a = 0;
-        ASSERT_TRUE(deserializer.Read("a", a));
+        ASSERT_TRUE(deserializer.ReadAttribute("a", a));
         EXPECT_EQ(a, 20);
         deserializer.EndObject();
     }
 
     TEST(ReflectionTest, BinaryScalarAndObjectMayShareAName) {
         BinarySerializer serializer;
-        serializer.Write("x", int32_t{5});
+        serializer.WriteAttribute("x", int32_t{5});
         if (serializer.BeginObject("x")) {
-            serializer.Write("inner", int32_t{6});
+            serializer.WriteAttribute("inner", int32_t{6});
             serializer.EndObject();
         }
 
@@ -866,12 +870,12 @@ namespace BECore::Tests {
         ASSERT_TRUE(deserializer.LoadFromBuffer(serializer.GetData()));
 
         int32_t scalar = 0;
-        ASSERT_TRUE(deserializer.Read("x", scalar));
+        ASSERT_TRUE(deserializer.ReadAttribute("x", scalar));
         EXPECT_EQ(scalar, 5) << "scalar lookups skip objects";
 
         ASSERT_TRUE(deserializer.BeginObject("x"));
         int32_t inner = 0;
-        ASSERT_TRUE(deserializer.Read("inner", inner));
+        ASSERT_TRUE(deserializer.ReadAttribute("inner", inner));
         EXPECT_EQ(inner, 6);
         deserializer.EndObject();
     }
@@ -906,11 +910,14 @@ namespace BECore::Tests {
         deserializer.EndArray();
     }
 
+// The element form is the subject here
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     TEST(ReflectionTest, BinaryErrorReporting) {
         BinarySerializer serializer;
         if (serializer.BeginObject("outer")) {
             if (serializer.BeginObject("inner")) {
-                serializer.Write("present", int32_t{1});
+                serializer.WriteAttribute("present", int32_t{1});
                 serializer.EndObject();
             }
             size_t count = 2;
@@ -985,24 +992,25 @@ namespace BECore::Tests {
             EXPECT_FALSE(deserializer.HasErrors());
         }
     }
+#pragma GCC diagnostic pop
 
     TEST(ReflectionTest, BinaryTypeMismatchIsReported) {
         BinarySerializer serializer;
-        serializer.Write("number", int32_t{7});
-        serializer.Write("text", StringView("seven"));
+        serializer.WriteAttribute("number", int32_t{7});
+        serializer.WriteAttribute("text", StringView("seven"));
 
         BinaryDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromBuffer(serializer.GetData()));
 
         float asFloat = 1.0f;
-        EXPECT_FALSE(deserializer.Read("number", asFloat));
+        EXPECT_FALSE(deserializer.ReadAttribute("number", asFloat));
         EXPECT_EQ(asFloat, 1.0f) << "a failed read leaves the target untouched";
 
         int64_t asInt64 = 1;
         EXPECT_FALSE(deserializer.ReadAttribute("number", asInt64)) << "widening is not implicit";
 
         int32_t asInt32 = 1;
-        EXPECT_FALSE(deserializer.Read("text", asInt32));
+        EXPECT_FALSE(deserializer.ReadAttribute("text", asInt32));
 
         String asString = "unchanged";
         EXPECT_FALSE(deserializer.ReadAttribute("number", asString));
@@ -1016,13 +1024,16 @@ namespace BECore::Tests {
 
         // The entries themselves are intact
         int32_t number = 0;
-        EXPECT_TRUE(deserializer.Read("number", number));
+        EXPECT_TRUE(deserializer.ReadAttribute("number", number));
         EXPECT_EQ(number, 7);
     }
 
+// The element form is the subject here
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     TEST(ReflectionTest, BinaryErrorsCanBeCleared) {
         BinarySerializer serializer;
-        serializer.Write("a", int32_t{1});
+        serializer.WriteAttribute("a", int32_t{1});
 
         BinaryDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromBuffer(serializer.GetData()));
@@ -1035,6 +1046,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(deserializer.HasErrors());
         EXPECT_TRUE(deserializer.GetErrors().empty());
     }
+#pragma GCC diagnostic pop
 
     TEST(ReflectionTest, BinarySerializerRejectsMisplacedCalls) {
         // BeginArrayElement is only valid directly inside an array
@@ -1498,6 +1510,9 @@ namespace BECore::Tests {
         }
     }
 
+// The element form is the subject here
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     TEST(ReflectionTest, ErrorReporting) {
         // Nested structure: root > player > inventory. Read a field that doesn't exist inside inventory.
         constexpr StringView xml = R"(
@@ -1530,6 +1545,7 @@ namespace BECore::Tests {
         EXPECT_NE(pathStr.find("player"), String::npos) << "error path '" << pathStr.c_str() << "'";
         EXPECT_NE(pathStr.find("inventory"), String::npos) << "error path '" << pathStr.c_str() << "'";
     }
+#pragma GCC diagnostic pop
 
     namespace {
 

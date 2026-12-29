@@ -88,6 +88,9 @@ namespace BECore::Tests {
                 });
         }
 
+// The element form is the subject here
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
         void PoolStringBytes(WireFormat format, size_t size) {
             // Two texts, so that neither value can be read from the other's place
             const PoolString attribute = PoolString::Intern(StringView(String(size, 'a')));
@@ -168,13 +171,14 @@ namespace BECore::Tests {
                     }
                 });
         }
+#pragma GCC diagnostic pop
 
         /// A document of exactly @p bytes bytes: one long text, as long as what the rest of the document leaves
         void DocumentBytes(WireFormat format, size_t bytes) {
             ASSERT_EQ(format, WireFormat::Xml) << "the only format whose document limit is walked here";
             const auto documentOf = [](const String& text) {
                 XmlSerializer writer;
-                writer.Write("text", StringView(text));
+                writer.WriteAttribute("text", StringView(text));
                 return writer.SaveToString();
             };
             const size_t around = documentOf(String("x")).size() - 1;
@@ -186,7 +190,7 @@ namespace BECore::Tests {
             const bool loaded = reader.LoadFromString(document);
             ReadBack(reader, loaded, [&](IDeserializer& loadedReader) {
                 String read;
-                ASSERT_TRUE(loadedReader.Read("text", read));
+                ASSERT_TRUE(loadedReader.ReadAttribute("text", read));
                 ASSERT_EQ(read.size(), written.size());
                 EXPECT_TRUE(read == written);
             });
