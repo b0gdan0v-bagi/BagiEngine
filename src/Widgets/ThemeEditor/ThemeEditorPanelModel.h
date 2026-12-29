@@ -7,6 +7,7 @@
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Events/ConfigEvents.h>
 #include <Events/SubscriptionHolder.h>
+#include <Widgets/EditorLayout/ConfigTextDocument.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <Widgets/ThemeEditor/ThemeDocument.h>
 #include <Widgets/ThemeEditor/ThemeEditorSlot.h>
@@ -38,6 +39,7 @@ namespace BECore {
 
         /// There is a file to show; `message` says why not
         BE_REFLECT_FIELD bool loaded = false;
+        /// Also why the file on disk is not taken while `fileBroken`
         BE_REFLECT_FIELD String message;
         /// The themes of the file and the one shown; a choice is written into `themeIndex`
         BE_REFLECT_FIELD Vector<String> themes;
@@ -46,6 +48,8 @@ namespace BECore {
         BE_REFLECT_FIELD bool canSave = false;
         /// The file was changed by someone else and read again, without the edits there were
         BE_REFLECT_FIELD bool changedOnDisk = false;
+        /// The file was changed into one that cannot be read or does not parse, and the unsaved edits are kept
+        BE_REFLECT_FIELD bool fileBroken = false;
         /// The id `themeEditor.duplicate` gives the copy of the shown theme
         BE_REFLECT_FIELD String newThemeName;
         BE_REFLECT_FIELD bool hasPairs = false;
@@ -65,7 +69,7 @@ namespace BECore {
     class ThemeEditorPanelModel : public IPanelModel, public SubscriptionHolder {
         BE_CLASS(ThemeEditorPanelModel)
     public:
-        ThemeEditorPanelModel() = default;
+        ThemeEditorPanelModel();
         /// Gives the running table the file's colours back and the theme it had before the panel chose one
         ~ThemeEditorPanelModel() override;
 
@@ -107,8 +111,6 @@ namespace BECore {
 
         /// Reads the file into the document, dropping every edit
         void Load(Show show);
-        /// The text of the file into @p text; the result says why there is none and is empty when there is one
-        [[nodiscard]] String ReadFileText(String& text) const;
         /// Whether the file is no longer what the document was loaded from
         [[nodiscard]] bool HasFileMoved() const;
 
@@ -135,12 +137,10 @@ namespace BECore {
         void AppendDocuments(Vector<EditorDocumentState>& out) const;
         void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
 
-        ConfigManager* _configs = nullptr;
-        const FileSystem* _files = nullptr;
         UIThemes* _table = nullptr;
 
+        ConfigTextDocument _file;
         ThemeDocument _document;
-        String _loadedText;
         ThemeEditorPanelView _view;
         /// The colours the panel put into the running table, and the themes it made there
         Vector<Pair<PoolString, PoolString>> _touched;
@@ -160,8 +160,6 @@ namespace BECore {
         Optional<PoolString> _themeBefore;
         PoolString _themeChosen;
 
-        /// Save is at work: the event of its write is not a change from elsewhere, and `editor_state` is asked about the others
-        bool _saving = false;
         bool _open = false;
         EditorDocumentsHandle _documents;  // the source of `editor_state`, ends with the model
         ThemeEditorSlot _slot{*this};

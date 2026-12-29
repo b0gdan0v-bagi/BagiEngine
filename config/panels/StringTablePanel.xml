@@ -19,6 +19,7 @@
         <element type="PanelText" id="changedOnDisk" text="changed on disk, read again" style="Warning" visible="strings.changedOnDisk"/>
       </elements>
     </element>
+    <element type="PanelText" id="brokenFile" bind="strings.message" wrap="true" style="Warning" visible="strings.loaded and strings.fileBroken"/>
     <element type="PanelRow" id="filter" visible="strings.loaded">
       <elements>
         <element type="PanelInput" id="search" bind="strings.search" width="18" icon="search" hint="Search keys and texts"/>

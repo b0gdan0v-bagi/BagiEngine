@@ -384,6 +384,42 @@ namespace BECore::Tests {
             EXPECT_TRUE(Equal(Running("day"_intern, "text"), Color{0x30, 0x30, 0x30, 255})) << "what the other editor wrote is shown";
         }
 
+        TEST_F(ThemeEditorPanelModelTest, AFileThatTurnsUnreadableKeepsTheUnsavedEdits) {
+            StartWithFile();
+            _model->SetColor("plate", kRed);
+            const auto expectKept = [&] {
+                _model->Update();
+                EXPECT_TRUE(View().loaded);
+                EXPECT_TRUE(View().dirty);
+                EXPECT_TRUE(View().fileBroken);
+                EXPECT_NE(View().message.find("config/UIThemes.xml"), String::npos) << View().message.c_str();
+                EXPECT_TRUE(Equal(_model->GetDocument().GetColor("night"_intern, "plate"), kRed));
+                EXPECT_TRUE(Equal(Running("night"_intern, "plate"), kRed));
+            };
+            const Toasts toasts;
+
+            const String wrongRoot = "<Themes/>\n";
+            WriteFile(ThemeFile(), wrongRoot);
+            ASSERT_TRUE(_configs.ReloadConfig("UIThemes"_intern));
+            expectKept();
+            Run(EditorCommandIds::kThemeEditorSave);
+            EXPECT_EQ(ReadFile(ThemeFile()), wrongRoot);
+
+            RemoveFileIfPresent(ThemeFile());
+            _configs.NotifyConfigChanged("UIThemes"_intern);
+            expectKept();
+            Run(EditorCommandIds::kThemeEditorSave);
+            EXPECT_FALSE(PathExists(ThemeFile()));
+            EXPECT_EQ(toasts.texts.size(), 2u);
+
+            WriteFile(ThemeFile(), kFile);
+            ASSERT_TRUE(_configs.ReloadConfig("UIThemes"_intern));
+            _model->Update();
+            EXPECT_FALSE(View().fileBroken);
+            EXPECT_TRUE(View().message.empty());
+            EXPECT_TRUE(View().dirty);
+        }
+
         TEST_F(ThemeEditorPanelModelTest, TheContrastTableMarksAFailingPairAndTellsAMissingToken) {
             StartWithFile();
 

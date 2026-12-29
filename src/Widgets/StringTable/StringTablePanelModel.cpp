@@ -1,14 +1,12 @@
 #include "StringTablePanelModel.h"
 
 #include <BECore/Config/ConfigManager.h>
-#include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/Text/TextCoverage.h>
 #include <BECore/UI/UIStringGlyphs.h>
 #include <BECore/UI/UIStrings.h>
-#include <BECore/Widgets/EditorDocumentRows.h>
 #include <EASTL/algorithm.h>
 #include <Generated/StringTablePanelModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -97,13 +95,16 @@ namespace BECore {
 
     }  // namespace
 
+    StringTablePanelModel::StringTablePanelModel()
+        : _file({Names::config, kTableFile, "this app has no string table", "The string table is cooked (.bin): it is edited in the XML sources", &ParsesAs<StringTableDocument>}) {}
+
     StringTablePanelModel::~StringTablePanelModel() {
         SendHighlight(false);
         if (_table == nullptr) {
             return;
         }
         if (_document.IsDirty()) {
-            ShowTextInTable(_loadedText);
+            ShowTextInTable(_file.GetLoadedText());
         }
         // A language the game chose since is the game's
         if (_languageBefore && _table->GetLanguage() == _languageChosen) {
@@ -115,6 +116,7 @@ namespace BECore {
         _configs = &configs;
         _files = &files;
         _table = &table;
+        _file.SetServices(configs, files);
     }
 
     void StringTablePanelModel::Initialize() {
@@ -195,53 +197,36 @@ namespace BECore {
 
     void StringTablePanelModel::OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event) {
         // An edit of the cached document that is not on disk yet is no change of the file
-        if (event.name != Names::config || _saving || !HasFileMoved()) {
+        if (event.name != Names::config || _file.IsSaving()) {
             return;
         }
-        FillPlaces(_view.leftPlaces, _view.hasLeftPlaces, {});
-        Load(true);
-        _view.changedOnDisk = true;
-    }
-
-    String StringTablePanelModel::ReadTableText(String& text) const {
-        if (!_configs->HasConfig(Names::config)) {
-            const Path file = _files->ResolvePath(kTableFile);
-            if (file.Empty()) {
-                return "There is no {}: this app has no string table"_format(kTableFile);
-            }
-            // The config manager did not take it: the file's own fault is told when it has one
-            StringTableDocument probe;
-            String error;
-            if (const std::expected<String, String> read = ReadTextFile(file.View()); read && !probe.Load(*read, error)) {
-                return "{}: {}"_format(kTableFile, error);
-            }
-            return "{} is not a loaded config: restart the editor to read it"_format(kTableFile);
+        String problem;
+        const ConfigTextState state = _file.Check(problem);
+        if (state == ConfigTextState::Broken && (_document.IsDirty() || _slot.HasPendingChange())) {
+            _view.fileBroken = true;
+            _view.changedOnDisk = false;
+            _view.message = ConfigTextDocument::DescribeKeptEdits(problem);
+        } else if (state != ConfigTextState::Same) {
+            FillPlaces(_view.leftPlaces, _view.hasLeftPlaces, {});
+            Load(true);
+            _view.changedOnDisk = true;
+        } else if (_view.fileBroken) {
+            _view.fileBroken = false;
+            _view.message.clear();
         }
-        if (_configs->IsBinaryConfig(Names::config)) {
-            return String{"The string table is cooked (.bin): it is edited in the XML sources"};
-        }
-        std::expected<String, String> read = ReadTextFile(_configs->GetConfigFilePath(Names::config).View());
-        if (!read) {
-            return "{}: {}"_format(kTableFile, read.error());
-        }
-        text = eastl::move(*read);
-        return String{};
     }
 
     bool StringTablePanelModel::HasFileMoved() const {
-        String text;
-        return !ReadTableText(text).empty() || !_view.loaded || text != _loadedText;
+        String problem;
+        return _file.Check(problem) != ConfigTextState::Same;
     }
 
     void StringTablePanelModel::Load(bool showInTable) {
-        const String previous = eastl::move(_loadedText);
-        _loadedText.clear();
-        String text;
-        String error = ReadTableText(text);
-        _view.loaded = error.empty() && _document.Load(text, error);
+        const String previous{_file.GetLoadedText()};
+        String error;
+        _view.loaded = _file.LoadInto(_document, error);
         if (_view.loaded) {
             _view.message.clear();
-            _loadedText = eastl::move(text);
             if (showInTable) {
                 ShowInTable(_document);
             } else {
@@ -260,6 +245,7 @@ namespace BECore {
         _view.confirmDelete = false;
         _view.dirty = false;
         _view.changedOnDisk = false;
+        _view.fileBroken = false;
         ++_revision;
         RefreshSelection();
     }
@@ -268,9 +254,7 @@ namespace BECore {
         if (!_view.loaded || !_document.IsDirty()) {
             return;
         }
-        // The text is patched from the bytes that were read: writing it over other bytes would lose their change
-        if (HasFileMoved()) {
-            EditorToastEvent::Emit(ToastLevel::Error, "Not saved: {} changed on disk since it was read, Revert reads it again"_format(kTableFile));
+        if (!_file.AllowsSave()) {
             return;
         }
         String text;
@@ -286,30 +270,15 @@ namespace BECore {
             return;
         }
         const Vector<StringTableDocument::Rename> renames = _document.GetRenames();
-        // Asked before the write, whose event the other panels answer. This panel's own row is left out meanwhile (`_saving`):
-        // the first row of a file wins, and it would hide another editor's
-        _saving = true;
-        const Vector<EditorDocumentState> documents = CoreManager::GetEditorDocuments().Collect();
-        const auto isHeld = [&documents](StringView path) {
-            return eastl::any_of(documents.begin(), documents.end(), [path](const EditorDocumentState& document) { return document.dirty && StringView{document.path} == path; });
-        };
-        // The write would make that editor drop its edits of the table
-        if (isHeld(kTableFile)) {
-            _saving = false;
-            EditorToastEvent::Emit(ToastLevel::Error,
-                                   "Not saved: {} has unsaved edits in Files or of a control client. Discard them there: saving them there drops the edits of this panel"_format(kTableFile));
-            return;
-        }
-        const bool saved = _configs->SaveConfigText(Names::config, text);
-        _saving = false;
-        if (!saved) {
-            EditorToastEvent::Emit(ToastLevel::Error, "Not saved: {} was not written, the log says why"_format(kTableFile));
+        // Asked before the write: the rewrite of the references leaves alone what another editor has unsaved
+        const Vector<EditorDocumentState> others = _file.CollectOtherDocuments();
+        if (!_file.Save(text, others)) {
             return;
         }
         // The table first: an instance that takes a rewritten node file resolves the new keys
         Load(true);
 
-        Vector<StringUse> left = RenameStringReferences(*_files, *_configs, renames, isHeld);
+        Vector<StringUse> left = RenameStringReferences(*_files, *_configs, renames, [&others](StringView path) { return ConfigTextDocument::IsUnsavedIn(others, path); });
         left.erase(eastl::remove_if(left.begin(), left.end(), [](const StringUse& use) { return use.mark == StringUseMark::Rewritten; }), left.end());
         FillPlaces(_view.leftPlaces, _view.hasLeftPlaces, left);
         RefreshSelection();
@@ -575,9 +544,7 @@ namespace BECore {
 
     void StringTablePanelModel::AppendDocuments(Vector<EditorDocumentState>& out) const {
         // A cell still being typed in is unsaved work too: a way out of the editor has to see it, and the saver writes it
-        if ((_document.IsDirty() || _slot.HasPendingChange()) && !_saving) {
-            out.push_back(MakeConfigDocument(*_configs, EditorDocumentKind::Config, PoolString(Names::config).ToStringView(), true, Names::config));
-        }
+        _file.AppendUnsaved(out, _document.IsDirty() || _slot.HasPendingChange());
     }
 
 }  // namespace BECore
