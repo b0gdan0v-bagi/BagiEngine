@@ -206,6 +206,37 @@ namespace BECore {
         return read.state;
     }
 
+    namespace EditorJson {
+
+        void WarnWrongType(StringView file, StringView key, StringView expected) {
+            LOG_WARNING("Editor settings: '{}' in {} is not {}; using the default", key, file, expected);
+        }
+
+        void ReadBool(JsonView object, StringView file, StringView key, bool& value) {
+            if (!FindParam(object, key)) {
+                return;
+            }
+            if (const Optional<bool> read = GetParamBool(object, key)) {
+                value = *read;
+            } else {
+                WarnWrongType(file, key, "true or false");
+            }
+        }
+
+        void ReadClampedNumber(JsonView object, StringView file, StringView key, float min, float max, float& value) {
+            const Optional<JsonView> member = FindParam(object, key);
+            if (!member) {
+                return;
+            }
+            if (const Optional<double> number = member->AsDouble()) {
+                value = eastl::clamp(static_cast<float>(*number), min, max);
+            } else {
+                WarnWrongType(file, key, "a number");
+            }
+        }
+
+    }  // namespace EditorJson
+
     bool KeepReplacedText(const Path& path, StringView replacement) {
         if (!GetFileInfo(path)) {
             return true;
