@@ -1,8 +1,8 @@
 #include "WindComponent.h"
 
+#include <BECore/Math/Angles.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Scene.h>
-#include <BECore/Scene/Spatial/Camera3DComponent.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <Generated/WindComponent.gen.hpp>
 #include <cmath>
@@ -35,13 +35,7 @@ namespace BECore {
     }
 
     Wind3D WindComponent::MakeWind(double time) const {
-        return {.yawRadians = _yawDegrees * Camera3DComponent::kRadiansPerDegree,
-                .strength = _strength,
-                .gusts = _gusts,
-                .gustSize = _gustSize,
-                .gustSpeed = _gustSpeed,
-                .swayFrequency = _swayFrequency,
-                .time = time};
+        return {.yawRadians = _yawDegrees * kDegreesToRadians, .strength = _strength, .gusts = _gusts, .gustSize = _gustSize, .gustSpeed = _gustSpeed, .swayFrequency = _swayFrequency, .time = time};
     }
 
 }  // namespace BECore

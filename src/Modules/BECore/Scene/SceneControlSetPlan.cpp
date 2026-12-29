@@ -1,6 +1,7 @@
 #include "SceneControlSetPlan.h"
 
 #include <BECore/Control/DegreeTurn.h>
+#include <BECore/Math/Angles.h>
 #include <BECore/Math/QuatDegrees.h>
 #include <BECore/Reflection/CompiledPath.h>
 #include <BECore/Reflection/DataAccessor.h>
@@ -15,7 +16,6 @@
 #include <BECore/UI/UIValueText.h>
 #include <BECore/Utils/AsciiText.h>
 #include <cmath>
-#include <numbers>
 
 namespace BECore {
 
@@ -30,7 +30,6 @@ namespace BECore {
         constexpr Array<StringView, SceneSetPlan::kMaxLeaves> kCornerMembers = {"topLeft", "topRight", "bottomRight", "bottomLeft"};
         constexpr Array<StringView, SceneSetPlan::kMaxLeaves> kQuatMembers = {"x", "y", "z", "w"};
         constexpr char kTokenSign = '@';
-        constexpr float kDegreesPerRadian = 180.0f / std::numbers::pi_v<float>;
         /// The angles answered are rounded to this many steps of a degree, past which they are what the floats of the quaternion lost
         constexpr float kAngleStepsPerDegree = 1000.0f;
 
@@ -230,7 +229,7 @@ namespace BECore {
 
         /// The angles of @p turn as the text a write takes, x in -90..90 and the others in -180..180
         [[nodiscard]] String FormatTurn(const Quat& turn) {
-            const Vec3 degrees = turn.Normalized().ToEuler() * kDegreesPerRadian;
+            const Vec3 degrees = turn.Normalized().ToEuler() * kDegreesInOneRadian;
             // The sum turns a -0 into 0
             const auto rounded = [](float angle) { return std::round(angle * kAngleStepsPerDegree) / kAngleStepsPerDegree + 0.0f; };
             return Format("{},{},{}", rounded(degrees.x), rounded(degrees.y), rounded(degrees.z));
