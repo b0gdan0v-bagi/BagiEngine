@@ -15,6 +15,9 @@ namespace BECore::WindowsProcessText {
     /// of a name: `x.cmd.` and `x.cmd ` are the file `x.cmd`. Every platform has it
     [[nodiscard]] bool IsBatchFile(StringView program);
 
+    /// The error of a starter that does not run @p program because it is a batch file. Every platform has it
+    [[nodiscard]] String BatchFileRefusal(StringView program);
+
     /// @p text as UTF-16 with a terminating zero. Windows only
     [[nodiscard]] Vector<wchar_t> Wide(StringView text);
 
