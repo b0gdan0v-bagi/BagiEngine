@@ -5,6 +5,7 @@
 #include <BECore/File/Path.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <Widgets/EditorLayout/EditorFileLock.h>
 #include <Widgets/EditorLayout/UserFile.h>
 #include <cstddef>
 #include <cstdint>
@@ -72,13 +73,14 @@ namespace BECore {
         [[nodiscard]] bool IsChanged(const JsonMemberMap& own) const;
 
         /**
-         * @brief Writes under `<path>.lock`, on the file as it is then
+         * @brief Writes under `<path>.lock`, waiting @p lockWaitMs for it, on the file as it is then
          *
          * @p content is the whole file for a save nobody else wrote before; @p own is the part of it that counts as the owner's state, the next base.
          * What the file is now decides as in WriteEditorJsonFile, which also says what @p copyDue does. On an error the file stays as it is; another
          * editor holding the lock is one.
          */
-        [[nodiscard]] std::expected<void, String> Write(const Path& path, const JsonMemberMap& content, const JsonMemberMap& own, Span<const EditorMergeRule> rules, bool* copyDue = nullptr);
+        [[nodiscard]] std::expected<void, String> Write(const Path& path, const JsonMemberMap& content, const JsonMemberMap& own, Span<const EditorMergeRule> rules, bool* copyDue = nullptr,
+                                                        uint32_t lockWaitMs = kEditorFileLockWaitMs);
 
     private:
         Optional<String> _seen;  // the text last read or written; nothing: there was no file

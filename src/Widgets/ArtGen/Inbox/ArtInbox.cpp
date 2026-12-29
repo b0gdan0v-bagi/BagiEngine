@@ -192,8 +192,9 @@ namespace BECore {
          * The answer is what the file holds then. A file that had to be moved aside is written from @p memory, when given, which has the
          * changes already: every change can be made again.
          */
-        std::expected<ArtInboxState, String> WriteMarks(const Path& appRoot, Vector<ArtInboxStateChange>& changes, const ArtInboxState* memory, String& notice) {
-            const auto lock = EditorFileLock::Acquire(ArtInboxState::LockFileOf(appRoot));
+        std::expected<ArtInboxState, String> WriteMarks(const Path& appRoot, Vector<ArtInboxStateChange>& changes, const ArtInboxState* memory, String& notice,
+                                                        uint32_t lockWaitMs = kEditorFileLockWaitMs) {
+            const auto lock = EditorFileLock::Acquire(ArtInboxState::LockFileOf(appRoot), lockWaitMs);
             if (!lock) {
                 return std::unexpected(lock.error());
             }
@@ -461,14 +462,14 @@ namespace BECore {
         } else if (_retry.IsDue(now)) {
             for (auto left = _unkept.begin(); left != _unkept.end();) {
                 String notice;
-                if (WriteMarks(Path(StringView(left->first)), left->second, nullptr, notice)) {
+                if (WriteMarks(Path(StringView(left->first)), left->second, nullptr, notice, kEditorFileLockRetryWaitMs)) {
                     left = _unkept.erase(left);
                 } else {
                     ++left;
                 }
             }
             if (!_pending.empty()) {
-                (void)Flush();
+                (void)Flush(kEditorFileLockRetryWaitMs);
             } else if (_unread) {
                 Read();
             }
@@ -498,7 +499,7 @@ namespace BECore {
         return Flush();
     }
 
-    std::expected<void, String> ArtInbox::Flush() {
+    std::expected<void, String> ArtInbox::Flush(uint32_t lockWaitMs) {
         // Without a project there is no file
         if (_appRoot.empty() || _pending.empty()) {
             _pending.clear();
@@ -506,7 +507,7 @@ namespace BECore {
         }
         String notice;
         // A memory that never read the file is no whole state of it
-        auto written = WriteMarks(Path(StringView(_appRoot)), _pending, _unread ? nullptr : &_state, notice);
+        auto written = WriteMarks(Path(StringView(_appRoot)), _pending, _unread ? nullptr : &_state, notice, lockWaitMs);
         if (!written) {
             return std::unexpected(Trouble(StringView(written.error())));
         }

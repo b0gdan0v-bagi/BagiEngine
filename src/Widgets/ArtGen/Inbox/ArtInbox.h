@@ -4,6 +4,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <Widgets/ArtGen/Inbox/ArtInboxState.h>
+#include <Widgets/EditorLayout/EditorFileLock.h>
 #include <Widgets/EditorLayout/UserFile.h>
 #include <cstddef>
 #include <cstdint>
@@ -140,7 +141,7 @@ namespace BECore {
         /// Makes @p change in memory and writes it
         std::expected<void, String> Make(ArtInboxStateChange change);
         /// Writes what is not written onto the file as it is now
-        std::expected<void, String> Flush();
+        std::expected<void, String> Flush(uint32_t lockWaitMs = kEditorFileLockWaitMs);
         /// The order of a choice that can be made of it
         [[nodiscard]] std::expected<const ArtInboxOrder*, String> FindToChoose(StringView id, Optional<int64_t> seed, ArtInboxChoice choice) const;
         /// Notes why `inbox.json` cannot be used now and gives the sentence of it

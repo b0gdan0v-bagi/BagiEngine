@@ -62,11 +62,11 @@ namespace BECore {
         return state;
     }
 
-    bool ExportUploadChoice::Write(bool upload, UserFileRetry::Clock::time_point now) {
+    bool ExportUploadChoice::Write(bool upload, UserFileRetry::Clock::time_point now, uint32_t lockWaitMs) {
         _tried = upload;
         JsonMemberMap content = _extra;
         SetUpload(content, upload);
-        if (const auto written = _shared.Write(_file, content, BuildOwn(upload), {}); !written) {
+        if (const auto written = _shared.Write(_file, content, BuildOwn(upload), {}, nullptr, lockWaitMs); !written) {
             if (!_retry.IsPending()) {
                 LOG_WARNING("Export: the choice to upload is not kept: {}", written.error());
             }
@@ -87,7 +87,7 @@ namespace BECore {
             _retry.Fail(PathFilename(_file.View()), now);
             return upload;
         }
-        if (upload != _stored && !Write(upload, now)) {
+        if (upload != _stored && !Write(upload, now, kEditorFileLockRetryWaitMs)) {
             return upload;
         }
         if (_unread) {

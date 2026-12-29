@@ -40,8 +40,8 @@ namespace BECore {
             return TerminalRestoredChat{static_cast<TerminalChatId>(*id), *kind, CleanTerminalChatTitle(*title), knownSlot ? static_cast<uint32_t>(slot) : 1};
         }
 
-        std::expected<EditorFileLock, String> LockSettings(const Path& file) {
-            return EditorFileLock::Acquire(Path(Format("{}{}", file.View(), kLockSuffix)));
+        std::expected<EditorFileLock, String> LockSettings(const Path& file, uint32_t waitMs = kEditorFileLockWaitMs) {
+            return EditorFileLock::Acquire(Path(Format("{}{}", file.View(), kLockSuffix)), waitMs);
         }
 
         size_t CountOfSlot(const Vector<TerminalRestoredChat>& chats, uint32_t slot) {
@@ -180,11 +180,11 @@ namespace BECore {
         return settings;
     }
 
-    std::expected<void, String> TerminalChatStore::Write(const TerminalChatsSnapshot& snapshot, Optional<TerminalLauncherKind> picked) {
+    std::expected<void, String> TerminalChatStore::Write(const TerminalChatsSnapshot& snapshot, Optional<TerminalLauncherKind> picked, uint32_t lockWaitMs) {
         if (_file.Empty()) {
             return {};
         }
-        const std::expected<EditorFileLock, String> lock = LockSettings(_file);
+        const std::expected<EditorFileLock, String> lock = LockSettings(_file, lockWaitMs);
         if (!lock) {
             return std::unexpected(lock.error());
         }

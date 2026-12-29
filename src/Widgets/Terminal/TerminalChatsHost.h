@@ -44,8 +44,8 @@ namespace BECore {
         }
 
         /// Writes the list and the last choice. A refused write, or a file `Open` could not read, is tried again by `Update` until it succeeds
-        /// (`UserFileRetry`)
-        void Persist(UserFileRetry::Clock::time_point now = UserFileRetry::Clock::now());
+        /// (`UserFileRetry`). @p lockWaitMs: how long another editor's hold of the file is waited out (`EditorFileLock`)
+        void Persist(UserFileRetry::Clock::time_point now = UserFileRetry::Clock::now(), uint32_t lockWaitMs = kEditorFileLockWaitMs);
 
         /// Updates the chats and writes the file when the list changed or the next try is due
         void Update(UserFileRetry::Clock::time_point now = UserFileRetry::Clock::now());

@@ -26,7 +26,7 @@ namespace BECore {
 
     private:
         UserFileState Read();
-        bool Write(bool upload, UserFileRetry::Clock::time_point now);
+        bool Write(bool upload, UserFileRetry::Clock::time_point now, uint32_t lockWaitMs = kEditorFileLockWaitMs);
         /// The pending work; returns what the box shows
         bool Retry(bool upload, UserFileRetry::Clock::time_point now);
         [[nodiscard]] static JsonMemberMap BuildOwn(bool upload);

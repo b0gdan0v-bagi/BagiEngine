@@ -32,9 +32,9 @@ namespace BECore {
         }
     }
 
-    void TerminalChatsHost::Persist(UserFileRetry::Clock::time_point now) {
+    void TerminalChatsHost::Persist(UserFileRetry::Clock::time_point now, uint32_t lockWaitMs) {
         _savedVersion = _chats.GetVersion();
-        if (const auto written = _store.Write(_chats.Snapshot(), _pickedLauncher); written) {
+        if (const auto written = _store.Write(_chats.Snapshot(), _pickedLauncher, lockWaitMs); written) {
             _pickedLauncher.reset();
             _retry.Succeed();
         } else {
@@ -48,7 +48,8 @@ namespace BECore {
     void TerminalChatsHost::Update(UserFileRetry::Clock::time_point now) {
         _chats.Update();
         if (_chats.GetVersion() != _savedVersion || _retry.IsDue(now)) {
-            Persist(now);
+            // While a try is pending the next one comes by itself, so no frame waits for the file
+            Persist(now, _retry.IsPending() ? kEditorFileLockRetryWaitMs : kEditorFileLockWaitMs);
         }
         _retry.Update();
     }

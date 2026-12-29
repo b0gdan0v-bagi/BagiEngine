@@ -59,7 +59,8 @@ namespace BECore {
      * @brief When the owner of user files tries again what it could not read or write, and what the person is told of it
      *
      * A trouble starts at a try that fails and ends at Succeed. The person gets one toast for it, however many tries fail. The owner makes the tries
-     * itself, at the time points it passes in, and calls Update in every frame it lives.
+     * itself, at the time points it passes in, and calls Update in every frame it lives. Such a try asks for a file's lock with
+     * kEditorFileLockRetryWaitMs.
      */
     class UserFileRetry {
     public:

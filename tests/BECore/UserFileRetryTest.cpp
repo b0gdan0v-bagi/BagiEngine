@@ -6,6 +6,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
+#include <Widgets/EditorLayout/EditorFileLock.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/PanelShell/PanelShellModel.h>
 #include <Widgets/Export/Upload/ExportUploadChoice.h>
@@ -136,6 +137,33 @@ namespace BECore::Tests {
         const String written = ReadFile(file);
         EXPECT_TRUE(Contains(written, "\"fontScale\": 1.5")) << written.c_str();
         EXPECT_TRUE(Contains(written, "\"viewportGrid\": true")) << written.c_str();
+    }
+
+    // A retry runs on the main thread of a frame: it must not sit out a holder of the lock, nor be due again at once
+    TEST_F(UserFileRetryTest, ARetryOverAHeldLockDoesNotWaitForItAndIsNotDueRightAfter) {
+        const Path file = PathOf(kPreferencesFileName);
+        WriteFile(file, "{}");
+        EditorSettings settings(_folder.Root());
+        settings.Load(Try(0));
+        auto lock = EditorFileLock::Acquire(Path(Format("{}.lock", file.View())), kEditorFileLockRetryWaitMs);
+        ASSERT_TRUE(lock.has_value()) << lock.error().c_str();
+        Optional<EditorFileLock> held(std::move(*lock));
+        EditorPreferences preferences = settings.GetPreferences();
+        preferences.fontScale = 1.5f;
+        settings.SetPreferences(preferences);
+        EXPECT_FALSE(settings.SavePreferences(Try(0), kEditorFileLockRetryWaitMs));
+
+        const Clock::time_point before = Clock::now();
+        static_cast<void>(settings.Retry(Try(1)));
+        // A lower bound of what a try that waits takes, not a speed limit: one that does not wait is nowhere near it
+        EXPECT_LT(Clock::now() - before, std::chrono::milliseconds(kEditorFileLockWaitMs));
+        held.reset();
+
+        static_cast<void>(settings.Retry(Try(1) + std::chrono::milliseconds(1)));
+        EXPECT_EQ(ReadFile(file), "{}") << "the failed try is waited out";
+        static_cast<void>(settings.Retry(Try(2)));
+        const String written = ReadFile(file);
+        EXPECT_TRUE(Contains(written, "\"fontScale\": 1.5")) << written.c_str();
     }
 
     TEST_F(UserFileRetryTest, ATroubleGivesOneToastHoweverManyTriesFail) {

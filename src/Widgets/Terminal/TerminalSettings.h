@@ -63,8 +63,9 @@ namespace BECore {
 
         /// Under `<file>.lock`, on the file as it is then: the entries of the slots not held stay, and @p snapshot, under this editor's own slot,
         /// replaces those of the held ones. The chats of the held slots that `Open` did not give stay, under another id where theirs is taken.
-        /// @p picked is the launcher chosen here since the last write, none keeps the file's. Refused while the file cannot be read. Nothing with no file
-        [[nodiscard]] std::expected<void, String> Write(const TerminalChatsSnapshot& snapshot, Optional<TerminalLauncherKind> picked);
+        /// @p picked is the launcher chosen here since the last write, none keeps the file's. Refused while the file cannot be read. Nothing with no file.
+        /// @p lockWaitMs is the wait for that lock
+        [[nodiscard]] std::expected<void, String> Write(const TerminalChatsSnapshot& snapshot, Optional<TerminalLauncherKind> picked, uint32_t lockWaitMs = kEditorFileLockWaitMs);
 
     private:
         struct Slot {

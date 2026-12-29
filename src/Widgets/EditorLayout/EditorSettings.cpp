@@ -600,14 +600,14 @@ namespace BECore {
         return state;
     }
 
-    bool EditorSettings::Save(StoredFile& file, const JsonMemberMap& content, Span<const EditorMergeRule> rules, UserFileRetry::Clock::time_point now) {
+    bool EditorSettings::Save(StoredFile& file, const JsonMemberMap& content, Span<const EditorMergeRule> rules, UserFileRetry::Clock::time_point now, uint32_t lockWaitMs) {
         _lastSaveError.clear();
         if (_directory.Empty()) {
             _lastSaveError = "There is no folder for the editor settings";
             return false;
         }
 
-        const std::expected<void, String> written = file.shared.Write(_directory / file.name, content, content, rules);
+        const std::expected<void, String> written = file.shared.Write(_directory / file.name, content, content, rules, nullptr, lockWaitMs);
         if (!written) {
             _lastSaveError = written.error();
             // The retries would fill the log with the same line
@@ -623,12 +623,12 @@ namespace BECore {
         return true;
     }
 
-    bool EditorSettings::SavePreferences(UserFileRetry::Clock::time_point now) {
-        return Save(_preferencesFile, BuildPreferences(), {kPreferenceRules.data(), kPreferenceRules.size()}, now);
+    bool EditorSettings::SavePreferences(UserFileRetry::Clock::time_point now, uint32_t lockWaitMs) {
+        return Save(_preferencesFile, BuildPreferences(), {kPreferenceRules.data(), kPreferenceRules.size()}, now, lockWaitMs);
     }
 
-    bool EditorSettings::SaveHotkeys(UserFileRetry::Clock::time_point now) {
-        return Save(_hotkeysFile, BuildHotkeys(), {kHotkeyRules.data(), kHotkeyRules.size()}, now);
+    bool EditorSettings::SaveHotkeys(UserFileRetry::Clock::time_point now, uint32_t lockWaitMs) {
+        return Save(_hotkeysFile, BuildHotkeys(), {kHotkeyRules.data(), kHotkeyRules.size()}, now, lockWaitMs);
     }
 
     bool EditorSettings::Retry(UserFileRetry::Clock::time_point now) {
@@ -653,7 +653,7 @@ namespace BECore {
         }
         const bool preferences = &file == &_preferencesFile;
         // A file nothing was changed for here is not rewritten
-        if (file.shared.IsChanged(Build(file)) && !(preferences ? SavePreferences(now) : SaveHotkeys(now))) {
+        if (file.shared.IsChanged(Build(file)) && !(preferences ? SavePreferences(now, kEditorFileLockRetryWaitMs) : SaveHotkeys(now, kEditorFileLockRetryWaitMs))) {
             return false;
         }
         file.refused = false;

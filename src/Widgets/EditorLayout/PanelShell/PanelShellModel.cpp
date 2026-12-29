@@ -324,7 +324,7 @@ namespace BECore {
         }
     }
 
-    bool PanelShellModel::Save(UserFileRetry::Clock::time_point now) {
+    bool PanelShellModel::Save(UserFileRetry::Clock::time_point now, uint32_t lockWaitMs) {
         if (_directory.Empty()) {
             return false;
         }
@@ -332,7 +332,7 @@ namespace BECore {
         _changed = false;
         const Span<const EditorMergeRule> rules =
             _unread ? Span<const EditorMergeRule>(kUnreadMergeRules.data(), kUnreadMergeRules.size()) : Span<const EditorMergeRule>(kMergeRules.data(), kMergeRules.size());
-        const std::expected<void, String> written = _file.Write(_directory / kPanelsFileName, BuildContent(false), BuildContent(true), rules, &_copyDue);
+        const std::expected<void, String> written = _file.Write(_directory / kPanelsFileName, BuildContent(false), BuildContent(true), rules, &_copyDue, lockWaitMs);
         if (!written) {
             if (!_refused) {
                 LOG_ERROR("Editor settings: {}", written.error());
@@ -368,7 +368,7 @@ namespace BECore {
             return false;
         }
         // A file nothing was changed for here is not rewritten
-        if (_file.IsChanged(BuildContent(true)) && !Save(now)) {
+        if (_file.IsChanged(BuildContent(true)) && !Save(now, kEditorFileLockRetryWaitMs)) {
             return false;
         }
         _refused = false;

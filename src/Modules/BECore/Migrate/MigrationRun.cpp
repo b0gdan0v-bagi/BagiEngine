@@ -215,14 +215,17 @@ namespace BECore::Migrate {
             return WriteFileAtomically((folder / kMigrationBackupMarker).View(), StringView("A migration keeps originals here; a later run does not enter this folder.\n"));
         }
 
-        /// The names in @p folder, sorted. A symbolic link to a folder is left out: it is not entered
+        /**
+         * The names in @p folder, sorted. A symbolic link to a folder is left out: it is not entered. `FileKind::Other` counts as a file: it is
+         * also an offline file of Windows and an entry nothing can be told of, which the read then takes or refuses.
+         */
         std::expected<void, String> ListFolder(const Path& folder, Vector<String>& files, Vector<String>& folders) {
             files.clear();
             folders.clear();
             auto listed = WalkDirectory(folder.View(), WalkMode::Folder, [&folder, &files, &folders](StringView name, FileKind kind) {
-                if (kind == FileKind::File) {
+                if (kind != FileKind::Directory) {
                     files.emplace_back(name);
-                } else if (kind == FileKind::Directory && !IsSymbolicLink((folder / name).View())) {
+                } else if (!IsSymbolicLink((folder / name).View())) {
                     folders.emplace_back(name);
                 }
                 return true;

@@ -119,8 +119,9 @@ namespace BECore {
         /// Reads both files (see above)
         void Load(UserFileRetry::Clock::time_point now = UserFileRetry::Clock::now());
 
-        bool SavePreferences(UserFileRetry::Clock::time_point now = UserFileRetry::Clock::now());
-        bool SaveHotkeys(UserFileRetry::Clock::time_point now = UserFileRetry::Clock::now());
+        /// @p lockWaitMs: how long another editor's hold of the file is waited out (`EditorFileLock`)
+        bool SavePreferences(UserFileRetry::Clock::time_point now = UserFileRetry::Clock::now(), uint32_t lockWaitMs = kEditorFileLockWaitMs);
+        bool SaveHotkeys(UserFileRetry::Clock::time_point now = UserFileRetry::Clock::now(), uint32_t lockWaitMs = kEditorFileLockWaitMs);
 
         /// Call every frame: tries again what is pending once due (see above) and tells the person of it once. True when a file not read before was read
         /// into this instance now, so whoever shows the values takes them again
@@ -172,7 +173,7 @@ namespace BECore {
         [[nodiscard]] JsonMemberMap BuildPreferences() const;
         [[nodiscard]] JsonMemberMap BuildHotkeys() const;
         [[nodiscard]] JsonMemberMap Build(const StoredFile& file) const;
-        bool Save(StoredFile& file, const JsonMemberMap& content, Span<const EditorMergeRule> rules, UserFileRetry::Clock::time_point now);
+        bool Save(StoredFile& file, const JsonMemberMap& content, Span<const EditorMergeRule> rules, UserFileRetry::Clock::time_point now, uint32_t lockWaitMs);
         /// The pending work of one file; true when it was read into this instance
         bool RetryFile(StoredFile& file, UserFileRetry::Clock::time_point now);
         /// Ends the trouble once neither file has anything pending

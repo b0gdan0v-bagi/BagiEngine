@@ -69,8 +69,9 @@ namespace BECore {
             return _startDue;
         }
 
-        /// False when nothing was written: no folder, or a failed write (logged), which Retry tries again
-        bool Save(UserFileRetry::Clock::time_point now = UserFileRetry::Clock::now());
+        /// False when nothing was written: no folder, or a failed write (logged), which Retry tries again. @p lockWaitMs: how long another editor's hold
+        /// of the file is waited out (`EditorFileLock`)
+        bool Save(UserFileRetry::Clock::time_point now = UserFileRetry::Clock::now(), uint32_t lockWaitMs = kEditorFileLockWaitMs);
 
         /// Call every frame: tries again what is pending once due and tells the person of it once. True when a file Load could not read was taken now,
         /// which the next Note follows (FollowStored)

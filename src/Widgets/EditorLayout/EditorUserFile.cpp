@@ -244,8 +244,9 @@ namespace BECore {
         return FormatBaseText(own) != _base;
     }
 
-    std::expected<void, String> EditorSharedFile::Write(const Path& path, const JsonMemberMap& content, const JsonMemberMap& own, Span<const EditorMergeRule> rules, bool* copyDue) {
-        const std::expected<EditorFileLock, String> lock = EditorFileLock::Acquire(Path(Format("{}{}", path.View(), kLockFileSuffix)));
+    std::expected<void, String> EditorSharedFile::Write(const Path& path, const JsonMemberMap& content, const JsonMemberMap& own, Span<const EditorMergeRule> rules, bool* copyDue,
+                                                        uint32_t lockWaitMs) {
+        const std::expected<EditorFileLock, String> lock = EditorFileLock::Acquire(Path(Format("{}{}", path.View(), kLockFileSuffix)), lockWaitMs);
         if (!lock) {
             return std::unexpected(Format("'{}' is not saved: {}", path.View(), lock.error()));
         }

@@ -1,3 +1,4 @@
+#include <BECore/File/File.h>
 #include <BECore/Migrate/MigrationRegistry.h>
 #include <BECore/Migrate/MigrationRun.h>
 #include <BECore/Migrate/XmlTextDocument.h>
@@ -177,6 +178,30 @@ namespace BECore::Tests {
         ExpectContentAndManifestOld();
         ExpectARunFinishes();
     }
+
+#if defined(_WIN32)
+    // A cloud placeholder carries this attribute, and the folder listing calls such a file neither a file nor a folder
+    TEST_F(MigrationInterruptTest, AFileMarkedOfflineIsReadLikeAnyOther) {
+        for (const StringView relative : {StringView("config/Panel.xml"), StringView("project.xml")}) {
+            MarkFileOffline(_root / relative);
+            const Optional<FileInfo> info = GetFileInfo((_root / relative).View());
+            ASSERT_TRUE(info && info->kind == FileKind::Other);
+        }
+        LockedFile panel(_root / "config/Panel.xml");
+
+        const MigrationRunReport held = Run({.check = true});
+
+        EXPECT_EQ(held.exitCode, Migrate::kMigrationExitError);
+        EXPECT_EQ(CountOf(held.errors, "config/Panel.xml: cannot be read"), 1u) << held.errors.c_str();
+        panel.Unlock();
+
+        const MigrationRunReport checked = Run({.check = true});
+
+        EXPECT_NE(checked.output.find("config/Panel.xml: needs migration"), String::npos) << checked.output.c_str();
+        EXPECT_NE(checked.output.find("project.xml: needs migration"), String::npos) << checked.output.c_str();
+        ExpectARunFinishes();
+    }
+#endif
 
     TEST_F(MigrationInterruptTest, ADocumentThatCannotBeWrittenLeavesEveryContentFile) {
         LockedFile temp(TempOf("config/Panel.xml"));
