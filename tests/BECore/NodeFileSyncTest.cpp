@@ -221,6 +221,30 @@ namespace BECore::Tests {
                 WriteNodeFile("Late", "", R"(<component type="TransformComponent"/>)" + String(kRect), "");
             }
 
+            /// Makes the Panel file nest a reference to nodes/Gone, with @p x as its own position
+            void WritePanelWithGone(float x) const {
+                WriteNodeFile("Panel", "", Format(R"(<component type="TransformComponent" x="{}"/>)", x), Format("{}{}", kPanelChildren, R"(<node ref="nodes/Gone"/>)"));
+            }
+
+            void WriteGone(float x) const {
+                WriteNodeFile("Gone", "", Format(R"(<component type="TransformComponent" x="{}"/>)", x), "");
+            }
+
+            /// The scene was built while nodes/Gone was missing. Use through ASSERT_NO_FATAL_FAILURE
+            void LoadSceneWithoutGone() {
+                WritePanelWithGone(0.0f);
+                _sync.Apply();
+                ASSERT_NO_FATAL_FAILURE(LoadScene());
+                ASSERT_FALSE(Has("Gone"));
+            }
+
+            /// A save is refused, or the scene has the node: it never writes the node as one the user removed
+            void ExpectGoneIsNotSavedAsRemoved() {
+                XmlDocument document;
+                EXPECT_TRUE(!TryWrite(document) || Has("Gone"));
+                EXPECT_EQ(XmlFieldDiff::CompactText(document.GetRoot().GetPugiNode()).find("children[Gone]"), String::npos);
+            }
+
             /// The reference of the top level node @p name in the scene document a save writes now
             pugi::xml_node SavedReference(XmlDocument& document, const char* name) {
                 EXPECT_TRUE(document.LoadFromString(Written()));
@@ -717,6 +741,39 @@ namespace BECore::Tests {
 
             XmlDocument document;
             EXPECT_FALSE(TryWrite(document));
+        }
+
+        TEST_F(NodeFileSyncTest, AFileThatAppearedIsNotSavedAsRemovedOnceAnotherChangeIsTakenIn) {
+            ASSERT_NO_FATAL_FAILURE(LoadSceneWithoutGone());
+            WriteGone(0.0f);
+            XmlDocument document;
+            EXPECT_FALSE(TryWrite(document));
+
+            WritePanelWithGone(kNewX);
+            _sync.Apply();
+
+            ExpectGoneIsNotSavedAsRemoved();
+        }
+
+        TEST_F(NodeFileSyncTest, AFileThatAppearedTogetherWithAnotherChangeIsNotSavedAsRemoved) {
+            ASSERT_NO_FATAL_FAILURE(LoadSceneWithoutGone());
+            WriteGone(0.0f);
+            WritePanelWithGone(kNewX);
+            _sync.Apply();
+
+            ExpectGoneIsNotSavedAsRemoved();
+        }
+
+        TEST_F(NodeFileSyncTest, AFileThatAppearedAndChangedAgainIsNotSavedAsRemoved) {
+            ASSERT_NO_FATAL_FAILURE(LoadSceneWithoutGone());
+            WriteGone(0.0f);
+            XmlDocument document;
+            EXPECT_FALSE(TryWrite(document));
+
+            WriteGone(kNewX);
+            _sync.Apply();
+
+            ExpectGoneIsNotSavedAsRemoved();
         }
 
         TEST_F(NodeFileSyncTest, ASaveBeforeAndAfterTheApplyWritesTheSameScene) {

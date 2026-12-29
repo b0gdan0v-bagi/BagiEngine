@@ -14,6 +14,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/SceneNodeInstance.h>
+#include <BECore/Scene/SceneUnloadedReferences.h>
 #include <BECore/Time/FrameDemand.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
@@ -236,7 +237,8 @@ namespace BECore {
          * @brief Gives @p scene the references it is built without once the instances @p taken hold what the new files give
          *
          * @p lacked is added. A record of a node file goes when one of @p taken reads that file and no other instance does: one that keeps
-         * its values, or is left to its maker, may lack it still. What the text of the scene writes stays.
+         * its values, or is left to its maker, may lack it still. So does one of @p taken when the reference loads through @p before already (a
+         * file that never loaded has no image): its difference then said the node was removed. What the text of the scene writes stays.
          */
         void FollowUnloaded(Scene& scene, Span<const IntrusivePtr<SceneNode>> taken, Vector<UnloadedReference> lacked, NodeFileLoaderRef before, NodeFileLoaderRef after) {
             Vector<PoolString> read;
@@ -247,7 +249,8 @@ namespace BECore {
             CollectRefsOutside(scene.GetRootNode(), taken, false, others);
             Vector<UnloadedReference> records(scene.GetUnloadedReferences().begin(), scene.GetUnloadedReferences().end());
             eastl::erase_if(records, [&](const UnloadedReference& held) {
-                return !held.inText && !held.chain.empty() && AnyReads(read, held.chain.back(), before, after) && !AnyReads(others, held.chain.back(), before, after);
+                return !held.inText && !held.chain.empty() && AnyReads(read, held.chain.back(), before, after) && !AnyReads(others, held.chain.back(), before, after) &&
+                       FindReferenceThatLoadsNow({&held, 1}, before) == nullptr;
             });
             scene.SetUnloadedReferences(eastl::move(records));
             scene.AddUnloadedReferences(eastl::move(lacked));
