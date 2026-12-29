@@ -3,6 +3,7 @@
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/StringXmlWriter.h>
 #include <BECore/Format/Format.h>
+#include <BECore/RefCounted/New.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
