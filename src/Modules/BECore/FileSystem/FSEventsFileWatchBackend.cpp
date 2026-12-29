@@ -25,16 +25,24 @@ namespace BECore {
 
         void DoNothing(void* /*context*/) {}
 
+        /// Ends the walks of a removed directory. A walk posts under the lock, so once `revoked` is set no post of it is on its way or to come
+        struct WalkPermit : RefCountedAtomic {
+            Mutex mutex{BE_LOCK_SITE("File watch walk")};
+            bool revoked = false;
+        };
+
         /// A watched directory in the two forms it has: the one the facade gave and the one FSEvents reports
         struct Watch {
             Path reported;
             Path real;
             bool recursive = false;
+            IntrusivePtr<WalkPermit> permit;
         };
 
         /// What a stream callback reads. Immutable once its stream exists, so the dispatch queue and the main thread share nothing mutable
         struct Snapshot {
             IFileWatchSink* sink = nullptr;
+            dispatch_queue_t walkQueue = nullptr;
             Vector<Watch> watches;
         };
 
@@ -43,22 +51,46 @@ namespace BECore {
             UniquePtr<Snapshot> snapshot;
         };
 
-        /// Posts every file below @p realDir (a folder of @p watch) in the form the facade added, as many as the watch reaches
-        void PostSubtree(IFileWatchSink& sink, const Watch& watch, const Path& realDir) {
-            if (!watch.recursive && realDir != watch.real) {
-                return;
-            }
+        /// A folder to post file by file. It holds all it reads, so a rebuild of the stream does not lose it
+        struct Walk {
+            IFileWatchSink* sink = nullptr;
+            Watch watch;
+            Path realDir;
+        };
+
+        /// Posts every file below the folder of a walk in the form the facade added, as many as the watch reaches. On the walk queue
+        void RunWalk(void* context) {
+            const UniquePtr<Walk> walk(static_cast<Walk*>(context));
+            const Watch& watch = walk->watch;
             // What lies below the watched directory, to be appended to the form the facade added
-            const Path below = realDir.Relative(watch.real);
+            const Path below = walk->realDir.Relative(watch.real);
             const Path top = below.Empty() ? watch.reported : watch.reported / below;
-            static_cast<void>(WalkDirectory(realDir.View(), watch.recursive ? WalkMode::Tree : WalkMode::Folder, [&](StringView relative, FileKind /*kind*/) {
-                sink.Post((top / relative).LexicallyNormal());
+            static_cast<void>(WalkDirectory(walk->realDir.View(), watch.recursive ? WalkMode::Tree : WalkMode::Folder, [&](StringView relative, FileKind /*kind*/) {
+                const Path posted = (top / relative).LexicallyNormal();
+                LockGuard lock(watch.permit->mutex);
+                if (watch.permit->revoked) {
+                    return false;
+                }
+                walk->sink->Post(posted);
                 return true;
             }));
         }
 
+        /// A walk takes as long as its tree, and adding or removing a watch waits for the stream's queue: so it goes to a queue of its own
+        void QueueWalk(const Snapshot& snapshot, const Watch& watch, const Path& realDir) {
+            if (!watch.recursive && realDir != watch.real) {
+                return;
+            }
+            UniquePtr<Walk> walk = MakeUnique<Walk>();
+            walk->sink = snapshot.sink;
+            walk->watch = watch;
+            walk->realDir = realDir;
+            dispatch_async_f(snapshot.walkQueue, walk.release(), &RunWalk);
+        }
+
         /**
-         * One FSEventStream for the whole set of watched directories, delivered on a serial dispatch queue of the system: no thread of ours.
+         * One FSEventStream for the whole set of watched directories, delivered on a serial dispatch queue of the system: no thread of ours. A
+         * second such queue walks the folders that have to be posted file by file.
          * The stream is rebuilt when the set changes. FSEvents always watches the subtree, so a non-recursive directory filters the deeper paths out.
          *
          * fseventsd may drop events without a word when the machine makes many file events; nothing here polls for them (a poll would stat every
@@ -80,6 +112,7 @@ namespace BECore {
                 if (known == nullptr) {
                     known = &_watches.emplace_back();
                     known->reported = realPath;
+                    known->permit = New<WalkPermit>();
                 }
                 // FSEvents names a file by its real path (/private/var for /var), so what it says is matched against the real form of the directory
                 // and told to the facade in the form it was given
@@ -92,6 +125,7 @@ namespace BECore {
             void RemoveDirectory(const Path& realPath) override {
                 for (size_t i = 0; i < _watches.size(); ++i) {
                     if (_watches[i].reported == realPath) {
+                        Revoke(_watches[i]);
                         _watches.erase(_watches.begin() + static_cast<ptrdiff_t>(i));
                         Rebuild();
                         return;
@@ -111,8 +145,17 @@ namespace BECore {
             }
 
             void Shutdown() override {
+                for (const Watch& watch : _watches) {
+                    Revoke(watch);
+                }
                 _watches.clear();
                 Rebuild();
+                // The stream is gone, so nothing queues a walk any more; a call on the serial queue returns after the ones queued have ended
+                if (_walkQueue != nullptr) {
+                    dispatch_sync_f(_walkQueue, nullptr, &DoNothing);
+                    dispatch_release(_walkQueue);
+                    _walkQueue = nullptr;
+                }
                 if (_queue != nullptr) {
                     dispatch_release(_queue);
                     _queue = nullptr;
@@ -120,6 +163,11 @@ namespace BECore {
             }
 
         private:
+            static void Revoke(const Watch& watch) {
+                LockGuard lock(watch.permit->mutex);
+                watch.permit->revoked = true;
+            }
+
             void Rebuild() {
                 Stream next;
                 if (!_watches.empty()) {
@@ -173,7 +221,9 @@ namespace BECore {
 
                 if (_queue == nullptr) {
                     _queue = dispatch_queue_create("BagiEngine.FileWatch", DISPATCH_QUEUE_SERIAL);
+                    _walkQueue = dispatch_queue_create("BagiEngine.FileWatchWalk", DISPATCH_QUEUE_SERIAL);
                 }
+                stream.snapshot->walkQueue = _walkQueue;
                 FSEventStreamSetDispatchQueue(stream.ref, _queue);
                 if (!FSEventStreamStart(stream.ref)) {
                     LogFailureOnce("File watch: FSEventStreamStart failed");
@@ -210,7 +260,7 @@ namespace BECore {
                         if (lostEvents) {
                             // The events of this subtree are gone: everything in it may have changed. It may be named by a folder above the watched one
                             if (const Path lost = FindLostSubtree(watch.real, path); !lost.Empty()) {
-                                PostSubtree(*snapshot.sink, watch, lost);
+                                QueueWalk(snapshot, watch, lost);
                             }
                             continue;
                         }
@@ -229,7 +279,7 @@ namespace BECore {
                         // A folder moved or renamed in is one event whatever it holds; the old name of a rename is no folder any more
                         const bool folderAppeared = (flags[i] & kFSEventStreamEventFlagItemIsDir) != 0 && (flags[i] & kAppearedFlags) != 0;
                         if (watch.recursive && folderAppeared && IsDirectory(path) && !IsReachedByLink(watch.real, path)) {
-                            PostSubtree(*snapshot.sink, watch, path);
+                            QueueWalk(snapshot, watch, path);
                         }
                     }
                 }
@@ -242,6 +292,7 @@ namespace BECore {
             Vector<Watch> _watches;
             Stream _stream;
             dispatch_queue_t _queue = nullptr;
+            dispatch_queue_t _walkQueue = nullptr;
         };
 
     }  // namespace
