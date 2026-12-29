@@ -1,5 +1,6 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Text/Font.h>
 #include <BECore/Text/FontCheck.h>
 #include <Common/DamagedFont.h>
 #include <Common/EngineEnvironment.h>
@@ -7,8 +8,11 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Fuzz/FuzzFontSeeds.h>
+#include <Fuzz/FuzzSeeds.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiFonts.h>
+#include <Widgets/ImGuiStbTrueType.h>
 #include <cmath>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -66,8 +70,38 @@ namespace BECore::Tests {
                 SetActiveImGuiFonts({});
             }
 
+            /// The seed font as the mono font of the editor, read by the loader from a project of its own, as a project's font reaches ImGui
+            ImFont* LoadProjectFont(Fuzz::FuzzBytes bytes) {
+                EXPECT_TRUE(CheckFontData(Span<uint8_t>(bytes.data(), bytes.size())).has_value()) << "the case is about a file that the check accepts";
+                const TestTempFolder project("imguifonts_seed");
+                WriteFile(project.Root() / kSeedPath, StringView(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+                FileSystem files;
+                files.AddContentRoot(Path(BagiContentRoots::kEngine));
+                files.AddContentRoot(project.Root());
+                files.Initialize();
+                ImGuiFontPaths paths;
+                paths.mono = kSeedPath;
+                return LoadImGuiFonts(ImGui::GetIO(), buffers, files, paths).mono;
+            }
+
+            /// Adds @p bytes, which the atlas reads until the context goes, as a font of its own
+            ImFont* AddFont(Fuzz::FuzzBytes& bytes) {
+                ImFontConfig config;
+                config.FontDataOwnedByAtlas = false;
+                return ImGui::GetIO().Fonts->AddFontFromMemoryTTF(bytes.data(), static_cast<int>(bytes.size()), kMonoFontSize, &config);
+            }
+
             ImGuiFontBuffers buffers;
+
+        private:
+            static constexpr const char* kSeedPath = "assets/fonts/seed.ttf";
         };
+
+        /// The glyph of @p codepoint at the size of the mono font, null when the font has none
+        const ImFontGlyph* BakeGlyph(ImFont& font, ImWchar codepoint) {
+            ImFontBaked* const baked = font.GetFontBaked(kMonoFontSize);
+            return baked != nullptr ? baked->FindGlyphNoFallback(codepoint) : nullptr;
+        }
 
     }  // namespace
 
@@ -263,6 +297,137 @@ namespace BECore::Tests {
         for (const char* path : FontPaths()) {
             EXPECT_EQ(log.Count(LogLevel::Error, {"ImGuiFonts", FileName(path)}), 1u) << path;
         }
+    }
+
+    // This is the case that shows imgui_draw.cpp compiles <Widgets/ImGuiStbTrueType.h>: the parser alone answers glyph 2000, and an ImGui update
+    // that drops IMGUI_STB_TRUETYPE_FILENAME makes it red
+    TEST_F(ImGuiFontsTest, ACodeMappedToAGlyphTheFontDoesNotHaveIsNotInTheFont) {
+        Fuzz::FontSeed seed = Fuzz::MakeFontSeed();
+        seed.cmap = Fuzz::MakeSegmentCharacterMap({{'A', 'A', 1}, {'Z', 'Z', 2000}});
+
+        ImFont* const font = LoadProjectFont(seed.Build());
+
+        ASSERT_NE(font, nullptr);
+        EXPECT_TRUE(font->IsGlyphInFont('A'));
+        EXPECT_FALSE(font->IsGlyphInFont('Z'));
+    }
+
+    // The parser asserts on such a part, and ImGui's assert would end a Debug editor
+    TEST_F(ImGuiFontsTest, ACompositePlacedByMatchingPointsIsDrawn) {
+        constexpr size_t kFirstPartFlags = 10;
+        constexpr uint16_t kArgumentsAreWords = 0x0001;  // without the flag that makes the arguments offsets
+        Fuzz::FontSeed seed = Fuzz::MakeFontSeed();
+        const Fuzz::FuzzBytes triangle = Fuzz::MakeSimpleGlyph({{{0, 0}, {300, 700}, {600, 0}}});
+        Fuzz::FuzzBytes composite = Fuzz::MakeCompositeGlyph({{1, 0, 0}});
+        Fuzz::PutFontU16(composite, kFirstPartFlags, kArgumentsAreWords);
+        seed.SetGlyphs({triangle, triangle, Fuzz::FuzzBytes(), composite});
+
+        ImFont* const font = LoadProjectFont(seed.Build());
+
+        ASSERT_NE(font, nullptr);
+        const ImFontGlyph* const glyph = BakeGlyph(*font, 'B');
+        ASSERT_NE(glyph, nullptr);
+        EXPECT_TRUE(glyph->Visible);
+    }
+
+    TEST_F(ImGuiFontsTest, AFontWithNoLineHeightIsDrawnAtABoundedScale) {
+        constexpr size_t kAscender = 4;
+        constexpr size_t kDescender = 6;
+        Fuzz::FontSeed seed = Fuzz::MakeFontSeed();
+        Fuzz::PutFontU16(seed.hhea, kAscender, 300);
+        Fuzz::PutFontU16(seed.hhea, kDescender, 300);
+
+        ImFont* const font = LoadProjectFont(seed.Build());
+
+        ASSERT_NE(font, nullptr);
+        const ImFontGlyph* const glyph = BakeGlyph(*font, 'A');
+        ASSERT_NE(glyph, nullptr);
+        EXPECT_TRUE(std::isfinite(glyph->AdvanceX));
+        EXPECT_TRUE(glyph->Visible);
+        // The header of a seed glyph names a box an em high, an em is twice the size at the floored line height, and rounding adds a pixel a side
+        EXPECT_LE(glyph->Y1 - glyph->Y0, 2.0f * kMonoFontSize + 2.0f);
+        EXPECT_TRUE(std::isfinite(font->GetFontBaked(kMonoFontSize)->Ascent));
+    }
+
+    TEST_F(ImGuiFontsTest, AGlyphWhoseHeaderNamesAHugeOrAnInvertedBoxDrawsNothing) {
+        constexpr size_t kMinX = 2;
+        constexpr size_t kMaxX = 6;
+        Fuzz::FontSeed seed = Fuzz::MakeFontSeed();
+        const Fuzz::FuzzBytes triangle = Fuzz::MakeSimpleGlyph({{{0, 0}, {300, 700}, {600, 0}}});
+        Fuzz::FuzzBytes huge = triangle;
+        Fuzz::PutFontU16(huge, kMaxX, 0x7FFF);
+        Fuzz::FuzzBytes inverted = triangle;
+        Fuzz::PutFontU16(inverted, kMinX, 600);
+        Fuzz::PutFontU16(inverted, kMaxX, 0);
+        seed.SetGlyphs({triangle, huge, Fuzz::FuzzBytes(), inverted});
+
+        ImFont* const font = LoadProjectFont(seed.Build());
+
+        ASSERT_NE(font, nullptr);
+        for (const ImWchar codepoint : {ImWchar{'A'}, ImWchar{'B'}}) {
+            const ImFontGlyph* const glyph = BakeGlyph(*font, codepoint);
+            ASSERT_NE(glyph, nullptr);
+            EXPECT_FALSE(glyph->Visible) << static_cast<char>(codepoint);
+        }
+    }
+
+    TEST_F(ImGuiFontsTest, EverySeedOfTheFontFuzzTargetLoadsAndBakes) {
+        Vector<Fuzz::FuzzSeedFile> seeds;
+        Fuzz::AddFontSeeds(seeds);
+        ASSERT_FALSE(seeds.empty());
+
+        for (Fuzz::FuzzSeedFile& seed : seeds) {
+            SCOPED_TRACE(seed.name.c_str());
+            ASSERT_TRUE(CheckFontData(Span<uint8_t>(seed.bytes.data(), seed.bytes.size())).has_value());
+            ImFont* const font = AddFont(seed.bytes);
+            ASSERT_NE(font, nullptr);
+            for (const ImWchar codepoint : {ImWchar{'A'}, ImWchar{'B'}}) {
+                const ImFontGlyph* const glyph = BakeGlyph(*font, codepoint);
+                ASSERT_NE(glyph, nullptr);
+                EXPECT_TRUE(glyph->Visible) << static_cast<char>(codepoint);
+            }
+        }
+        // The atlas reads the seeds, which end with this case
+        ImGui::GetIO().Fonts->Clear();
+    }
+
+    // The box limit of the editor's parser is below the engine's: no glyph of a shipped font may fall to it
+    TEST_F(ImGuiFontsTest, TheBoxLimitDropsNoGlyphOfAShippedFont) {
+        constexpr float kEmPixels = 1000.0f;
+        constexpr float kRounding = 2.0f;
+        constexpr size_t kGlyphCountOffset = 4;
+        Array<Vector<uint8_t>, 4> loaded;
+        const Array<const char*, 4> paths = FontPaths();
+        for (size_t i = 0; i < paths.size(); ++i) {
+            SCOPED_TRACE(paths[i]);
+            loaded[i] = CheckedEngineFont(paths[i]);
+            const auto reference = Font::CreateFromMemory(PoolString::Intern(paths[i]), loaded[i]);
+            ASSERT_EQ(reference->GetState(), ResourceState::Loaded);
+
+            const uint32_t glyphs = FontNumber(loaded[i], FontTableOffset(loaded[i], "maxp") + kGlyphCountOffset, 2);
+            ASSERT_GT(glyphs, 0u);
+            for (uint32_t glyph = 0; glyph < glyphs; ++glyph) {
+                const GlyphBox box = reference->GetGlyphBox(glyph, kEmPixels);
+                EXPECT_LE(static_cast<float>(std::max(box.width, box.height)), kImGuiMaxGlyphEms * kEmPixels + kRounding) << "glyph " << glyph;
+            }
+
+            // And what ImGui makes of every character it can be asked for
+            ImFont* const font = AddFont(loaded[i]);
+            ASSERT_NE(font, nullptr);
+            uint32_t drawn = 0;
+            for (uint32_t codepoint = 1; codepoint <= IM_UNICODE_CODEPOINT_MAX; ++codepoint) {
+                const uint32_t glyph = reference->FindGlyph(static_cast<char32_t>(codepoint));
+                if (glyph == 0 || reference->GetGlyphBox(glyph, kMonoFontSize).Empty()) {
+                    continue;
+                }
+                const ImFontGlyph* const baked = BakeGlyph(*font, static_cast<ImWchar>(codepoint));
+                ASSERT_NE(baked, nullptr) << "U+" << std::hex << codepoint;
+                EXPECT_TRUE(baked->Visible) << "U+" << std::hex << codepoint;
+                ++drawn;
+            }
+            EXPECT_GT(drawn, 0u);
+        }
+        ImGui::GetIO().Fonts->Clear();
     }
 
     TEST_F(ImGuiFontsTest, TheMonoScopeDoesNothingWithoutAFont) {
