@@ -5,6 +5,8 @@
 #include <BECore/Edit/SceneStateSnapshot.h>
 #include <BECore/Format/Format.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneCatalog.h>
@@ -60,13 +62,13 @@ namespace BECore::Tests {
             return text;
         }
 
-        /// A scene `Main` loaded from a SceneConfig of a folder, with the node files beside it, and saved back
         /// A node file that nests @p children below two components, whose order an instance can change
         String Nesting(StringView children) {
             return Format(R"(<node name="Outer"><components><component type="TransformComponent"/><component type="RectComponent" width="1" height="1"/></components><children>{}</children></node>)",
                           children);
         }
 
+        /// A scene `Main` loaded from a SceneConfig of a folder, with the node files beside it, and saved back
         class SceneUnloadedReferenceTest : public ::testing::Test {
         protected:
             static void SetUpTestSuite() {
@@ -411,6 +413,21 @@ namespace BECore::Tests {
         Main().GetRootNode().RemoveChild(Find("Holder"));
 
         ExpectRefused({kGoneRef});
+    }
+
+    TEST_F(SceneUnloadedReferenceTest, ASaveThatWouldRewriteTheSceneWholeIsRefused) {
+        // A sprite of the whole texture: once its id is cleared no edit of the element drops the stale rect, so only a whole rewrite would do
+        SpriteEntry sprite;
+        sprite.name = "UnloadedReferenceProbe"_intern;
+        sprite.texturePath = "assets/unloaded_reference_probe.png"_intern;
+        CoreManager::GetTextureLibrary().AddOrUpdate(eastl::move(sprite));
+        ASSERT_NO_FATAL_FAILURE(Load(Format(R"(<node name="Icon"><components><component type="SpriteRendererComponent" spriteId="UnloadedReferenceProbe" texturePath="assets/old.png">)"
+                                            R"(<srcRect x="1" y="2" w="3" h="4"/></component></components></node>{})",
+                                            kBrokenReference)));
+        Require(Require(Find("Icon")).GetComponent<SpriteRendererComponent>())._spriteId = {};
+
+        ExpectRefused({kGoneRef});
+        CoreManager::GetTextureLibrary().Remove("UnloadedReferenceProbe"_intern);
     }
 
     TEST_F(SceneUnloadedReferenceTest, AnInstanceThatWouldBeWrittenInlineWithoutWhatItsFileNestsIsRefused) {

@@ -116,7 +116,7 @@ namespace BECore {
 
         PoolString _ref;
         Array<StringView, 1> _chain;  // the file itself, which no reference written in it may name
-        bool _cutByLimit = false;     // a load of the file dropped something for a size or depth limit at the last read
+        bool _cutByLimit = false;     // a load of the file dropped something for a size or nesting limit at the last read
         Vector<String> _dropped;      // the messages of the nested references that did not load at the last read
         String _lostByRewrite;        // one of those the file itself writes: the form has no element for it; empty when there is none
         CountInstances _countInstances;

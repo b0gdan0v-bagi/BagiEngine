@@ -220,7 +220,7 @@ namespace BECore {
             return XmlFieldDiff::CompactText(AppendLoadedScene(result, sceneEl, loader, what)) == XmlFieldDiff::CompactText(current);
         }
 
-        /// Whether a load of @p sceneEl, the `<scene>` of the file, drops something for a size or depth limit. The errors of the load are then logged
+        /// Whether a load of @p sceneEl, the `<scene>` of the file, drops something for a size or nesting limit. The errors of the load are then logged
         bool LoadsCutByLimit(pugi::xml_node sceneEl, NodeFileLoaderRef nodeFiles) {
             if (!sceneEl) {
                 return false;
