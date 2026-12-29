@@ -75,4 +75,7 @@ namespace BECore {
         BE_REFLECT_FIELD float _pivotY = 0.5f;
     };
 
+    /// The pivot of the turn and the scale in box space: the corner without a rect
+    [[nodiscard]] Vec2 PivotInBox(const RectComponent* rect);
+
 }  // namespace BECore

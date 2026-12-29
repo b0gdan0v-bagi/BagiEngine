@@ -11,15 +11,6 @@ namespace BECore {
 
     namespace {
 
-        Vec2 PivotInBox(const RectComponent* rect) {
-            if (rect == nullptr) {
-                return {};
-            }
-            const Vec2 size = rect->GetSize();
-            const Vec2 pivot = rect->GetPivot();
-            return {pivot.x * size.x, pivot.y * size.y};
-        }
-
         /// @p above carried through the transform of @p node, into @p zone; a node without one passes through
         void EnterNode(const SceneNode& node, const BoardZone& above, BoardZone& zone) {
             zone.toBoard = above.toBoard;

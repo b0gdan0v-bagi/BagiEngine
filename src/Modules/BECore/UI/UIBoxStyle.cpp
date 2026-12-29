@@ -8,10 +8,6 @@ namespace BECore {
 
     namespace {
 
-        bool IsVisible(const Color& color) {
-            return color.a > 0;
-        }
-
         void SaveColorIfSet(ISerializer& s, const UIColor& color, StringView key) {
             if (!(color == UIColor{})) {  // a token with transparent channels (not resolved yet, or an invisible theme colour) is set
                 Ser::DataAccessor<UIColor>::Save(s, color, key);
@@ -56,8 +52,8 @@ namespace BECore {
     }
 
     bool UIBoxStyle::HasEffect() const {
-        return !cornerRadius.IsZero() || (borderWidth > 0.0f && IsVisible(borderColor)) || gradientDirection != UIGradientDirection::None || IsVisible(shadow.color) || IsVisible(glow.color) ||
-               IsVisible(highlight);
+        return !cornerRadius.IsZero() || (borderWidth > 0.0f && HasAlpha(borderColor)) || gradientDirection != UIGradientDirection::None || HasAlpha(shadow.color) || HasAlpha(glow.color) ||
+               HasAlpha(highlight);
     }
 
     void UIBoxStyle::Serialize(ISerializer& s) const {

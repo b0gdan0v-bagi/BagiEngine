@@ -53,6 +53,11 @@ namespace BECore {
         return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
     }
 
+    /// Whether the colour paints anything: its alpha is above zero
+    [[nodiscard]] constexpr bool HasAlpha(const Color& color) {
+        return color.a > 0;
+    }
+
     /// Each channel is the product over 255, rounded: 255 x 255 is 255, 255 x 128 is 128, 200 x 128 is 100
     [[nodiscard]] constexpr Color Multiply(Color a, Color b) {
         constexpr unsigned kMaxChannel = 255;
