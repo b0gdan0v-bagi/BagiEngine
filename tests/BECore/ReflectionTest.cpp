@@ -32,6 +32,8 @@ namespace BECore::Tests {
     static_assert(FieldCount<TestData::Inventory>() == 2, "Inventory should have 2 fields");
     static_assert(FieldCount<TestData::SavedGameState>() == 3, "SavedGameState should have 3 fields");
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     static_assert(HasField<TestData::Player>("health"), "Player should have 'health' field");
     static_assert(HasField<TestData::Player>("speed"), "Player should have 'speed' field");
     static_assert(HasField<TestData::Player>("name"), "Player should have 'name' field");
@@ -54,6 +56,7 @@ namespace BECore::Tests {
 
     static_assert(GetMethodInfo<TestData::Player, 0>().name == "TakeDamage");
     static_assert(GetMethodInfo<TestData::Player, 1>().name == "Heal");
+#pragma GCC diagnostic pop
 
     // Binary serializers implement the same split interfaces as XML
     static_assert(std::is_base_of_v<ISerializer, BinarySerializer>);
@@ -367,7 +370,10 @@ namespace BECore::Tests {
         player.isAlive = false;
 
         int fieldCount = 0;
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
         ForEachField(player, [&](StringView, auto&) { fieldCount++; });
+#pragma GCC diagnostic pop
 
         EXPECT_EQ(fieldCount, 4) << "ForEachField should visit every reflected field";
     }
@@ -1376,10 +1382,13 @@ namespace BECore::Tests {
     TEST(ReflectionTest, MethodReflection) {
         int methodCount = 0;
         Vector<StringView> methodNames;
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
         ForEachMethod<TestData::Player>([&](auto& method) {
             methodCount++;
             methodNames.push_back(method.name);
         });
+#pragma GCC diagnostic pop
 
         EXPECT_EQ(methodCount, 4) << "ForEachMethod should visit every reflected method";
 
@@ -1393,11 +1402,14 @@ namespace BECore::Tests {
         player.health = 100;
         player.isAlive = true;
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
         const int32_t remaining = InvokeMethod<int32_t>(player, "TakeDamage", 30);
         EXPECT_EQ(remaining, 70);
         EXPECT_EQ(player.health, 70) << "health after TakeDamage";
 
         InvokeMethod<void>(player, "Heal", 20);
+#pragma GCC diagnostic pop
         EXPECT_EQ(player.health, 90) << "health after Heal";
 
         // IsDead and GetHealthPercent are const methods, so they are checked by a direct call

@@ -21,7 +21,6 @@ paths:
 | **GetTypeMeta() instance** | no | yes (virtual, correct through a base pointer) |
 | **Is\<T\>() / Cast\<T\>()** | no | yes |
 | **Serialize / Deserialize** | yes (non-virtual) | yes (virtual) |
-| **ForEachFieldStatic** | const only | mutable and const |
 | **BE_REFLECT_FIELD** | yes | yes |
 | **BE_FUNCTION**, `AcceptPropertyVisitor` | no | yes |
 | **Use case** | Events | Classes / polymorphic types |
@@ -54,7 +53,6 @@ struct MyEvent {
 | `GetStaticTypeHash()` | `uint64_t` type hash |
 | `GetStaticTypeName()` | `StringView` |
 | `GetStaticFieldCount()` | Number of reflected fields |
-| `ForEachFieldStatic(obj, func)` | Constexpr iteration over fields (const only) |
 | `Serialize(ISerializer&) const` / `Deserialize(IDeserializer&)` | Write / read the reflected fields |
 
 ## Combining with EventBase

@@ -777,14 +777,9 @@ namespace BECore {
         }
 
         template <typename T>
-        constexpr size_t FieldCountOf() {
-            return std::tuple_size_v<std::remove_cvref_t<decltype(ReflectionTraits<T>::fields)>>;
-        }
-
-        template <typename T>
         constexpr size_t MethodCountOf() {
             if constexpr (HasMethodReflection<T>) {
-                return std::tuple_size_v<std::remove_cvref_t<decltype(ReflectionTraits<T>::methods)>>;
+                return MethodCount<T>();
             } else {
                 return 0;
             }
@@ -807,7 +802,7 @@ namespace BECore {
         /// The fields, the methods and the `TypeInfo` of one type, built in place once (the `TypeInfo` spans point into the arrays)
         template <typename T, typename Parent, typename FactoryBase>
         struct TypeStorage {
-            static constexpr size_t kFieldCount = FieldCountOf<T>();
+            static constexpr size_t kFieldCount = FieldCount<T>();
             static constexpr size_t kMethodCount = MethodCountOf<T>();
             static constexpr size_t kEventFieldCount = EventFieldCountOf<T>();
 

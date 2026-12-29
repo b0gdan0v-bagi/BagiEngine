@@ -63,10 +63,10 @@ public:                                                                         
     static size_t GetStaticFieldCount();                                                                                                                                                               \
     /** @brief Iterate over all reflected fields (mutable) */                                                                                                                                          \
     template <typename Func>                                                                                                                                                                           \
-    static constexpr void ForEachFieldStatic(ClassName& obj, Func&& func);                                                                                                                             \
+    [[deprecated("unused by the engine, removed in the next major release")]] static constexpr void ForEachFieldStatic(ClassName& obj, Func&& func);                                                   \
     /** @brief Iterate over all reflected fields (const) */                                                                                                                                            \
     template <typename Func>                                                                                                                                                                           \
-    static constexpr void ForEachFieldStatic(const ClassName& obj, Func&& func);                                                                                                                       \
+    [[deprecated("unused by the engine, removed in the next major release")]] static constexpr void ForEachFieldStatic(const ClassName& obj, Func&& func);                                             \
     /** @brief Get static ClassMeta for this type (defined in generated code) */                                                                                                                       \
     static const ::BECore::ClassMeta& GetStaticTypeMeta();                                                                                                                                             \
     /** @brief Get runtime ClassMeta for this instance (virtual -- correct type returned through base pointer) */                                                                                      \
@@ -122,7 +122,7 @@ public:                                                                         
     static size_t GetStaticFieldCount();                                                                                                                                                               \
     /** @brief Iterate over all reflected fields (const) */                                                                                                                                            \
     template <typename Func>                                                                                                                                                                           \
-    static constexpr void ForEachFieldStatic(const EventName& obj, Func&& func);                                                                                                                       \
+    [[deprecated("unused by the engine, removed in the next major release")]] static constexpr void ForEachFieldStatic(const EventName& obj, Func&& func);                                             \
     /** @brief Serialize all reflected fields to ISerializer (write/save) */                                                                                                                           \
     void Serialize(::BECore::ISerializer& s) const;                                                                                                                                                    \
     /** @brief Deserialize all reflected fields from IDeserializer (read/load) */                                                                                                                      \
@@ -142,7 +142,7 @@ public:
 
 /**
  * @brief Marks a method for ReflectionTraits<T>::methods: it is listed in the type's schema and, when `MethodDesc::callable`, found
- * and called by name from outside (`CallMethod`); `InvokeMethod` calls it by name with arguments known at compile time.
+ * and called by name from outside (`CallMethod`).
  *
  * A method nothing outside may call (a lifecycle override the loader calls through its base) is not marked.
  *

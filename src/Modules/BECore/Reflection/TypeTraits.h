@@ -85,7 +85,7 @@ namespace BECore {
      * static_assert(!HasField<Player>("mana"));
      */
     template <typename T>
-    requires HasReflection<T> consteval bool HasField(StringView name) {
+    requires HasReflection<T> [[deprecated("unused by the engine, removed in the next major release")]] consteval bool HasField(StringView name) {
         bool found = false;
         std::apply([&](auto&&... fields) { ((found = found || (fields.name == name)), ...); }, ReflectionTraits<T>::fields);
         return found;
@@ -98,7 +98,7 @@ namespace BECore {
      * static_assert(GetFieldInfo<Player, 0>().name == "health");
      */
     template <typename T, size_t I>
-        requires HasReflection<T> && (I < FieldCount<T>()) constexpr auto GetFieldInfo() {
+        requires HasReflection<T> && (I < FieldCount<T>()) [[deprecated("unused by the engine, removed in the next major release")]] constexpr auto GetFieldInfo() {
         return std::get<I>(ReflectionTraits<T>::fields);
     }
 
@@ -106,12 +106,12 @@ namespace BECore {
      * @brief Calls @p func(name, value reference) for every reflected field, in declaration order.
      */
     template <typename T, typename Func>
-    requires HasReflection<T> constexpr void ForEachField(T& obj, Func&& func) {
+    requires HasReflection<T> [[deprecated("unused by the engine, removed in the next major release")]] constexpr void ForEachField(T& obj, Func&& func) {
         std::apply([&](auto&&... fields) { (func(fields.name, obj.*(fields.ptr)), ...); }, ReflectionTraits<T>::fields);
     }
 
     template <typename T, typename Func>
-    requires HasReflection<T> constexpr void ForEachField(const T& obj, Func&& func) {
+    requires HasReflection<T> [[deprecated("unused by the engine, removed in the next major release")]] constexpr void ForEachField(const T& obj, Func&& func) {
         std::apply([&](auto&&... fields) { (func(fields.name, obj.*(fields.ptr)), ...); }, ReflectionTraits<T>::fields);
     }
 
@@ -148,7 +148,7 @@ namespace BECore {
      * static_assert(!HasMethod<Player>("Fly"));
      */
     template <typename T>
-    requires HasMethodReflection<T> consteval bool HasMethod(StringView name) {
+    requires HasMethodReflection<T> [[deprecated("unused by the engine, removed in the next major release")]] consteval bool HasMethod(StringView name) {
         bool found = false;
         std::apply([&](auto&&... methods) { ((found = found || (methods.name == name)), ...); }, ReflectionTraits<T>::methods);
         return found;
@@ -161,7 +161,7 @@ namespace BECore {
      * static_assert(GetMethodInfo<Player, 0>().name == "TakeDamage");
      */
     template <typename T, size_t I>
-        requires HasMethodReflection<T> && (I < MethodCount<T>()) constexpr auto GetMethodInfo() {
+        requires HasMethodReflection<T> && (I < MethodCount<T>()) [[deprecated("unused by the engine, removed in the next major release")]] constexpr auto GetMethodInfo() {
         return std::get<I>(ReflectionTraits<T>::methods);
     }
 
@@ -178,7 +178,7 @@ namespace BECore {
      * @brief Calls @p func(MethodInfo or ConstMethodInfo) for every reflected method.
      */
     template <typename T, typename Func>
-    requires HasMethodReflection<T> constexpr void ForEachMethod(Func&& func) {
+    requires HasMethodReflection<T> [[deprecated("unused by the engine, removed in the next major release")]] constexpr void ForEachMethod(Func&& func) {
         std::apply([&](auto&&... methods) { (func(methods), ...); }, ReflectionTraits<T>::methods);
     }
 
@@ -236,7 +236,7 @@ namespace BECore {
      * bool result = InvokeMethod<bool>(obj, "Initialize", deserializer);
      */
     template <typename Ret, typename T, typename... Args>
-    requires HasMethodReflection<T> constexpr Ret InvokeMethod(T& obj, StringView name, Args&&... args) {
+    requires HasMethodReflection<T> [[deprecated("call the method directly, or CallMethod")]] constexpr Ret InvokeMethod(T& obj, StringView name, Args&&... args) {
         constexpr auto& methods = ReflectionTraits<T>::methods;
         constexpr size_t count = std::tuple_size_v<std::decay_t<decltype(methods)>>;
 
