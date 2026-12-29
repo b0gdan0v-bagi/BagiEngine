@@ -19,10 +19,10 @@ namespace BECore {
     };
 
     /**
-     * @brief SceneEditHistory undid or redid steps in `scene`, which holds the result
+     * @brief SceneEditHistory undid, redid or rolled back steps in `scene`, which holds the result
      *
-     * Once per call of `Undo`, `Redo` or `JumpTo` that had something to do, after the last step. The edits the history makes when they are first done send
-     * nothing: their caller knows.
+     * Once per call of `Undo`, `Redo`, `JumpTo` or `RollbackGroup` that had something to do, after the last step. The edits the history makes when they are
+     * first done send nothing: their caller knows.
      */
     struct SceneEditAppliedEvent : public EventBase<SceneEditAppliedEvent> {
         Scene* scene = nullptr;

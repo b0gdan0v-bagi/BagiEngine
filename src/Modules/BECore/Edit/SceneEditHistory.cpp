@@ -792,15 +792,18 @@ namespace BECore {
                 // A field may hold several settings: of one that the steps changed too, only what the edit had changed is written again
                 const ComponentEdit stepped = target.state.Diff(component);
                 ComponentEdit again = suspended->GetEdit();
-                // The steps may have renamed an element, which is written under the name it has now
+                // The steps may have renamed an element or taken a rename back, and it is written under the name it has now: the one `stepped` found, else the
+                // captured one. `again` names what SuspendEdit() met ahead of the steps, which may be neither
                 for (EditedElement& element : again.elements) {
+                    PoolString name = target.state.FindElementName(element.path);
                     for (const EditedElement& renamed : stepped.elements) {
-                        if (renamed.path == element.path && renamed.nameBefore == element.nameBefore) {
-                            element.nameBefore = renamed.nameAfter;
-                            element.nameAfter = renamed.nameAfter;
+                        if (renamed.path == element.path) {
+                            name = renamed.nameAfter;
                             break;
                         }
                     }
+                    element.nameBefore = name;
+                    element.nameAfter = name;
                 }
                 for (EditedField& field : again.fields) {
                     if (const EditedField* const left = FindSameField(again, field, stepped)) {

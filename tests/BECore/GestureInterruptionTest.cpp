@@ -739,6 +739,41 @@ namespace BECore::Tests {
             EXPECT_EQ(Position(), 1u);
         }
 
+        TEST_F(GestureInterruptionClientWriteTest, AnUndoOfARenameUnderTheDragLeavesTheElementDragged) {
+            ASSERT_NO_FATAL_FAILURE(Prepare(GestureKind::Element));
+            const float pressed = Value(GestureKind::Element);
+            UIElement& panel = Panel();
+            ASSERT_NO_FATAL_FAILURE(Begin(GestureKind::Element, {}));
+            const float shown = panel.style.rect.x.value;
+            ASSERT_NE(shown, pressed);
+            ASSERT_NO_FATAL_FAILURE(Set("Hud", "UICanvasComponent", "elements[0].name", "\"Side\""));
+            ASSERT_EQ(panel.name, "Side"_intern);
+            ASSERT_NO_FATAL_FAILURE(UndoByClient());
+            Frames(3);
+            Release();
+            EXPECT_EQ(panel.name, "Panel"_intern);
+            EXPECT_EQ(panel.style.rect.x.value, shown);
+            EXPECT_EQ(Position(), 1u);
+        }
+
+        // The abort takes back to what the drag began from, over an undo: a step that wrote the field since then keeps its value
+        TEST_F(GestureInterruptionClientWriteTest, AnAbortAfterAnUndoKeepsAStepThatWroteWhatThePressHeld) {
+            ASSERT_NO_FATAL_FAILURE(Prepare(GestureKind::ColliderHandle));
+            const float friction = Collider().GetFriction();
+            ASSERT_NO_FATAL_FAILURE(SetFriction());
+            const float pressed = Value(GestureKind::ColliderHandle);
+            ASSERT_NO_FATAL_FAILURE(Begin(GestureKind::ColliderHandle, {}));
+            ASSERT_NO_FATAL_FAILURE(UndoByClient());
+            ASSERT_FLOAT_EQ(Collider().GetFriction(), friction);
+            Frames(3);
+            ASSERT_NO_FATAL_FAILURE(SetFriction());
+            ASSERT_NO_FATAL_FAILURE(Interrupt(GestureKind::ColliderHandle, Interruption::Tab));
+            Finish(GestureKind::ColliderHandle);
+            EXPECT_FLOAT_EQ(Collider().GetFriction(), kWrittenFriction);
+            EXPECT_EQ(Value(GestureKind::ColliderHandle), pressed);
+            EXPECT_EQ(Position(), 1u);
+        }
+
         // The drag writes the rect, which is a part of the one field `style`: the rest of it is what the undo left
         TEST_F(GestureInterruptionClientWriteTest, AnUndoOfAnotherPartOfTheDraggedFieldStaysUndone) {
             ASSERT_NO_FATAL_FAILURE(Prepare(GestureKind::Element));
