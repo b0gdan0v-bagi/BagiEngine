@@ -1,8 +1,7 @@
 #include <Widgets/EditorLayout/Hardware/CpuLoad.h>
 #include <Widgets/EditorLayout/Hardware/CpuReaders.h>
 
-// Not compiled in the loop that wrote it (no Linux machine): POSIX calls into stack buffers only, every decision is a tested
-// parser of CpuLoad.h (Hardware/CLAUDE.md, "Compiled where").
+// POSIX calls into stack buffers only; every decision is a tested parser of CpuLoad.h (Hardware/CLAUDE.md, "Compiled where").
 #ifdef PLATFORM_LINUX
 
 #include <cerrno>
