@@ -630,7 +630,7 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kExportCheck);
 
         EXPECT_TRUE(View().checked);
-        EXPECT_TRUE(View().hasFindings);
+        EXPECT_FALSE(View().findings.empty());
         ASSERT_EQ(View().findings.size(), 2u);
         EXPECT_EQ(View().findings[0].path, "assets/gone.png");
         EXPECT_EQ(View().findings[0].where, "config/Probe.xml:2");

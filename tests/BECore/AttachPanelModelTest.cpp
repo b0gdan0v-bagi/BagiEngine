@@ -100,14 +100,14 @@ namespace BECore::Tests {
 
         _model->GetView().address = "http://127.0.0.1";
         Run(EditorCommandIds::kRemoteAttach.View());
-        EXPECT_TRUE(View().hasError);
+        EXPECT_FALSE(View().error.empty());
         EXPECT_TRUE(Contains(View().error, "ws://")) << View().error.c_str();
         EXPECT_EQ(_session->GetState(), RemoteSessionState::Attached);
         EXPECT_EQ(_session->GetAddress(), kDefaultAttachAddress);
 
         _model->GetView().address = kElsewhere;
         Run(EditorCommandIds::kRemoteAttach.View());
-        EXPECT_FALSE(View().hasError);
+        EXPECT_TRUE(View().error.empty());
         EXPECT_TRUE(View().error.empty());
     }
 

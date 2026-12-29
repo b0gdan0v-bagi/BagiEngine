@@ -2,6 +2,8 @@
 
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Reflection/TypeRegistry.h>
+#include <BECore/Text/Utf8.h>
+#include <BECore/Utils/AsciiText.h>
 #include <BECore/Values/Programs/Lists/ListKernels.h>
 #include <bit>
 
@@ -13,6 +15,14 @@ namespace BECore {
 
         constexpr StringView kTrueText = "true";
         constexpr StringView kFalseText = "false";
+        constexpr StringView kFlagPrefix = "has";
+        constexpr StringView kFlagTextSuffix = "Text";
+        constexpr size_t kMaxQuotedBindingBytes = 80;
+
+        /// What a plain condition term finds empty or not
+        bool IsTextOrList(const TypeDesc& type) {
+            return type.kind == TypeKind::List || (type.kind == TypeKind::String && (type.isEngineString || type.interns));
+        }
 
         template <typename T>
         T Load(const uint8_t* address) {
@@ -120,7 +130,32 @@ namespace BECore {
 
     }  // namespace
 
-    const PanelBindingReader::Compiled* PanelBindingReader::Compile(const TypeInfo& type, StringView path) {
+    UniquePtr<PanelBindingReader::FlagAlias> PanelBindingReader::FindFlagAlias(const TypeInfo& type, StringView path) {
+        const size_t dot = path.rfind('.');
+        const size_t start = dot == StringView::npos ? 0 : dot + 1;
+        const StringView flag = path.substr(start);
+        if (flag.size() <= kFlagPrefix.size() || !flag.starts_with(kFlagPrefix) || !AsciiText::IsIdentifier(flag)) {
+            return nullptr;
+        }
+        const char first = flag[kFlagPrefix.size()];
+        if (first < 'A' || first > 'Z') {
+            return nullptr;
+        }
+        const StringView rest = flag.substr(kFlagPrefix.size() + 1);
+        String name(path.substr(0, start));
+        name.push_back(AsciiText::ToLower(first));
+        name.append(rest.data(), rest.size());
+        for (const StringView suffix : {StringView(), kFlagTextSuffix}) {
+            name.append(suffix.data(), suffix.size());
+            auto compiled = CompilePath(type, name);
+            if (compiled.has_value() && compiled->IsFixed() && IsTextOrList(*compiled->type)) {
+                return MakeUnique<FlagAlias>(FlagAlias{std::move(name), std::move(*compiled), false});
+            }
+        }
+        return nullptr;
+    }
+
+    PanelBindingReader::Compiled* PanelBindingReader::Compile(const TypeInfo& type, StringView path) {
         const auto byType = _compiled.find(&type);
         if (byType != _compiled.end()) {
             const auto found = byType->second.find(path);
@@ -137,6 +172,8 @@ namespace BECore {
         if (compiled.has_value()) {
             entry.valid = true;
             entry.path = std::move(*compiled);
+        } else {
+            entry.alias = FindFlagAlias(type, path);
         }
         const auto inserted = _compiled[&type].emplace(String(path), std::move(entry));
         ++_compiledCount;
@@ -153,15 +190,37 @@ namespace BECore {
             at.status = PanelReadStatus::BadPath;
             return at;
         }
+        return At(object, compiled->path);
+    }
+
+    PanelBindingReader::Located PanelBindingReader::At(TypedRef object, const CompiledPath& path) {
+        Located at;
         at.status = PanelReadStatus::Ok;
         at.object = object;
         at.writable = !object.isConst;
-        at.path = &compiled->path;
-        if (compiled->path.IsFixed()) {
-            at.address = static_cast<const uint8_t*>(object.ConstAddress()) + compiled->path.offset;
-            at.type = compiled->path.type;
+        at.path = &path;
+        if (path.IsFixed()) {
+            at.address = static_cast<const uint8_t*>(object.ConstAddress()) + path.offset;
+            at.type = path.type;
         }
         return at;
+    }
+
+    PanelBindingReader::Located PanelBindingReader::LocateAlias(const PanelDataSources& sources, const PanelBinding& binding) {
+        const TypedRef object = sources.Find(binding.source);
+        Compiled* const compiled = object ? Compile(*object.type, binding.path) : nullptr;
+        if (compiled == nullptr || !compiled->alias) {
+            Located at;
+            at.status = PanelReadStatus::BadPath;
+            return at;
+        }
+        FlagAlias& alias = *compiled->alias;
+        if (!alias.warned) {
+            alias.warned = true;
+            LOG_WARNING("A panel binds '{}', which is no field: bind '{}'", Utf8::QuotableText(Format("{}.{}", binding.source, binding.path), kMaxQuotedBindingBytes),
+                        Utf8::QuotableText(Format("{}.{}", binding.source, alias.name), kMaxQuotedBindingBytes));
+        }
+        return At(object, alias.path);
     }
 
     PanelBindingReader::Located PanelBindingReader::LocateBinding(const PanelDataSources& sources, const PanelBinding& binding) {
@@ -176,9 +235,10 @@ namespace BECore {
 
     PanelReadStatus PanelBindingReader::FindList(const PanelDataSources& sources, const PanelBinding& list, ListView& out) {
         const Located at = LocateBinding(sources, list);
-        if (at.status != PanelReadStatus::Ok) {
-            return at.status;
-        }
+        return at.status != PanelReadStatus::Ok ? at.status : AsList(at, out);
+    }
+
+    PanelReadStatus PanelBindingReader::AsList(const Located& at, ListView& out) {
         if (at.address == nullptr || at.type->kind != TypeKind::List) {
             return PanelReadStatus::NotAList;
         }
@@ -245,6 +305,28 @@ namespace BECore {
         }
         out = *flag;
         return PanelReadStatus::Ok;
+    }
+
+    PanelReadStatus PanelBindingReader::AsTruth(const Located& at, bool& out) {
+        if (at.address == nullptr || !IsTextOrList(*at.type)) {
+            return AsBool(at, out);
+        }
+        if (at.type->kind == TypeKind::List) {
+            ListView view;
+            const PanelReadStatus status = AsList(at, view);
+            if (status == PanelReadStatus::Ok) {
+                out = view.count > 0;
+            }
+            return status;
+        }
+        // `AsText` reads these two in place, so no scratch is filled
+        String unused;
+        StringView text;
+        const PanelReadStatus status = AsText(at, unused, text);
+        if (status == PanelReadStatus::Ok) {
+            out = !text.empty();
+        }
+        return status;
     }
 
     PanelReadStatus PanelBindingReader::AsNumber(const Located& at, double& out, bool* isInteger) {
@@ -359,6 +441,22 @@ namespace BECore {
         }
         bool value = false;
         const PanelReadStatus status = AsBool(at, value);
+        if (status == PanelReadStatus::Ok) {
+            out = value != binding.negated;
+        }
+        return status;
+    }
+
+    PanelReadStatus PanelBindingReader::ReadTruth(const PanelDataSources& sources, const PanelBinding& binding, bool& out) {
+        Located at = LocateBinding(sources, binding);
+        if (at.status == PanelReadStatus::BadPath) {
+            at = LocateAlias(sources, binding);
+        }
+        if (at.status != PanelReadStatus::Ok) {
+            return at.status;
+        }
+        bool value = false;
+        const PanelReadStatus status = AsTruth(at, value);
         if (status == PanelReadStatus::Ok) {
             out = value != binding.negated;
         }

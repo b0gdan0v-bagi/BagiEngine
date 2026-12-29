@@ -112,7 +112,7 @@ namespace BECore {
 
         [[nodiscard]] bool IsAlternateScreen() const;
 
-        /// No visible character on the screen and an empty scrollback: a program that has shown nothing, however often the screen was set up
+        /// No visible character on the screen or in the scrollback: a program that has shown nothing, however often the screen was set up
         /// or resized
         [[nodiscard]] bool ShowsNoText() const;
 

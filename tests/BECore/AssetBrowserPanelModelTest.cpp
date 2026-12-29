@@ -342,13 +342,13 @@ namespace BECore::Tests {
         const String unknown = FreshText("assets/pieces/pawn");
 
         EXPECT_TRUE(Command(EditorCommandIds::kAssetBrowserReveal, unknown));
-        EXPECT_TRUE(View().hasMessage);
+        EXPECT_FALSE(View().message.empty());
         EXPECT_FALSE(_model.TakeRevealRequest().has_value());
         EXPECT_EQ(Listed().size(), 3u);
         EXPECT_FALSE(PoolString::Find(StringView(unknown)).has_value()) << "a text from a client is interned only once it matched";
 
         Command(EditorCommandIds::kAssetBrowserReveal, "assets/pieces");
-        EXPECT_FALSE(View().hasMessage);
+        EXPECT_TRUE(View().message.empty());
         EXPECT_FALSE(View().hasSelection);
         EXPECT_EQ(Listed().front(), "assets/pieces/rook.png");
 
@@ -363,11 +363,11 @@ namespace BECore::Tests {
         EXPECT_EQ(Listed(), Vector<String>{"assets/click.wav"});
 
         Command(EditorCommandIds::kAssetBrowserFilter, "Sounds");
-        EXPECT_TRUE(View().hasMessage);
+        EXPECT_FALSE(View().message.empty());
         EXPECT_EQ(View().typeFilter, AssetTypeFilter::Sound);
 
         Command(EditorCommandIds::kAssetBrowserFilter, "All");
-        EXPECT_FALSE(View().hasMessage);
+        EXPECT_TRUE(View().message.empty());
         EXPECT_EQ(Listed().size(), 3u);
     }
 
@@ -619,7 +619,7 @@ namespace BECore::Tests {
         EXPECT_NE(View().deleteHint.find("scene:Main"), String::npos) << View().deleteHint.c_str();
         Command(EditorCommandIds::kAssetBrowserDelete);
         EXPECT_FALSE(View().change.deleteOpen);
-        EXPECT_TRUE(View().hasMessage);
+        EXPECT_FALSE(View().message.empty());
 
         // A save by a hotkey: the command reaches the model, which looks again in its next update
         _sceneDirty = false;
@@ -689,7 +689,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(OnDisk("assets/board.png"));
         EXPECT_FALSE(View().change.deleteOpen);
         EXPECT_FALSE(View().hasSelection);
-        EXPECT_FALSE(View().hasMessage);
+        EXPECT_TRUE(View().message.empty());
         EXPECT_EQ(_evicted, (Vector<String>{"assets/board.png"}));
         EXPECT_EQ(Listed(), (Vector<String>{"assets/click.wav", "config/GameConfig.xml"}));
     }
@@ -789,6 +789,21 @@ namespace BECore::Tests {
         EXPECT_EQ(_evicted, (Vector<String>{"assets/board.png"}));
     }
 
+    TEST_F(AssetBrowserPanelModelTest, ANewNameTakesTheLastProblemAway) {
+        Open();
+        _model.SelectAsset("assets/board.png");
+        Command(EditorCommandIds::kAssetBrowserRename);
+        View().change.newName = "table";
+        _model.Update();
+        _sceneDirty = true;
+        Command(EditorCommandIds::kAssetBrowserConfirm);
+        ASSERT_FALSE(View().change.problem.empty());
+
+        View().change.newName = "desk";
+        _model.Update();
+        EXPECT_TRUE(View().change.problem.empty());
+    }
+
     TEST_F(AssetBrowserPanelModelTest, AChangeBetweenTheDialogAndTheConfirmIsShownAndNothingHappens) {
         Open();
         _model.SelectAsset("assets/board.png");
@@ -798,7 +813,7 @@ namespace BECore::Tests {
         _sceneDirty = true;
         Command(EditorCommandIds::kAssetBrowserConfirm);
         EXPECT_TRUE(View().change.deleteOpen);
-        EXPECT_TRUE(View().change.hasProblem);
+        EXPECT_FALSE(View().change.problem.empty());
         EXPECT_TRUE(OnDisk("assets/board.png"));
 
         // The save that cleared it wrote a use of the file
@@ -955,7 +970,7 @@ namespace BECore::Tests {
         Command(EditorCommandIds::kAssetBrowserConfirm);
 
         EXPECT_TRUE(View().make.open);
-        EXPECT_TRUE(View().make.hasProblem);
+        EXPECT_FALSE(View().make.problem.empty());
         EXPECT_FALSE(View().make.problem.empty());
         EXPECT_EQ(ReadFile(_dir / "assets/board.png"), "x");
 
@@ -991,7 +1006,7 @@ namespace BECore::Tests {
         View().make.path = "config/water.material.xml";
         Command(EditorCommandIds::kAssetBrowserConfirm);
         EXPECT_TRUE(View().make.open);
-        EXPECT_TRUE(View().make.hasProblem) << "a material is made under assets/ only";
+        EXPECT_FALSE(View().make.problem.empty()) << "a material is made under assets/ only";
         EXPECT_FALSE(OnDisk("config/water.material.xml"));
 
         View().make.path = "assets/materials/water.material.xml";
@@ -1006,7 +1021,7 @@ namespace BECore::Tests {
         Command(EditorCommandIds::kAssetBrowserMake);
         ASSERT_NO_FATAL_FAILURE(PickKind("config: config/UIStrings.xml"));
         EXPECT_FALSE(View().make.pathEditable) << "a kind of one file";
-        EXPECT_FALSE(View().make.hasChoices);
+        EXPECT_TRUE(View().make.choices.empty());
         Command(EditorCommandIds::kAssetBrowserConfirm);
         _model.EndUpdate();
 
@@ -1093,7 +1108,7 @@ namespace BECore::Tests {
 
         AssetRevealRequestEvent::Emit("config/Gone.xml"_intern);
 
-        EXPECT_TRUE(View().hasMessage);
+        EXPECT_FALSE(View().message.empty());
         EXPECT_TRUE(_model.GetSelectedFile().Empty());
     }
 

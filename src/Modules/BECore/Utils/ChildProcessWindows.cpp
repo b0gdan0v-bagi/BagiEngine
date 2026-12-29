@@ -90,7 +90,7 @@ namespace BECore::Detail {
         const String& program = arguments.front();
         if (WindowsProcessText::IsBatchFile(program)) {
             // Windows runs these through cmd.exe, whose rules would read an argument as a command
-            return std::unexpected(Format("cannot run {}: a batch file needs a shell; name the program it starts", program));
+            return std::unexpected(WindowsProcessText::BatchFileRefusal(program));
         }
 
         auto pipes = MakeUnique<WindowsChildPipes>();

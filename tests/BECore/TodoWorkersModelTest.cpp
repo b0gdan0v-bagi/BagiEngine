@@ -125,7 +125,7 @@ namespace BECore::Tests {
 
         const TodoWorkersView& view = _model->GetView();
         ASSERT_EQ(view.rows.size(), 4u);
-        EXPECT_TRUE(view.hasRows);
+        EXPECT_FALSE(view.rows.empty());
         EXPECT_TRUE(view.emptyText.empty());
         EXPECT_TRUE(StringView(view.statusText).starts_with("Read at "));
         EXPECT_EQ(view.summaryText, "Workers: 4, running: 1, tokens: 2.5M (12.0K in 10 min)");
@@ -151,17 +151,17 @@ namespace BECore::Tests {
         EXPECT_TRUE(view.rows[3].queue.empty());
 
         // `store: off` says why the titles and progress of other rows may be missing
-        EXPECT_TRUE(view.hasStoreNote);
+        EXPECT_FALSE(view.storeNote.empty());
         EXPECT_FALSE(view.storeNote.empty());
     }
 
     TEST_F(TodoWorkersModelTest, AnAnswerWithoutRowsSaysSo) {
         ReadOnce(R"({"store": "ok", "workers": []})");
         const TodoWorkersView& view = _model->GetView();
-        EXPECT_FALSE(view.hasRows);
+        EXPECT_TRUE(view.rows.empty());
         EXPECT_FALSE(view.emptyText.empty());
-        EXPECT_FALSE(view.hasStoreNote);
-        EXPECT_FALSE(view.hasError);
+        EXPECT_TRUE(view.storeNote.empty());
+        EXPECT_TRUE(view.errorText.empty());
     }
 
     TEST_F(TodoWorkersModelTest, ASettledFrameRebuildsAndAllocatesNothing) {
@@ -251,7 +251,7 @@ namespace BECore::Tests {
         _source->Fail("the command exited with 3");
         Frames(2);
         const TodoWorkersView& view = _model->GetView();
-        EXPECT_TRUE(view.hasError);
+        EXPECT_FALSE(view.errorText.empty());
         EXPECT_NE(view.errorText.find("exited with 3"), String::npos);
         EXPECT_EQ(view.rows.size(), 4u);
         EXPECT_TRUE(StringView(view.statusText).starts_with("Read at "));
@@ -261,7 +261,7 @@ namespace BECore::Tests {
         Frames(1);
         _source->Finish(kOtherAnswer);
         Frames(2);
-        EXPECT_FALSE(view.hasError);
+        EXPECT_TRUE(view.errorText.empty());
         EXPECT_TRUE(view.errorText.empty());
         EXPECT_EQ(view.rows.size(), 1u);
     }
@@ -269,16 +269,16 @@ namespace BECore::Tests {
     TEST_F(TodoWorkersModelTest, AnAnswerThatIsNoListIsAnErrorThatQuotesNothing) {
         ReadOnce("this is not json at all");
         const TodoWorkersView& view = _model->GetView();
-        EXPECT_TRUE(view.hasError);
+        EXPECT_FALSE(view.errorText.empty());
         EXPECT_EQ(view.errorText.find("this is not json"), String::npos);
-        EXPECT_FALSE(view.hasRows);
+        EXPECT_TRUE(view.rows.empty());
     }
 
     TEST_F(TodoWorkersModelTest, AFailedStartIsNotRetriedEveryFrame) {
         ShowTab();
         _source->running = true;
         Frames(5);
-        EXPECT_TRUE(_model->GetView().hasError);
+        EXPECT_FALSE(_model->GetView().errorText.empty());
         EXPECT_EQ(_source->starts, 0);
         _source->running = false;
         Frames(5);
@@ -316,7 +316,7 @@ namespace BECore::Tests {
         ShowTab();
         Frames(3);
         EXPECT_EQ(_source->starts, 2);
-        EXPECT_FALSE(_model->GetView().hasRows);
+        EXPECT_TRUE(_model->GetView().rows.empty());
     }
 
     TEST_F(TodoWorkersModelTest, ACancelledReadLeavesTheTimeOfTheRowsShown) {

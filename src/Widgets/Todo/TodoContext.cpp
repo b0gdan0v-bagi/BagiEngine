@@ -9,7 +9,7 @@ namespace BECore {
 
         void WriteText(JsonWriter& writer, StringView key, const String& text) {
             if (!text.empty()) {
-                writer.Member(key, StringView(OneLineTodoText(text, kMaxTodoContextTextBytes)));
+                writer.Member(key, StringView(Utf8::OneLineText(text, kMaxTodoContextTextBytes)));
             }
         }
 
@@ -26,7 +26,7 @@ namespace BECore {
                 writer.Key("log");
                 writer.BeginArray();
                 for (size_t i = firstLog; i < input.log.size(); ++i) {
-                    writer.Value(StringView(OneLineTodoText(input.log[i], kMaxTodoEventTextBytes)));
+                    writer.Value(StringView(Utf8::OneLineText(input.log[i], kMaxTodoEventTextBytes)));
                 }
                 writer.EndArray();
             }
@@ -60,7 +60,7 @@ namespace BECore {
             const StringView category = history.GetCategoryName(record.category);
             const String level = UpperTodoAscii(EnumUtils<LogLevel>::ToString(record.level));
             const String line = Format("{} {} {}: {}", StringView(record.time), level, category, record.message);
-            lines.push_back(OneLineTodoText(line, kMaxTodoEventTextBytes));
+            lines.push_back(Utf8::OneLineText(line, kMaxTodoEventTextBytes));
         }
         std::reverse(lines.begin(), lines.end());
         return lines;

@@ -163,7 +163,6 @@ namespace BECore {
 
     void SpriteLibraryPanelModel::ShowSaveError(StringView why, bool changedOnDisk) {
         _view.saveError.assign(why.data(), why.size());
-        _view.hasSaveError = !why.empty();
         _view.changedOnDisk = changedOnDisk;
         _reloadFailed = false;
     }
@@ -384,7 +383,7 @@ namespace BECore {
         // Before the view's edits are applied: they were made over the entries of before
         SyncLibraryRead();
         // An undo can leave nothing to save after a refused save, and "Save over" with it. The sentence of a failed reload stays
-        if (_view.hasSaveError && !IsDirty()) {
+        if (!_view.saveError.empty() && !IsDirty()) {
             if (_reloadFailed) {
                 _view.changedOnDisk = false;
             } else {
@@ -626,7 +625,6 @@ namespace BECore {
         if (plan.mode == ArtGenDropMode::Refused) {
             _view.dropMessage = plan.reason;
             _view.dropFailed = true;
-            _view.hasDropMessage = !_view.dropMessage.empty();
             return;
         }
         AcceptDrop(drop.payload, plan.sprite);
@@ -637,7 +635,6 @@ namespace BECore {
         ArtGenVariantDropEvent::Emit(payload, sprite, &result);
         _view.dropFailed = !result.ok;
         _view.dropMessage = std::move(result.message);
-        _view.hasDropMessage = !_view.dropMessage.empty();
         // The accept saved the library file itself
         SyncLibraryRead();
         if (result.ok) {

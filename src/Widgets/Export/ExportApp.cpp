@@ -1,5 +1,6 @@
 #include "ExportApp.h"
 
+#include <BECore/File/File.h>
 #include <BECore/FileSystem/PackagedContent.h>
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/Utils/EngineVersion.h>
@@ -27,7 +28,7 @@ namespace BECore {
         /// The application config the app reads, the project's or else the engine's, as the package's player plays it
         std::expected<String, String> PlayApplicationConfig(const Path& project, const PackagedContentRoots& roots) {
             Path source = project / kApplicationConfig;
-            if (!IsFileAt(source)) {
+            if (!IsRegularFile(source.View())) {
                 source = roots.engine / kApplicationConfig;
             }
             // An empty platform folder would name a file below the working folder
@@ -235,7 +236,7 @@ namespace BECore {
     Optional<Path> FindExportPackage(const Path& executableDirectory) {
         const Path resources = WithoutTrailingSeparator(executableDirectory);
         const Optional<PackagedContentRoots> roots = FindPackagedContentRoots(resources);
-        if (!roots || !roots->editor || StringView(roots->program) != kPlayerProgram || !IsFileAt(resources.Parent() / "MacOS" / kPlayerProgram)) {
+        if (!roots || !roots->editor || StringView(roots->program) != kPlayerProgram || !IsRegularFile((resources.Parent() / "MacOS" / kPlayerProgram).View())) {
             return {};
         }
         return resources;
@@ -278,14 +279,14 @@ namespace BECore {
         plan.program = roots->program;
         plan.notices = resources / kNoticesFile;
         plan.icon = plan.project.folder / kProjectMacFolder / kIconFile;
-        if (!IsFileAt(plan.icon)) {
+        if (!IsRegularFile(plan.icon.View())) {
             plan.icon = resources / kIconFile;
         }
-        if (plan.program.empty() || !IsFileAt(plan.binaries / plan.program)) {
+        if (plan.program.empty() || !IsRegularFile((plan.binaries / plan.program).View())) {
             return std::unexpected(Format("the package has no program '{}' in '{}'", plan.program, plan.binaries.View()));
         }
         for (const Path* file : {&plan.notices, &plan.icon}) {
-            if (!IsFileAt(*file)) {
+            if (!IsRegularFile(file->View())) {
                 return std::unexpected(Format("the package has no '{}'", file->View()));
             }
         }

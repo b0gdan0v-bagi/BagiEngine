@@ -2,7 +2,7 @@
 
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/Scene.h>
 #include <Events/ApplicationEvents.h>
 #include <Generated/TerminalChatModel.gen.hpp>
 #include <SDL3/SDL_platform_defines.h>
@@ -11,6 +11,7 @@
 #include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/Feedback/ToastEvents.h>
+#include <Widgets/PanelAssets/ViewField.h>
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 #include <Widgets/SceneEditor/ISceneEditorHost.h>
 #include <Widgets/Terminal/PtyProcess.h>
@@ -47,15 +48,6 @@ namespace BECore {
 #endif
             }
             return Format("The program exited with code {}", code);
-        }
-
-        /// A text is compared every frame and copied only when it differs, so a steady frame allocates nothing
-        bool AssignIfDifferent(String& target, StringView text) {
-            if (target == text) {
-                return false;
-            }
-            target = String(text);
-            return true;
         }
 
     }  // namespace
@@ -305,23 +297,20 @@ namespace BECore {
                 notice = kStaleTokenText;
             }
         }
-        AssignIfDifferent(_view.mcpText, notice);
-        _view.hasMcpText = !notice.empty();
+        SetIfChanged(_view.mcpText, notice);
         _view.offerBegin = offerBegin;
         _view.offerStartMcp = offerStartMcp;
         _view.offerRestart = offerRestart;
     }
 
     void TerminalChatModel::SyncClient(const TerminalChatView& chat) {
-        if (AssignIfDifferent(_view.clientText, chat.clientName)) {
-            _view.hasClient = !chat.clientName.empty();
+        if (SetIfChanged(_view.clientText, chat.clientName)) {
             // A new client is a restarted program, which the phase may not show
             _attachment.Forget();
         }
         // The rule reads the newest steps by reference and allocates nothing, so it is asked each frame: the history's position, an open group, a scene
         // switch and a person's step on top each change the answer, and none of them has a signal of its own
-        const SceneManager* const scenes = CoreManager::FindSceneManager();
-        Scene* const scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+        Scene* const scene = CoreManager::FindActiveScene();
         _view.canRevert = FindRevertableSteps(CoreManager::GetSceneEditHistory(), scene, chat.clientName) > 0;
     }
 
@@ -353,7 +342,7 @@ namespace BECore {
         _view.showAttachment = agent && chat.phase == TerminalSessionPhase::Running;
         const StringView path = _view.showAttachment ? _attachment.GetPath() : StringView();
         _view.hasAttachment = !path.empty();
-        if (AssignIfDifferent(_shownAttachment, path) || _view.attachmentText.empty()) {
+        if (SetIfChanged(_shownAttachment, path) || _view.attachmentText.empty()) {
             _view.attachmentText = path.empty() ? String(kNothingAttachedText) : Format("With your message: {}", path);
         }
     }
@@ -392,8 +381,7 @@ namespace BECore {
     }
 
     void TerminalChatModel::RevertChat() {
-        const SceneManager* const scenes = CoreManager::FindSceneManager();
-        Scene* const scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+        Scene* const scene = CoreManager::FindActiveScene();
         SceneEditHistory& history = CoreManager::GetSceneEditHistory();
         const size_t count = FindRevertableSteps(history, scene, _view.clientText);
         if (count == 0 || !RevertClientSteps(history, *scene, count)) {

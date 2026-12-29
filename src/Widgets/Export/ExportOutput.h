@@ -28,8 +28,6 @@ namespace BECore {
     inline constexpr StringView kExportChmod = "/bin/chmod";
     inline constexpr StringView kExportDitto = "/usr/bin/ditto";
 
-    [[nodiscard]] bool IsFileAt(const Path& path);
-
     /// Whether the extension of @p path is one of `kExportShaderSources`, letter case included
     [[nodiscard]] bool IsExportShaderSource(StringView path);
 

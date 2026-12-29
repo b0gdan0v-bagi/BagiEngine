@@ -471,7 +471,7 @@ namespace BECore::Tests {
         launchError = "no python";
         Run(EditorCommandIds::kArtGenService, ArtGenPanelArgs::kStart);
         EXPECT_EQ(Service().line, ArtGenServiceLine::NotConnected);
-        EXPECT_TRUE(Service().hasBridgeError);
+        EXPECT_FALSE(Service().bridgeError.empty());
         EXPECT_EQ(Service().bridgeError, "no python");
         EXPECT_EQ(Service().byHandText.find("It did not connect"), String::npos);
     }
@@ -483,14 +483,14 @@ namespace BECore::Tests {
         EXPECT_EQ(Service().line, ArtGenServiceLine::Ready);
         EXPECT_EQ(Service().statusText, "Service ready (fake)");
         EXPECT_EQ(Service().statusStyle, PanelTextStyle::Success);
-        EXPECT_FALSE(Service().hasReason);
+        EXPECT_TRUE(Service().reason.empty());
         EXPECT_FALSE(Service().startedHere);
 
         Call("artgen_poll", kNotInstalledPoll);
         EXPECT_EQ(Service().line, ArtGenServiceLine::NotReady);
         EXPECT_EQ(Service().statusText, "Generator not_installed");
         EXPECT_EQ(Service().statusStyle, PanelTextStyle::Warning);
-        EXPECT_TRUE(Service().hasReason);
+        EXPECT_FALSE(Service().reason.empty());
         EXPECT_EQ(Service().reason, "no ComfyUI under D:/ComfyUI");
 
         Call("artgen_poll", kStartedHerePoll);
@@ -564,18 +564,18 @@ namespace BECore::Tests {
         Call("artgen_poll", kReadyPoll);
         Call("artgen_setup_report", Report(start, R"("event":"log","text":"ComfyUI is already running: used as it is")"));
         Call("artgen_setup_report", Report(start, R"("event":"done","ok":true)"));
-        EXPECT_TRUE(SetupView().hasDoneLog);
+        EXPECT_FALSE(SetupView().doneLog.empty());
         EXPECT_EQ(SetupView().doneLog, "ComfyUI is already running: used as it is");
 
         ASSERT_TRUE(session.Request("wood", "queen", 1, Optional<int64_t>(1)).has_value());
         EXPECT_FALSE(SetupView().canAct) << "Set up and Start are off while a run is in work";
         Run(EditorCommandIds::kArtGenSetup, ArtGenPanelArgs::kStop);
-        EXPECT_TRUE(SetupView().hasSetupError);
+        EXPECT_FALSE(SetupView().setupError.empty());
         EXPECT_FALSE(SetupView().setupError.empty());
 
         Run(EditorCommandIds::kArtGenSetup, ArtGenPanelArgs::kDismiss);
-        EXPECT_FALSE(SetupView().hasSetupError);
-        EXPECT_FALSE(SetupView().hasDoneLog) << "Not now forgets the finished action";
+        EXPECT_TRUE(SetupView().setupError.empty());
+        EXPECT_TRUE(SetupView().doneLog.empty()) << "Not now forgets the finished action";
     }
 
     TEST_F(ArtGenPanelModelTest, AnUnknownArgumentOrCommandDoesNothing) {
@@ -681,7 +681,7 @@ namespace BECore::Tests {
         Edit().index = 1;
         EXPECT_TRUE(Preset().engineStarter);
         Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kSave);
-        EXPECT_TRUE(Preset().hasMessage);
+        EXPECT_FALSE(Preset().message.empty());
         EXPECT_EQ(Preset().messageStyle, PanelTextStyle::Success);
         EXPECT_TRUE(Preset().savedHere) << "an engine starter saved is the game's own";
         EXPECT_FALSE(Preset().engineStarter);
@@ -885,7 +885,7 @@ namespace BECore::Tests {
         session.SetReferenceSlot(style);
         Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kTakeSlot);
         EXPECT_EQ(Ref().name, "knight.png +2 more");
-        EXPECT_TRUE(PresetRef().hasMore);
+        EXPECT_FALSE(PresetRef().moreText.empty());
         EXPECT_NE(PresetRef().moreText.find('2'), String::npos);
 
         // A weight edit is of the same style, so the pictures stay
@@ -901,7 +901,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(session.GetReferenceSlot()->moreImages.empty());
         EXPECT_TRUE(model.GetForm().GetReference()->moreImages.empty());
         EXPECT_EQ(Ref().name, "knight.png");
-        EXPECT_FALSE(PresetRef().hasMore);
+        EXPECT_TRUE(PresetRef().moreText.empty());
         EXPECT_TRUE(PresetRef().moreText.empty());
     }
 
@@ -1038,7 +1038,7 @@ namespace BECore::Tests {
         Edit().index = 1;
         EXPECT_EQ(Service().line, ArtGenServiceLine::Ready) << "the line follows the preset picked";
         EXPECT_EQ(Service().statusText, "Gemini ready");
-        EXPECT_FALSE(Service().hasReason);
+        EXPECT_TRUE(Service().reason.empty());
         EXPECT_FALSE(Service().localSetup);
         EXPECT_FALSE(SetupView().notInstalled) << "nothing to install for a cloud provider";
         EXPECT_FALSE(SetupView().notRunning);
@@ -1050,7 +1050,7 @@ namespace BECore::Tests {
 
         Edit().index = 2;
         EXPECT_EQ(Service().statusText, "The service does not describe the provider 'elsewhere'");
-        EXPECT_FALSE(Service().hasReason);
+        EXPECT_TRUE(Service().reason.empty());
         EXPECT_FALSE(Service().localSetup);
         EXPECT_FALSE(RunView().gated) << "the service fails such a run with its reason";
     }
@@ -1094,7 +1094,7 @@ namespace BECore::Tests {
             return model.GetView().price;
         };
         EXPECT_FALSE(price().shown) << "a free preset shows nothing";
-        EXPECT_FALSE(price().hasSpend);
+        EXPECT_TRUE(price().spend.empty());
 
         Edit().index = 1;
         model.GetMutableView().run.count = 4;
@@ -1125,30 +1125,30 @@ namespace BECore::Tests {
 
         Edit().index = 0;
         EXPECT_FALSE(price().shown);
-        EXPECT_FALSE(price().hasSpend);
+        EXPECT_TRUE(price().spend.empty());
     }
 
     TEST_F(ArtGenPanelModelTest, TheRunSaysWhatAPaidRunMayCostAndWhatItCost) {
         Call("artgen_poll", kPaidPoll);
         const uint32_t id = Require(session.Request("cloud", "queen", 2, Optional<int64_t>(1)));
         Call("artgen_poll", kPaidPoll);
-        EXPECT_FALSE(RunView().hasEstimate);
+        EXPECT_TRUE(RunView().estimateText.empty());
 
         Call("artgen_spend_report", Report(id, R"("count":2,"event":"estimate","maxExtra":2,"perImage":0.04,"total":0.16)"));
-        ASSERT_TRUE(RunView().hasEstimate);
+        ASSERT_FALSE(RunView().estimateText.empty());
         EXPECT_EQ(RunView().estimateText, "This run costs up to $0.1600: 2 file(s) at up to $0.0400 each, and up to 2 extra");
         Call("artgen_spend_report", Report(id, R"("event":"budget","reason":"the day's limit is reached")"));
         EXPECT_TRUE(RunView().hasBudgetNote);
         EXPECT_EQ(RunView().budgetText, "Stopped for the budget: the day's limit is reached");
-        EXPECT_FALSE(RunView().hasSpent);
+        EXPECT_TRUE(RunView().spentText.empty());
         Call("artgen_spend_report", Report(id, R"("amount":0.0812,"event":"spent")"));
         EXPECT_EQ(RunView().spentText, "Spent: $0.0812");
 
         Call("artgen_done", Report(id, R"("status":"ok")"));
         Require(session.Request("wood", "king", 1, Optional<int64_t>(1)));
-        EXPECT_FALSE(RunView().hasEstimate) << "another run has money of its own";
+        EXPECT_TRUE(RunView().estimateText.empty()) << "another run has money of its own";
         EXPECT_FALSE(RunView().hasBudgetNote);
-        EXPECT_FALSE(RunView().hasSpent);
+        EXPECT_TRUE(RunView().spentText.empty());
     }
 
     TEST_F(ArtGenPanelModelTest, ASetThatWaitsForItsProviderHoldsNothingBack) {
@@ -1259,7 +1259,7 @@ namespace BECore::Tests {
         Preset();
         Run(EditorCommandIds::kArtGenRun, ArtGenPanelArgs::kGenerate);
         EXPECT_FALSE(session.GetRun().presetData.empty()) << "an edited preset goes inline";
-        EXPECT_FALSE(RunView().hasRequestError);
+        EXPECT_TRUE(RunView().requestError.empty());
     }
 
     TEST_F(ArtGenPanelModelTest, TheRunStateShowsItsProgressAndItsEnd) {
@@ -1407,7 +1407,7 @@ namespace BECore::Tests {
         EXPECT_EQ(session.GetReferenceSlot()->image, ArtGenReferenceOfSprite("icon").image);
 
         Pick(1);
-        EXPECT_TRUE(Accept().hasMessage) << "picking the same variant keeps the answer";
+        EXPECT_FALSE(Accept().message.empty()) << "picking the same variant keeps the answer";
     }
 
     TEST_F(ArtGenPanelModelTest, AModelPresetIsGeneratedFromTheSlotsPictureWithoutASubject) {
@@ -1617,7 +1617,7 @@ namespace BECore::Tests {
         Pick(5);
         ASSERT_TRUE(SoundAccept().canListen);
         Run(EditorCommandIds::kArtGenListen, "");
-        ASSERT_TRUE(SoundAccept().hasPreview);
+        ASSERT_FALSE(SoundAccept().previewText.empty());
 
         size_t frames = kSoundFrames;
         for (const bool keep : {true, false}) {
@@ -1695,14 +1695,14 @@ namespace BECore::Tests {
         ASSERT_TRUE(SoundAccept().hasPick);
         ASSERT_TRUE(SoundAccept().canListen) << "the picked sound is loaded";
         EXPECT_TRUE(Run(EditorCommandIds::kArtGenListen, ""));
-        EXPECT_TRUE(SoundAccept().hasPreview);
+        EXPECT_FALSE(SoundAccept().previewText.empty());
         EXPECT_NE(SoundAccept().previewText.find("Hz, mono"), String::npos);
 
         ArtGenSoundView& sound = model.GetMutableView().sound;
         sound.fadeIn = ArtGenSoundSettings::kMaxFadeMs + 1.0f;
         model.Update();
         EXPECT_FLOAT_EQ(model.GetView().sound.fadeIn, ArtGenSoundSettings::kMaxFadeMs);
-        EXPECT_FALSE(SoundAccept().hasPreview) << "what was heard is no longer what Accept writes";
+        EXPECT_TRUE(SoundAccept().previewText.empty()) << "what was heard is no longer what Accept writes";
         EXPECT_NE(model.GetPlayingRow(), ArtGenPanelModel::kPreviewRow);
 
         sound.trim = false;

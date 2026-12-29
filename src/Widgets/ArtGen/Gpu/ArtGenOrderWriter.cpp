@@ -5,10 +5,10 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/Base64.h>
 #include <CoreSDL/ImageFile.h>
-#include <Widgets/ArtGen/ArtGenFileText.h>
 #include <Widgets/ArtGen/ArtGenPresetForm.h>
 #include <Widgets/ArtGen/Gpu/ArtGenGpuWire.h>
 #include <Widgets/ArtGen/Gpu/ArtGenOrderPictures.h>
@@ -65,11 +65,6 @@ namespace BECore {
             Vector<Workflow> workflows;           // the carried ones, by name
             Vector<ArtGenOrderPicture> pictures;
         };
-
-        bool IsFile(StringView path) {
-            const Optional<FileInfo> info = GetFileInfo(path);
-            return info && info->kind == FileKind::File;
-        }
 
         /// A name of a preset or a workflow: it becomes a file name, so it is also no path and no device
         bool IsPresetName(StringView name) {
@@ -196,7 +191,7 @@ namespace BECore {
         /// A JSON object as compact text with its keys in their order
         std::expected<String, String> CompactObject(StringView text, StringView what) {
             JsonTape tape;
-            if (const auto parsed = tape.Parse(WithoutUtf8Bom(text)); !parsed) {
+            if (const auto parsed = tape.Parse(Utf8::WithoutByteOrderMark(text)); !parsed) {
                 return std::unexpected(Format("{} is no JSON: {} at offset {}", what, parsed.error().message, parsed.error().offset));
             }
             const JsonView root(tape, 0);
@@ -222,11 +217,11 @@ namespace BECore {
         }
 
         bool HasProjectFile(const Folders& folders, StringView kind, StringView file) {
-            return IsFile((folders.app / "artgen" / kind / file).View());
+            return IsRegularFile((folders.app / "artgen" / kind / file).View());
         }
 
         bool HasEngineFile(const Folders& folders, StringView kind, StringView file) {
-            return IsFile((folders.engine / kind / file).View());
+            return IsRegularFile((folders.engine / kind / file).View());
         }
 
         /// CompactObject() of `<kind>/<file>`: the project's when @p own, else the engine's
@@ -536,7 +531,7 @@ namespace BECore {
                     continue;
                 }
                 const String sketch = Format("{}/{}.png", kSketchesFolder, item.name);
-                if (!IsFile((folders.app / sketch).View())) {
+                if (!IsRegularFile((folders.app / sketch).View())) {
                     continue;
                 }
                 if (const auto added = AddPicture(folders, order.pictures, sketch, budget, cache); !added) {

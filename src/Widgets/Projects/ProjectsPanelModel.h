@@ -59,23 +59,18 @@ namespace BECore {
         BE_REFLECT_FIELD bool noLocal = true;
         /// Why the last click did nothing, or why the projects of this computer are not all listed
         BE_REFLECT_FIELD String error;
-        BE_REFLECT_FIELD bool hasError = false;
 
         BE_REFLECT_FIELD Vector<BuildProjectRow> builds;
-        BE_REFLECT_FIELD bool hasBuilds = false;
         /// Why there is no row of the builds, or that they are being read
         BE_REFLECT_FIELD String buildsLine;
-        BE_REFLECT_FIELD bool hasBuildsLine = false;
 
         /// A project is downloading, or waits for the list that names it
         BE_REFLECT_FIELD bool busy = false;
         BE_REFLECT_FIELD float progress = 0.0f;
         /// The progress of a download, how it ended, or why none started
         BE_REFLECT_FIELD String status;
-        BE_REFLECT_FIELD bool hasStatus = false;
         /// The folder of the project the last download or fetch gave
         BE_REFLECT_FIELD String ready;
-        BE_REFLECT_FIELD bool hasReady = false;
     };
 
     /**
@@ -184,8 +179,6 @@ namespace BECore {
         void FinishFetch(const std::expected<Path, String>& fetched);
         void Cancel();
         [[nodiscard]] ProjectFetch& Fetcher();
-        void SetBuildsLine(String line);
-        void SetStatus(String status);
         [[nodiscard]] ProjectLibrary& Library();
         [[nodiscard]] bool IsUnattended() const;
         [[nodiscard]] const FileSystem& Files() const;

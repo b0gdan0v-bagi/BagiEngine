@@ -246,7 +246,7 @@ namespace BECore::Tests {
             EXPECT_EQ(ReadFile(TableFile()).find("menu.quit"), String::npos);
             EXPECT_FALSE(View().dirty);
             EXPECT_FALSE(View().changedOnDisk);
-            EXPECT_FALSE(View().hasLeftPlaces);
+            EXPECT_TRUE(View().leftPlaces.empty());
             EXPECT_EQ(FindDocument(CoreManager::GetEditorDocuments().Collect(), "config:UIStrings"), nullptr);
         }
 

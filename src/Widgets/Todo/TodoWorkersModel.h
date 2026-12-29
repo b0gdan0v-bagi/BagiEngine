@@ -56,15 +56,12 @@ namespace BECore {
         BE_REFLECT_FIELD String summaryText;
         /// Why titles and progress are missing, when the CLI's `store` is not `ok`
         BE_REFLECT_FIELD String storeNote;
-        BE_REFLECT_FIELD bool hasStoreNote = false;
         /// `Reading the workers...` while a child runs, else `Read at HH:MM:SS` (the time of the rows shown)
         BE_REFLECT_FIELD String statusText;
         /// The last read failed; the rows of the read before stay
         BE_REFLECT_FIELD String errorText;
-        BE_REFLECT_FIELD bool hasError = false;
         /// Why the table is empty; empty while there are rows
         BE_REFLECT_FIELD String emptyText;
-        BE_REFLECT_FIELD bool hasRows = false;
         BE_REFLECT_FIELD Vector<TodoWorkerRow> rows;
     };
 

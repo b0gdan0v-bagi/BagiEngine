@@ -56,7 +56,6 @@ namespace BECore {
             _shownStatusRevision = _statusRevision;
             view.status.assign(_status);
             view.statusError = _hasError;
-            view.hasStatus = _status[0] != '\0';
         }
     }
 

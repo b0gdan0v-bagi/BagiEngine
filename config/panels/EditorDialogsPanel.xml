@@ -8,8 +8,8 @@
       <elements>
         <element type="PanelText" id="nameLabel" text="Name of the layout:"/>
         <element type="PanelInput" id="name" bind="dialogs.layoutName" width="20" focus="true" submitCommand="layouts.saveDialog.enter"/>
-        <element type="PanelText" id="warning" bind="dialogs.warning" style="Warning" visible="dialogs.hasWarning"/>
-        <element type="PanelText" id="error" bind="dialogs.error" style="Warning" visible="dialogs.hasError"/>
+        <element type="PanelText" id="warning" bind="dialogs.warning" style="Warning" visible="dialogs.warning"/>
+        <element type="PanelText" id="error" bind="dialogs.error" style="Warning" visible="dialogs.error"/>
         <element type="PanelRow" id="buttons">
           <elements>
             <element type="PanelButton" id="save" text="Save" command="layouts.saveDialog.save" enableWhen="dialogs.canSave" visible="!dialogs.exists"/>

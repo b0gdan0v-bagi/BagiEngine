@@ -25,8 +25,8 @@
         <element type="PanelSeparator" id="buildsTitle" title="In builds"/>
         <element type="PanelChild" id="buildsBox" width="72" height="10">
           <elements>
-            <element type="PanelText" id="buildsLine" bind="projects.buildsLine" style="Disabled" wrap="true" visible="projects.hasBuildsLine"/>
-            <element type="PanelTable" id="builds" source="projects.builds" visible="projects.hasBuilds">
+            <element type="PanelText" id="buildsLine" bind="projects.buildsLine" style="Disabled" wrap="true" visible="projects.buildsLine"/>
+            <element type="PanelTable" id="builds" source="projects.builds" visible="projects.builds">
               <columns>
                 <item type="Button" id="openBuild" icon="folder-open" tooltip="Download when it is not here, and open it in a new window of this program" command="project.lists.openBuild" argument="project"/>
                 <item type="Button" id="fetch" icon="download" tooltip="Download it without opening" command="project.fetch" argument="project"/>
@@ -41,9 +41,9 @@
           </elements>
         </element>
         <element type="PanelProgress" id="progress" bind="projects.progress" visible="projects.busy"/>
-        <element type="PanelText" id="status" bind="projects.status" wrap="true" visible="projects.hasStatus"/>
-        <element type="PanelText" id="ready" bind="projects.ready" style="Disabled" wrap="true" visible="projects.hasReady"/>
-        <element type="PanelText" id="error" bind="projects.error" style="Error" wrap="true" visible="projects.hasError"/>
+        <element type="PanelText" id="status" bind="projects.status" wrap="true" visible="projects.status"/>
+        <element type="PanelText" id="ready" bind="projects.ready" style="Disabled" wrap="true" visible="projects.ready"/>
+        <element type="PanelText" id="error" bind="projects.error" style="Error" wrap="true" visible="projects.error"/>
         <element type="PanelRow" id="buttons">
           <elements>
             <element type="PanelButton" id="openFolder" text="Open folder..." command="project.lists.folder" tooltip="Choose the folder of a project that is not in the list"/>

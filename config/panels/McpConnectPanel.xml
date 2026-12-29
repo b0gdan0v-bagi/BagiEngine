@@ -14,11 +14,11 @@
         <element type="PanelCheckbox" id="autostart" bind="mcp.autostart" text="Autostart" visible="mcp.supported" tooltip="Start the server when the editor starts. Saved at once"/>
       </elements>
     </element>
-    <element type="PanelText" id="saveError" bind="mcp.error" style="Error" wrap="true" visible="mcp.hasError"/>
+    <element type="PanelText" id="saveError" bind="mcp.error" style="Error" wrap="true" visible="mcp.error"/>
     <element type="PanelSlot" id="focus" name="mcpConnectFocus"/>
     <element type="PanelSeparator" id="clientsSeparator" title="Clients" visible="mcp.supported"/>
     <element type="PanelEmptyState" id="noServer" icon="plug" text="MCP is off: no client can connect. Press Start MCP" visible="mcp.canStart"/>
-    <element type="PanelTable" id="clients" source="mcp.rows" scrollRows="8" visible="mcp.hasRows">
+    <element type="PanelTable" id="clients" source="mcp.rows" scrollRows="8" visible="mcp.rows">
       <columns>
         <item type="Button" id="showCalls" icon="list" tooltip="Open the Console on the Agent category with this client's calls" command="mcpConnect.showCalls" argument="name"/>
         <item type="Text" id="name" title="Client" field="name" tooltipField="nameTip"/>

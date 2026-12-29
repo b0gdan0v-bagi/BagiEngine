@@ -8,7 +8,6 @@
 #include <BECore/Renderer/Material/MaterialDocument.h>
 #include <BECore/Renderer/Material/MaterialEdits.h>
 #include <BECore/Scene/Scene.h>
-#include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetInspector/AssetInspectorText.h>
@@ -68,8 +67,7 @@ namespace BECore {
 
         /// Of the active scene, or the defaults while there is none with 3D
         Lights3D FindSceneLights() {
-            const SceneManager* const manager = CoreManager::FindSceneManager();
-            const Scene* const scene = manager != nullptr ? manager->GetActiveScene() : nullptr;
+            const Scene* const scene = CoreManager::FindActiveScene();
             const SceneSpatialSystem* const system = scene != nullptr ? scene->FindSystem<SceneSpatialSystem>() : nullptr;
             return system != nullptr ? system->FindLights() : Lights3D{};
         }

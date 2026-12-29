@@ -43,7 +43,6 @@ namespace BECore {
         BE_REFLECT_FIELD bool canRestart = false;
         /// The one line about the MCP, derived each frame from the server's state and the chat's own; empty when there is nothing to say
         BE_REFLECT_FIELD String mcpText;
-        BE_REFLECT_FIELD bool hasMcpText = false;
         /// At most one of the three is true: not begun with the server listening / the server is off / a running chat whose token is not the server's now
         BE_REFLECT_FIELD bool offerBegin = false;
         BE_REFLECT_FIELD bool offerStartMcp = false;
@@ -51,8 +50,7 @@ namespace BECore {
         /// The window's close asked for the program's end and waits for the answer; `confirmText` says what is asked
         BE_REFLECT_FIELD bool confirmClose = false;
         BE_REFLECT_FIELD String confirmText;
-        /// The chat has an MCP client (`terminal-<n>`), so its calls and its changes can be shown and taken back; `clientText` is its name
-        BE_REFLECT_FIELD bool hasClient = false;
+        /// The chat has an MCP client (`terminal-<n>`), so its calls and its changes can be shown and taken back; this is its name, empty with none
         BE_REFLECT_FIELD String clientText;
         /// Revert would take back at least one step now
         BE_REFLECT_FIELD bool canRevert = false;

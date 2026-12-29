@@ -32,6 +32,21 @@ Entry: `serializer-second-family`. Bump: minor.
 - A subclass of `JsonStreamSerializer` overrides `WriteAttribute`.
 - `ParseEntryV2` and `ParseEntryV3` are `ParseTabledEntry`.
 
+## 1.109.0 - 2026-12-29 - Panel conditions read a text or a list, and one helper puts text on one line
+
+Entry: `cleanup-win2`. Bump: minor.
+
+### Added
+
+- A plain condition term of a panel asset (`[!]source.path`) also reads a text or a list: it is true when that is not empty.
+- `CoreManager::FindActiveScene()` returns the active scene, or null without a scene manager.
+- `Utf8::OneLineText` and `Utf8::AppendOneLine` put another program's text on one line.
+
+### Changed
+
+- The engine's panels no longer have the `hasX` flags that only said whether `x` is empty; their assets bind `x`. Adapt: nothing breaks, a copy of a panel asset that still binds `hasX` works and logs one warning; bind `x` in it.
+- The error tail of another program's answer blanks every control character, `\r` included. Adapt: nothing to do.
+
 ## 1.108.0 - 2026-12-29 - The scene, the editor and the config code share one set of helpers
 
 Entry: `scene-edit-duplicates`. Bump: minor.
@@ -79,6 +94,14 @@ Entry: `dead-code-comments-mac`. Bump: minor.
 ### Migration
 
 - `PoolMap<T>` is `UnorderedPoolMap<T>`, or `Map<PoolString, T>` for a sorted order. An overload that returns a list has one that fills it. `DescribeTypeSchema` is `DescribeTypeBrief`, `MakeListTypesAnswer` is `MakeListTypesRows`.
+
+## 1.105.1 - 2026-12-29 - Windows: RunTool refuses a batch file
+
+Entry: `run-tool-batch-files`. Bump: patch.
+
+### Changed
+
+- On Windows `RunTool` refuses a `.bat` or `.cmd` program with the error of `ChildProcess`, before anything starts: `cmd.exe` could read an argument of it as a command. `BAGI_ADB` set to a batch wrapper is refused too: point it at `adb.exe`.
 
 ## 1.105.0 - 2026-12-29 - The full run covers the web renderers, and desktop builds can run without threads
 

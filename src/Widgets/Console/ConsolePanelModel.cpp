@@ -7,6 +7,7 @@
 #include <BECore/Text/Utf8.h>
 #include <Generated/ConsolePanelModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
+#include <Widgets/PanelAssets/ViewField.h>
 
 namespace BECore {
 
@@ -42,14 +43,6 @@ namespace BECore {
                 }
             }
             return count;
-        }
-
-        bool SetIf(String& field, StringView value) {
-            if (StringView(field) == value) {
-                return false;
-            }
-            field.assign(value.data(), value.size());
-            return true;
         }
 
     }  // namespace
@@ -167,7 +160,7 @@ namespace BECore {
             _filter.category = category;
             changed = true;
         }
-        changed = SetIf(_filter.text, text) || changed;
+        changed = SetIfChanged(_filter.text, text) || changed;
         if (changed) {
             ++_filter.revision;
         }

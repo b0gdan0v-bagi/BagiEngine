@@ -4,9 +4,9 @@
     <item name="activity" model="ActivityPanelModel"/>
   </sources>
   <elements>
-    <element type="PanelButton" id="clear" icon="trash-2" text="Clear" command="activity.clear" enableWhen="activity.hasRows" tooltip="Empty the list; the next call is listed again"/>
-    <element type="PanelEmptyState" id="nothing" icon="activity" text="No control API client has connected or changed anything yet" visible="!activity.hasRows"/>
-    <element type="PanelTable" id="entries" source="activity.rows" scrollRows="16" visible="activity.hasRows">
+    <element type="PanelButton" id="clear" icon="trash-2" text="Clear" command="activity.clear" enableWhen="activity.rows" tooltip="Empty the list; the next call is listed again"/>
+    <element type="PanelEmptyState" id="nothing" icon="activity" text="No control API client has connected or changed anything yet" visible="!activity.rows"/>
+    <element type="PanelTable" id="entries" source="activity.rows" scrollRows="16" visible="activity.rows">
       <columns>
         <item type="Button" id="select" icon="mouse-pointer-click" tooltip="Select the node this call touched in the Scene Editor" command="activity.selectNode" argument="node" enableField="hasNode"/>
         <item type="Text" id="time" title="Time" field="time"/>

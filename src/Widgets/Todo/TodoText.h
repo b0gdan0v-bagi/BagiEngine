@@ -15,15 +15,6 @@ namespace BECore {
         return Utf8::CutToBytes(text, limit);
     }
 
-    /// @p text without a leading UTF-8 byte order mark: a JsonTape refuses the mark, and Notepad writes one into a file the person edited
-    [[nodiscard]] inline StringView WithoutTodoBom(StringView text) {
-        constexpr StringView kUtf8Bom = "\xEF\xBB\xBF";
-        if (text.starts_with(kUtf8Bom)) {
-            text.remove_prefix(kUtf8Bom.size());
-        }
-        return text;
-    }
-
     /// @p symbol in lower case when it is an ASCII capital; the locale never matters to an id, a tag or a host
     [[nodiscard]] inline char LowerTodoAscii(char symbol) {
         return symbol >= 'A' && symbol <= 'Z' ? static_cast<char>(symbol - 'A' + 'a') : symbol;
@@ -74,14 +65,10 @@ namespace BECore {
         return out;
     }
 
-    /// @p text cut at a character within @p limit bytes, each control character (C0, DEL) a blank, so a line stays one line. Trimming is the
-    /// caller's
-    [[nodiscard]] String OneLineTodoText(StringView text, size_t limit);
-
     /// A string member read into @p out, cut at a character; a missing key or another type leaves @p out as it was
     void ReadTodoString(JsonView object, StringView key, String& out, size_t limit = kMaxTodoLabelBytes);
 
-    /// `ReadTodoString` for a text shown on one line: its control characters are blanks (OneLineTodoText)
+    /// `ReadTodoString` for a text shown on one line: it is one line (Utf8::OneLineText)
     void ReadTodoLine(JsonView object, StringView key, String& out, size_t limit = kMaxTodoLabelBytes);
 
     /// The values of some environment variables and of the home ones, copied when made, so the lookup can hand out views

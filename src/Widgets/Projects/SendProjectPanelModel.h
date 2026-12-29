@@ -25,20 +25,16 @@ namespace BECore {
         BE_REFLECT_FIELD String folder;
         /// The unsaved documents of the project, when it is the open one, and that only saved files go
         BE_REFLECT_FIELD String unsaved;
-        BE_REFLECT_FIELD bool hasUnsaved = false;
         BE_REFLECT_FIELD String note;
         /// The builds hold a version this folder may not come from
         BE_REFLECT_FIELD String warning;
-        BE_REFLECT_FIELD bool hasWarning = false;
         BE_REFLECT_FIELD bool busy = false;
         BE_REFLECT_FIELD bool canSend = false;
         BE_REFLECT_FIELD float progress = 0.0f;
         /// The stage of the send, how it failed, or why none started
         BE_REFLECT_FIELD String status;
-        BE_REFLECT_FIELD bool hasStatus = false;
         /// Names the build the last send ended with
         BE_REFLECT_FIELD String sent;
-        BE_REFLECT_FIELD bool hasSent = false;
     };
 
     /**
@@ -99,9 +95,6 @@ namespace BECore {
         void PollBuilds();
         /// Says what the kept list of builds holds against the shown folder
         void ShowWarning();
-        void SetStatus(String status);
-        void SetSent(String sent);
-        void SetWarning(String warning);
         [[nodiscard]] ProjectSend& Sender();
         [[nodiscard]] ProjectLibrary& Library();
         [[nodiscard]] const FileSystem& Files() const;

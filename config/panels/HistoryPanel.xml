@@ -8,9 +8,9 @@
       <elements>
         <element type="PanelTab" id="stepsTab" title="Steps" icon="undo-2">
           <elements>
-            <element type="PanelText" id="document" bind="history.document" style="Disabled" visible="history.hasDocument"/>
-            <element type="PanelEmptyState" id="nothing" icon="undo-2" text="No edit to take back" visible="!history.hasRows"/>
-            <element type="PanelTable" id="steps" source="history.rows" scrollRows="16" visible="history.hasRows">
+            <element type="PanelText" id="document" bind="history.document" style="Disabled" visible="history.document"/>
+            <element type="PanelEmptyState" id="nothing" icon="undo-2" text="No edit to take back" visible="!history.rows"/>
+            <element type="PanelTable" id="steps" source="history.rows" scrollRows="16" visible="history.rows">
               <columns>
                 <item type="Button" id="jump" icon="mouse-pointer-click" tooltip="Undo or redo up to this row" command="history.jump" argument="position" enableField="canJump"/>
                 <item type="Text" id="mark" field="mark"/>
@@ -23,9 +23,9 @@
           <elements>
             <element type="PanelText" id="filesOff" bind="history.filesOff" wrap="true" visible="!history.hasHistory"/>
             <element type="PanelText" id="blocked" bind="history.blocked" wrap="true" style="Disabled" visible="history.isBlocked"/>
-            <element type="PanelText" id="outcome" bind="history.outcome" wrap="true" visible="history.hasOutcome"/>
-            <element type="PanelText" id="captureProblem" bind="history.captureProblem" wrap="true" style="Warning" visible="history.hasCaptureProblem"/>
-            <element type="PanelTable" id="points" source="history.points" scrollRows="16" visible="history.hasPoints">
+            <element type="PanelText" id="outcome" bind="history.outcome" wrap="true" visible="history.outcome"/>
+            <element type="PanelText" id="captureProblem" bind="history.captureProblem" wrap="true" style="Warning" visible="history.captureProblem"/>
+            <element type="PanelTable" id="points" source="history.points" scrollRows="16" visible="history.points">
               <columns>
                 <item type="Button" id="restore" icon="rotate-ccw" tooltip="Restore the files to this point" command="history.restore" argument="point" enableField="canRestore"/>
                 <item type="Text" id="time" title="Time" field="time"/>
@@ -42,7 +42,7 @@
       <elements>
         <element type="PanelText" id="question" bind="history.question"/>
         <element type="PanelText" id="refusal" bind="history.refusal" style="Error" visible="history.isRefused"/>
-        <element type="PanelTable" id="changes" source="history.changes" scrollRows="12" visible="history.hasChanges">
+        <element type="PanelTable" id="changes" source="history.changes" scrollRows="12" visible="history.changes">
           <columns>
             <item type="Button" id="restoreFile" icon="rotate-ccw" tooltip="Restore this file only" command="history.restoreFile" argument="path" enableField="canRestore"/>
             <item type="Text" id="change" title="Change" field="change"/>

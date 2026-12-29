@@ -472,8 +472,13 @@ namespace BECore {
 
     bool TerminalScreen::ShowsNoText() const {
         const Impl& impl = *_impl;
-        if (impl.count > 0) {
-            return false;
+        // A smaller screen pushes its blank lines out too, so a line in the scrollback alone says nothing
+        for (uint32_t index = 0; index < impl.count; ++index) {
+            for (const TerminalCell& pushed : GetScrollbackRow(index)) {
+                if (pushed.codepoint != 0 && pushed.codepoint != kSpace) {
+                    return false;
+                }
+            }
         }
         VTermScreenCell cell;
         for (int row = 0; row < impl.rows; ++row) {
