@@ -1,6 +1,8 @@
-// A scene_put that moves nodes keeps every reference on the node it named, or is refused as a whole
+// A scene_put or a layout import that moves nodes keeps every reference on the node it named, or is refused as a whole
 
+#include <BECore/Scene/SceneControlImport.h>
 #include <BECore/SceneReferencesFixture.h>
+#include <Common/GlbBuilder.h>
 #include <Common/Printers.h>
 #include <initializer_list>
 
@@ -121,6 +123,51 @@ namespace BECore::Tests {
             const ControlReply reply = Call("scene_get", R"({"node":"Far","component":"ScriptComponent","path":"values.unused[0].value"})");
             ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
             EXPECT_EQ(FindReferencedNode(Node("Far"), StringView(StringOf(reply.Result(), "value"))), &Node("First/Twig"));
+        }
+
+        /// `Second`, an instance, stands below `Group`, which the imports take as their layout root
+        class SceneImportReferencesTest : public ScenePutReferencesTest {
+        public:
+            void SetUp() override {
+                ScenePutReferencesTest::SetUp();
+                RegisterSceneImportControl(_service, [this] { return _scene; }, [] { return true; }, History(), _fileSystem);
+                ASSERT_TRUE(History().MoveNode(*_scene, Node("Second"), &Node("Group")));
+                History().Clear();
+                // `Twig`, which `Other` names, goes into a node the import makes below the instance
+                const Vector<uint8_t> file =
+                    MakeGlb(R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"name":"Second","children":[1]},{"name":"Box","children":[2]},{"name":"Twig"}]})", {});
+                WriteFile(_folder / "root" / "assets" / "level.glb", StringView(reinterpret_cast<const char*>(file.data()), file.size()));
+            }
+
+            ControlReply Import() {
+                return Call("scene_import_layout", R"({"file":"assets/level.glb","name":"Group"})");
+            }
+        };
+
+        TEST_F(SceneImportReferencesTest, AnImportThatMovesUnderAnInstanceKeepsTheReferences) {
+            const ResolvedReferences before = References();
+
+            const ControlReply reply = Import();
+
+            ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+            Node("Group/Second/Box/Twig");
+            EXPECT_EQ(References(), before);
+            EXPECT_EQ(History().GetSteps().GetStepCount(), 1u);
+            ASSERT_EQ(History().Undo(*_scene), EditResult::Applied);
+            EXPECT_EQ(References(), before);
+        }
+
+        TEST_F(SceneImportReferencesTest, ALockedHolderRefusesTheImportAndLeavesNoTrace) {
+            Node("Other").SetEditorFlags(EditorFlags::Locked);
+            const String tree = Tree();
+
+            const ControlReply reply = Import();
+
+            EXPECT_EQ(reply.ErrorCode(), "invalid_params");
+            EXPECT_NE(reply.ErrorMessage().find("of the node 'Other' (SrLinkComponent, field target)"), String::npos) << reply.ErrorMessage().c_str();
+            EXPECT_EQ(Tree(), tree);
+            EXPECT_EQ(History().GetSteps().GetStepCount(), 0u);
+            EXPECT_FALSE(History().IsDirty());
         }
 
     }  // namespace

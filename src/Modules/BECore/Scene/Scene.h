@@ -335,6 +335,9 @@ namespace BECore {
          * Refused, with nothing changed, and false returned: the root, a node or a parent that is not in the tree of this scene
          * (another scene, or taken out by RemoveChild()), and a parent that is the node itself or below it. Also refused, with one LOG_ERROR, while a
          * subtree of this scene is being removed.
+         *
+         * Rewrites no reference: one that the move takes from its node stays as written. An edit of authored content keeps them through
+         * `NodeFileEdit/NodeFileReferences.h`.
          */
         bool MoveNode(SceneNode& node, SceneNode* newParent, size_t index = kAppend);
 
