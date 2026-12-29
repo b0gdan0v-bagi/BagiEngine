@@ -7,6 +7,7 @@ Every file under `config/` (the engine's and the app's layers) is loaded at star
 ## Components
 
 - `XmlDocument` keeps what a person wrote (comments, declaration, text outside the root). `GetRoot()` is the root **element**, not the first child. `SaveToFile` lays the text out like the file on disk (`XmlLayoutMerge`; canonical text when the old layout cannot be carried, the DOM always wins), writes nothing when nothing changed, is atomic and follows a symbolic link.
+- **Refused whole** (`GetRefusal()`): a text nested deeper than `ReaderLimits::kMaxXmlNesting` elements, and a file over `kMaxXmlDocumentBytes`. Whole, not cut: pugixml removes a subtree recursively and the indented writer takes time square in the depth, so a deep tree is refused right after the parse, before anything edits it, and a save over such a file on disk keeps none of its layout. Code that may remove a deep subtree of a DOM uses `XmlDepth.h`.
 - `XmlTextPatch` edits start tags and removes or inserts elements in the text and leaves every other byte: a pugixml re-save loses quote style, `<a />` forms and wrapping, and a person's files (`config/nodes/*.xml`) are read in a diff.
 - `StringXmlWriter`: every XML save to a `String` goes through it, no local writer.
 - `CreateDeserializer(name)` is the one way to read a named config through the reflection; the result must not outlive a `ReloadConfig` of it. `OpenDeserializer(virtualPath)` does the same for a file, `.xml` or `.bin` by extension.

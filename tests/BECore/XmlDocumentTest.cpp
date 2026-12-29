@@ -430,6 +430,59 @@ namespace BECore::Tests {
         EXPECT_EQ(document.GetLines().LineAt(0), 0);
     }
 
+    namespace {
+
+        /// @p depth elements one inside another, the n-th on line n
+        String NestedElements(size_t depth) {
+            String text;
+            for (size_t i = 0; i < depth; ++i) {
+                text += "<a>\n";
+            }
+            for (size_t i = 0; i < depth; ++i) {
+                text += "</a>\n";
+            }
+            return text;
+        }
+
+    }  // namespace
+
+    TEST_F(XmlDocumentTest, ATextAsDeepAsTheLimitLoads) {
+        const String text = NestedElements(ReaderLimits::kMaxXmlNesting);
+        XmlDocument document;
+        EXPECT_TRUE(document.LoadFromString(text)) << document.GetRefusal().data();
+        EXPECT_TRUE(document.GetRefusal().empty());
+
+        WriteFile(_path, text);
+        EXPECT_TRUE(document.LoadFromFile(_path)) << document.GetRefusal().data();
+    }
+
+    TEST_F(XmlDocumentTest, ADeeperTextIsRefusedWholeWithTheLineOfTheFirstElementPastTheLimit) {
+        const String reason = Format("line {} is nested deeper than {} elements", ReaderLimits::kMaxXmlNesting + 1, ReaderLimits::kMaxXmlNesting);
+        for (const size_t depth : {ReaderLimits::kMaxXmlNesting + 1, size_t{40000}}) {
+            const String text = NestedElements(depth);
+            XmlDocument fromString;
+            EXPECT_FALSE(fromString.LoadFromString(text));
+            EXPECT_EQ(fromString.GetRefusal(), StringView(reason));
+            EXPECT_TRUE(fromString.GetRoot().IsEmpty());
+
+            WriteFile(_path, text);
+            XmlDocument fromFile;
+            EXPECT_FALSE(fromFile.LoadFromFile(_path));
+            EXPECT_EQ(fromFile.GetRefusal(), StringView(reason));
+            EXPECT_TRUE(fromFile.GetRoot().IsEmpty());
+
+            EXPECT_TRUE(fromFile.LoadFromString("<root/>"));
+            EXPECT_TRUE(fromFile.GetRefusal().empty());
+        }
+    }
+
+    TEST_F(XmlDocumentTest, ASaveOverATooDeepFileWritesTheCanonicalText) {
+        // Laying the text out like this file would take time square in its depth
+        WriteFile(_path, NestedElements(40000));
+
+        EXPECT_EQ(Saved("<root><child/></root>"), "<root>\n  <child />\n</root>\n");
+    }
+
     TEST(XmlNodeTest, ANumberAttributeIsItsWholeText) {
         XmlDocument document;
         ASSERT_TRUE(document.LoadFromString(R"(<root whole="12" tail="12abc" fraction="1.5x" spaced="3 " empty=""/>)"));

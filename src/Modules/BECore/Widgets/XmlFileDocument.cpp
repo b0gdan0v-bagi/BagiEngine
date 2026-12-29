@@ -6,6 +6,7 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/ProjectFolder.h>
+#include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Widgets/ContentFindings.h>
 #include <EASTL/algorithm.h>
 
@@ -61,6 +62,10 @@ namespace BECore {
         }
         Optional<String> text = XmlDocument::ReadFileBytes(*file);
         if (!text) {
+            const Optional<FileInfo> info = GetFileInfo(file->View());
+            if (info && info->size > ReaderLimits::kMaxXmlDocumentBytes) {
+                return refuse(Format("it is over the {} bytes of an XML document", ReaderLimits::kMaxXmlDocumentBytes));
+            }
             return refuse("it cannot be read");
         }
         std::expected<String, String> dependencies = ReadDependencies(*text);
@@ -73,7 +78,7 @@ namespace BECore {
         }
         XmlDocument document;
         if (!document.LoadFromString(*text)) {
-            return refuse(DescribeParseError(*text));
+            return refuse(document.GetRefusal().empty() ? DescribeParseError(*text) : String(document.GetRefusal()));
         }
         const pugi::xml_node root = document.GetRoot().GetPugiNode();
         std::expected<String, String> loaded = LoadForm(root, *text);
@@ -166,7 +171,8 @@ namespace BECore {
         }
         XmlDocument document;
         if (!document.LoadFromString(String(text))) {
-            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{}: {}", ClientName(), DescribeParseError(text))));
+            const String reason = document.GetRefusal().empty() ? DescribeParseError(text) : String(document.GetRefusal());
+            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{}: {}", ClientName(), reason)));
         }
         const std::expected<String, String> form = LoadForm(document.GetRoot().GetPugiNode(), text);
         if (!form || *form != _current) {
