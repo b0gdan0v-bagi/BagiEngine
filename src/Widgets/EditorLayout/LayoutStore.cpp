@@ -1,6 +1,7 @@
 #include "LayoutStore.h"
 
 #include <BECore/File/File.h>
+#include <BECore/Utils/AsciiText.h>
 #include <Widgets/EditorLayout/EditorUserFile.h>
 
 namespace BECore {
@@ -9,28 +10,20 @@ namespace BECore {
 
         constexpr size_t kDeviceNumberedNameLength = 4;  // "COM1"
 
-        char ToUpperAscii(char c) {
-            return (c >= 'a' && c <= 'z') ? static_cast<char>(c - 'a' + 'A') : c;
-        }
-
         bool IsNameChar(char c) {
             return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == ' ' || c == '-';
         }
 
         // CON, PRN, AUX, NUL, COM1..COM9, LPT1..LPT9: names that Windows opens as a device whatever the extension
         bool IsDeviceName(StringView name) {
-            String upper;
-            for (const char c : name) {
-                upper.push_back(ToUpperAscii(c));
-            }
             constexpr StringView kPlain[] = {"CON", "PRN", "AUX", "NUL"};
             for (const StringView device : kPlain) {
-                if (upper == device) {
+                if (AsciiText::EqualsIgnoreCase(name, device)) {
                     return true;
                 }
             }
-            if (upper.size() == kDeviceNumberedNameLength && upper[3] >= '1' && upper[3] <= '9') {
-                return upper.compare(0, 3, "COM") == 0 || upper.compare(0, 3, "LPT") == 0;
+            if (name.size() == kDeviceNumberedNameLength && name[3] >= '1' && name[3] <= '9') {
+                return AsciiText::StartsWithIgnoreCase(name, "COM") || AsciiText::StartsWithIgnoreCase(name, "LPT");
             }
             return false;
         }

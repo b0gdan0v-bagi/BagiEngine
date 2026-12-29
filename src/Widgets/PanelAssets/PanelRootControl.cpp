@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Text/Utf8.h>
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
 #include <Widgets/EditorLayout/PanelAccess.h>
 #include <Widgets/EditorLayout/PanelShell/PanelShellModel.h>
@@ -16,8 +17,6 @@ namespace BECore {
 
         constexpr uint64_t kFnvOffset = 14695981039346656037ULL;
         constexpr uint64_t kFnvPrime = 1099511628211ULL;
-        constexpr size_t kUtf8ContinuationMask = 0xC0;
-        constexpr size_t kUtf8ContinuationBits = 0x80;
 
         /// What the handlers share: one surface, so its compiled paths are made once. Each registered handler owns a copy of the pointer
         struct PanelControlState : RefCounted {
@@ -665,14 +664,7 @@ namespace BECore {
     }
 
     StringView ClipAtCharacter(StringView text, size_t maxBytes) {
-        if (text.size() <= maxBytes) {
-            return text;
-        }
-        size_t end = maxBytes;
-        while (end > 0 && (static_cast<uint8_t>(text[end]) & kUtf8ContinuationMask) == kUtf8ContinuationBits) {
-            --end;
-        }
-        return text.substr(0, end);
+        return Utf8::CutToBytes(text, maxBytes);
     }
 
     void RegisterPanelRootControl(ControlService& service) {

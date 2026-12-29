@@ -2,6 +2,7 @@
 
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/JsonView.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/Types/Types.h>
 #include <EASTL/algorithm.h>
 
@@ -40,12 +41,7 @@ namespace BECore {
         static void ReadLine(JsonView error, StringView key, String& out) {
             FindParam(error, key).value_or(JsonView{}).ReadText(out);
             if (out.size() > kMaxTextBytes) {
-                size_t end = kMaxTextBytes;
-                // Never inside a UTF-8 sequence
-                while (end > 0 && (static_cast<uint8_t>(out[end]) & 0xC0u) == 0x80u) {
-                    --end;
-                }
-                out.resize(end);
+                out.resize(Utf8::CutToBytes(StringView(out), kMaxTextBytes).size());
                 out += "...";
             }
             eastl::replace(out.begin(), out.end(), '\n', ' ');

@@ -18,6 +18,9 @@ namespace BECore {
     /// The largest sign-in file that is read: a file of three short keys is far below it
     inline constexpr size_t kMaxTodoLoginFileBytes = 16 * 1024;
 
+    /// Why CheckTodoAddress refuses an IPv6 literal
+    inline constexpr StringView kTodoIpv6Refusal = "an IPv6 address is not supported: give the server's name or its IPv4 address";
+
     /// The schemes an address of the store or of its sign-in page may have
     inline constexpr StringView kTodoHttps = "https://";
     inline constexpr StringView kTodoHttp = "http://";
@@ -95,7 +98,7 @@ namespace BECore {
 
     /**
      * @brief The address of the store: `https://host[:port]`, or `http://` to this machine only (`localhost`, `127.0.0.1`), with no path, query,
-     * fragment or user name (the rule of `service_address` of `tools/todo/bagitodo_cli.py`, so a sign-in the CLI accepts is accepted here).
+     * fragment or user name (the rule of `service_address` of `tools/todo/bagitodo_cli.py` less an IPv6 literal, which the HTTP client cannot reach).
      *
      * A token must not cross a network in clear text, nor go to a host the address only seems to name. Blanks around and slashes at the end are
      * dropped and the scheme is lower-cased; the result is the form that is stored and requested. The error is a sentence for the person.

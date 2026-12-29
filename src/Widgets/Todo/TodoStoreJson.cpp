@@ -12,18 +12,6 @@ namespace BECore {
     namespace {
 
         constexpr size_t kMaxEventValueBytes = 80;
-        constexpr char kReplacementForControl = ' ';
-
-        /// A string member read into a field, cut; a missing key or another type leaves the field as it was
-        void ReadString(JsonView object, StringView key, String& out, size_t limit = kMaxTodoLabelBytes) {
-            const Optional<JsonView> found = FindParam(object, key);
-            if (!found || !found->IsString()) {
-                return;
-            }
-            String text;
-            found->ReadText(text);
-            out = String(CutTodoText(text, limit));
-        }
 
         void ReadBool(JsonView object, StringView key, bool& out) {
             if (const Optional<bool> value = GetParamBool(object, key)) {
@@ -57,13 +45,13 @@ namespace BECore {
                     break;
                 }
                 TodoLink link;
-                ReadString(item, "id", link.id);
+                ReadTodoString(item, "id", link.id);
                 if (link.id.empty()) {
                     continue;
                 }
-                ReadString(item, "area", link.area);
-                ReadString(item, "status", link.status);
-                ReadString(item, "title", link.title);
+                ReadTodoString(item, "area", link.area);
+                ReadTodoString(item, "status", link.status);
+                ReadTodoString(item, "title", link.title);
                 out.push_back(std::move(link));
             }
         }
@@ -89,8 +77,8 @@ namespace BECore {
             if (!found || !found->IsObject()) {
                 return;
             }
-            ReadString(*found, "node", entry.aboutNode, kMaxTodoContextPathBytes);
-            ReadString(*found, "asset", entry.aboutAsset, kMaxTodoContextPathBytes);
+            ReadTodoString(*found, "node", entry.aboutNode, kMaxTodoContextPathBytes);
+            ReadTodoString(*found, "asset", entry.aboutAsset, kMaxTodoContextPathBytes);
         }
 
         /// A row needs a non-empty string `id` and a string `title`; anything else drops it
@@ -99,22 +87,22 @@ namespace BECore {
                 return std::nullopt;
             }
             TodoEntry entry;
-            ReadString(row, "id", entry.id);
+            ReadTodoString(row, "id", entry.id);
             const Optional<JsonView> title = FindParam(row, "title");
             if (entry.id.empty() || !title || !title->IsString()) {
                 return std::nullopt;
             }
-            ReadString(row, "title", entry.title);
-            ReadString(row, "area", entry.area);
-            ReadString(row, "status", entry.status);
-            ReadString(row, "statusNote", entry.statusNote);
-            ReadString(row, "statusDate", entry.statusDate);
-            ReadString(row, "priority", entry.priority);
-            ReadString(row, "branch", entry.branch);
-            ReadString(row, "filedBy", entry.filedBy);
-            ReadString(row, "updatedAt", entry.updatedAt);
-            ReadString(row, "summary", entry.summary, kMaxTodoTextBytes);
-            ReadString(row, "body", entry.body, kMaxTodoTextBytes);
+            ReadTodoString(row, "title", entry.title);
+            ReadTodoString(row, "area", entry.area);
+            ReadTodoString(row, "status", entry.status);
+            ReadTodoString(row, "statusNote", entry.statusNote);
+            ReadTodoString(row, "statusDate", entry.statusDate);
+            ReadTodoString(row, "priority", entry.priority);
+            ReadTodoString(row, "branch", entry.branch);
+            ReadTodoString(row, "filedBy", entry.filedBy);
+            ReadTodoString(row, "updatedAt", entry.updatedAt);
+            ReadTodoString(row, "summary", entry.summary, kMaxTodoTextBytes);
+            ReadTodoString(row, "body", entry.body, kMaxTodoTextBytes);
             ReadBool(row, "inbox", entry.inbox);
             ReadBool(row, "areaStopped", entry.areaStopped);
             if (const Optional<int64_t> version = GetParamInt(row, "version")) {
@@ -133,11 +121,11 @@ namespace BECore {
                 return std::nullopt;
             }
             TodoArea area;
-            ReadString(row, "id", area.id);
+            ReadTodoString(row, "id", area.id);
             if (area.id.empty()) {
                 return std::nullopt;
             }
-            ReadString(row, "title", area.title);
+            ReadTodoString(row, "title", area.title);
             ReadBool(row, "stopped", area.stopped);
             ReadBool(row, "held", area.held);
             return area;
@@ -148,7 +136,7 @@ namespace BECore {
                 return std::nullopt;
             }
             TodoTag tag;
-            ReadString(row, "name", tag.name);
+            ReadTodoString(row, "name", tag.name);
             if (tag.name.empty()) {
                 return std::nullopt;
             }
@@ -205,7 +193,7 @@ namespace BECore {
                     }
                 }
             }
-            return String(CutTodoText(text, kMaxTodoEventTextBytes));
+            return OneLineTodoText(text, kMaxTodoEventTextBytes);
         }
 
         Optional<TodoEvent> ReadEvent(JsonView row) {
@@ -213,15 +201,15 @@ namespace BECore {
                 return std::nullopt;
             }
             TodoEvent event;
-            ReadString(row, "kind", event.kind);
+            ReadTodoLine(row, "kind", event.kind);
             if (event.kind.empty()) {
                 return std::nullopt;
             }
             String at;
-            ReadString(row, "at", at);
+            ReadTodoString(row, "at", at);
             constexpr size_t kSecondsEnd = 19;
-            event.time = String(CutTodoText(at, kSecondsEnd));
-            ReadString(row, "actor", event.actor);
+            event.time = OneLineTodoText(at, kSecondsEnd);
+            ReadTodoLine(row, "actor", event.actor);
             event.text = DescribeEventData(row);
             return event;
         }
@@ -260,21 +248,6 @@ namespace BECore {
                 LOG_WARNING("Todo store: {} {} dropped as malformed{}", result.dropped, what, result.capped ? ", the list was cut at the cap" : "");
             }
             return result;
-        }
-
-        /// A refusal's text on one line: a control character is a blank, the ends are trimmed, the length is bounded
-        String Printable(StringView text) {
-            String line(CutTodoText(text, kMaxTodoRefusalBytes));
-            for (char& symbol : line) {
-                if (static_cast<unsigned char>(symbol) < ' ' || symbol == '\x7F') {
-                    symbol = kReplacementForControl;
-                }
-            }
-            const size_t first = line.find_first_not_of(' ');
-            if (first == String::npos) {
-                return {};
-            }
-            return String(line.substr(first, line.find_last_not_of(' ') - first + 1));
         }
 
     }  // namespace
@@ -338,7 +311,7 @@ namespace BECore {
                 }
             }
         }
-        return Printable(line);
+        return String(TrimTodoText(OneLineTodoText(line, kMaxTodoRefusalBytes)));
     }
 
     void WriteTodoNewEntryObject(JsonWriter& writer, const TodoNewEntry& entry, StringView refusal, StringView store, bool sent) {
@@ -403,16 +376,16 @@ namespace BECore {
         const JsonView row(tape, 0);
         TodoNewEntry entry;
         if (row.IsObject()) {
-            ReadString(row, "id", entry.id);
-            ReadString(row, "title", entry.title);
+            ReadTodoString(row, "id", entry.id);
+            ReadTodoString(row, "title", entry.title);
         }
         if (entry.id.empty() || entry.title.empty()) {
             return std::unexpected(String("the text is no entry: it needs an id and a title"));
         }
-        ReadString(row, "area", entry.area);
-        ReadString(row, "body", entry.body, kMaxTodoTextBytes);
-        ReadString(row, "status", entry.status);
-        ReadString(row, "priority", entry.priority);
+        ReadTodoString(row, "area", entry.area);
+        ReadTodoString(row, "body", entry.body, kMaxTodoTextBytes);
+        ReadTodoString(row, "status", entry.status);
+        ReadTodoString(row, "priority", entry.priority);
         ReadBool(row, "inbox", entry.inbox);
         ReadStringList(row, "tags", entry.tags, kMaxTodoTags);
         ReadStringList(row, "newTags", entry.newTags, kMaxTodoTags);

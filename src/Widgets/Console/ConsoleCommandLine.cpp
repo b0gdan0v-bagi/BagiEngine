@@ -4,7 +4,7 @@
 #include <BECore/Control/JsonMemberMap.h>
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonViewOps.h>
-#include <Widgets/Console/ConsoleText.h>
+#include <BECore/Utils/AsciiText.h>
 #include <cmath>
 
 namespace BECore {
@@ -35,7 +35,7 @@ namespace BECore {
         }
 
         size_t SkipBlanks(StringView text, size_t from) {
-            while (from < text.size() && IsBlank(text[from])) {
+            while (from < text.size() && AsciiText::IsBlank(text[from])) {
                 ++from;
             }
             return from;
@@ -62,7 +62,7 @@ namespace BECore {
                 word.begin = i;
                 bool inQuote = false;
                 closers.clear();
-                while (i < text.size() && (inQuote || !closers.empty() || !IsBlank(text[i]))) {
+                while (i < text.size() && (inQuote || !closers.empty() || !AsciiText::IsBlank(text[i]))) {
                     const char c = text[i];
                     if (inQuote) {
                         if (c == '\\' && i + 1 < text.size()) {
@@ -268,7 +268,7 @@ namespace BECore {
     std::expected<ConsoleCommand, String> ParseConsoleCommand(StringView text) {
         const size_t start = SkipBlanks(text, 0);
         size_t methodEnd = start;
-        while (methodEnd < text.size() && !IsBlank(text[methodEnd])) {
+        while (methodEnd < text.size() && !AsciiText::IsBlank(text[methodEnd])) {
             ++methodEnd;
         }
         const StringView method = text.substr(start, methodEnd - start);
@@ -287,7 +287,7 @@ namespace BECore {
     }
 
     std::expected<String, String> ParseConsoleParams(StringView text) {
-        const StringView rest = TrimBlanks(text);
+        const StringView rest = AsciiText::TrimBlanks(text);
         if (rest.empty()) {
             return String("{}");
         }
@@ -335,7 +335,7 @@ namespace BECore {
     ConsoleCompletion CompleteConsoleCommand(StringView text, Span<const ControlMethodListing> methods) {
         const size_t start = SkipBlanks(text, 0);
         size_t wordEnd = start;
-        while (wordEnd < text.size() && !IsBlank(text[wordEnd])) {
+        while (wordEnd < text.size() && !AsciiText::IsBlank(text[wordEnd])) {
             ++wordEnd;
         }
         if (wordEnd == text.size()) {

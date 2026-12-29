@@ -18,16 +18,6 @@ namespace BECore {
         constexpr uint64_t kWholeTenths = 1000;
         constexpr uint64_t kTenths = 10;
 
-        void ReadString(JsonView object, StringView key, String& out, size_t limit = kMaxTodoLabelBytes) {
-            const Optional<JsonView> found = FindParam(object, key);
-            if (!found || !found->IsString()) {
-                return;
-            }
-            String text;
-            found->ReadText(text);
-            out = String(CutTodoText(text, limit));
-        }
-
         /// What Python would call true: a flag the CLI fills with an object or a number when it is set and with `null` or `false` when not
         bool IsSet(const Optional<JsonView>& value) {
             if (!value) {
@@ -88,12 +78,12 @@ namespace BECore {
             if (!entry || !entry->IsObject()) {
                 return;
             }
-            ReadString(*entry, "id", worker.entryId);
-            ReadString(*entry, "title", worker.entryTitle);
-            ReadString(*entry, "status", worker.entryStatus);
+            ReadTodoLine(*entry, "id", worker.entryId);
+            ReadTodoLine(*entry, "title", worker.entryTitle);
+            ReadTodoLine(*entry, "status", worker.entryStatus);
             if (const Optional<JsonView> progress = FindParam(*entry, "progress"); progress && progress->IsObject()) {
-                ReadString(*progress, "text", worker.progressText);
-                ReadString(*progress, "detail", worker.progressDetail);
+                ReadTodoLine(*progress, "text", worker.progressText);
+                ReadTodoLine(*progress, "detail", worker.progressDetail);
             }
         }
 
@@ -109,7 +99,7 @@ namespace BECore {
                 }
                 String id;
                 if (item.IsString() && item.ReadText(id) && !id.empty()) {
-                    worker.queue.emplace_back(CutTodoText(id, kMaxTodoLabelBytes));
+                    worker.queue.push_back(OneLineTodoText(id, kMaxTodoLabelBytes));
                 }
             }
         }
@@ -120,13 +110,13 @@ namespace BECore {
                 return std::nullopt;
             }
             TodoWorker worker;
-            ReadString(row, "name", worker.name);
+            ReadTodoLine(row, "name", worker.name);
             if (worker.name.empty()) {
                 return std::nullopt;
             }
             if (const Optional<JsonView> head = FindParam(row, "head"); head && head->IsObject()) {
-                ReadString(*head, "branch", worker.branch);
-                ReadString(*head, "commit", worker.commit);
+                ReadTodoLine(*head, "branch", worker.branch);
+                ReadTodoLine(*head, "commit", worker.commit);
             }
             worker.dirty = GetParamBool(row, "dirty").value_or(false);
             worker.queuePaused = IsSet(FindParam(row, "queuePaused"));
@@ -153,7 +143,7 @@ namespace BECore {
             return std::unexpected(String("the answer has no list of workers"));
         }
         TodoWorkersList result;
-        ReadString(root, "store", result.store);
+        ReadTodoLine(root, "store", result.store);
         int64_t rowMinutes = 0;
         ReadUsage(root, result.machineUsage, result.recentMinutes);
         uint32_t dropped = 0;

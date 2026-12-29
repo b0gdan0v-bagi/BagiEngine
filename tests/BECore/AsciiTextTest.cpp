@@ -47,6 +47,23 @@ namespace BECore::Tests {
         EXPECT_FALSE(EndsWithIgnoreCase("a.xml.bak", ".xml"));
     }
 
+    TEST(AsciiTextTest, BlanksAreSpaceAndTabAndWhitespaceAddsLineBreaks) {
+        for (int byte = 0; byte < 256; ++byte) {
+            const char letter = static_cast<char>(byte);
+            const bool blank = byte == ' ' || byte == '\t';
+            EXPECT_EQ(IsBlank(letter), blank) << byte;
+            EXPECT_EQ(IsWhitespace(letter), blank || byte == '\r' || byte == '\n') << byte;
+        }
+    }
+
+    TEST(AsciiTextTest, TrimEndKeepsTheStart) {
+        constexpr StringView kText = "  a b \t\r\n";
+        EXPECT_EQ(TrimEnd(kText, kWhitespace), "  a b");
+        EXPECT_EQ(TrimEnd(kText, kWhitespace).data(), kText.data());
+        EXPECT_TRUE(TrimEnd(" \t", kHeaderBlanks).empty());
+        EXPECT_TRUE(TrimEnd("", kHeaderBlanks).empty());
+    }
+
     TEST(AsciiTextTest, TrimBlanksKeepsInnerBlanksAndLineBreaks) {
         EXPECT_EQ(TrimBlanks("  \tvalue with  space \t "), "value with  space");
         EXPECT_EQ(TrimBlanks("\r\nvalue\r\n"), "\r\nvalue\r\n");

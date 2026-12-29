@@ -1,5 +1,7 @@
 #include "KeyChord.h"
 
+#include <BECore/Utils/AsciiText.h>
+
 namespace BECore {
 
     namespace {
@@ -25,32 +27,6 @@ namespace BECore {
         constexpr int kDigitCount = ImGuiKey_9 - ImGuiKey_0 + 1;
         constexpr int kFunctionKeyCount = ImGuiKey_F12 - ImGuiKey_F1 + 1;
 
-        constexpr char ToLowerAscii(char c) {
-            return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
-        }
-
-        bool EqualsNoCase(StringView lhs, StringView rhs) {
-            if (lhs.size() != rhs.size()) {
-                return false;
-            }
-            for (size_t i = 0; i < lhs.size(); ++i) {
-                if (ToLowerAscii(lhs[i]) != ToLowerAscii(rhs[i])) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        StringView Trim(StringView text) {
-            while (!text.empty() && text.front() == ' ') {
-                text.remove_prefix(1);
-            }
-            while (!text.empty() && text.back() == ' ') {
-                text.remove_suffix(1);
-            }
-            return text;
-        }
-
         bool InRange(ImGuiKey key, ImGuiKey first, int count) {
             return key >= first && key < first + count;
         }
@@ -60,13 +36,13 @@ namespace BECore {
         }
 
         Optional<uint8_t> ParseModifier(StringView token) {
-            if (EqualsNoCase(token, "Ctrl")) {
+            if (AsciiText::EqualsIgnoreCase(token, "Ctrl")) {
                 return kChordModCtrl;
             }
-            if (EqualsNoCase(token, "Alt")) {
+            if (AsciiText::EqualsIgnoreCase(token, "Alt")) {
                 return kChordModAlt;
             }
-            if (EqualsNoCase(token, "Shift")) {
+            if (AsciiText::EqualsIgnoreCase(token, "Shift")) {
                 return kChordModShift;
             }
             return std::nullopt;
@@ -92,7 +68,7 @@ namespace BECore {
 
         Optional<ImGuiKey> ParseKey(StringView token) {
             if (token.size() == 1) {
-                const char c = ToLowerAscii(token[0]);
+                const char c = AsciiText::ToLower(token[0]);
                 if (c >= 'a' && c <= 'z') {
                     return static_cast<ImGuiKey>(ImGuiKey_A + (c - 'a'));
                 }
@@ -100,7 +76,7 @@ namespace BECore {
                     return static_cast<ImGuiKey>(ImGuiKey_0 + (c - '0'));
                 }
             }
-            if (token.size() >= 2 && ToLowerAscii(token[0]) == 'f') {
+            if (token.size() >= 2 && AsciiText::ToLower(token[0]) == 'f') {
                 int number = 0;
                 const auto [end, error] = std::from_chars(token.data() + 1, token.data() + token.size(), number);
                 if (error == std::errc() && end == token.data() + token.size() && number >= 1 && number <= kFunctionKeyCount) {
@@ -108,12 +84,12 @@ namespace BECore {
                 }
             }
             for (const NamedKey& named : kNamedKeys) {
-                if (EqualsNoCase(token, named.name)) {
+                if (AsciiText::EqualsIgnoreCase(token, named.name)) {
                     return named.key;
                 }
             }
             for (const NamedKey& alias : kKeyAliases) {
-                if (EqualsNoCase(token, alias.name)) {
+                if (AsciiText::EqualsIgnoreCase(token, alias.name)) {
                     return alias.key;
                 }
             }
@@ -161,7 +137,7 @@ namespace BECore {
         size_t start = 0;
         while (true) {
             const size_t plus = text.find('+', start);
-            const StringView token = Trim(text.substr(start, plus == StringView::npos ? StringView::npos : plus - start));
+            const StringView token = AsciiText::Trim(text.substr(start, plus == StringView::npos ? StringView::npos : plus - start), " ");
             if (token.empty()) {
                 return std::nullopt;
             }

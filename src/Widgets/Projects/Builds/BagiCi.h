@@ -90,6 +90,18 @@ namespace BECore {
         bool packing = true;
     };
 
+    /// One progress line `[k/n] <file> <percent>%` of a transfer tool
+    struct BagiCiProgressLine {
+        /// 0 to 1 of the whole transfer: `percent` is of file k of n
+        float fraction = 0.0f;
+        /// What stands between the two numbers, blanks included; a view of the line
+        StringView name;
+    };
+
+    /// @p line read as a progress line; nothing for any other line. Only the numbers at both ends are read: the name between them may hold
+    /// spaces and be garbled by a code page
+    [[nodiscard]] Optional<BagiCiProgressLine> ParseBagiCiProgressLine(StringView line);
+
     /// How far a `get` or a `put` is, by the last line `[k/n] ... <percent>%` of @p errorTail; nothing without one
     [[nodiscard]] Optional<BagiCiProgress> ParseBagiCiProgress(StringView errorTail);
 

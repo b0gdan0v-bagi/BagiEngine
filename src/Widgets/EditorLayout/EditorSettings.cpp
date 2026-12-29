@@ -8,6 +8,7 @@
 #include <BECore/FileSystem/EditLayer.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/MainWindow/IMainWindow.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/Utils/Environment.h>
 #include <SDL3/SDL_filesystem.h>
 #include <filesystem>
@@ -51,8 +52,6 @@ namespace BECore {
         constexpr StringView kRecentFilesKey = "recentFiles";
         constexpr StringView kAutostartMcpKey = "autostartMcp";
         constexpr StringView kKeepAgentChangesKey = "keepAgentChanges";
-        constexpr unsigned char kUtf8ContinuationMask = 0xC0;
-        constexpr unsigned char kUtf8ContinuationBits = 0x80;
 
         // How a save over another editor's text merges; every other member is one value
         constexpr Array<EditorMergeRule, 3> kPreferenceRules = {{
@@ -238,18 +237,6 @@ namespace BECore {
             }
         }
 
-        // Shortens @p text to at most @p limit bytes without cutting a UTF-8 sequence in the middle
-        void CutToBytes(String& text, size_t limit) {
-            if (text.size() <= limit) {
-                return;
-            }
-            size_t end = limit;
-            while (end > 0 && (static_cast<unsigned char>(text[end]) & kUtf8ContinuationMask) == kUtf8ContinuationBits) {
-                --end;
-            }
-            text.resize(end);
-        }
-
         void SetStrings(JsonMemberMap& map, StringView key, const Vector<String>& strings) {
             map.SetWith(key, [&](JsonWriter& writer) {
                 writer.BeginArray();
@@ -344,7 +331,7 @@ namespace BECore {
         if (shape.device < 0 || static_cast<size_t>(shape.device) >= UIPreview::GetDevices().size()) {
             shape.device = -1;
         }
-        CutToBytes(preferences.externalEditor, kMaxExternalEditorLength);
+        preferences.externalEditor.resize(Utf8::CutToBytes(StringView(preferences.externalEditor), kMaxExternalEditorLength).size());
         Vector<String>& history = preferences.consoleHistory;
         history.erase(eastl::remove_if(history.begin(), history.end(), [](const String& command) { return command.empty() || command.size() > kMaxConsoleCommandLength; }), history.end());
         if (history.size() > kMaxConsoleHistory) {

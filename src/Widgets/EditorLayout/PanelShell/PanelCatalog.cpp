@@ -4,33 +4,6 @@
 
 namespace BECore {
 
-    PanelCatalogHandle::~PanelCatalogHandle() {
-        Reset();
-    }
-
-    PanelCatalogHandle::PanelCatalogHandle(PanelCatalogHandle&& other) noexcept : _token(other._token) {
-        other._token = 0;
-    }
-
-    PanelCatalogHandle& PanelCatalogHandle::operator=(PanelCatalogHandle&& other) noexcept {
-        if (this != &other) {
-            Reset();
-            _token = other._token;
-            other._token = 0;
-        }
-        return *this;
-    }
-
-    void PanelCatalogHandle::Reset() {
-        if (_token != 0) {
-            // The catalogue may be gone already (a test destroys it); there is then nothing to remove
-            if (PanelCatalog::IsInstanceCreated()) {
-                PanelCatalog::GetInstance().Unregister(_token);
-            }
-            _token = 0;
-        }
-    }
-
     PanelCatalogHandle PanelCatalog::Register(PanelCatalogEntry entry) {
         const uint64_t token = _nextToken++;
         _entries.push_back(std::move(entry));

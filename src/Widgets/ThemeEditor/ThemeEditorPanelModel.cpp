@@ -1,13 +1,9 @@
 #include "ThemeEditorPanelModel.h"
 
-#include <BECore/Config/ConfigManager.h>
-#include <BECore/File/File.h>
-#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/UI/UIContrast.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UIValueText.h>
-#include <BECore/Widgets/EditorDocumentRows.h>
 #include <EASTL/algorithm.h>
 #include <Generated/ThemeEditorPanelModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -32,6 +28,9 @@ namespace BECore {
 
     }  // namespace
 
+    ThemeEditorPanelModel::ThemeEditorPanelModel()
+        : _file({Names::config, kThemeFile, "this app has no themes", "The theme file is cooked (.bin): it is edited in the XML sources", &ParsesAs<ThemeDocument>}) {}
+
     ThemeEditorPanelModel::~ThemeEditorPanelModel() {
         if (_table == nullptr) {
             return;
@@ -39,13 +38,12 @@ namespace BECore {
         // The theme first: a theme the panel made may be the current one
         RestoreTheme();
         if (!_touched.empty() || !_createdThemes.empty()) {
-            ShowTextInTable(_loadedText);
+            ShowTextInTable(_file.GetLoadedText());
         }
     }
 
     void ThemeEditorPanelModel::SetServices(ConfigManager& configs, const FileSystem& files, UIThemes& table) {
-        _configs = &configs;
-        _files = &files;
+        _file.SetServices(configs, files);
         _table = &table;
     }
 
@@ -96,52 +94,35 @@ namespace BECore {
 
     void ThemeEditorPanelModel::OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event) {
         // An edit of the cached document that is not on disk yet is no change of the file
-        if (event.name != Names::config || _saving || !HasFileMoved()) {
+        if (event.name != Names::config || _file.IsSaving()) {
             return;
         }
-        Load(Show::WholeFile);
-        _view.changedOnDisk = true;
-    }
-
-    String ThemeEditorPanelModel::ReadFileText(String& text) const {
-        if (!_configs->HasConfig(Names::config)) {
-            const Path file = _files->ResolvePath(kThemeFile);
-            if (file.Empty()) {
-                return "There is no {}: this app has no themes"_format(kThemeFile);
-            }
-            // The config manager did not take it: the file's own fault is told when it has one
-            ThemeDocument probe;
-            String error;
-            if (const std::expected<String, String> read = ReadTextFile(file.View()); read && !probe.Load(*read, error)) {
-                return "{}: {}"_format(kThemeFile, error);
-            }
-            return "{} is not a loaded config: restart the editor to read it"_format(kThemeFile);
+        String problem;
+        const ConfigTextState state = _file.Check(problem);
+        if (state == ConfigTextState::Broken && _document.IsDirty()) {
+            _view.fileBroken = true;
+            _view.changedOnDisk = false;
+            _view.message = ConfigTextDocument::DescribeKeptEdits(problem);
+        } else if (state != ConfigTextState::Same) {
+            Load(Show::WholeFile);
+            _view.changedOnDisk = true;
+        } else if (_view.fileBroken) {
+            _view.fileBroken = false;
+            _view.message.clear();
         }
-        if (_configs->IsBinaryConfig(Names::config)) {
-            return String{"The theme file is cooked (.bin): it is edited in the XML sources"};
-        }
-        std::expected<String, String> read = ReadTextFile(_configs->GetConfigFilePath(Names::config).View());
-        if (!read) {
-            return "{}: {}"_format(kThemeFile, read.error());
-        }
-        text = eastl::move(*read);
-        return String{};
     }
 
     bool ThemeEditorPanelModel::HasFileMoved() const {
-        String text;
-        return !ReadFileText(text).empty() || !_view.loaded || text != _loadedText;
+        String problem;
+        return _file.Check(problem) != ConfigTextState::Same;
     }
 
     void ThemeEditorPanelModel::Load(Show show) {
-        const String previous = eastl::move(_loadedText);
-        _loadedText.clear();
-        String text;
-        String error = ReadFileText(text);
-        _view.loaded = error.empty() && _document.Load(text, error);
+        const String previous{_file.GetLoadedText()};
+        String error;
+        _view.loaded = _file.LoadInto(_document, error);
         if (_view.loaded) {
             _view.message.clear();
-            _loadedText = eastl::move(text);
             if (show != Show::Nothing) {
                 ShowInTable(_document, show == Show::WholeFile);
             }
@@ -156,6 +137,7 @@ namespace BECore {
         }
         _view.dirty = false;
         _view.changedOnDisk = false;
+        _view.fileBroken = false;
         ++_revision;
     }
 
@@ -163,9 +145,7 @@ namespace BECore {
         if (!_view.loaded || !_document.IsDirty()) {
             return;
         }
-        // The text is patched from the bytes that were read: writing it over other bytes would lose their change
-        if (HasFileMoved()) {
-            EditorToastEvent::Emit(ToastLevel::Error, "Not saved: {} changed on disk since it was read, Revert reads it again"_format(kThemeFile));
+        if (!_file.AllowsSave()) {
             return;
         }
         String text;
@@ -174,22 +154,7 @@ namespace BECore {
             EditorToastEvent::Emit(ToastLevel::Error, "Not saved: {}"_format(error));
             return;
         }
-        // Asked before the write, whose event the other panels answer. This panel's own row is left out meanwhile (`_saving`):
-        // the first row of a file wins, and it would hide another editor's
-        _saving = true;
-        const Vector<EditorDocumentState> documents = CoreManager::GetEditorDocuments().Collect();
-        const bool held = eastl::any_of(documents.begin(), documents.end(), [](const EditorDocumentState& document) { return document.dirty && StringView{document.path} == kThemeFile; });
-        // The write would make that editor drop its edits of the file
-        if (held) {
-            _saving = false;
-            EditorToastEvent::Emit(ToastLevel::Error,
-                                   "Not saved: {} has unsaved edits in Files or of a control client. Discard them there: saving them there drops the edits of this panel"_format(kThemeFile));
-            return;
-        }
-        const bool saved = _configs->SaveConfigText(Names::config, text);
-        _saving = false;
-        if (!saved) {
-            EditorToastEvent::Emit(ToastLevel::Error, "Not saved: {} was not written, the log says why"_format(kThemeFile));
+        if (!_file.Save(text, _file.CollectOtherDocuments())) {
             return;
         }
         Load(Show::Touched);
@@ -374,9 +339,7 @@ namespace BECore {
     }
 
     void ThemeEditorPanelModel::AppendDocuments(Vector<EditorDocumentState>& out) const {
-        if (_document.IsDirty() && !_saving) {
-            out.push_back(MakeConfigDocument(*_configs, EditorDocumentKind::Config, PoolString(Names::config).ToStringView(), true, Names::config));
-        }
+        _file.AppendUnsaved(out, _document.IsDirty());
     }
 
 }  // namespace BECore

@@ -176,6 +176,14 @@ namespace BECore::Tests {
         EXPECT_EQ(list->workers[0].entryTitle.size(), 512u);
     }
 
+    TEST(TodoWorkersJsonTest, LabelsHaveNoControlCharacters) {
+        const auto list = ParseTodoWorkers(R"({"workers": [{"name": "w", "entry": {"id": "x", "title": "two\nlines"}, "queue": ["a\tb"]}]})");
+        ASSERT_TRUE(list.has_value());
+        EXPECT_EQ(list->workers[0].entryTitle, "two lines");
+        ASSERT_EQ(list->workers[0].queue.size(), 1u);
+        EXPECT_EQ(list->workers[0].queue[0], "a b");
+    }
+
     TEST(TodoWorkersJsonTest, ByteOrderMarkIsSkipped) {
         const auto list = ParseTodoWorkers("\xEF\xBB\xBF{\"workers\": []}");
         ASSERT_TRUE(list.has_value());

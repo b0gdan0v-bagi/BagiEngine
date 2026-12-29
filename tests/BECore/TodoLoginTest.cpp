@@ -142,6 +142,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(ReadError(Format(R"({{"url": "https://todo.example.org/api", "token": {}}})", token)).empty());
         EXPECT_FALSE(ReadError(R"({"url": "https://todo.example.org", "token": "has space"})").empty());
         EXPECT_FALSE(ReadError(R"({"url": "https://todo.example.org", "token": "line\nbreak"})").empty());
+        EXPECT_TRUE(Has(ReadError(Format(R"({{"url": "https://[::1]:9000", "token": {}}})", token)), kTodoIpv6Refusal));
     }
 
     TEST_F(TodoLoginTest, WritingRefusesWhatReadingRefuses) {
@@ -167,7 +168,6 @@ namespace BECore::Tests {
         EXPECT_EQ(accepted("  HTTPS://Todo.Example.org:8443//  "), "https://todo.example.org:8443");
         EXPECT_EQ(accepted("http://localhost"), "http://localhost");
         EXPECT_EQ(accepted("http://127.0.0.1:8000/"), "http://127.0.0.1:8000");
-        EXPECT_EQ(accepted("https://[::1]:9000"), "https://[::1]:9000");
         EXPECT_EQ(accepted("https://My_Store.example.org:65535"), "https://my_store.example.org:65535");
 
         for (const StringView bad : {"",
@@ -177,6 +177,7 @@ namespace BECore::Tests {
                                      "http://localhost.example.org",
                                      "http://127.0.0.1.evil.org",
                                      "http://[::1]",
+                                     "https://[::1]:9000",
                                      "https://",
                                      "https:///path",
                                      "https://todo.example.org/api",
@@ -255,6 +256,11 @@ namespace BECore::Tests {
         const auto refused = ImportTodoCliLogin(Path(remote));
         ASSERT_FALSE(refused.has_value());
         EXPECT_FALSE(Has(refused.error(), kSecret));
+
+        const String ipv6 = _folder.Write("cli/ipv6.json", Format(R"({{"url": "https://[::1]:9000", "token": "{}"}})", kSecret));
+        const auto unreachable = ImportTodoCliLogin(Path(ipv6));
+        ASSERT_FALSE(unreachable.has_value());
+        EXPECT_FALSE(Has(unreachable.error(), kSecret));
 
         const String bad = _folder.Write("cli/bad.json", "{");
         EXPECT_FALSE(ImportTodoCliLogin(Path(bad)).has_value());

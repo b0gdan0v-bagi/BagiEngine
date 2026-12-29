@@ -16,20 +16,7 @@ namespace BECore {
         constexpr size_t kSetNameSuffixLength = 16;
         constexpr char kCommentMark = '#';
         constexpr char kNameSeparator = ':';
-
-        bool IsBlank(char c) {
-            return c == ' ' || c == '\t' || c == '\r';
-        }
-
-        StringView Trim(StringView text) {
-            while (!text.empty() && IsBlank(text.front())) {
-                text.remove_prefix(1);
-            }
-            while (!text.empty() && IsBlank(text.back())) {
-                text.remove_suffix(1);
-            }
-            return text;
-        }
+        constexpr StringView kSubjectBlanks = " \t\r";
 
         bool IsNameChar(char c) {
             return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
@@ -308,7 +295,7 @@ namespace BECore {
             if (!IsValidSpriteName(subject.name)) {
                 return std::unexpected(Format("subject {}: '{}' is not a valid name (1 to {} of A-Z a-z 0-9 _ -)", index + 1, subject.name, kMaxSpriteNameLength));
             }
-            if (Trim(subject.subject).empty()) {
+            if (AsciiText::Trim(subject.subject, kSubjectBlanks).empty()) {
                 return std::unexpected(Format("subject {} ('{}') is empty", index + 1, subject.name));
             }
             for (size_t other = 0; other < index; ++other) {
@@ -327,7 +314,7 @@ namespace BECore {
         size_t position = 0;
         while (position <= text.size()) {
             const size_t end = std::min(text.find('\n', position), text.size());
-            const StringView line = Trim(text.substr(position, end - position));
+            const StringView line = AsciiText::Trim(text.substr(position, end - position), kSubjectBlanks);
             position = end + 1;
             ++lineNumber;
             if (line.empty() || line.front() == kCommentMark) {
@@ -336,10 +323,10 @@ namespace BECore {
 
             ArtGenSubject subject;
             const size_t colon = line.find(kNameSeparator);
-            const StringView before = colon == StringView::npos ? StringView() : Trim(line.substr(0, colon));
+            const StringView before = colon == StringView::npos ? StringView() : AsciiText::Trim(line.substr(0, colon), kSubjectBlanks);
             if (!before.empty() && IsValidSpriteName(before)) {
                 subject.name = String(before);
-                subject.subject = String(Trim(line.substr(colon + 1)));
+                subject.subject = String(AsciiText::Trim(line.substr(colon + 1), kSubjectBlanks));
                 if (subject.subject.empty()) {
                     return std::unexpected(Format("line {}: '{}:' has no subject after it", lineNumber, before));
                 }
@@ -389,13 +376,13 @@ namespace BECore {
         Vector<ArtGenSubject> subjects;
         Vector<size_t> rowOf;
         for (size_t index = 0; index < rows.size(); ++index) {
-            const StringView text = Trim(StringView(rows[index].subject));
+            const StringView text = AsciiText::Trim(StringView(rows[index].subject), kSubjectBlanks);
             if (text.empty()) {
                 continue;
             }
             ArtGenSubject subject;
             subject.subject = String(text);
-            const StringView typed = Trim(StringView(rows[index].name));
+            const StringView typed = AsciiText::Trim(StringView(rows[index].name), kSubjectBlanks);
             subject.name = typed.empty() ? ArtGenNameFromSubject(text) : String(typed);
             if (subject.name.empty()) {
                 return std::unexpected(Format("row {}: no letter or digit to name the job from; type a name", index + 1));
@@ -421,7 +408,7 @@ namespace BECore {
     }
 
     int32_t ArtGenSubjectCount(const Vector<ArtGenSubjectRow>& rows) {
-        return static_cast<int32_t>(std::count_if(rows.begin(), rows.end(), [](const ArtGenSubjectRow& row) { return !Trim(StringView(row.subject)).empty(); }));
+        return static_cast<int32_t>(std::count_if(rows.begin(), rows.end(), [](const ArtGenSubjectRow& row) { return !AsciiText::Trim(StringView(row.subject), kSubjectBlanks).empty(); }));
     }
 
     const char* ArtGenQueueBlocker(bool presetLoaded, const Vector<ArtGenSubjectRow>& rows, bool setNameValid) {

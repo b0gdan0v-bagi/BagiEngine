@@ -6,6 +6,7 @@
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Events/ConfigEvents.h>
 #include <Events/SubscriptionHolder.h>
+#include <Widgets/EditorLayout/ConfigTextDocument.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <Widgets/StringTable/StringTableDocument.h>
 #include <Widgets/StringTable/StringTableSlot.h>
@@ -33,6 +34,7 @@ namespace BECore {
 
         /// There is a table to show; `message` says why not
         BE_REFLECT_FIELD bool loaded = false;
+        /// Also why the file on disk is not taken while `fileBroken`
         BE_REFLECT_FIELD String message;
         /// The languages of the running table and the one it shows; a choice is written into `languageIndex`
         BE_REFLECT_FIELD Vector<String> languages;
@@ -47,6 +49,8 @@ namespace BECore {
         BE_REFLECT_FIELD bool highlightFit = false;
         /// The file was changed by someone else and read again, without the edits there were
         BE_REFLECT_FIELD bool changedOnDisk = false;
+        /// The file was changed into one that cannot be read or does not parse, and the unsaved edits are kept
+        BE_REFLECT_FIELD bool fileBroken = false;
         /// The name `stringTable.addKey` and `stringTable.renameKey` take
         BE_REFLECT_FIELD String keyInput;
         BE_REFLECT_FIELD bool hasSelection = false;
@@ -85,7 +89,7 @@ namespace BECore {
     class StringTablePanelModel : public IPanelModel, public SubscriptionHolder {
         BE_CLASS(StringTablePanelModel)
     public:
-        StringTablePanelModel() = default;
+        StringTablePanelModel();
         /// Gives the running table back the file's strings and the language it had before the panel chose one
         ~StringTablePanelModel() override;
 
@@ -121,8 +125,6 @@ namespace BECore {
     private:
         /// Reads the file into the document, dropping every edit. @p showInTable puts what was read into the running table
         void Load(bool showInTable);
-        /// The text of the table's file into @p text; the result says why there is none and is empty when there is one
-        [[nodiscard]] String ReadTableText(String& text) const;
         /// Whether the file is no longer what the document was loaded from
         [[nodiscard]] bool HasFileMoved() const;
 
@@ -162,8 +164,8 @@ namespace BECore {
         const FileSystem* _files = nullptr;
         UIStrings* _table = nullptr;
 
+        ConfigTextDocument _file;
         StringTableDocument _document;
-        String _loadedText;
         StringTablePanelView _view;
         String _selected;
         /// The list behind GetTableStrings()
@@ -183,8 +185,6 @@ namespace BECore {
         PoolString _languageChosen;
         int32_t _shownLanguageIndex = 0;
 
-        /// Save is at work: the event of its write is not a change from elsewhere, and `editor_state` is asked about the others
-        bool _saving = false;
         bool _open = false;
         bool _highlightSent = false;
         StringTableSlot _slot{*this};

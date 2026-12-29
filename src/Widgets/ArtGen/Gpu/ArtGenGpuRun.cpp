@@ -17,8 +17,6 @@ namespace BECore {
 
         constexpr StringView kTitle = "My GPU machine";
         constexpr StringView kSignIn = "sign in to My GPU machine";
-        constexpr StringView kSignInAgain = "the server refused the token: sign in again";
-        constexpr StringView kNoOrdersReason = "the server takes no art orders yet";
         constexpr StringView kWaitsForSignIn = "sign in to My GPU machine to go on with the order, or cancel it";
         constexpr StringView kRecordSuffix = ".artgen.json";
         constexpr StringView kSketches = "artgen/sketches";
@@ -198,10 +196,10 @@ namespace BECore {
             row.reason = loginNotice.empty() ? String(kSignIn) : loginNotice;
         } else if (link == ArtGenGpuLink::SignIn) {
             row.state = String(kArtGenGpuSignedOut);
-            row.reason = String(kSignInAgain);
+            row.reason = String(kArtGenGpuTokenRefusedText);
         } else if (link == ArtGenGpuLink::NoOrders) {
             row.state = String(kArtGenGpuNoOrders);
-            row.reason = String(kNoOrdersReason);
+            row.reason = String(kArtGenGpuNoOrdersText);
         } else {
             row.state = String(kGeneratorReady);
             row.reason = client.GetMachine() == ArtGenGpuMachine::Offline ? String(kArtGenGpuMachineOff) : String();
