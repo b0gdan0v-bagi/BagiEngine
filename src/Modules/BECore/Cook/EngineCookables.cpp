@@ -14,7 +14,6 @@
 #include <BECore/Logger/LoggerManager.h>
 #include <BECore/Renderer/Render3D/RenderQuality.h>
 #include <BECore/Resource/TextureLibrary.h>
-#include <BECore/Tests/TestList.h>
 #include <BECore/Widgets/WidgetList.h>
 
 namespace BECore {
@@ -52,7 +51,6 @@ namespace BECore {
         const CookableConfig<ApplicationConfig> kApplicationConfig{"ApplicationConfig", true};
         const CookableConfig<LoggerManager> kLoggerConfig{"LoggerConfig"};
         const CookableConfig<AssertHandlerManager> kAssertHandlersConfig{"AssertHandlersConfig"};
-        const CookableConfig<Tests::TestList> kTestsConfig{"TestsConfig"};
         const CookableConfig<WidgetList> kPlayWidgetsConfig{"PlayWidgetsConfig"};
         const CookableConfig<AudioSettings> kAudioConfig{"AudioConfig"};
         const CookableConfig<InputActions> kInputActionsConfig{"InputActions"};
