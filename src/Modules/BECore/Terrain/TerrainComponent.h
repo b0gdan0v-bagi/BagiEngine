@@ -8,6 +8,7 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Spatial/MeshRendererComponent.h>
+#include <BECore/Scene/Spatial/SpatialRegistration.h>
 #include <BECore/Terrain/HeightField.h>
 #include <BECore/Terrain/TerrainStrips.h>
 #include <BECore/Types/Types.h>
@@ -18,7 +19,6 @@ namespace BECore {
 
     class FileSystem;
     class Scene;
-    class SceneSpatialSystem;
 
     /**
      * @brief One tile of ground: a height map over a rectangle centred on the node in X and Z (`Terrain/CLAUDE.md`)
@@ -126,7 +126,7 @@ namespace BECore {
         HeightField _field;
         Inputs _inputs;
         MeshRendererComponent::LoadedPart _surface;  // of `_material`
-        SceneSpatialSystem* _system = nullptr;       // set while registered
+        SpatialRegistration _registration;
         uint32_t _revision = 0;
         bool _isGenerated = false;  // `_samples` are those of SetHeights()
     };

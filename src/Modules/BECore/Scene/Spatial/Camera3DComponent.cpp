@@ -1,6 +1,6 @@
 #include "Camera3DComponent.h"
 
-#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Scene/Spatial/SpatialWorld.h>
 #include <Generated/Camera3DComponent.gen.hpp>
@@ -15,17 +15,11 @@ namespace BECore {
     }  // namespace
 
     void Camera3DComponent::OnAttached() {
-        if (Scene* const scene = GetNode().TryGetScene()) {
-            _system = &scene->GetOrMakeSystem<SceneSpatialSystem>();
-            _system->AddCamera(*this, {});
-        }
+        _registration.Attach(GetNode().TryGetScene(), [this](SceneSpatialSystem& system) { system.AddCamera(*this, {}); });
     }
 
     void Camera3DComponent::OnDetached() {
-        if (_system != nullptr) {
-            _system->RemoveCamera(*this, {});
-            _system = nullptr;
-        }
+        _registration.Detach([this](SceneSpatialSystem& system) { system.RemoveCamera(*this, {}); });
     }
 
     Camera3D Camera3DComponent::MakeCamera() const {

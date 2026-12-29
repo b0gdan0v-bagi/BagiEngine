@@ -2,7 +2,7 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/ResourceManager.h>
-#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <Generated/ModelRendererComponent.gen.hpp>
 
@@ -10,17 +10,11 @@ namespace BECore {
 
     void ModelRendererComponent::OnAttached() {
         ReloadModel();
-        if (Scene* const scene = GetNode().TryGetScene()) {
-            _system = &scene->GetOrMakeSystem<SceneSpatialSystem>();
-            _motionOwner = _system->AddModel(*this, {});
-        }
+        _registration.Attach(GetNode().TryGetScene(), [this](SceneSpatialSystem& system) { _motionOwner = system.AddModel(*this, {}); });
     }
 
     void ModelRendererComponent::OnDetached() {
-        if (_system != nullptr) {
-            _system->RemoveModel(*this, {});
-            _system = nullptr;
-        }
+        _registration.Detach([this](SceneSpatialSystem& system) { system.RemoveModel(*this, {}); });
     }
 
     void ModelRendererComponent::CollectAssets(Vector<PoolString>& assets) const {
@@ -59,8 +53,8 @@ namespace BECore {
             _palettes.clear();
             _arePoseBoundsStale = true;
         }
-        if (_system != nullptr) {
-            _system->OnModelChanged({});
+        if (SceneSpatialSystem* const system = _registration.GetSystem()) {
+            system->OnModelChanged({});
         }
     }
 
@@ -74,8 +68,8 @@ namespace BECore {
             _material = CoreManager::GetResourceManager().Load<MaterialResource>(_materialPath.ToStringView());
         }
         // The instances of the last fill borrow the material that was just let go
-        if (_system != nullptr) {
-            _system->OnModelChanged({});
+        if (SceneSpatialSystem* const system = _registration.GetSystem()) {
+            system->OnModelChanged({});
         }
     }
 

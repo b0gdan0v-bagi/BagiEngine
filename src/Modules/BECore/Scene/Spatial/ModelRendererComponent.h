@@ -11,12 +11,11 @@
 #include <BECore/Renderer/Render3D/Scene3D.h>
 #include <BECore/Resource/ResourceHandle.h>
 #include <BECore/Scene/IComponent.h>
+#include <BECore/Scene/Spatial/SpatialRegistration.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
 
 namespace BECore {
-
-    class SceneSpatialSystem;
 
     /**
      * @brief The model of a `.glb` file shown in 3D at the node's world matrix, in a pose of its own (`Scene/Spatial/CLAUDE.md`)
@@ -112,7 +111,7 @@ namespace BECore {
         Vector<Vector<Mat4>> _palettes;
         mutable Optional<ModelBounds> _poseBounds;
         mutable bool _arePoseBoundsStale = true;
-        SceneSpatialSystem* _system = nullptr;  // set while registered
+        SpatialRegistration _registration;
         uint32_t _loadCount = 0;
         uint32_t _motionOwner = 0;
     };

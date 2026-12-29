@@ -243,6 +243,13 @@ namespace BECore {
         void Report(const String& reason);
         /// The colour table strip at @p path, loaded when the path is not the one held (also when that load failed: no retry until it changes); empty for no path or a strip that cannot be had
         [[nodiscard]] IntrusivePtr<ITexture> FindLut(IRenderer& renderer, PoolString path);
+        /// The view camera of the pass and the settings it brings, or the eye of a shot; @p camera is the first shown one, or null
+        void FillCamera(IRenderer& renderer, const Camera3DComponent* camera);
+        void FillMeshRenderers(ScatterSets::FindDevice findDrawDevice, FrameCosts* costs);
+        /// After FillCamera(): the level of detail of a model depends on where it is seen from
+        void FillModelRenderers(IRenderer& renderer, ScatterSets::FindDevice findDrawDevice, FrameCosts* costs, uint32_t levelSkip);
+        /// The lights, the environment with its fog, the wind and the decals. After the instance sets: they say whether the wind moves anything
+        void FillLightsAndSurroundings(IRenderer& renderer);
         /// Puts the environment @p component names into the scene of the pass, with the component's own fields: the files are loaded when a path is
         /// not the one held (also when that load failed: no retry until one changes). No environment for no component, no path, a file that cannot be
         /// had and a renderer with no GPU device

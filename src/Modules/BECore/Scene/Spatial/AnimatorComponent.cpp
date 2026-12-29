@@ -1,6 +1,7 @@
 #include "AnimatorComponent.h"
 
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Math/NumberUtils.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/RunStateNotes.h>
@@ -65,8 +66,8 @@ namespace BECore {
             if (event.event.Empty()) {
                 problems.Add(ContentSeverity::Error, "events", "an event without a name is never sent");
             }
-            if (!(event.time >= 0.0f)) {
-                problems.Add(ContentSeverity::Error, "events", "the event '{}' has a negative time and never fires"_format(event.event.ToStringView()));
+            if (!IsFiniteAndNotNegative(event.time)) {
+                problems.Add(ContentSeverity::Error, "events", "the time of the event '{}' must be a number from 0 up"_format(event.event.ToStringView()));
             }
         }
         ReportAnimationProblems(problems, _speed, _fade, _layers, &AnimatorLayer::joints, "joint");

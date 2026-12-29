@@ -6,10 +6,9 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Renderer/Render3D/Environment3D.h>
 #include <BECore/Scene/IComponent.h>
+#include <BECore/Scene/Spatial/SpatialRegistration.h>
 
 namespace BECore {
-
-    class SceneSpatialSystem;
 
     /// The sky, the light from it and the fog of the 3D pass of a scene (`Scene/Spatial/CLAUDE.md`, "The pass"). It is not placed: it takes nothing
     /// from its node but whether it is shown
@@ -66,7 +65,7 @@ namespace BECore {
         BE_REFLECT_FIELD float _fogStartDistance = 0.0f;          ///< `Fog3D::startDistance`
 
     private:
-        SceneSpatialSystem* _system = nullptr;  // set while registered
+        SpatialRegistration _registration;
     };
 
 }  // namespace BECore

@@ -5,10 +5,9 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Renderer/Render3D/Lighting.h>
 #include <BECore/Scene/IComponent.h>
+#include <BECore/Scene/Spatial/SpatialRegistration.h>
 
 namespace BECore {
-
-    class SceneSpatialSystem;
 
     /// What the point and spot light components share: a lamp at its node's place, which the 3D pass of the scene takes while it is shown
     /// (`Scene/Spatial/CLAUDE.md`)
@@ -43,7 +42,7 @@ namespace BECore {
         [[nodiscard]] LocalLight MakePointLight(const Mat4& world) const;
 
     private:
-        SceneSpatialSystem* _system = nullptr;  // set while registered
+        SpatialRegistration _registration;
     };
 
 }  // namespace BECore

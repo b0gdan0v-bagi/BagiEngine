@@ -7,12 +7,11 @@
 #include <BECore/Renderer/Render3D/Decal.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Spatial/MeshRendererComponent.h>
+#include <BECore/Scene/Spatial/SpatialRegistration.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
 
 namespace BECore {
-
-    class SceneSpatialSystem;
 
     /**
      * @brief A box about the node that lays its material onto what takes decals inside it (`Scene/Spatial/CLAUDE.md`, "Decals")
@@ -62,7 +61,7 @@ namespace BECore {
         void LoadMaterial();
 
         MeshRendererComponent::LoadedPart _surface;  // of `_material`
-        SceneSpatialSystem* _system = nullptr;       // set while registered
+        SpatialRegistration _registration;
     };
 
 }  // namespace BECore

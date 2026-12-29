@@ -29,6 +29,8 @@ namespace BECore::Tests {
             EXPECT_EQ(ClampFinite(value, 0.0f, 1.0f, 5.0f), 5.0f);
             EXPECT_EQ(FiniteOr(value, 5.0f), 5.0f);
             EXPECT_FALSE(IsFiniteAndNotNegative(value));
+            EXPECT_FALSE(IsFiniteAndPositive(value));
+            EXPECT_EQ(FiniteOrZero(value), 0.0f);
         }
     }
 
@@ -40,6 +42,10 @@ namespace BECore::Tests {
         EXPECT_EQ(FiniteOr(-2.0f, 5.0f), -2.0f);
         EXPECT_TRUE(IsFiniteAndNotNegative(0.0f));
         EXPECT_FALSE(IsFiniteAndNotNegative(-2.0f));
+        EXPECT_TRUE(IsFiniteAndPositive(2.0f));
+        EXPECT_FALSE(IsFiniteAndPositive(0.0f));
+        EXPECT_FALSE(IsFiniteAndPositive(-2.0f));
+        EXPECT_EQ(FiniteOrZero(-2.0f), -2.0f);
     }
 
 }  // namespace BECore::Tests

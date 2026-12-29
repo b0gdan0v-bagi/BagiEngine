@@ -94,8 +94,7 @@ namespace BECore {
         /// @p query with numbers a layout can count with: an index from 0, a count above the index, sizes that are finite and not negative
         [[nodiscard]] static ItemSlotQuery Sanitized(const ItemSlotQuery& query);
 
-        /// @p value, or zero for one that is not finite: what a field read from a file goes through
-        [[nodiscard]] static float FiniteOrZero(float value);
+        [[deprecated("use BECore::FiniteOrZero")]] [[nodiscard]] static float FiniteOrZero(float value);
 
         /// The room a slot of this zone takes for an item of @p itemSize
         [[nodiscard]] Vec2 ResolveSlotSize(Vec2 itemSize) const;
