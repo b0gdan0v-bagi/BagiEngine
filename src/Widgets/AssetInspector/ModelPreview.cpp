@@ -35,10 +35,6 @@ namespace BECore {
         constexpr float kLightDown = 0.7f;
         constexpr float kAmbientIntensity = 0.35f;
 
-        bool IsFinite(const Vec3& value) {
-            return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
-        }
-
     }  // namespace
 
     struct ModelPreview::Model {
@@ -118,7 +114,7 @@ namespace BECore {
             ComputePosedBounds(_model->Data(), _model->resource->GetMeshBounds(), {_model->world.data(), _model->world.size()}, {_model->palettes.data(), _model->palettes.size()});
         _center = box ? (box->min + box->max) * 0.5f : Vec3{};
         _radius = box ? (box->max - box->min).Length() * 0.5f : 0.0f;
-        if (!IsFinite(_center) || !(_radius > 0.0f) || !std::isfinite(_radius * kFarShare)) {
+        if (!_center.IsFinite() || !(_radius > 0.0f) || !std::isfinite(_radius * kFarShare)) {
             _center = {};
             _radius = kFallbackRadius;
         }

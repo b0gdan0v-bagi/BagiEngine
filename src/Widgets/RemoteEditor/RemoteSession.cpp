@@ -66,7 +66,7 @@ namespace BECore {
         _lossReason.clear();
         _runMode.clear();
         _retryAt.reset();
-        _retryDelay = RemoteSessionTiming::kFirstRetry;
+        _retry.Reset();
         _outageReported = false;
         _schema.Clear();
         _tree.Clear();
@@ -219,8 +219,7 @@ namespace BECore {
     void RemoteSession::Lose(StringView reason, RemoteSessionTime now) {
         DropConnection();
         _state = RemoteSessionState::Lost;
-        _retryAt = now + _retryDelay;
-        _retryDelay = eastl::min(_retryDelay * 2, RemoteSessionTiming::kMaxRetry);
+        _retryAt = now + _retry.Next();
         // One line per outage: the retries go on for as long as nothing listens. Not a warning, which a QA run reads as a finding
         if (!_outageReported) {
             _outageReported = true;
@@ -444,7 +443,7 @@ namespace BECore {
         }
         _state = RemoteSessionState::Attached;
         _lossReason.clear();
-        _retryDelay = RemoteSessionTiming::kFirstRetry;
+        _retry.Reset();
         _outageReported = false;
         LOG_INFO("Remote editor: attached to {} (run mode '{}')", _address, _runMode);
     }

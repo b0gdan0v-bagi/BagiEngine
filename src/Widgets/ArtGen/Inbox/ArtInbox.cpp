@@ -88,7 +88,7 @@ namespace BECore {
         /// Two records with the same key are copies of one variant
         String CopyKey(const Record& record, uint64_t fileSize) {
             const Sha256Digest digest = Sha256(Span<const uint8_t>(reinterpret_cast<const uint8_t*>(record.bytes.data()), record.bytes.size()));
-            String key = ArtGenGpuHexOf(digest);
+            String key = Sha256Hex(digest);
             key += Format(":{}", fileSize);
             return key;
         }
@@ -98,9 +98,8 @@ namespace BECore {
             const Sha256Digest digest = Sha256(Span<const uint8_t>(reinterpret_cast<const uint8_t*>(named.data()), named.size()));
             String id(folder);
             id += '#';
-            for (size_t index = 0; index < kOrderHashBytes; ++index) {
-                id += Format("{:02x}", digest[index]);
-            }
+            const String hex = Sha256Hex(digest);
+            id.append(hex, 0, 2 * kOrderHashBytes);
             return id;
         }
 

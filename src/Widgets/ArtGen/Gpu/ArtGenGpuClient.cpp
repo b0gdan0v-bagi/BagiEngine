@@ -1,27 +1,18 @@
 #include "ArtGenGpuClient.h"
 
 #include <BECore/File/File.h>
+#include <BECore/Utils/HexText.h>
 #include <Widgets/ArtGen/ArtGenFileText.h>
 #include <Widgets/ArtGen/Gpu/ArtGenGpuFiles.h>
 #include <Widgets/ArtGen/Sets/ArtGenSet.h>
 #include <Widgets/EditorLayout/UserFile.h>
-#include <random>
 
 namespace BECore {
 
     namespace {
 
         constexpr StringView kOutputFolder = "artgen/out";
-        constexpr int kKeyWords = 4;
-
-        String MakeKey() {
-            std::random_device random;
-            String key;
-            for (int word = 0; word < kKeyWords; ++word) {
-                key += Format("{:08x}", static_cast<uint32_t>(random()));
-            }
-            return key;
-        }
+        constexpr size_t kKeyWords = 4;
 
         ArtGenVariant VariantAt(const Path& folder, StringView name, int64_t seed) {
             ArtGenVariant variant;
@@ -140,7 +131,7 @@ namespace BECore {
         if (ask.order.empty()) {
             return std::unexpected(String("there is nothing to order"));
         }
-        order.key = MakeKey();
+        order.key = RandomHex(kKeyWords);
         order.url = _login->url;
         order.app = std::move(ask.app);
         order.preset = std::move(ask.preset);

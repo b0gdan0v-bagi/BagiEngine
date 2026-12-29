@@ -1,5 +1,6 @@
 #include "TodoEntryFilter.h"
 
+#include <BECore/Text/UrlText.h>
 #include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
@@ -162,7 +163,7 @@ namespace BECore {
         }
         String url = Format("{}{}", *checked, kDashboardPath);
         if (!area.empty()) {
-            url += Format("?area={}", PercentEncodeTodoText(area));
+            url += Format("?area={}", PercentEncode(area));
         }
         return url;
     }
