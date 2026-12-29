@@ -13,6 +13,7 @@
 #include <Common/FrameCapture.h>
 #include <Common/GpuLook.h>
 #include <Common/GpuQuads.h>
+#include <Common/GpuSingleDraw.h>
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -47,7 +48,7 @@ namespace BECore::Tests::GpuShadow {
     /// as large, so the shadow map covers the middle half of the output each way.
     struct Receiver {
         Receiver(IRenderer& backend, IGpuDevice& gpu) : device(gpu), quad(Mesh::Create(gpu, QuadData(-1.0f, -1.0f, 1.0f, 1.0f, kReceiverDepth))), screenDepth(gpu.CreateDepthTexture(kSize, kSize)) {
-            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(Renderer3D::MakeShadowedLitPipelineDesc());
+            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(GpuSingleDraw::MakeSingleShadowedLitPipelineDesc());
             EXPECT_TRUE(made.has_value()) << made.error().c_str();
             if (made) {
                 pipeline = std::move(*made);
@@ -72,7 +73,7 @@ namespace BECore::Tests::GpuShadow {
             constants.shadowParams = Vec4(1.0f / static_cast<float>(map.GetWidth()), kBias, 0.0f, 0.0f);
             device.SetPipeline(*pipeline);
             device.SetConstants(ConstantsSlot::Frame, BytesOf(constants));
-            const DrawConstants draw{Mat4::Identity(), Vec4(1.0f, 1.0f, 1.0f, 1.0f)};
+            const GpuSingleDraw::SingleDrawConstants draw{Mat4::Identity(), Vec4(1.0f, 1.0f, 1.0f, 1.0f)};
             device.SetConstants(ConstantsSlot::Draw, BytesOf(draw));
             device.SetVertexBuffer(quad->GetVertexBuffer());
             device.SetIndexBuffer(quad->GetIndexBuffer(), Mesh::GetIndexType());
@@ -375,10 +376,10 @@ namespace BECore::Tests::GpuShadow {
         const IntrusivePtr<IGpuDepthTexture> map = device->CreateDepthTexture(kSize, kSize);
         const IntrusivePtr<Mesh> topLeft = TopLeftOccluder(*device);
         const IntrusivePtr<Mesh> bottomRight = Mesh::Create(*device, QuadData(0.0f, -1.0f, 1.0f, 0.0f, kOccluderDepth));
-        std::expected<IntrusivePtr<IGpuPipeline>, String> lit = device->CreatePipeline(Renderer3D::MakeLitPipelineDesc());
+        std::expected<IntrusivePtr<IGpuPipeline>, String> lit = device->CreatePipeline(GpuSingleDraw::MakeSingleLitPipelineDesc());
         ASSERT_TRUE(lit.has_value()) << lit.error().c_str();
         const FrameConstants frame{Mat4::Identity(), Vec4(0.0f, 0.0f, 1.0f, 0.0f), Vec4(0.0f, 0.0f, 0.0f, 1.0f), Vec4(1.0f, 1.0f, 1.0f, 1.0f)};
-        const DrawConstants draw{Mat4::Identity(), Vec4(1.0f, 1.0f, 1.0f, 1.0f)};
+        const GpuSingleDraw::SingleDrawConstants draw{Mat4::Identity(), Vec4(1.0f, 1.0f, 1.0f, 1.0f)};
 
         for (int round = 0; round < frames; ++round) {
             SCOPED_TRACE(::testing::Message() << "frame " << round);

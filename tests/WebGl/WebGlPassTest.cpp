@@ -1,4 +1,5 @@
 #include <Common/GpuPassCases.h>
+#include <Common/GpuSingleDraw.h>
 #include <WebGl/WebGlTestSupport.h>
 
 // What the WebGL backend alone has of the passes of IGpuDevice; the shared cases are in Common/GpuCases/PassTest.cpp
@@ -21,7 +22,7 @@ namespace BECore::Tests {
                 painter.device->SetVertexBuffer(leftHalf->GetVertexBuffer());
                 painter.device->SetIndexBuffer(leftHalf->GetIndexBuffer(), Mesh::GetIndexType());
                 painter.device->DrawIndexed(kQuadIndexCount, 0, 0);
-                const DrawConstants green{Mat4::Identity(), ColorToLinear(kGreen)};
+                const GpuSingleDraw::SingleDrawConstants green{Mat4::Identity(), ColorToLinear(kGreen)};
                 painter.device->SetConstants(ConstantsSlot::Draw, BytesOf(green));
                 painter.device->DrawIndexed(kQuadIndexCount, 0, -4);
                 painter.device->EndPass();

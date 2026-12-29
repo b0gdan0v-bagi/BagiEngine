@@ -3,6 +3,7 @@
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <Common/GpuCaptureCases.h>
 #include <Common/GpuPassCases.h>
+#include <Common/GpuSingleDraw.h>
 #include <SdlGpu/SdlGpuTestSupport.h>
 
 namespace BECore::Tests {
@@ -127,7 +128,7 @@ namespace BECore::Tests {
             backend.UnsetRenderTarget();
             EXPECT_FALSE(old->CreateBuffer({BufferUsage::Vertex, sizeof(Vertex3D), {}}, {}));
             EXPECT_FALSE(old->CreateDepthTexture(kWidth, kHeight));
-            EXPECT_FALSE(old->CreatePipeline(Renderer3D::MakeLitPipelineDesc()).has_value());
+            EXPECT_FALSE(old->CreatePipeline(GpuSingleDraw::MakeSingleLitPipelineDesc()).has_value());
             old->EndPass();
             oldPainter.Paint(LoadingPass(oldDepth.Get()), *oldCube.mesh, kOrange);
 

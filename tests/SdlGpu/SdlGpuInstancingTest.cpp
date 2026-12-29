@@ -1,4 +1,5 @@
 #include <Common/GpuInstancingCases.h>
+#include <Common/GpuSingleDraw.h>
 #include <SdlGpu/SdlGpuTestSupport.h>
 
 namespace BECore::Tests {
@@ -20,7 +21,7 @@ namespace BECore::Tests {
                 device.SetPipeline(**pipeline);
                 device.SetTexture(0, *painter.white);
                 device.SetConstants(ConstantsSlot::Frame, BytesOf(painter.frame));
-                device.SetConstants(ConstantsSlot::Draw, BytesOf(DrawConstants{Mat4::Identity(), ColorToLinear(GpuPass::kOrange)}));
+                device.SetConstants(ConstantsSlot::Draw, BytesOf(GpuSingleDraw::SingleDrawConstants{Mat4::Identity(), ColorToLinear(GpuPass::kOrange)}));
                 device.SetVertexBuffer(quad->GetVertexBuffer());
                 device.SetIndexBuffer(quad->GetIndexBuffer(), Mesh::GetIndexType());
                 device.SetFrameInstances(instances, 0);

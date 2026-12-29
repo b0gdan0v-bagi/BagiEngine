@@ -2,6 +2,7 @@
 
 #include <Common/GpuLook.h>
 #include <Common/GpuPassCases.h>
+#include <Common/GpuSingleDraw.h>
 #include <numbers>
 
 namespace BECore::Tests::GpuPass {
@@ -341,7 +342,7 @@ namespace BECore::Tests::GpuPass {
             device.SetPipeline(**pipeline);
             device.SetTexture(0, *painter.white);
             device.SetConstants(ConstantsSlot::Frame, BytesOf(painter.frame));
-            device.SetConstants(ConstantsSlot::Draw, BytesOf(DrawConstants{Mat4::Identity(), ColorToLinear(kOrange)}));
+            device.SetConstants(ConstantsSlot::Draw, BytesOf(GpuSingleDraw::SingleDrawConstants{Mat4::Identity(), ColorToLinear(kOrange)}));
             device.SetVertexBuffer(quad->GetVertexBuffer());
             device.SetIndexBuffer(quad->GetIndexBuffer(), Mesh::GetIndexType());
         };
