@@ -1,11 +1,10 @@
 #include "EnvironmentComponent.h"
 
-#include <BECore/File/File.h>
-#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Math/NumberUtils.h>
 #include <BECore/Renderer/Environment/EnvironmentFile.h>
 #include <BECore/Renderer/Environment/EnvironmentPair.h>
 #include <BECore/Renderer/Render3D/EnvironmentTexture.h>
+#include <BECore/Resource/ContentRead.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
@@ -25,12 +24,11 @@ namespace BECore {
         /// loader never reads the source). Nothing, with a problem of @p field, when there is no such file
         Optional<Vector<uint8_t>> ReadCooked(const FileSystem& files, PoolString source, StringView field, ComponentProblems& problems) {
             const String cookedPath = CookedEnvironmentPath(source.ToStringView());
-            const Path realPath = files.ResolveContentPath(cookedPath);
-            if (realPath.Empty()) {
+            auto bytes = ReadContentBytes(files, cookedPath, kMaxEnvironmentFileBytes);
+            if (!bytes && bytes.error().failure == ContentReadFailure::NotAFile) {
                 problems.Add(ContentSeverity::Error, field, "not cooked: run BagiTextureCook on the content roots ('{}' is missing)"_format(cookedPath));
                 return {};
             }
-            std::expected<Vector<uint8_t>, String> bytes = ReadFileBytes(realPath, kMaxEnvironmentFileBytes);
             if (!bytes || !HasEnvironmentSourceKey({bytes->data(), bytes->size()})) {
                 problems.Add(ContentSeverity::Error, field, "not cooked: '{}' is not a file of the cook: run BagiTextureCook on the content roots"_format(cookedPath));
                 return {};
