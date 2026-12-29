@@ -7,7 +7,6 @@
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenFileText.h>
 #include <Widgets/ArtGen/Sets/ArtGenSet.h>
-#include <Widgets/TextBuffer.h>
 
 namespace BECore {
 
@@ -302,7 +301,7 @@ namespace BECore {
 
     void ArtGenPresetForm::Load(const ArtGenPreset& preset) {
         FromText(ViewOf(preset.data));
-        CopyTextToBuffer(name, ViewOf(preset.name));
+        Utf8::CopyToBuffer(name, ViewOf(preset.name));
         _base = preset.data;
         _baseName = preset.name;
         _baseSource = preset.source;
@@ -312,7 +311,7 @@ namespace BECore {
     void ArtGenPresetForm::New(StringView workflow) {
         FromView(JsonView());
         _holdsPreset = true;
-        CopyTextToBuffer(name, "new_preset");
+        Utf8::CopyToBuffer(name, "new_preset");
         _workflow = String(workflow);
         prompt = "{subject}";
         _base.clear();
@@ -335,7 +334,7 @@ namespace BECore {
         if (!_base.empty()) {
             const String baseName = _baseName;
             FromText(ViewOf(_base));
-            CopyTextToBuffer(name, ViewOf(baseName));
+            Utf8::CopyToBuffer(name, ViewOf(baseName));
             Touch();
         }
     }
