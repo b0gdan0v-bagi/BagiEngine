@@ -132,10 +132,11 @@ namespace BECore {
 
     /**
      * @brief What it takes to take one ApplyToPrefab() back: the step number of each node file document's history before the first write and after the last,
-     * two snapshots of each instance that was applied from (before the write and as the apply left it), and the journal keys the apply forgot
+     * two snapshots of each instance the written files are part of, in every loaded scene (before the write and as the apply left it), and the journal keys the
+     * apply forgot
      *
-     * Good only while nothing else wrote to those documents, and every instance is still in that scene; UndoApplyToPrefab() checks and says. An instance that
-     * was changed since is not taken back. Single use. The contract: `CLAUDE.md` of this folder, "What an instance overrides".
+     * Good only while nothing else wrote to those documents, and every instance that was applied from is still in that scene; UndoApplyToPrefab() checks and
+     * says. An instance that was changed since is not taken back. Single use. The contract: `CLAUDE.md` of this folder, "What an instance overrides".
      */
     class PrefabApplyUndo {
     public:
@@ -176,12 +177,14 @@ namespace BECore {
             uint64_t id = 0;
             NodeSnapshot snapshot;  // as authored, taken before the write
             NodeSnapshot left;      // as authored, once the apply was done: tells whether it was changed since
+            uint64_t scene = 0;     // of one the apply was not made from: the runtime id of the root of its scene
         };
 
         uint64_t _scene = 0;  // the runtime id of the root of the scene the apply was made in
         size_t _items = 0;
         Vector<File> _files;
-        Vector<Instance> _instances;
+        Vector<Instance> _instances;  // applied from
+        Vector<Instance> _others;     // the rest: what one of them held by itself and the apply put into the file does not come back by following the file
         Vector<EditKey> _forgotten;
     };
 

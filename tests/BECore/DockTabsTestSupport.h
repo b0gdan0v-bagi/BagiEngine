@@ -5,10 +5,10 @@
 
 namespace BECore::Tests {
 
-    /// Docks the two windows, by their full names, into one floating node of @p size, so each is a tab of it. Docking has to be enabled
-    inline void DockAsTabs(const char* first, const char* second, ImVec2 size) {
+    /// Docks the two windows, by their full names, into one floating node of @p size at @p position, so each is a tab of it. Docking has to be enabled
+    inline void DockAsTabs(const char* first, const char* second, ImVec2 size, ImVec2 position = ImVec2(0.0f, 0.0f)) {
         const ImGuiID node = ImGui::DockBuilderAddNode();
-        ImGui::DockBuilderSetNodePos(node, ImVec2(0.0f, 0.0f));
+        ImGui::DockBuilderSetNodePos(node, position);
         ImGui::DockBuilderSetNodeSize(node, size);
         ImGui::DockBuilderDockWindow(first, node);
         ImGui::DockBuilderDockWindow(second, node);

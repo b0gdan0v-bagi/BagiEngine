@@ -54,6 +54,21 @@ namespace BECore::Tests {
             EXPECT_EQ(Names(), (Vector<String>{String("Beta"), String("Alpha")}));
         }
 
+        TEST_F(ProjectLibraryTest, TwoLibrariesOverOneUserFolderKeepEachOthersRecords) {
+            // Outside the projects folder, so only the record lists them
+            const Path alpha = MakeProject(_root.Root() / "a", "Alpha");
+            const Path beta = MakeProject(_root.Root() / "b", "Beta");
+            const Path gamma = MakeProject(_root.Root() / "c", "Gamma");
+            ProjectLibrary first = Library();
+            ProjectLibrary second = Library();
+
+            ASSERT_TRUE(first.RecordOpened(alpha).has_value());
+            ASSERT_TRUE(second.RecordOpened(beta).has_value());
+            ASSERT_TRUE(first.RecordOpened(gamma).has_value());
+
+            EXPECT_EQ(Names(), (Vector<String>{String("Gamma"), String("Beta"), String("Alpha")}));
+        }
+
         TEST_F(ProjectLibraryTest, UnknownKeysOfTheListAreWrittenBack) {
             const Path folder = MakeProject(_bagi / "k", "K");
             ASSERT_TRUE(CreateDirectories(_user.View()).has_value());

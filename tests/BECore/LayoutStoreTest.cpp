@@ -135,6 +135,18 @@ namespace BECore::Tests {
         EXPECT_EQ(store.Load("a").error().kind, LayoutErrorKind::NotFound);
     }
 
+    TEST_F(LayoutStoreTest, TwoStoresOverOneFolderKeepEachOthersLayouts) {
+        LayoutStore first(_directory);
+        LayoutStore second(_directory);
+        ASSERT_TRUE(first.Save("mine", "x").has_value());
+        ASSERT_TRUE(second.Save("theirs", "y").has_value());
+        EXPECT_EQ(Joined(LayoutStore(_directory).List()), "mine|theirs");
+
+        ASSERT_TRUE(first.Delete("mine").has_value());
+        ASSERT_TRUE(second.Save("theirs", "z").has_value());
+        EXPECT_EQ(Joined(LayoutStore(_directory).List()), "theirs");
+    }
+
     TEST_F(LayoutStoreTest, ListIsSortedAndIgnoresOtherFiles) {
         LayoutStore store(_directory);
         ASSERT_TRUE(store.Save("zeta", "x").has_value());

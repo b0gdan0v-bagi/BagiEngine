@@ -270,7 +270,7 @@ Leave the editor open. In your copy open `$HOME/bagi-prefab/config/nodes/Badge.x
 [Info] [12:00:00.000] Node files: 2 instance(s) made anew from changed files
 ```
 
-The editor built `BadgeOne` and `BadgeTwo` again from the new file and put on each what it overrides. `BadgeThree` is left as it is: the new file with its override gives exactly what it already holds. This does not mark the scene unsaved, since your scene file did not change, and what was unsaved before stays unsaved. But the editor forgets the undo steps of the scene: an old step could point at a place in a list that holds something else now.
+The editor built `BadgeOne` and `BadgeTwo` again from the new file and put on each what it overrides. `BadgeThree` is left as it is: the new file with its override gives exactly what it already holds. This does not mark the scene unsaved, since a save would write your scene file as it is, and what was unsaved before stays unsaved. But the editor forgets the undo steps of the scene: an old step could point at a place in a list that holds something else now.
 
 You can also save the file while the app plays: the badges follow, and after Stop the scene is as it was before Play, with the new file in it. A node file that does not load is reported in the log, and its instances keep what they have.
 
@@ -281,7 +281,7 @@ An instance that cannot take a change, because something it overrides has no pla
 [Warning] [12:00:00.000] Node files: scene 'DemoScene': instance 'BadgeThree' of 'nodes/Badge' keeps its values: what it overrides does not apply to the new node files: node file has no component 'QuadRendererComponent'
 ```
 
-The next save of the scene writes what `BadgeThree` has beyond the new file, here a `patch-add` of its quad (patches are above).
+This time the scene is marked unsaved, because your scene file no longer says what `BadgeThree` holds. The next save of the scene writes what `BadgeThree` has beyond the new file, here a `patch-add` of its quad (patches are above).
 
 Put the three lines back and save the file. `One` and `Two` get their bars again. `BadgeThree` keeps what it has once more, because the file now brings a quad where the badge brings one of its own:
 

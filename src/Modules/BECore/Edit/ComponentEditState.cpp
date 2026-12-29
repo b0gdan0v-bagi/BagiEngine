@@ -82,6 +82,11 @@ namespace BECore {
         }
     }
 
+    PoolString ComponentEditState::FindElementName(const UIElementPath& path) const {
+        const auto found = eastl::find_if(_objects.begin(), _objects.end(), [&](const Object& object) { return object.element && !object.part && object.path == path; });
+        return found != _objects.end() ? found->name : PoolString{};
+    }
+
     ComponentEdit ComponentEditState::Diff(IComponent& component) const {
         ComponentEdit edit;
         ASSERT(&component == _component, "Diff of a component that was not captured");

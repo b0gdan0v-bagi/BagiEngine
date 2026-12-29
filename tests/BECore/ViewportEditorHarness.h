@@ -62,7 +62,7 @@ namespace BECore::Tests {
 
         void UpdateOtherWidgets() override {
             if (_editor) {
-                ImGui::SetNextWindowPos(kEditorWindowPos);
+                ImGui::SetNextWindowPos(kEditorWindowPos, WindowPlacement());
                 _editor->Update();
             }
         }
