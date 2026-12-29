@@ -2,6 +2,7 @@
 
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <Widgets/Todo/RequestFailure.h>
 #include <Widgets/Todo/TodoLogin.h>
 #include <cstdint>
 
@@ -10,7 +11,7 @@ namespace BECore {
     CORE_ENUM(ArtGenGpuMethod, uint8_t, Get, Post)
 
     /// Why a request has no answer of the server; None means it answered, whatever the status
-    CORE_ENUM(ArtGenGpuFailure, uint8_t, None, Offline, Cancelled, Protocol)
+    using ArtGenGpuFailure = RequestFailure;
 
     /// What the answer is, which sets how long it may be and how long it may take: JSON, or a file of an order
     CORE_ENUM(ArtGenGpuContent, uint8_t, Json, File)

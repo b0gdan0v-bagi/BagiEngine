@@ -429,6 +429,13 @@ namespace BECore::Tests {
         ExpectNoSecret(flow);
     }
 
+    TEST(TodoSignInTest, FlowDoesNotStartAgainstAnIpv6Address) {
+        TodoSignInFlow flow;
+        const auto begun = flow.Begin("https://[::1]:9000");
+        ASSERT_FALSE(begun.has_value());
+        EXPECT_EQ(begun.error(), kTodoIpv6Refusal);
+    }
+
     TEST(TodoSignInTest, FlowReadsTheIntervalOfTheAnswer) {
         StartAnswer answer;
         answer.interval = "0";

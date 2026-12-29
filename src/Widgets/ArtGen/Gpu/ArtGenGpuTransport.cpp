@@ -23,22 +23,6 @@ namespace BECore {
         constexpr StringView kContentType = "Content-Type";
         constexpr StringView kJson = "application/json";
 
-        ArtGenGpuFailure ToFailure(HttpClientErrorKind kind) {
-            switch (kind) {
-                case HttpClientErrorKind::Connect:
-                case HttpClientErrorKind::Tls:
-                case HttpClientErrorKind::Timeout:
-                    return ArtGenGpuFailure::Offline;
-                case HttpClientErrorKind::Cancelled:
-                    return ArtGenGpuFailure::Cancelled;
-                case HttpClientErrorKind::Url:
-                case HttpClientErrorKind::Protocol:
-                case HttpClientErrorKind::TooLarge:
-                    break;
-            }
-            return ArtGenGpuFailure::Protocol;
-        }
-
         ArtGenGpuReply Ask(const ArtGenGpuRequest& request, const std::atomic<bool>& cancel) {
             ArtGenGpuReply reply;
             reply.tag = request.tag;
@@ -66,7 +50,7 @@ namespace BECore {
 
             auto answer = HttpClient::Send(*url, std::move(http), settings, &cancel);
             if (!answer) {
-                reply.failure = ToFailure(answer.error().kind);
+                reply.failure = ToRequestFailure(answer.error().kind);
                 reply.text = std::move(answer.error().text);
                 return reply;
             }

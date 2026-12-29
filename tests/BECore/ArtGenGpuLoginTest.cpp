@@ -97,6 +97,12 @@ namespace BECore::Tests {
         EXPECT_TRUE(WriteArtGenGpuLogin(User(), Login("http://localhost:8080")).has_value());
     }
 
+    TEST_F(ArtGenGpuLoginTest, AnIpv6AddressIsRefusedByItsOwnSentence) {
+        const auto checked = CheckArtGenGpuAddress("https://[::1]:8443");
+        ASSERT_FALSE(checked.has_value());
+        EXPECT_EQ(checked.error(), kTodoIpv6Refusal);
+    }
+
     TEST_F(ArtGenGpuLoginTest, AFormattedSignInNeverHoldsTheToken) {
         const String shown = Format("{}", Login("https://build.example.org"));
         EXPECT_TRUE(Holds(shown, "https://build.example.org"));

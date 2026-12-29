@@ -6,6 +6,7 @@
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
 #include <BECore/Utils/AsciiText.h>
+#include <Widgets/Todo/SignInFile.h>
 #include <Widgets/Todo/TodoStoreTypes.h>
 #include <Widgets/Todo/TodoText.h>
 
@@ -17,7 +18,6 @@ namespace BECore {
         constexpr StringView kXdgConfigVariable = "XDG_CONFIG_HOME";
         constexpr StringView kCliLoginFolder = ".config";
         constexpr StringView kCliLoginPath = "bagitodo/login.json";
-        constexpr int kWriteIndent = 2;
 
         constexpr StringView kAddressRule = "the address must be https://host[:port], or http://localhost for a store on this machine, with no path";
 
@@ -43,13 +43,6 @@ namespace BECore {
             return std::all_of(name.begin(), name.end(), IsUrlHostCharacter) ? name.size() : 0;
         }
 
-        std::expected<void, String> CheckToken(StringView token, StringView fileName) {
-            if (!IsTodoHeaderToken(token)) {
-                return std::unexpected(Format("{}: the token is empty, too long or has a character a request cannot carry", fileName));
-            }
-            return {};
-        }
-
         /// The sign-in a text holds; the errors name @p fileName and never quote the text
         std::expected<TodoLogin, String> ParseLogin(StringView text, StringView fileName, bool keepUnknown) {
             JsonTape tape;
@@ -60,24 +53,13 @@ namespace BECore {
             if (!root.IsObject()) {
                 return std::unexpected(Format("{} holds no JSON object", fileName));
             }
+            auto keys = ReadSignInKeys(root, fileName, &CheckTodoAddress);
+            if (!keys) {
+                return std::unexpected(std::move(keys.error()));
+            }
             TodoLogin login;
-            const Optional<String> url = GetParamString(root, "url");
-            if (!url) {
-                return std::unexpected(Format("{}: `url` is missing or no text", fileName));
-            }
-            auto address = CheckTodoAddress(*url);
-            if (!address) {
-                return std::unexpected(Format("{}: {}", fileName, address.error()));
-            }
-            login.url = std::move(*address);
-            Optional<String> token = GetParamString(root, "token");
-            if (!token) {
-                return std::unexpected(Format("{}: `token` is missing or no text", fileName));
-            }
-            if (auto checked = CheckToken(*token, fileName); !checked) {
-                return std::unexpected(std::move(checked.error()));
-            }
-            login.token = TodoSecret(std::move(*token));
+            login.url = std::move(keys->url);
+            login.token = std::move(keys->token);
             if (const Optional<JsonView> name = FindParam(root, "name"); name) {
                 if (!name->IsString()) {
                     return std::unexpected(Format("{}: `name` is no text", fileName));
@@ -89,18 +71,6 @@ namespace BECore {
                 login.extra.Assign(root, {"url", "token", "name"});
             }
             return login;
-        }
-
-        String LoginText(const TodoLogin& login) {
-            JsonMemberMap members = login.extra;
-            members.SetWith("url", [&](JsonWriter& writer) { writer.Value(StringView(login.url)); });
-            members.SetWith("token", [&](JsonWriter& writer) { writer.Value(StringView(login.token.Reveal())); });
-            members.SetWith("name", [&](JsonWriter& writer) { writer.Value(StringView(login.name)); });
-            String text;
-            JsonWriter writer(text, kWriteIndent);
-            members.Write(writer);
-            text += '\n';
-            return text;
         }
 
     }  // namespace
@@ -157,6 +127,10 @@ namespace BECore {
         if (!origin || !origin->tail.empty()) {
             return std::unexpected(String(kAddressRule));
         }
+        // The HTTP client takes a name or an IPv4 address; refused here, a sign-in does not fail at its first request
+        if (origin->host.starts_with('[')) {
+            return std::unexpected(String(kTodoIpv6Refusal));
+        }
         if (origin->scheme == kTodoHttp && !IsTodoThisMachine(origin->host)) {
             return std::unexpected(String("a token must not cross a network in clear text: use https://, or http://localhost for a store on this machine"));
         }
@@ -170,21 +144,14 @@ namespace BECore {
     }
 
     std::expected<Optional<TodoLogin>, String> ReadTodoLogin(const Path& userDirectory) {
-        if (userDirectory.Empty()) {
-            return Optional<TodoLogin>();
-        }
-        const Path file = userDirectory / kTodoLoginFile;
-        if (!GetFileInfo(file.View())) {
-            return Optional<TodoLogin>();
-        }
-        if (!IsPrivateFile(file.View())) {
-            return std::unexpected(Format("{} can be read by other users: make it readable by you alone (chmod 600), or sign in again", kTodoLoginFile));
-        }
-        const auto text = ReadTextFile(file.View(), kMaxTodoLoginFileBytes);
+        const auto text = ReadSignInFile(userDirectory, kTodoLoginFile, kMaxTodoLoginFileBytes);
         if (!text) {
-            return std::unexpected(Format("{} cannot be read", kTodoLoginFile));
+            return std::unexpected(text.error());
         }
-        auto login = ParseLogin(*text, kTodoLoginFile, true);
+        if (!*text) {
+            return Optional<TodoLogin>();
+        }
+        auto login = ParseLogin(**text, kTodoLoginFile, true);
         if (!login) {
             return std::unexpected(std::move(login.error()));
         }
@@ -199,13 +166,12 @@ namespace BECore {
         if (!address) {
             return std::unexpected(address.error());
         }
-        if (auto checked = CheckToken(login.token.Reveal(), kTodoLoginFile); !checked) {
+        if (auto checked = CheckSignInToken(login.token.Reveal(), kTodoLoginFile); !checked) {
             return checked;
         }
-        TodoLogin stored = login;
-        stored.url = *address;
-        const Path file = userDirectory / kTodoLoginFile;
-        return WritePrivateFile(file.View(), LoginText(stored));
+        JsonMemberMap members = login.extra;
+        members.SetWith("name", [&](JsonWriter& writer) { writer.Value(StringView(login.name)); });
+        return WriteSignInFile(userDirectory, kTodoLoginFile, std::move(members), *address, login.token);
     }
 
     Path ResolveTodoCliLoginPath(FunctionRef<StringView(StringView)> variable) {

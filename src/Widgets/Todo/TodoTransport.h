@@ -2,6 +2,7 @@
 
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <Widgets/Todo/RequestFailure.h>
 #include <Widgets/Todo/TodoLogin.h>
 #include <cstdint>
 
@@ -10,7 +11,7 @@ namespace BECore {
     CORE_ENUM(TodoMethod, uint8_t, Get, Post)
 
     /// Why a request has no answer from the store; a reply with a failure has no status
-    CORE_ENUM(TodoFailure, uint8_t, None, Offline, Cancelled, Protocol)
+    using TodoFailure = RequestFailure;
 
     /**
      * @brief One request to the store. The address and the token travel in it, so a transport holds neither between calls.
