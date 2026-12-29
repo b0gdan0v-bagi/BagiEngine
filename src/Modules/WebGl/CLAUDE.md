@@ -31,7 +31,7 @@ As on SDL GPU (`../SdlGpu/CLAUDE.md`, "2D draws"): `SubmitBatch()` records the b
 
 ## ImGui
 
-In a window the backend serves `RenderEvents::ImGui*Event`, with `ImGui_ImplSDL3` for the platform side and a renderer of its own (`WebGlImGuiRenderer`) for the draw data, since the vendored ImGui has no OpenGL backend and nothing is added to it. It draws into the back buffer with the program of `ImGui.slang`, which makes the vertex colours linear as on SDL GPU.
+In a window the backend serves `RenderEvents::ImGui*Event`, with `ImGui_ImplSDL3` for the platform side and a renderer of its own (`WebGlImGuiRenderer`) for the draw data, since the vendored ImGui has no OpenGL backend and nothing is added to it. It draws into the back buffer with the program of `ImGui.slang`, which makes the vertex colours linear as on SDL GPU. What it does alike with the WebGPU one is in `../SDL/CLAUDE.md`, "ImGui + SDL3".
 
 - **Textures:** ImGui asks for them as it goes (`ImGuiBackendFlags_RendererHasTextures`); they are `RGBA8`, whose texels are taken as they are. What `ImGui::Image` shows is the GL name of an engine texture or target.
 - GL ES 3.0 adds no vertex offset at a draw: that of a command goes into the attribute pointers, as in the device. A command with texture 0 draws nothing.

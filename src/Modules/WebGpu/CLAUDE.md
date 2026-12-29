@@ -69,7 +69,7 @@ The `IGpuDevice` of the backend, from its start to `Destroy()`, with the whole c
 
 ## ImGui
 
-In a window the backend serves `RenderEvents::ImGui*Event` as the WebGL one does, with `ImGui_ImplSDL3` for the platform side and a renderer of its own (`WebGpuImGuiRenderer`), since no ImGui backend is vendored for WebGPU. It records into the back buffer's pass with the pipeline of `ImGui.slang`, its own rings and bind groups.
+In a window the backend serves `RenderEvents::ImGui*Event` as the WebGL one does, with `ImGui_ImplSDL3` for the platform side and a renderer of its own (`WebGpuImGuiRenderer`), since no ImGui backend is vendored for WebGPU. It records into the back buffer's pass with the pipeline of `ImGui.slang`, its own rings and bind groups. What it does alike with the WebGL one is in `../SDL/CLAUDE.md`, "ImGui + SDL3".
 
 - **Textures:** ImGui asks for them as it goes; they are `RGBA8Unorm`, whose texels are taken as they are. What `ImGui::Image` shows is the `WGPUTextureView` of an engine texture or target.
 - **A released texture** still named by a draw list: a submit that names a destroyed texture fails whole, so a command draws only a view that a live image of `WebGpuResources` has (compared by address, never dereferenced), else nothing.

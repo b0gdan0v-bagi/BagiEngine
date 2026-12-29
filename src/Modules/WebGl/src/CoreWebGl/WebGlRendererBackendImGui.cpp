@@ -1,4 +1,5 @@
 #include <BECore/Logger/LogEvent.h>
+#include <CoreSDL/ImGuiDrawData.h>
 #include <CoreWebGl/WebGlRendererBackend.h>
 #include <SDL3/SDL_video.h>
 #include <backends/imgui_impl_sdl3.h>
@@ -43,10 +44,7 @@ namespace BECore {
     void WebGlRendererBackend::ShutdownImGui() {
         _imgui.Stop();
         // Apart from the renderer: its start can fail after the platform backend's
-        if (_imguiPlatformStarted && ImGui::GetCurrentContext() && ImGui::GetIO().BackendPlatformUserData) {
-            ImGui_ImplSDL3_Shutdown();
-        }
-        _imguiPlatformStarted = false;
+        StopImGuiSdlPlatform(_imguiPlatformStarted);
     }
 
 }  // namespace BECore

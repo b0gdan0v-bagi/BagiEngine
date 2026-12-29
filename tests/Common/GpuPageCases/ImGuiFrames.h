@@ -37,14 +37,17 @@ namespace BECore::Tests::ImGuiCases {
         return static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(handle));
     }
 
-    /// The captured pixels of a frame whose ImGui part @p draw makes into the background draw list, after @p engineDraws
-    inline PixelBuffer CaptureImGuiFrame(IRenderer& renderer, FunctionRef<void(ImDrawList& list)> draw, FunctionRef<void()> engineDraws = [] {}) {
+    /// The captured pixels of a frame whose ImGui part @p draw makes into the background draw list, after @p engineDraws. @p adjust changes
+    /// the draw data ImGui made before the backend takes it
+    inline PixelBuffer CaptureImGuiFrame(
+        IRenderer& renderer, FunctionRef<void(ImDrawList& list)> draw, FunctionRef<void()> engineDraws = [] {}, FunctionRef<void(ImDrawData& drawData)> adjust = [](ImDrawData&) {}) {
         return CaptureFrame(renderer, kBackground, [&] {
             engineDraws();
             RenderEvents::ImGuiNewFrameEvent::Emit();
             ImGui::NewFrame();
             draw(*ImGui::GetBackgroundDrawList());
             ImGui::Render();
+            adjust(*ImGui::GetDrawData());
             RenderEvents::ImGuiRenderEvent::Emit();
         });
     }

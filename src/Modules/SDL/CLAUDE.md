@@ -87,3 +87,5 @@ The browser build (`ENGINE_TARGET_WEB`, presets `web-release` / `web-debug` and 
 ## ImGui + SDL3
 
 The backends are driven by events, not called from widgets: each renderer backend calls its ImGui backends in the handlers of the `ImGui*Event`s of `RenderEvents`, which `ImGuiWidget` emits, so widget code stays backend-agnostic. The renderer that starts the SDL3 platform backend shuts it down too, after its own; the widget does it, with a warning, for one that does not.
+
+The backends ImGui ships no renderer for (WebGL, WebGPU) write their own, and share through `CoreSDL/ImGuiDrawData.h` what has to stay the same in both: the constants of `ImGui.slang`, what they tell the context, and the scissor of a command (`ImGuiScissor`: every pixel the clip touches, as `ScissorInTarget()` cuts any scissor).
