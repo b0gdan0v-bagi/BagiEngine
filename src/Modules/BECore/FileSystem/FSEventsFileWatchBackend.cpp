@@ -17,6 +17,8 @@ namespace BECore {
 
         constexpr FSEventStreamEventFlags kLostEventsFlags = kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagUserDropped | kFSEventStreamEventFlagKernelDropped;
 
+        constexpr FSEventStreamEventFlags kAppearedFlags = kFSEventStreamEventFlagItemCreated | kFSEventStreamEventFlagItemRenamed;
+
         /// How long a failed stream waits before the next try
         constexpr double kStreamRetrySeconds = 1.0;
 
@@ -221,6 +223,11 @@ namespace BECore {
                             continue;
                         }
                         snapshot.sink->Post((watch.reported / relative).LexicallyNormal());
+                        // A folder moved or renamed in is one event whatever it holds; the old name of a rename is no folder any more
+                        const bool folderAppeared = (flags[i] & kFSEventStreamEventFlagItemIsDir) != 0 && (flags[i] & kAppearedFlags) != 0;
+                        if (watch.recursive && folderAppeared && IsDirectory(path) && !IsReachedByLink(watch.real, path)) {
+                            PostSubtree(*snapshot.sink, watch, path);
+                        }
                     }
                 }
             }
