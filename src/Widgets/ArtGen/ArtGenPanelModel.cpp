@@ -24,6 +24,7 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/Export/ExportLaunch.h>
+#include <Widgets/PanelAssets/ViewField.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <Widgets/TextureEditor/SpriteAtlas.h>
 #include <chrono>
@@ -109,10 +110,6 @@ namespace BECore {
                 return {};
             }
             return Format("Accept replaces {}", gameFile);
-        }
-
-        void SetText(String& field, StringView value) {
-            field.assign(value.data(), value.size());
         }
 
     }  // namespace
@@ -361,7 +358,7 @@ namespace BECore {
         view.startedHere = status.startedHere;
         view.setupBusy = session.IsSetupBusy();
         view.runBusy = session.IsBusy();
-        SetText(view.startTip, control.listening ? kStartBridgeTip : kStartControlTip);
+        SetIfChanged(view.startTip, control.listening ? kStartBridgeTip : kStartControlTip);
         const bool onGpu = RunsOnGpu();
         if (onGpu) {
             view.localSetup = false;
@@ -377,7 +374,7 @@ namespace BECore {
         view.canStart = view.line == ArtGenServiceLine::ControlOff || view.line == ArtGenServiceLine::NotConnected;
         switch (view.line) {
             case ArtGenServiceLine::Starting:
-                SetText(view.statusText, kStartingText);
+                SetIfChanged(view.statusText, kStartingText);
                 view.statusStyle = PanelTextStyle::Disabled;
                 break;
             case ArtGenServiceLine::Ready:
@@ -395,7 +392,7 @@ namespace BECore {
                 view.statusStyle = PanelTextStyle::Warning;
                 break;
             default:
-                SetText(view.statusText, kNotConnectedText);
+                SetIfChanged(view.statusText, kNotConnectedText);
                 view.statusStyle = PanelTextStyle::Warning;
                 break;
         }
@@ -428,7 +425,7 @@ namespace BECore {
         const StringView state(session.GetServiceStatus().state);
         view.busy = session.IsSetupBusy();
         if (view.busy) {
-            SetText(view.doing, DoingOf(setup.action));
+            SetIfChanged(view.doing, DoingOf(setup.action));
             view.current = setup.current;
             view.hasCurrent = !setup.current.empty();
             const Optional<float> fraction = setup.GetFraction();

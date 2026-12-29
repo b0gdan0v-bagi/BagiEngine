@@ -12,6 +12,7 @@
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/McpConnect/McpConnectHost.h>
+#include <Widgets/PanelAssets/ViewField.h>
 #include <chrono>
 #if BE_WITH_REMOTE_CONTROL
 #include <RemoteControl/McpServer.h>
@@ -35,20 +36,6 @@ namespace BECore {
         constexpr StringView kNotCopiedText = "The setup text could not be copied, so its client was revoked";
         constexpr StringView kLastingRefusal = "The client mcp has the token of the file mcp-token: it cannot be revoked here";
 
-        /// A cell is written only when it differs, so a poll that finds nothing new changes nothing and allocates nothing
-        void Assign(String& target, StringView value) {
-            if (StringView(target) != value) {
-                target.assign(value.data(), value.size());
-            }
-        }
-
-        template <typename T>
-        void AssignValue(T& target, T value) {
-            if (target != value) {
-                target = value;
-            }
-        }
-
         const McpConnectClientStat* FindStat(const Vector<McpConnectClientStat>& stats, StringView name) {
             for (const McpConnectClientStat& stat : stats) {
                 if (stat.name == name) {
@@ -59,25 +46,25 @@ namespace BECore {
         }
 
         void FillRow(McpConnectClientRow& row, StringView name, const McpConnectClientStat* stat, bool canRevoke) {
-            Assign(row.name, name);
-            Assign(row.nameTip, canRevoke ? kIssuedTip : kLastingTip);
-            AssignValue(row.canRevoke, canRevoke);
+            SetIfChanged(row.name, name);
+            SetIfChanged(row.nameTip, canRevoke ? kIssuedTip : kLastingTip);
+            SetIfChanged(row.canRevoke, canRevoke);
             if (stat == nullptr) {
-                Assign(row.lastCallText, "never");
-                Assign(row.toolText, StringView());
-                AssignValue(row.calls, 0u);
-                AssignValue(row.errors, 0u);
-                Assign(row.errorText, StringView());
+                SetIfChanged(row.lastCallText, "never");
+                SetIfChanged(row.toolText, StringView());
+                SetIfChanged(row.calls, 0u);
+                SetIfChanged(row.errors, 0u);
+                SetIfChanged(row.errorText, StringView());
             } else {
                 const String age = FormatMcpCallAge(stat->ageSeconds);
-                Assign(row.lastCallText, age);
-                Assign(row.toolText, stat->lastTool);
-                AssignValue(row.calls, stat->calls);
-                AssignValue(row.errors, stat->errors);
-                Assign(row.errorText, stat->lastError);
+                SetIfChanged(row.lastCallText, age);
+                SetIfChanged(row.toolText, stat->lastTool);
+                SetIfChanged(row.calls, stat->calls);
+                SetIfChanged(row.errors, stat->errors);
+                SetIfChanged(row.errorText, stat->lastError);
             }
-            AssignValue(row.hasError, row.errors > 0);
-            AssignValue(row.errorStyle, row.hasError ? PanelTextStyle::Error : PanelTextStyle::Disabled);
+            SetIfChanged(row.hasError, row.errors > 0);
+            SetIfChanged(row.errorStyle, row.hasError ? PanelTextStyle::Error : PanelTextStyle::Disabled);
         }
 
 #if BE_WITH_REMOTE_CONTROL

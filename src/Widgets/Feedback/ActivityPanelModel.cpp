@@ -9,6 +9,7 @@
 #include <Generated/ActivityPanelModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Feedback/ControlClientLabel.h>
+#include <Widgets/PanelAssets/ViewField.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 
 namespace BECore {
@@ -18,10 +19,6 @@ namespace BECore {
         constexpr StringView kConnectedText = "connected";
         constexpr StringView kDisconnectedText = "disconnected";
         constexpr StringView kNamedText = "named";
-
-        void Assign(String& out, StringView text) {
-            out.assign(text.data(), text.size());
-        }
 
         /// What happened: the method of a call, a word for the other kinds
         StringView MethodText(const ControlActivityEntry& entry) {
@@ -96,8 +93,8 @@ namespace BECore {
             ActivityRow& row = _view.rows[i];
             row.time.assign(entry.time);
             Array<char, kControlClientLabelSize> clientLabel;
-            Assign(row.client, ControlClientLabel(entry.client.Get(), clientLabel));
-            Assign(row.method, MethodText(entry));
+            SetIfChanged(row.client, ControlClientLabel(entry.client.Get(), clientLabel));
+            SetIfChanged(row.method, MethodText(entry));
             row.params = entry.text;
             row.error = entry.error;
             row.hasNode = entry.node != 0;

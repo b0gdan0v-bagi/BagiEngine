@@ -11,6 +11,7 @@
 #include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/Feedback/ToastEvents.h>
+#include <Widgets/PanelAssets/ViewField.h>
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 #include <Widgets/SceneEditor/ISceneEditorHost.h>
 #include <Widgets/Terminal/PtyProcess.h>
@@ -47,15 +48,6 @@ namespace BECore {
 #endif
             }
             return Format("The program exited with code {}", code);
-        }
-
-        /// A text is compared every frame and copied only when it differs, so a steady frame allocates nothing
-        bool AssignIfDifferent(String& target, StringView text) {
-            if (target == text) {
-                return false;
-            }
-            target = String(text);
-            return true;
         }
 
     }  // namespace
@@ -305,7 +297,7 @@ namespace BECore {
                 notice = kStaleTokenText;
             }
         }
-        AssignIfDifferent(_view.mcpText, notice);
+        SetIfChanged(_view.mcpText, notice);
         _view.hasMcpText = !notice.empty();
         _view.offerBegin = offerBegin;
         _view.offerStartMcp = offerStartMcp;
@@ -313,7 +305,7 @@ namespace BECore {
     }
 
     void TerminalChatModel::SyncClient(const TerminalChatView& chat) {
-        if (AssignIfDifferent(_view.clientText, chat.clientName)) {
+        if (SetIfChanged(_view.clientText, chat.clientName)) {
             _view.hasClient = !chat.clientName.empty();
             // A new client is a restarted program, which the phase may not show
             _attachment.Forget();
@@ -353,7 +345,7 @@ namespace BECore {
         _view.showAttachment = agent && chat.phase == TerminalSessionPhase::Running;
         const StringView path = _view.showAttachment ? _attachment.GetPath() : StringView();
         _view.hasAttachment = !path.empty();
-        if (AssignIfDifferent(_shownAttachment, path) || _view.attachmentText.empty()) {
+        if (SetIfChanged(_shownAttachment, path) || _view.attachmentText.empty()) {
             _view.attachmentText = path.empty() ? String(kNothingAttachedText) : Format("With your message: {}", path);
         }
     }

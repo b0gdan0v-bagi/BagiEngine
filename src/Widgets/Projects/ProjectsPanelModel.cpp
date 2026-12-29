@@ -10,6 +10,7 @@
 #include <Generated/ProjectsPanelModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorHost.h>
+#include <Widgets/PanelAssets/ViewText.h>
 #include <Widgets/Projects/Builds/BagiCi.h>
 #include <Widgets/Projects/ProjectFolders.h>
 
@@ -33,17 +34,7 @@ namespace BECore {
         /// The program's progress and end are looked for this often: a line of progress does not wake the loop
         constexpr std::chrono::milliseconds kPollPeriod{200};
         /// Of `YYYY-MM-DDTHH:MM`, which starts the time a build names
-        constexpr size_t kMinuteLength = 16;
-        constexpr size_t kDateLength = 10;
         constexpr float kPercent = 100.0f;
-
-        String ToMinute(StringView madeAt) {
-            String text(madeAt.substr(0, kMinuteLength));
-            if (text.size() > kDateLength && text[kDateLength] == 'T') {
-                text[kDateLength] = ' ';
-            }
-            return text;
-        }
 
         String OnOneLine(StringView text) {
             String line(text);
@@ -379,7 +370,7 @@ namespace BECore {
         for (const BagiCiBuild& build : _builds) {
             BuildProjectRow& row = _view.builds.emplace_back();
             row.project = build.project;
-            row.madeAt = ToMinute(build.madeAt);
+            row.madeAt = MinuteOfTimestamp(build.madeAt);
             row.machine = OnOneLine(build.machine);
             row.note = OnOneLine(build.note);
             row.engineVersion = OnOneLine(build.engineVersion);

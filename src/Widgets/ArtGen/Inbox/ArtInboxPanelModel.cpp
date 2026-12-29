@@ -15,22 +15,12 @@
 #include <Widgets/ArtGen/Sets/ArtGenSet.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
+#include <Widgets/PanelAssets/ViewText.h>
 #include <chrono>
 
 namespace BECore {
 
     namespace {
-
-        /// `2026-01-31 10:15` of an `ArtGenTimestamp`
-        String ShortDate(StringView date) {
-            constexpr size_t kMinutesEnd = 16;
-            constexpr size_t kTimeSeparator = 10;
-            String text(date.substr(0, kMinutesEnd));
-            if (text.size() > kTimeSeparator && text[kTimeSeparator] == 'T') {
-                text[kTimeSeparator] = ' ';
-            }
-            return text;
-        }
 
         /// The line of a done accept: what was written
         String AcceptedText(const ArtGenAcceptAnswer& answer, StringView name) {
@@ -181,7 +171,7 @@ namespace BECore {
             row.newMark = inbox.IsSeen(StringView(order.id)) ? "" : "new";
             row.subject = order.subject.empty() ? order.folder : order.subject;
             row.source = order.sourceTitle;
-            row.date = ShortDate(StringView(order.date));
+            row.date = MinuteOfTimestamp(StringView(order.date));
             row.kind = order.kind;
             row.count = order.variants.size();
             if (!order.madeFor.empty()) {
@@ -239,7 +229,7 @@ namespace BECore {
         }
         SyncTiles(*order);
         view.title = order->subject.empty() ? order->folder : order->subject;
-        view.details = Format("{}, preset {}, {}", order->sourceTitle, order->preset, ShortDate(StringView(order->date)));
+        view.details = Format("{}, preset {}, {}", order->sourceTitle, order->preset, MinuteOfTimestamp(StringView(order->date)));
         view.madeFor = order->madeFor.empty() ? String() : Format("made for {}", order->madeFor);
         view.hasMadeFor = !view.madeFor.empty();
         const auto chosenTiles = std::count_if(_tiles.begin(), _tiles.end(), [](const ArtInboxTile& tile) { return tile.chosen; });

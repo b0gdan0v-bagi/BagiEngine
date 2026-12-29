@@ -7,6 +7,7 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/Feedback/ProjectHistorySession.h>
+#include <Widgets/PanelAssets/ViewField.h>
 #include <chrono>
 
 namespace BECore {
@@ -21,10 +22,6 @@ namespace BECore {
         constexpr StringView kRemoveChange = "Deleted";
         constexpr StringView kLeftChange = "Left as it is";
         constexpr int kTmYearBase = 1900;
-
-        void Assign(String& out, StringView text) {
-            out.assign(text.data(), text.size());
-        }
 
         String FormatPointTime(int64_t timeMs) {
             const std::chrono::system_clock::time_point moment{std::chrono::duration_cast<std::chrono::system_clock::duration>(std::chrono::milliseconds(timeMs))};
@@ -101,10 +98,10 @@ namespace BECore {
         const ProjectHistorySession& session = ProjectHistorySession::GetInstance();
         const ProjectHistory* const history = session.FindHistory();
         _view.hasHistory = history != nullptr;
-        Assign(_view.filesOff, _view.hasHistory ? StringView{} : session.GetOffReason());
-        Assign(_view.blocked, _view.hasHistory ? _builtBlock : StringView{});
+        SetIfChanged(_view.filesOff, _view.hasHistory ? StringView{} : session.GetOffReason());
+        SetIfChanged(_view.blocked, _view.hasHistory ? _builtBlock : StringView{});
         _view.isBlocked = !_view.blocked.empty();
-        Assign(_view.captureProblem, session.GetCaptureProblem());
+        SetIfChanged(_view.captureProblem, session.GetCaptureProblem());
         _view.hasCaptureProblem = !_view.captureProblem.empty();
         _view.points.clear();
         if (history != nullptr) {
@@ -117,8 +114,8 @@ namespace BECore {
                     HistoryPointRow& row = _view.points.emplace_back();
                     AppendFormat(row.point, "{}", point.number);
                     row.time = FormatPointTime(point.timeMs);
-                    Assign(row.author, point.author);
-                    Assign(row.label, point.label);
+                    SetIfChanged(row.author, point.author);
+                    SetIfChanged(row.label, point.label);
                     AppendFormat(row.files, "{}", point.added.size() + point.changed.size() + point.removed.size());
                     row.canRestore = !_view.isBlocked;
                 }
@@ -139,14 +136,14 @@ namespace BECore {
         const Optional<ControlError> refusal = session.FindRestoreRefusal();
         _view.isRefused = refusal.has_value();
         if (refusal) {
-            Assign(_view.refusal, refusal->message);
+            SetIfChanged(_view.refusal, refusal->message);
         }
         const auto add = [this](const Vector<String>& paths, StringView change, bool restorable) {
             for (const String& path : paths) {
                 HistoryFileRow& row = _view.changes.emplace_back();
                 row.path = path;
-                Assign(row.name, ShownClientText(path));
-                Assign(row.change, change);
+                SetIfChanged(row.name, ShownClientText(path));
+                SetIfChanged(row.change, change);
                 row.canRestore = restorable && !_view.isRefused;
             }
         };
@@ -188,7 +185,7 @@ namespace BECore {
     }
 
     void HistoryPanelModel::SetOutcome(StringView text) {
-        Assign(_view.outcome, text);
+        SetIfChanged(_view.outcome, text);
         _view.hasOutcome = !_view.outcome.empty();
     }
 
@@ -196,7 +193,7 @@ namespace BECore {
         const CommandHistory& steps = target.GetHistory();
         _builtVersion = steps.Version();
         _builtTakesSteps = target.TakesSteps();
-        Assign(_builtDocument, target.GetDocumentName());
+        SetIfChanged(_builtDocument, target.GetDocumentName());
 
         _view.hasDocument = !_builtDocument.empty();
         _view.document.clear();
@@ -210,8 +207,8 @@ namespace BECore {
             HistoryRow& row = _view.rows[position];
             const bool isCurrent = position == steps.GetPosition();
             const bool isUndone = position > steps.GetPosition();
-            Assign(row.label, position == 0 ? kStartLabel : steps.GetLabel(position - 1));
-            Assign(row.mark, isCurrent ? kCurrentMark : (isUndone ? kUndoneMark : StringView{}));
+            SetIfChanged(row.label, position == 0 ? kStartLabel : steps.GetLabel(position - 1));
+            SetIfChanged(row.mark, isCurrent ? kCurrentMark : (isUndone ? kUndoneMark : StringView{}));
             row.position.clear();
             AppendFormat(row.position, "{}", position);
             row.canJump = !isCurrent && _builtTakesSteps;
