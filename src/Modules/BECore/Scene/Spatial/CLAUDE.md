@@ -1,6 +1,6 @@
 # 3D in a scene
 
-These components put 3D into the same scene graph as the 2D, and `SceneSpatialSystem` (a `SceneSystem` they register with) draws them through `Renderer3D` (`.claude/rules/rendering-module.md`, "Generic GPU interface and 3D"). `IComponent::IsSpatial()` is true for them, for the pointer targets of "Pointer targets" and, in a scene with a 3D physics world, for `RigidBodyComponent`, `ColliderComponent` and `RopeComponent`.
+These components put 3D into the same scene graph as the 2D, and `SceneSpatialSystem` (a `SceneSystem` they register with) draws them through `Renderer3D` (`.claude/rules/rendering-module.md`, "Generic GPU interface and 3D"). `IComponent::IsSpatial()` is true for them, for the pointer targets of "Pointer targets" and, in a scene with a 3D physics world, for `RigidBodyComponent`, `ColliderComponent` and `RopeComponent`. A component the system draws or reads registers through a `SpatialRegistration` member, which makes the system and forgets it at detach.
 
 | Component | What it takes from its node |
 |-----------|------------------------------|

@@ -10,10 +10,9 @@
 #include <BECore/Renderer/Render3D/ScreenReflections.h>
 #include <BECore/Renderer/TextureSampling.h>
 #include <BECore/Scene/IComponent.h>
+#include <BECore/Scene/Spatial/SpatialRegistration.h>
 
 namespace BECore {
-
-    class SceneSpatialSystem;
 
     /// The eye of the 3D pass of a scene, placed and turned by its node (`Scene/Spatial/CLAUDE.md`)
     class Camera3DComponent : public IComponent {
@@ -129,7 +128,7 @@ namespace BECore {
         BE_REFLECT_FIELD float _screenReflectionThickness = 0.5f;
 
     private:
-        SceneSpatialSystem* _system = nullptr;  // set while registered
+        SpatialRegistration _registration;
         uint32_t _historyCuts = 0;
     };
 

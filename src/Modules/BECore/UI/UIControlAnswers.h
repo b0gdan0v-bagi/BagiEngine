@@ -15,9 +15,9 @@
 
 namespace BECore {
 
-    // The answers of `ui_tree`, `ui_click`, `ui_type` and `ui_back` (`UIControl.cpp`). A float of the engine is a double here, so the text of the widened float stays (`0.1f` is
-    // `0.10000000149011612`). Text the handler formats or an element may rebuild is an `ArenaString`; a `TextView` looks at text the element, the variable table or the handler holds until the answer
-    // is written
+    // The answers of `ui_tree`, `ui_click`, `ui_type` and `ui_back` (`UIControlTree.cpp`, `UIControlInput.cpp`). A float of the engine is a double here, so the text of the widened float stays (`0.1f`
+    // is `0.10000000149011612`). Text the handler formats or an element may rebuild is an `ArenaString`; a `TextView` looks at text the element, the variable table or the handler holds until the
+    // answer is written
 
     /// A region the game published for a canvas, in canvas units
     struct UIRegionAnswer {

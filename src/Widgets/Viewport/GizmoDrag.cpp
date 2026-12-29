@@ -1,12 +1,11 @@
 #include "GizmoDrag.h"
 
-#include <numbers>
+#include <BECore/Math/Angles.h>
 
 namespace BECore::Gizmo {
 
     namespace {
 
-        constexpr float kRadiansToDegrees = 180.0f / std::numbers::pi_v<float>;
         constexpr float kAxisAlignedEpsilon = 1e-4f;  // a unit axis whose other component is below this lies along a screen axis
         constexpr float kMiddle = 0.5f;
 
@@ -15,7 +14,7 @@ namespace BECore::Gizmo {
         }
 
         float AngleOf(Vec2 vector) {
-            return std::atan2(vector.y, vector.x) * kRadiansToDegrees;
+            return std::atan2(vector.y, vector.x) * kDegreesInOneRadian;
         }
 
         /// -1 for an anchor at the start of an axis, +1 at its end, 0 in the middle

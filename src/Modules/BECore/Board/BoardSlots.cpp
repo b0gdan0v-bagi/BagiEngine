@@ -2,18 +2,14 @@
 
 #include <BECore/Board/ItemBoardComponent.h>
 #include <BECore/Board/ItemZoneComponent.h>
+#include <BECore/Math/NumberUtils.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneNode.h>
 #include <EASTL/algorithm.h>
-#include <cmath>
 
 namespace BECore {
 
     namespace {
-
-        bool IsSide(float side) {
-            return std::isfinite(side) && side > 0.0f;
-        }
 
         void AppendQuad(const BoardQuad& quad, const BoardSpace& space, BoardOutlineKind kind, Vector<BoardOutlineQuad>& quads) {
             const Affine2D boxToScene = space.toScene * quad.boxToBoard;
@@ -41,7 +37,7 @@ namespace BECore {
 
     bool BoardQuad::Contains(Vec2 boardPoint) const {
         const Optional<Affine2D> toBox = boxToBoard.Inverse();
-        if (!toBox || !IsSide(size.x) || !IsSide(size.y)) {
+        if (!toBox || !IsFiniteAndPositive(size.x) || !IsFiniteAndPositive(size.y)) {
             return false;
         }
         const Vec2 point = toBox->TransformPoint(boardPoint);
@@ -55,7 +51,7 @@ namespace BECore {
     }
 
     Optional<BoardQuad> FindZoneArea(const BoardZone& zone) {
-        if (!IsSide(zone.area.x) || !IsSide(zone.area.y)) {
+        if (!IsFiniteAndPositive(zone.area.x) || !IsFiniteAndPositive(zone.area.y)) {
             return std::nullopt;
         }
         return BoardQuad{.size = zone.area, .boxToBoard = zone.toBoard, .z = zone.z};
@@ -77,8 +73,8 @@ namespace BECore {
 
     Optional<Vec2> ResolveSlotItemSize(const ItemZoneComponent& layout, Vec2 itemSize) {
         const Vec2 slot = layout.GetSlotSize();
-        const Vec2 size{IsSide(itemSize.x) ? itemSize.x : slot.x, IsSide(itemSize.y) ? itemSize.y : slot.y};
-        if (!IsSide(size.x) || !IsSide(size.y)) {
+        const Vec2 size{IsFiniteAndPositive(itemSize.x) ? itemSize.x : slot.x, IsFiniteAndPositive(itemSize.y) ? itemSize.y : slot.y};
+        if (!IsFiniteAndPositive(size.x) || !IsFiniteAndPositive(size.y)) {
             return std::nullopt;
         }
         return size;

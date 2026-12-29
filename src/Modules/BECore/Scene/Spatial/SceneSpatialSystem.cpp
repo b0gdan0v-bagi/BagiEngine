@@ -281,7 +281,62 @@ namespace BECore {
 
         const Camera3DComponent* const camera = FindShown(_cameras);
         FillTemporal(camera);
-        // Made before the models are appended: their level of detail depends on where they are seen from
+        FillCamera(renderer, camera);
+        IGpuDevice* device = nullptr;
+        bool deviceAsked = false;
+        // What a shown component is drawn on; null when nothing can be. Asked for only once there is something to draw
+        const bool hasEye = camera != nullptr || eye.has_value();
+        const auto findDrawDevice = [this, &renderer, hasEye, &device, &deviceAsked]() -> IGpuDevice* {
+            if (!hasEye) {
+                if (!_warnedNoCamera) {
+                    _warnedNoCamera = true;
+                    LOG_WARNING("Scene '{}': it has 3D meshes, models or particles and no Camera3DComponent that is enabled and visible, so nothing 3D is drawn", _scene.GetName().ToStringView());
+                }
+                return nullptr;
+            }
+            if (!deviceAsked) {
+                deviceAsked = true;
+                device = FindDevice(renderer);
+            }
+            return device;
+        };
+        FillMeshRenderers(findDrawDevice, costs);
+        const uint32_t levelSkip = CoreManager::GetRenderQuality().GetLimits()._modelLodSkip;
+        FillModelRenderers(renderer, findDrawDevice, costs, levelSkip);
+        for (ParticleEmitter3DComponent* component : _emitters) {
+            if (component->GetLiveCount() != 0 && IsShown(*component) && findDrawDevice() != nullptr) {
+                _scene3D.billboardGroups.push_back(component->BuildGroup({}));
+            }
+        }
+        const auto takeModel = [this, &renderer](const IntrusivePtr<ModelResource>& resource, bool make) -> const ModelRenderData* {
+            SharedModel* shared = FindModel(*resource);
+            if (shared == nullptr && make) {
+                shared = &MakeModel(renderer, resource);
+            }
+            if (shared == nullptr) {
+                return nullptr;
+            }
+            shared->lastFill = _fillCount;
+            return shared->data.Get();
+        };
+        const auto report = [this](const String& reason) { Report(reason); };
+        _scatter.Fill(renderer, findDrawDevice, takeModel, report, _scene3D.instanceSets, costs, levelSkip);
+        _terrainSets.Fill(renderer, _scene3D.camera.position, findDrawDevice, report, _scene3D.instances, costs);
+        DropUnused(renderer);
+        if (_scene3D.instances.empty() && _scene3D.instanceSets.empty() && _scene3D.billboardGroups.empty()) {
+            return false;
+        }
+
+        FillLightsAndSurroundings(renderer);
+        // No component names a scale, and the scene is reused: without this a raised level would keep the small picture
+        _scene3D.renderScale = 1.0f;
+        // Last, on the filled picture alone: the components keep what they ask for, so a higher level shows it again at the next fill
+        ApplyRenderQuality(CoreManager::GetRenderQuality().GetLimits(), _scene3D);
+        return true;
+    }
+
+    void SceneSpatialSystem::FillCamera(IRenderer& renderer, const Camera3DComponent* camera) {
+        const Optional<Camera3D>& eye = _scene.GetShotOverride().eye;
         if (camera != nullptr) {
             _scene3D.camera = camera->MakeCamera();
             _scene3D.post = camera->MakePostSettings();
@@ -305,24 +360,9 @@ namespace BECore {
             _scene3D.camera = *eye;
             _scene3D.post.depthOfField = {};  // its focus is that of the camera of the scene
         }
-        IGpuDevice* device = nullptr;
-        bool deviceAsked = false;
-        // What a shown component is drawn on; null when nothing can be. Asked for only once there is something to draw
-        const bool hasEye = camera != nullptr || eye.has_value();
-        const auto findDrawDevice = [this, &renderer, hasEye, &device, &deviceAsked]() -> IGpuDevice* {
-            if (!hasEye) {
-                if (!_warnedNoCamera) {
-                    _warnedNoCamera = true;
-                    LOG_WARNING("Scene '{}': it has 3D meshes, models or particles and no Camera3DComponent that is enabled and visible, so nothing 3D is drawn", _scene.GetName().ToStringView());
-                }
-                return nullptr;
-            }
-            if (!deviceAsked) {
-                deviceAsked = true;
-                device = FindDevice(renderer);
-            }
-            return device;
-        };
+    }
+
+    void SceneSpatialSystem::FillMeshRenderers(ScatterSets::FindDevice findDrawDevice, FrameCosts* costs) {
         for (const MeshRendererComponent* component : _renderers) {
             const SpatialMeshKey key = component->GetMeshKey();
             SharedMesh* shared = FindMesh(key);
@@ -356,7 +396,9 @@ namespace BECore {
                 costs->NameInstances(first, _scene3D.instances.size() - first, source);
             }
         }
-        const uint32_t levelSkip = CoreManager::GetRenderQuality().GetLimits()._modelLodSkip;
+    }
+
+    void SceneSpatialSystem::FillModelRenderers(IRenderer& renderer, ScatterSets::FindDevice findDrawDevice, FrameCosts* costs, uint32_t levelSkip) {
         for (const ModelRendererComponent* component : _modelRenderers) {
             const IntrusivePtr<ModelResource>& resource = component->GetModel();
             if (!resource) {
@@ -391,30 +433,9 @@ namespace BECore {
                 }
             }
         }
-        for (ParticleEmitter3DComponent* component : _emitters) {
-            if (component->GetLiveCount() != 0 && IsShown(*component) && findDrawDevice() != nullptr) {
-                _scene3D.billboardGroups.push_back(component->BuildGroup({}));
-            }
-        }
-        const auto takeModel = [this, &renderer](const IntrusivePtr<ModelResource>& resource, bool make) -> const ModelRenderData* {
-            SharedModel* shared = FindModel(*resource);
-            if (shared == nullptr && make) {
-                shared = &MakeModel(renderer, resource);
-            }
-            if (shared == nullptr) {
-                return nullptr;
-            }
-            shared->lastFill = _fillCount;
-            return shared->data.Get();
-        };
-        const auto report = [this](const String& reason) { Report(reason); };
-        _scatter.Fill(renderer, findDrawDevice, takeModel, report, _scene3D.instanceSets, costs, levelSkip);
-        _terrainSets.Fill(renderer, _scene3D.camera.position, findDrawDevice, report, _scene3D.instances, costs);
-        DropUnused(renderer);
-        if (_scene3D.instances.empty() && _scene3D.instanceSets.empty() && _scene3D.billboardGroups.empty()) {
-            return false;
-        }
+    }
 
+    void SceneSpatialSystem::FillLightsAndSurroundings(IRenderer& renderer) {
         const Lights3D lights = FindLights();
         _scene3D.light = lights.light;
         if (_scene3D.light.shadow) {
@@ -438,11 +459,6 @@ namespace BECore {
                 _scene3D.decals.push_back(std::move(*decal));
             }
         }
-        // No component names a scale, and the scene is reused: without this a raised level would keep the small picture
-        _scene3D.renderScale = 1.0f;
-        // Last, on the filled picture alone: the components keep what they ask for, so a higher level shows it again at the next fill
-        ApplyRenderQuality(CoreManager::GetRenderQuality().GetLimits(), _scene3D);
-        return true;
     }
 
     void SceneSpatialSystem::FillTemporal(const Camera3DComponent* camera) {

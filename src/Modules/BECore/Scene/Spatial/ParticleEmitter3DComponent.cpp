@@ -2,7 +2,7 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Origin/OriginShift.h>
-#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Scene/Spatial/SpatialWorld.h>
 #include <BECore/Time/FrameDemand.h>
@@ -28,17 +28,11 @@ namespace BECore {
 
     void ParticleEmitter3DComponent::OnAttached() {
         ParticleEmitterBaseComponent::OnAttached();
-        if (Scene* const scene = GetNode().TryGetScene()) {
-            _system = &scene->GetOrMakeSystem<SceneSpatialSystem>();
-            _system->AddEmitter(*this, {});
-        }
+        _registration.Attach(GetNode().TryGetScene(), [this](SceneSpatialSystem& system) { system.AddEmitter(*this, {}); });
     }
 
     void ParticleEmitter3DComponent::OnDetached() {
-        if (_system != nullptr) {
-            _system->RemoveEmitter(*this, {});
-            _system = nullptr;
-        }
+        _registration.Detach([this](SceneSpatialSystem& system) { system.RemoveEmitter(*this, {}); });
     }
 
     void ParticleEmitter3DComponent::OnOriginShift(const OriginShift& shift) {

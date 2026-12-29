@@ -1,5 +1,6 @@
 #include "PhysicsJointBuilder.h"
 
+#include <BECore/Math/Angles.h>
 #include <Physics/Internal/ColliderShapeBuilder.h>
 #include <Physics/Internal/PhysicsRules.h>
 #include <box2d/constants.h>
@@ -8,8 +9,6 @@
 namespace BECore {
 
     namespace {
-
-        constexpr float kRadiansPerDegree = B2_PI / 180.0f;
 
         /// True for a vector that points somewhere
         bool IsDirection(const Vec3& axis) {
@@ -39,8 +38,8 @@ namespace BECore {
         float upper = CheckPhysicsValue(limit.upper, -kMostLimit, kMostLimit, 0.0f, "upperAngle", _problems);
         OrderLimit(lower, upper, "lowerAngle", "upperAngle", _problems);
         _values.enableLimit = limit.enabled;
-        _values.lower = (sense < 0.0f ? -upper : lower) * kRadiansPerDegree;
-        _values.upper = (sense < 0.0f ? -lower : upper) * kRadiansPerDegree;
+        _values.lower = (sense < 0.0f ? -upper : lower) * kDegreesToRadians;
+        _values.upper = (sense < 0.0f ? -lower : upper) * kDegreesToRadians;
 
         const float speed = CheckPhysicsValue(motor.speed, -PhysicsLimits::kMaxAngularSpeed, PhysicsLimits::kMaxAngularSpeed, 0.0f, "motorSpeed", _problems);
         AddMotor(motor.enabled, sense * speed, motor.maxEffort, "maxMotorTorque");
@@ -49,7 +48,7 @@ namespace BECore {
         constexpr float kMostTarget = PhysicsLimits::kMaxTargetDegrees;
         const float target = sense * CheckPhysicsValue(spring.target, -kMostTarget, kMostTarget, 0.0f, "targetAngle", _problems);
         // Half a turn in degrees times the factor may round past what Box2D keeps
-        _values.target = eastl::clamp(target * kRadiansPerDegree, -B2_PI, B2_PI);
+        _values.target = eastl::clamp(target * kDegreesToRadians, -B2_PI, B2_PI);
     }
 
     void PhysicsJointBuilder::AddPrismatic(const Vec3& axis, const PhysicsJointLimit& limit, const PhysicsJointMotor& motor, const PhysicsJointSpring& spring) {

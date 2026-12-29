@@ -2,10 +2,9 @@
 
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/Components/PointerTargetComponent.h>
+#include <BECore/Scene/Spatial/SpatialRegistration.h>
 
 namespace BECore {
-
-    class SceneSpatialSystem;
 
     /**
      * @brief The base of a game's pointer targets in 3D: it takes the pointer where a mesh or model of its node, or of a node below, is the nearest
@@ -41,7 +40,7 @@ namespace BECore {
             return false;
         }
 
-        SceneSpatialSystem* _system = nullptr;  // set while registered
+        SpatialRegistration _registration;
     };
 
 }  // namespace BECore

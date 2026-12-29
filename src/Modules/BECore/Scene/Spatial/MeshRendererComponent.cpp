@@ -6,7 +6,7 @@
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/ComponentProblems.h>
-#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <Generated/MeshRendererComponent.gen.hpp>
 
@@ -14,25 +14,19 @@ namespace BECore {
 
     void MeshRendererComponent::OnAttached() {
         ReloadTextures();
-        if (Scene* const scene = GetNode().TryGetScene()) {
-            _system = &scene->GetOrMakeSystem<SceneSpatialSystem>();
-            _motionOwner = _system->AddRenderer(*this, {});
-        }
+        _registration.Attach(GetNode().TryGetScene(), [this](SceneSpatialSystem& system) { _motionOwner = system.AddRenderer(*this, {}); });
     }
 
     void MeshRendererComponent::OnDetached() {
-        if (_system != nullptr) {
-            _system->RemoveRenderer(*this, {});
-            _system = nullptr;
-        }
+        _registration.Detach([this](SceneSpatialSystem& system) { system.RemoveRenderer(*this, {}); });
     }
 
     SpatialMeshKey MeshRendererComponent::GetMeshKey() const {
-        SpatialMeshKey key{_shape, {FiniteOr(_size.x, 0.0f), FiniteOr(_size.y, 0.0f), FiniteOr(_size.z, 0.0f)}};
+        SpatialMeshKey key{_shape, {FiniteOrZero(_size.x), FiniteOrZero(_size.y), FiniteOrZero(_size.z)}};
         if (_shape == MeshShape::Plane) {
             key.size.y = 0.0f;
         } else if (_shape == MeshShape::RoundedBox) {
-            key.radius = FiniteOr(_radius, 0.0f);
+            key.radius = FiniteOrZero(_radius);
             key.segments = _segments;
         } else if (_shape == MeshShape::Sphere) {
             key.segments = _segments;
@@ -78,8 +72,8 @@ namespace BECore {
         Load(_material, _body, owner);
         Load(_faceMaterial ? *_faceMaterial : MeshRendererMaterial{}, _face, owner);
         // The instances of the last fill borrow the material files that were just let go
-        if (_system != nullptr) {
-            _system->OnMaterialChanged({});
+        if (SceneSpatialSystem* const system = _registration.GetSystem()) {
+            system->OnMaterialChanged({});
         }
     }
 
