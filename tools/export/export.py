@@ -10,6 +10,7 @@ and the cancel contract: tools/export/CLAUDE.md. Standard library only.
     python3 tools/export/export.py build --project . --target BagiStress --config release
     python3 tools/export/export.py build --exe build/macos-debug/bin/BagiStress --config debug
     python3 tools/export/export.py build --project . --target BagiPlayer --config release --app
+    python3 tools/export/export.py build --project . --target BagiPlayer --config release --app --arch x86_64
     python3 tools/export/export.py build --project . --target BagiPlayer --config release --app --require-identity
     python3 tools/export/export.py build --project . --target BagiPlayer --config release --app --web-player
     python3 tools/export/export.py build --project . --target BagiPlayer --config release --app --android-player <player.zip>
@@ -57,6 +58,7 @@ import android_signing  # noqa: E402
 import build_and_deploy  # noqa: E402
 import data_project  # noqa: E402
 import dev  # noqa: E402
+import editor_identity  # noqa: E402
 import package_app  # noqa: E402
 import package_desktop  # noqa: E402
 import package_web  # noqa: E402
@@ -99,8 +101,8 @@ UNSIGNED_WINDOWS_NOTE = ('the program has no signature: on another PC Windows ma
 STATIC_DEFINITIONS = ("-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded", "-DENGINE_STATIC_SDL=ON",
                       "-DSDLIMAGE_DEPS_SHARED=OFF", "-DSDLIMAGE_WEBP_SHARED=OFF", "-DSDLIMAGE_TIF_SHARED=OFF")
 APP_DEFINITIONS = {
-    # The app's oldest system and its processor, whatever the machine that builds it
-    "Darwin": (f"-DCMAKE_OSX_DEPLOYMENT_TARGET={package_app.MINIMUM_SYSTEM}", f"-DCMAKE_OSX_ARCHITECTURES={package_app.ARCHITECTURE}"),
+    # The app's oldest system, whatever the machine that builds it; its processor is --arch's
+    "Darwin": (f"-DCMAKE_OSX_DEPLOYMENT_TARGET={package_app.MINIMUM_SYSTEM}",),
     # The editor, which a release preset leaves out, and the C runtime, SDL and the image codecs inside the executable
     "Windows": (EDITOR_DEFINITION, *STATIC_DEFINITIONS),
 }
@@ -325,6 +327,13 @@ def signer_of_the_app(env: dict, required: bool, security: package_app.Security)
         raise ExportError(f"--require-identity: {reason}")
     say(f"the app is signed ad hoc: {reason}")
     return None
+
+
+def editor_bundle_name(project: Path, manifest_file: Path) -> str:
+    """The bundle an export of the editor would make, for a dry run: a configure may not have written the manifest yet."""
+    app_root = package_desktop.manifest_app_root(manifest_file) if manifest_file.is_file() else project
+    own = editor_identity.read(app_root)
+    return f"{own.name}.app" if own else package_app.BUNDLE_NAME
 
 
 def is_data_project(args: argparse.Namespace) -> bool:
@@ -602,6 +611,9 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
     carries_android = args.app and args.android_player is not None
     if (args.chat or args.zip_name is not None or args.require_identity or args.web_player or carries_android) and system != MAC_APP_SYSTEM:
         raise ExportError("--chat, --zip-name, --require-identity, --web-player and --app --android-player are the macOS app's")
+    if args.arch is not None and system != MAC_APP_SYSTEM:
+        raise ExportError("--arch is the macOS app's")
+    architecture = args.arch or package_app.DEFAULT_ARCHITECTURE
     if args.play and system not in PLAY_APP_SYSTEMS:
         raise ExportError("--app --play makes an app's own app, on macOS or Windows")
     if args.app and system not in APP_PRESETS:
@@ -631,6 +643,9 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
     if args.app:
         # Only the editor's Windows build defines BE_WITH_EDITOR, so only there the plain build needs a folder of its own
         suffix = PLAY_BUILD_SUFFIX if args.play and system == "Windows" else APP_BUILD_SUFFIX
+        # A CMake cache holds one processor; the default's folder has no mark of it
+        if system == MAC_APP_SYSTEM and architecture != package_app.DEFAULT_ARCHITECTURE:
+            suffix += f"-{architecture}"
     else:
         suffix = PLAYER_BUILD_SUFFIX if project_page or android else ""
     build_dir = project / "build" / "export" / (preset + suffix)
@@ -693,10 +708,15 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
         except shader_cook.ShaderCookError as error:
             raise ExportError(str(error)) from None
     app_definitions = APP_DEFINITIONS[system] if args.app else ()
+    if args.app and system == MAC_APP_SYSTEM:
+        app_definitions += (f"-DCMAKE_OSX_ARCHITECTURES={architecture}",)
     if args.play:
         app_definitions = tuple(definition for definition in app_definitions if definition != EDITOR_DEFINITION)
     configure, build = build_commands(build_dir, preset, target, args.platform, shader_dir, app_definitions)
     run_step("configure", configure)
+    if args.app and not args.play and system == MAC_APP_SYSTEM and not args.dry_run:
+        # The configure wrote the manifest: a file that is refused is refused before the long build
+        editor_identity.read(package_desktop.manifest_app_root(manifest_file))
     if web:
         content = build_dir / package_web.CONTENT_FOLDER
         if not args.dry_run:
@@ -716,26 +736,31 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
 
     with carried_player(args.web_player, system=system, dry_run=args.dry_run, run=run, run_step=run_step) as player_page:
         announce(3)
-        if args.dry_run:
+        if args.dry_run and not args.app:
+            say(f"would package {target} into {out}{without}")
+        elif args.dry_run:
             if args.play:
                 app = data.name if data else target
                 app_name = app if system == "Windows" else f"{app}.app"
+            elif system == "Windows":
+                app_name = package_windows.APP_FOLDER
             else:
-                app_name = package_windows.APP_FOLDER if system == "Windows" else package_app.BUNDLE_NAME
-            say(f"would package {target} into {out / app_name} and its zip" if args.app else f"would package {target} into {out}{without}")
+                app_name = editor_bundle_name(project, manifest_file)
+            say(f"would package {target} into {out / app_name} and its zip")
         elif data and system == "Windows":
             data_project.package_windows_app(data, manifest_file, out, release=args.config == "release", runner=run, imports=imports,
                                              checkpoint=cancel.check)
         elif data:
             data_project.package(data, manifest_file, out, release=args.config == "release", runner=run, otool=otool, checkpoint=cancel.check,
-                                 identity=identity, archive_name=args.zip_name)
+                                 identity=identity, archive_name=args.zip_name, architecture=architecture)
         elif args.app and system == "Windows":
             package_windows.package(manifest_file, out, project_dir=project, runner=run, imports=imports, release_url=args.release_url,
                                     checkpoint=cancel.check, play=args.play, release=args.config == "release")
         elif args.app:
             package_app.package(manifest_file, out, project_dir=project, runner=run, otool=otool, play=args.play,
                                 release=args.config == "release", release_url=args.release_url, chat=args.chat, archive_name=args.zip_name,
-                                checkpoint=cancel.check, identity=identity, web_player=player_page, android_player=android_carried)
+                                checkpoint=cancel.check, identity=identity, web_player=player_page, android_player=android_carried,
+                                architecture=architecture)
         elif web:
             package_web.package(manifest_file, out, target=target, single_thread=build_and_deploy.SINGLE_THREAD_SUFFIX in preset,
                                 project_dir=project, app_file=project / build_and_deploy.APP_FILE, runner=run, checkpoint=cancel.check)
@@ -842,13 +867,16 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
                        "web-<config>-single-thread for a project folder, android-<config>)")
     build.add_argument("--shader-dir", type=Path, help="web: a folder a desktop cook wrote (<desktop build>/cooked/<target>): its shaders go "
                        "into the page and no cook is run (default: this OS's release preset cooks <target>Cook first)")
-    build.add_argument("--app", action="store_true", help="make the editor as one download for this system, macOS (BagiEngine.app) or "
-                       "Windows (a BagiEngine folder), and a zip of it (default folder <project>/dist/<target>-app)")
+    build.add_argument("--app", action="store_true", help="make the editor as one download for this system, macOS (BagiEngine.app, or the "
+                       "name the app gives in macos/editor.json) or Windows (a BagiEngine folder), and a zip of it (default folder "
+                       "<project>/dist/<target>-app)")
     build.add_argument("--play", action="store_true", help="with --app: make the app's own app, <target>.app on macOS, a <target> "
                        "folder on Windows, not the editor")
     build.add_argument("--release-url", metavar="URL", help="with --app: the https:// or file:// address the app asks for a newer release")
+    build.add_argument("--arch", choices=package_app.ARCHITECTURES, help="with --app, on macOS: the processor the app is built for "
+                       f"(default {package_app.DEFAULT_ARCHITECTURE}; x86_64 is an Intel Mac's)")
     build.add_argument("--chat", action="store_true", help="with --app, the editor's: it opens the Chat workspace")
-    build.add_argument("--zip-name", metavar="NAME", help="with --app: the file name of the zip (default BagiEngine-<version>-macos-arm64.zip)")
+    build.add_argument("--zip-name", metavar="NAME", help="with --app: the file name of the zip (default BagiEngine-<version>-macos-<arch>.zip)")
     build.add_argument("--web-player", action="store_true", help="with --app, the editor's of the engine's BagiPlayer, on macOS: the app "
                        "carries the ready web player, which needs the Emscripten SDK")
     build.add_argument("--require-identity", action="store_true", help="with --app, on macOS: fail when the keychain lacks the signing "
@@ -900,6 +928,8 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
             build.error("--release-url is the editor's: an app's macOS app asks for no newer release")
         if args.chat and (not args.app or args.play):
             build.error("--chat goes with --app, the editor's: an app's macOS app only starts the app")
+        if args.arch is not None and not args.app:
+            build.error("--arch goes with --app")
         if args.require_identity and not args.app:
             build.error("--require-identity goes with --app")
         if args.web_player:

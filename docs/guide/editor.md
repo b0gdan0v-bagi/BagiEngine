@@ -62,6 +62,8 @@ To have the editor start in a set, and give it again with `View > Reset to Defau
 <root layout="Auto" workspace="Lab"/>
 ```
 
+Two more attributes help an app whose editor is its whole window. `layoutFolder="Lab"` keeps what you arrange in it apart from the editors of your other apps, which share one layout otherwise. `startDocument="map/first"`, for an app with documents of its own (the kind, then the name), opens that document at the first start and the one you had open last at every later one.
+
 A layout you have changed is kept until you take the set or reset. The editor reads both files when it starts. A mistake in them is one line in the log, and the rest works.
 
 ## 2. A tour of the panels

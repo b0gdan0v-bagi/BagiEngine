@@ -3,7 +3,7 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
-#include <BECore/Resource/IResourceLoader.h>
+#include <BECore/Resource/BackgroundResourceLoader.h>
 #include <BECore/Resource/XmlResource.h>
 #include <BECore/Types/Types.h>
 
@@ -15,24 +15,16 @@ namespace BECore {
      * A file that does not load gives an XmlResource in state Failed, not nullptr (which IResourceLoader allows),
      * so ResourceManager caches it like any other.
      */
-    class XmlResourceLoader : public IResourceLoader {
+    class XmlResourceLoader : public BackgroundResourceLoader {
         BE_CLASS(XmlResourceLoader)
     public:
-        XmlResourceLoader() = default;
+        XmlResourceLoader();
         ~XmlResourceLoader() override = default;
 
         bool CanLoad(StringView extension) const override;
 
-        Task<IntrusivePtr<IResource>> LoadAsync(PoolString path) override;
-
-        IntrusivePtr<IResource> LoadSync(PoolString path) override;
-
-        bool LoadsOnAnyThread() const override {
-            return true;
-        }
-
     private:
-        IntrusivePtr<XmlResource> LoadInternal(PoolString path);
+        IntrusivePtr<IResource> Load(PoolString path) override;
     };
 
 }  // namespace BECore

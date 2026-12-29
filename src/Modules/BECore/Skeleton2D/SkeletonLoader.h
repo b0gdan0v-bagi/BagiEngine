@@ -1,13 +1,12 @@
 #pragma once
 
-#include <BECore/Resource/IResourceLoader.h>
+#include <BECore/Resource/BackgroundResourceLoader.h>
 #include <BECore/Skeleton2D/SkeletonData.h>
 #include <expected>
 
 namespace BECore {
 
     class IDeserializer;
-    class SkeletonResource;
 
     /// Name of the object a skeleton file holds: `<root><skeleton ...>` in XML, the same object in a binary file
     inline constexpr StringView kSkeletonRootName = "skeleton";
@@ -26,22 +25,16 @@ namespace BECore {
      * CPU only, so it may run on a pool thread (`LoadAsync`). A file that does not read or does not validate is a Failed resource and one
      * log line. The longest suffix wins (`ResourceManager::FindLoaderForPath`), so `XmlResourceLoader` does not take a `.skeleton.xml`.
      */
-    class SkeletonLoader : public IResourceLoader {
+    class SkeletonLoader : public BackgroundResourceLoader {
         BE_CLASS(SkeletonLoader)
     public:
-        SkeletonLoader() = default;
+        SkeletonLoader();
         ~SkeletonLoader() override = default;
 
         bool CanLoad(StringView extension) const override;
-        Task<IntrusivePtr<IResource>> LoadAsync(PoolString path) override;
-        IntrusivePtr<IResource> LoadSync(PoolString path) override;
-
-        bool LoadsOnAnyThread() const override {
-            return true;
-        }
 
     private:
-        IntrusivePtr<SkeletonResource> LoadInternal(PoolString path);
+        IntrusivePtr<IResource> Load(PoolString path) override;
     };
 
 }  // namespace BECore

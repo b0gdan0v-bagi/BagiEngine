@@ -6,7 +6,6 @@
 #include <BECore/Skeleton2D/SkeletonResource.h>
 #include <BECore/Skeleton2D/SkeletonValidate.h>
 #include <Generated/SkeletonLoader.gen.hpp>
-#include <TaskSystem/Awaitables.h>
 
 namespace BECore {
 
@@ -27,20 +26,13 @@ namespace BECore {
         return data;
     }
 
+    SkeletonLoader::SkeletonLoader() : BackgroundResourceLoader(BE_TASK_LABEL("Load skeleton")) {}
+
     bool SkeletonLoader::CanLoad(StringView extension) const {
         return extension == ".skeleton.xml" || extension == ".skeleton.bin";
     }
 
-    Task<IntrusivePtr<IResource>> SkeletonLoader::LoadAsync(PoolString path) {
-        co_await SwitchToBackground(TaskPriority::Normal, BE_TASK_LABEL("Load skeleton"));
-        co_return LoadInternal(path);
-    }
-
-    IntrusivePtr<IResource> SkeletonLoader::LoadSync(PoolString path) {
-        return LoadInternal(path);
-    }
-
-    IntrusivePtr<SkeletonResource> SkeletonLoader::LoadInternal(PoolString path) {
+    IntrusivePtr<IResource> SkeletonLoader::Load(PoolString path) {
         BE_PROFILE_SCOPE("SkeletonLoader::Load");
         auto opened = OpenDeserializer(path.ToStringView());
         if (!opened) {

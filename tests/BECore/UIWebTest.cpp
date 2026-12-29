@@ -1481,7 +1481,7 @@ input:disabled { background: #404040 }
 
     TEST_F(UIWebTest, AChartCompilesToTheChartWrittenByHand) {
         const auto compiled = Compile(R"(<div id="Census" data-widget="chart" data-x-min="-1.5" data-x-max="1700000000.25" data-y-min="0" data-y-max="1e3" data-x-title="{#census.days}"
-data-y-title="Animals" data-legend="false" data-grid="true" data-readout="false" data-zoom="Both" data-heatmap="pairs" data-value-min="2" data-value-max="40">
+data-y-title="Animals" data-legend="false" data-axes="false" data-grid="true" data-readout="false" data-zoom="Both" data-heatmap="pairs" data-value-min="2" data-value-max="40">
   <div id="foxes" data-series="foxes" data-label="Foxes" data-mode="Points" data-width="3"></div>
   <div data-series="rabbits" data-mode="both" data-width="0"></div>
   <span data-series="owls"></span>
@@ -1499,7 +1499,7 @@ data-y-title="Animals" data-legend="false" data-grid="true" data-readout="false"
 
         constexpr const char* kByHand = R"(<element type="UIElement" name="Census" width="400" height="200" fontSize="18" color="32,32,48,255" blocksInput="true">
   <components>
-    <component type="UIChartComponent" xMin="-1.5" xMax="1700000000.25" yMin="0" yMax="1000" grid="true" axisColor="@accent" gridColor="4,5,6,128" xTitle="{#census.days}"
+    <component type="UIChartComponent" xMin="-1.5" xMax="1700000000.25" yMin="0" yMax="1000" axes="false" grid="true" axisColor="@accent" gridColor="4,5,6,128" xTitle="{#census.days}"
       yTitle="Animals" legend="false" textColor="1,2,3,255" readout="false" zoom="Both" heatmap="pairs" lowColor="7,8,9,255" highColor="@panel" valueMin="2" valueMax="40">
       <series>
         <item data="foxes" label="Foxes" color="255,0,0,255" mode="Points" width="3"/>
@@ -1612,11 +1612,11 @@ data-heatmap="" data-bind="v" data-action="Go" data-value="1" disabled>
     }
 
     TEST_F(UIWebTest, WhatBelongsToAChartIsReportedAnywhereElse) {
-        const auto compiled = Compile(R"(<div id="d" data-x-min="0" data-x-max="1" data-y-min="0" data-y-max="1" data-x-title="x" data-y-title="y" data-legend="true" data-grid="true"
+        const auto compiled = Compile(R"(<div id="d" data-x-min="0" data-x-max="1" data-y-min="0" data-y-max="1" data-x-title="x" data-y-title="y" data-legend="true" data-grid="true" data-axes="false"
 data-readout="true" data-zoom="x" data-heatmap="h" data-value-min="0" data-value-max="1" data-series="s" data-label="l" data-mode="line" data-width="1"></div>)",
                                       "#d { -be-axis-color: red; -be-grid-color: red; -be-low-color: red; -be-high-color: red; }");
-        for (const char* attribute : {"data-x-min", "data-x-max", "data-y-min", "data-y-max", "data-x-title", "data-y-title", "data-legend", "data-grid", "data-readout", "data-zoom", "data-heatmap",
-                                      "data-value-min", "data-value-max"}) {
+        for (const char* attribute : {"data-x-min", "data-x-max", "data-y-min", "data-y-max", "data-x-title", "data-y-title", "data-legend", "data-axes", "data-grid", "data-readout", "data-zoom",
+                                      "data-heatmap", "data-value-min", "data-value-max"}) {
             EXPECT_EQ(compiled->IssuesMentioning(Format("{} only applies to an element with data-widget=\"chart\"", attribute).c_str()), 1u) << attribute;
         }
         for (const char* attribute : {"data-series", "data-label", "data-mode", "data-width"}) {
