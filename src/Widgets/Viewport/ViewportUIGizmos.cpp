@@ -12,7 +12,6 @@
 #include <Events/SceneEvents.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/HierarchyModel.h>
-#include <Widgets/Viewport/ViewportDragScene.h>
 #include <imgui.h>
 
 namespace BECore {

@@ -1,4 +1,5 @@
 #include <BECore/Application/ApplicationConfig.h>
+#include <BECore/File/Path.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
@@ -296,8 +297,7 @@ namespace BECore {
     }
 
     IResourceLoader* ResourceManager::FindLoaderForPath(StringView path) const {
-        const size_t nameStart = path.find_last_of("/\\");
-        const StringView name = nameStart == StringView::npos ? path : path.substr(nameStart + 1);
+        const StringView name = PathFilenameAnySeparator(path);
         for (size_t dot = name.find('.'); dot != StringView::npos; dot = name.find('.', dot + 1)) {
             if (auto* loader = FindLoader(name.substr(dot))) {
                 return loader;

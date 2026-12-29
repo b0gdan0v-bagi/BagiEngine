@@ -2,6 +2,7 @@
 
 #include <BECore/Assert/AssertEvent.h>
 #include <BECore/Config/ContentVersion.h>
+#include <BECore/File/Path.h>
 #include <BECore/Telemetry/TelemetryCrashPlatform.h>
 #include <BECore/Telemetry/TelemetryCrashReport.h>
 #include <BECore/Telemetry/TelemetryCrashText.h>
@@ -35,8 +36,7 @@ namespace BECore {
             if (at != StringView::npos) {
                 return file.substr(at + 1);
             }
-            const size_t name = file.find_last_of("/\\");
-            return name != StringView::npos ? file.substr(name + 1) : file;
+            return PathFilenameAnySeparator(file);
         }
 
         /// The number of the report of a site that has none yet; nullopt for a known site and when the run has its share
