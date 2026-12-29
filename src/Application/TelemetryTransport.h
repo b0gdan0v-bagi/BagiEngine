@@ -1,11 +1,9 @@
 #pragma once
 
 #include <BECore/Telemetry/ITelemetryTransport.h>
-#include <BECore/Threading/ConditionVariable.h>
-#include <BECore/Threading/Mutex.h>
-#include <BECore/Threading/Thread.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
+#include <BECore/Utils/RequestWorker.h>
 #include <atomic>
 
 namespace BECore {
@@ -29,9 +27,9 @@ namespace BECore {
     /**
      * @brief Posts each piece with a blocking call on a thread of its own, one at a time.
      *
-     * The thread starts with the first Start(). A post is given up by its cancel flag and, where the post function blocks in a
-     * call that reads no flag, by the abort function. The destructor does both and joins, so it takes as long as the post function
-     * takes to return.
+     * A RequestWorker that replaces: a Start() gives the post under way up, by its cancel flag and, where the post function blocks
+     * in a call that reads no flag, by the abort function. The destructor does both and joins, so it takes as long as the post
+     * function takes to return.
      */
     class ThreadedTelemetryTransport final : public ITelemetryTransport {
     public:
@@ -52,19 +50,8 @@ namespace BECore {
         [[nodiscard]] TelemetryPostResult Poll() override;
 
     private:
-        void WorkerMain();
-
-        PostFunction _post;  // the worker's alone once it runs
-        AbortFunction _abort;
-        Mutex _mutex{BE_LOCK_SITE("Telemetry transport")};
-        ConditionVariable _wake;
-        ConditionVariable _idle;  // signalled when a post has returned
-        Thread _worker;
-        Optional<TelemetryPiece> _pending;
+        RequestWorker<TelemetryPiece, TelemetryPostResult> _worker;
         TelemetryPostResult _result = TelemetryPostResult::Pending;  // of the newest Start()
-        bool _stop = false;
-        bool _posting = false;             // the worker is inside _post
-        std::atomic<bool> _cancel{false};  // of the post under way; set under the mutex
     };
 
 #ifdef PLATFORM_ANDROID

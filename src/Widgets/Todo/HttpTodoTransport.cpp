@@ -34,73 +34,25 @@ namespace BECore {
 
     }  // namespace
 
-    HttpTodoTransport::HttpTodoTransport(HttpClientSettings settings) : _settings(std::move(settings)) {}
+    HttpTodoTransport::HttpTodoTransport(HttpClientSettings settings)
+        : _settings(std::move(settings)),
+          _worker(BE_LOCK_SITE("Todo transport"), kThreadName, kThreadOrder, [this](const TodoRequest& request, const std::atomic<bool>& cancel) { return Ask(request, cancel); }, &WakeMainLoop) {}
 
-    HttpTodoTransport::~HttpTodoTransport() {
-        {
-            LockGuard lock(_mutex);
-            _stop = true;
-            _pending.reset();
-            _cancel.store(true);
-        }
-        _wake.notify_all();
-        if (_worker.joinable()) {
-            _worker.join();
-        }
-    }
+    HttpTodoTransport::~HttpTodoTransport() = default;
 
     void HttpTodoTransport::Start(TodoRequest request) {
-        if (!_worker.joinable()) {
-            _worker = Thread(kThreadName, kThreadOrder, [this] { WorkerMain(); });
-        }
-        {
-            LockGuard lock(_mutex);
-            _pending = std::move(request);
-        }
-        _wake.notify_one();
+        _worker.Start(std::move(request));
     }
 
     Optional<TodoReply> HttpTodoTransport::TakeReply() {
-        LockGuard lock(_mutex);
-        Optional<TodoReply> reply = std::move(_reply);
-        _reply.reset();
-        return reply;
+        return _worker.TakeReply();
     }
 
     void HttpTodoTransport::Cancel() {
-        LockGuard lock(_mutex);
-        _pending.reset();
-        if (_busy) {
-            _cancel.store(true);
-        }
+        _worker.Cancel();
     }
 
-    void HttpTodoTransport::WorkerMain() {
-        UniqueLock lock(_mutex);
-        while (true) {
-            _wake.wait(lock, [this] { return _stop || _pending.has_value(); });
-            if (_stop) {
-                return;
-            }
-            // The request lives in this scope only: its token is gone with it
-            {
-                TodoRequest request = std::move(*_pending);
-                _pending.reset();
-                _busy = true;
-                _cancel.store(false);
-                lock.unlock();
-                TodoReply reply = Ask(request);
-                lock.lock();
-                _busy = false;
-                _reply = std::move(reply);
-            }
-            lock.unlock();
-            WakeMainLoop();
-            lock.lock();
-        }
-    }
-
-    TodoReply HttpTodoTransport::Ask(const TodoRequest& request) {
+    TodoReply HttpTodoTransport::Ask(const TodoRequest& request, const std::atomic<bool>& cancel) {
         TodoReply reply;
         reply.tag = request.tag;
 
@@ -121,7 +73,7 @@ namespace BECore {
             http.headers.push_back({String(kIfNoneMatch), request.etag});
         }
 
-        auto answer = HttpClient::Send(*url, std::move(http), _settings, &_cancel);
+        auto answer = HttpClient::Send(*url, std::move(http), _settings, &cancel);
         if (!answer) {
             reply.failure = ToFailure(answer.error().kind);
             reply.text = std::move(answer.error().text);

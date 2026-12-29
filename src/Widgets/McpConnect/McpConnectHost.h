@@ -8,7 +8,7 @@ namespace BECore {
     class McpServer;
 
     /**
-     * @brief The editor's MCP server as the MCP panel sees it: `Application` sets it when the server starts and clears it before the server ends.
+     * @brief The editor's MCP server as the MCP panel sees it: `ControlServerHost` sets it when the server starts and clears it before the server ends.
      *
      * The panel and the Terminal's MCP environment read the server only through this. Main thread only.
      */

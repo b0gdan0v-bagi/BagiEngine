@@ -54,19 +54,31 @@
 
 - **No shell:** `argv` is the program and its arguments as they are, so a path with a space or a quote needs no escaping and no text of a content file can become a command.
 - **Bounded:** a tool that runs past `timeoutMs` or writes past `maxOutputBytes` (each output on its own) is killed and refused, so a hung or runaway compiler ends a cook with a message. The two outputs are polled together; draining one to its end first would hang a tool that fills the other pipe.
+- **The system's own opener** (`OpenWithSystem`) is the one way to show a person a page or a folder. It opens a window on their desktop, so no test calls it: an owner of such a call lets a test put its own in.
 - **A non-zero exit is a result,** not an error: the caller reads the tool's own message. An error is a program that did not start, a limit, a cancel (`limits.cancel`), or a platform with no processes (the web, a phone), which says so and still compiles.
 
 ## Child processes
 
 `ChildProcess.h`: `ChildProcess::Start(options)` for a program that runs beside this one and is read while it runs (an agent's CLI); `RunTool` is for one that ends by itself soon. A thread of the object reads both pipes, `Poll` hands the lines of standard output (with `errorLines`, of standard error too, for a program that reports its progress there) and then the exit code over without waiting, `onActivity` wakes a sleeping loop. `FindProgram` searches `PATH` and then the usual install folders, because an application started from a desktop has a short `PATH`.
 
-- **No shell,** here too. On Windows a batch file is refused: `cmd.exe` would read its arguments by its own rules.
+- **No shell,** here too. On Windows a batch file is refused: `cmd.exe` would read its arguments by its own rules. The refusal (`WindowsProcessText::IsBatchFile`, which the terminal asks too) reads a name as Windows does: trailing dots and blanks name the same file, and such a spelling still reaches `cmd.exe`.
+- **One builder of a child's environment,** `ChildEnvironment`, for every starter here and in the terminal, so they cannot differ in how a name is compared or replaced.
 - **A bare name never means the current folder.** On Windows the OS looks there before System32 and `PATH`, and the current folder may be a project from somebody else. So `ChildProcess`, `RunTool` and `StartDetachedProgram` take the file from `ResolveStartProgram`, and code that starts a program through SDL or the OS itself does the same. What a started program looks up by a bare name is its own lookup.
 - **Own platform code** (`ChildProcessPosix.cpp`, `ChildProcessWindows.cpp`) because SDL 3.2 starts a process in no chosen folder.
 - **Ending takes the tree:** a POSIX child leads a process group and a Windows one sits in a job, so what it started does not outlive `Terminate`. The other side of that: Ctrl+C in this process's terminal does not reach a POSIX child. A POSIX kill takes the program before its group, so a killed program answers the signal and not a code it exits with on seeing its child die.
-- **The program inherits the three standard streams only** (on Linux, what has no `FD_CLOEXEC` is closed one by one): a held socket would keep a port of the editor taken after it.
+- **The program inherits the three standard streams only** (on Linux, what has no `FD_CLOEXEC` is closed one by one, here and in the terminal up to the same limit): a held socket would keep a port of the editor taken after it.
+- **What a starter holds** is in two private headers, so a handle's lifetime is written once: `WindowsProcess.h` (handles, the pipes of a program, the attribute list; no Windows type, the code is in its `.cpp`) and `PosixProcess.h` (descriptors, `argv`, the inheritable descriptors).
 - **The destructor waits** for the end, at most about the kill grace.
 - **A Windows command line and environment block** are made in `WindowsProcessText.h`, for every code that calls `CreateProcessW` with arguments of its own: the quoting is the C runtime's, which `cmd.exe` does not follow.
+- **The whole answer of a program** is collected by `ProcessAnswer` (`ProcessAnswer.h`): bounded, with a time limit if asked, and it ends a program past either. It gives the fault, not a sentence, because each caller words it for its own reader.
+
+## Request worker
+
+`RequestWorker<TRequest, TReply>` (`RequestWorker.h`) is the thread, the lock and the reply slot of a transport that may not block its caller: one request at a time. It knows no HTTP, because Android posts telemetry without `HttpClient`.
+
+- `Start` waits behind the running request and replaces one already waiting (the Todo store, "My GPU machine"): a cancelled request still answers, so the caller tells replies apart.
+- `Replace` gives the running one up, and only the newest request is ever answered (telemetry).
+- The destructor cancels and joins; an `abort` hook, for a call that reads no flag, is repeated until the ask has returned. An owner declares the worker after what the ask reads.
 
 ## EASTL operators
 

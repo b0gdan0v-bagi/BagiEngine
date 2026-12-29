@@ -2,9 +2,8 @@
 
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Utils/ToolProcess.h>
 #include <BECore/Widgets/EditorDocuments.h>
-#include <SDL3/SDL_error.h>
-#include <SDL3/SDL_misc.h>
 #include <Widgets/EditorLayout/AppUpdate/AppBundle.h>
 #include <Widgets/EditorLayout/AppUpdate/AppSession.h>
 
@@ -92,8 +91,8 @@ namespace BECore {
             }
 
             std::expected<void, String> OpenBrowser(const String& address) override {
-                if (!SDL_OpenURL(address.c_str())) {
-                    return std::unexpected(Format("cannot open the browser: {}", SDL_GetError()));
+                if (const auto opened = OpenWithSystem(address); !opened) {
+                    return std::unexpected(Format("cannot open the browser: {}", opened.error()));
                 }
                 return {};
             }

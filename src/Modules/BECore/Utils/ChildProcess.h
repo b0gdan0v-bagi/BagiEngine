@@ -114,6 +114,21 @@ namespace BECore {
         Thread _thread;
     };
 
+    /// What `ChildEnvironment` changes. Names and prefixes compare without case on Windows, exactly elsewhere
+    struct ChildEnvironmentChanges {
+        /// Names of variables the program does not inherit
+        Span<const String> removedNames;
+        /// Variables whose name starts with one of these are not inherited either
+        Span<const String> removedPrefixes;
+        /// Set over what is inherited: the inherited variable of the same name is dropped and the pair goes at the end
+        Span<const Pair<String, String>> added;
+        /// Appended to the `PATH` of this process, or made the whole `PATH` when there is none; empty: `PATH` stays
+        StringView pathFolder;
+    };
+
+    /// The environment of this process with @p changes made to it, as `name=value` entries: what a program it starts is given
+    [[nodiscard]] std::expected<Vector<String>, String> ChildEnvironment(const ChildEnvironmentChanges& changes = {});
+
     /**
      * @brief The folders a program is looked for in: the absolute entries of @p pathVariable, then the usual install folders under @p home and of
      * the system.
