@@ -148,6 +148,19 @@ namespace BECore {
         return Request(AppDocumentRequest::Open, &document, name);
     }
 
+    AppDocumentResult AppDocuments::RequestOpen(StringView id) {
+        const size_t slash = id.find('/');
+        IAppDocument* const document = slash != StringView::npos ? Find(id.substr(0, slash)) : nullptr;
+        if (document == nullptr) {
+            return std::unexpected(Format("'{}' names no document: kind/name.", id));
+        }
+        return RequestOpen(*document, id.substr(slash + 1));
+    }
+
+    bool AppDocuments::TakeStart() {
+        return !std::exchange(_startTaken, true);
+    }
+
     AppDocumentResult AppDocuments::RequestClose() {
         return Request(AppDocumentRequest::Close, nullptr, {});
     }

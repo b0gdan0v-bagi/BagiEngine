@@ -1,5 +1,6 @@
 // What a product says about the start of its editor, read through the config layers.
 
+#include <BECore/ScopedEditorVariable.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
@@ -7,6 +8,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Widgets/EditorLayout/EditorConfig.h>
+#include <Widgets/ImGuiWidget.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -91,6 +93,32 @@ namespace BECore::Tests {
 
         EXPECT_EQ(config.layout, EditorLayoutChoice::Auto);
         EXPECT_EQ(config.workspace.ToStringView(), "Scene");
+    }
+
+    TEST_F(EditorConfigTest, AProductWithALayoutFolderKeepsItsArrangementApart) {
+        const ScopedEditorVariable variable;
+        ScopedEditorVariable::Set(_directory.CStr());
+        WriteFile(_directory / "EditorConfig.xml", R"(<?xml version="1.0"?><root startDocument="number/first" layoutFolder="Lab" />)");
+        const ScopedShippedConfig product(_directory);
+
+        const EditorConfig config = ReadEditorConfig();
+
+        EXPECT_EQ(config.startDocument, "number/first");
+        EXPECT_EQ(EditorLayoutDirectory(config), _directory / "apps" / "Lab");
+        EXPECT_EQ(ImGuiIniPath(), _directory / "apps" / "Lab" / "imgui.ini");
+        EXPECT_EQ(EditorLayoutDirectory(EditorConfig{}), _directory);
+    }
+
+    TEST_F(EditorConfigTest, ALayoutFolderThatWouldLeaveTheEditorsIsOneWarningAndTheSharedOne) {
+        const ScopedEditorVariable variable;
+        ScopedEditorVariable::Set(_directory.CStr());
+        EditorConfig config;
+        config.layoutFolder = "../Lab";
+        const LogRecorder log;
+
+        EXPECT_EQ(EditorLayoutDirectory(config), _directory);
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"../Lab"}), 1u);
     }
 
 }  // namespace BECore::Tests

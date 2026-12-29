@@ -22,7 +22,7 @@ namespace BECore {
         constexpr StringView kOpen = "/usr/bin/open";
 
         /// The program of the editor's package that can export
-        constexpr StringView kPlayerProgram = "BagiPlayer";
+        constexpr StringView kPlayerProgram = kPlainEditorProgram;
 
         /// The application config the app reads, the project's or else the engine's, as the package's player plays it
         std::expected<String, String> PlayApplicationConfig(const Path& project, const PackagedContentRoots& roots) {
@@ -218,7 +218,7 @@ namespace BECore {
 
                 _run.Step(3, "zip");
                 // ditto, not a zip library: it keeps the executable bits and the signature
-                const Path archive = _run.GetPartial() / Format("{}-macos-arm64.zip", _plan.project.name);
+                const Path archive = _run.GetPartial() / Format("{}-macos-{}.zip", _plan.project.name, kExportProcessor);
                 const StringView zip[] = {kExportDitto, "-c", "-k", "--keepParent", app.View(), archive.View()};
                 if (auto zipped = _run.RequireTool(zip); !zipped) {
                     return zipped;

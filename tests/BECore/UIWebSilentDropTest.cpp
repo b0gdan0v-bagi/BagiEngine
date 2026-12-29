@@ -266,6 +266,7 @@ namespace BECore::Tests {
         constexpr Attribute kAttributes[] = {
             {"data-action", "Act"},
             {"data-allowed", "ab"},
+            {"data-axes", "false"},
             {"data-badge", "n"},
             {"data-badge-kind", "count", R"(data-badge="n")"},
             {"data-bind", "w"},
