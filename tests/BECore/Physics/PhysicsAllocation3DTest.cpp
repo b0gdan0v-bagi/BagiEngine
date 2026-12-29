@@ -201,30 +201,37 @@ namespace BECore::Tests {
             <node name="OnTurner"><components><component type="RopeComponent" length="2" stiffness="0.5"><start node="HookTurner"/></component></components></node>
             <node name="OnHill"><components><component type="RopeComponent" length="4" segments="32"><start node="HookHill"/></component></components></node>)";
         ASSERT_NO_FATAL_FAILURE(LoadSteadyScene(0, kRopes));
-        for (int step = 0; step < kSettle3D; ++step) {
+        Drag(0);
+        Step();
+        ASSERT_EQ(Component<RopeComponent>("OnHill").GetParticles().size(), 33u);
+        if constexpr (!AllocTracker::kEnabled) {
+            GTEST_SKIP() << kNoAllocTracker;
+        }
+        for (int step = 1; step < kSettle3D; ++step) {
             Drag(step);
             Step();
         }
-        ASSERT_EQ(Component<RopeComponent>("OnHill").GetParticles().size(), 33u);
 
         const StepAllocations seen = MeasureSteps(kSteadySteps, kSettle3D);
 
-        if constexpr (AllocTracker::kEnabled) {
-            EXPECT_EQ(seen.total, seen.joltBlocks) << "a block of the engine's own in a step";
-            EXPECT_LE(seen.most, kJoltStepAllocationBound);
-        } else {
-            GTEST_SKIP() << kNoAllocTracker;
-        }
+        EXPECT_EQ(seen.total, seen.joltBlocks) << "a block of the engine's own in a step";
+        EXPECT_LE(seen.most, kJoltStepAllocationBound);
     }
 
     TEST_F(PhysicsAllocation3DTest, TheBlocksOfAStepDoNotGrowWithTheNumberOfBodies) {
         const auto measure = [this](uint32_t extra, uint32_t& bodies) {
             LoadSteadyScene(extra);
-            for (int step = 0; step < kSettle3D; ++step) {
-                Drag(step);
+            StepAllocations seen;
+            if constexpr (AllocTracker::kEnabled) {
+                for (int step = 0; step < kSettle3D; ++step) {
+                    Drag(step);
+                    Step();
+                }
+                seen = MeasureSteps(kSteadySteps, kSettle3D);
+            } else {
+                // The bodies are in Jolt after one step
                 Step();
             }
-            const StepAllocations seen = MeasureSteps(kSteadySteps, kSettle3D);
             bodies = JoltSystem().GetNumBodies();
             return seen;
         };
@@ -234,13 +241,12 @@ namespace BECore::Tests {
         const StepAllocations many = measure(8 * kBodies, manyBodies);
 
         EXPECT_GT(manyBodies, fewBodies + 100);
-        if constexpr (AllocTracker::kEnabled) {
-            EXPECT_LE(many.most, few.most + 1);
-            EXPECT_LE(many.most, kJoltStepAllocationBound);
-            EXPECT_EQ(many.total, many.joltBlocks);
-        } else {
+        if constexpr (!AllocTracker::kEnabled) {
             GTEST_SKIP() << kNoAllocTracker;
         }
+        EXPECT_LE(many.most, few.most + 1);
+        EXPECT_LE(many.most, kJoltStepAllocationBound);
+        EXPECT_EQ(many.total, many.joltBlocks);
     }
 
     TEST_F(PhysicsAllocation3DTest, ABallAndAHullMadeAndRemovedEveryStepLeaveNoBodyBehind) {

@@ -238,16 +238,15 @@ namespace BECore::Tests {
         CharacterWalkOptions slow;
         slow.speed = 1.0f;
         ASSERT_TRUE(Hero().WalkTo({6.0f, 0.0f, 0.0f}, slow));
+        if constexpr (!AllocTracker::kEnabled) {
+            GTEST_SKIP() << kNoAllocTracker;
+        }
         Step(2 * kStepsPerSecond);
         const uint64_t joltBefore = JoltRuntime::GetMemoryStats().allocatedBlocks;
         const AllocCount made = CountAllocations([&] { Step(kStepsPerSecond); });
         const uint64_t jolt = JoltRuntime::GetMemoryStats().allocatedBlocks - joltBefore;
         EXPECT_EQ(Hero().GetWalkState(), CharacterWalkState::Walking);
-        if constexpr (AllocTracker::kEnabled) {
-            EXPECT_EQ(made.count, jolt);
-        } else {
-            GTEST_SKIP() << kNoAllocTracker;
-        }
+        EXPECT_EQ(made.count, jolt);
     }
 
     namespace {

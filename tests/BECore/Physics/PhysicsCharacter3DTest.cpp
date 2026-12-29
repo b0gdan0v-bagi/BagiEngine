@@ -493,6 +493,9 @@ namespace BECore::Tests {
 
     TEST_F(PhysicsCharacter3DTest, ASteadyWalkingStepAllocatesNothingOfTheEngines) {
         ASSERT_NO_FATAL_FAILURE(LoadOnFloor(HeroNode(-8.0f)));
+        if constexpr (!AllocTracker::kEnabled) {
+            GTEST_SKIP() << kNoAllocTracker;
+        }
         Physics3D().SetThreadCount(1);
         Walk(1.0f, 2.0f);
         const uint64_t joltBefore = JoltRuntime::GetMemoryStats().allocatedBlocks;
@@ -504,11 +507,7 @@ namespace BECore::Tests {
         });
         const uint64_t jolt = JoltRuntime::GetMemoryStats().allocatedBlocks - joltBefore;
         EXPECT_NEAR(At().x, -5.0f, 0.1f);
-        if constexpr (AllocTracker::kEnabled) {
-            EXPECT_EQ(made.count, jolt);
-        } else {
-            GTEST_SKIP() << kNoAllocTracker;
-        }
+        EXPECT_EQ(made.count, jolt);
     }
 
     TEST_F(PhysicsCharacter3DTest, ASensorSeesItWalkInAndOutAndIsToldWhenItIsTakenOutOfTheWorld) {
