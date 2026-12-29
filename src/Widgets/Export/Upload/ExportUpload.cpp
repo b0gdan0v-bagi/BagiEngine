@@ -5,6 +5,7 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/File/File.h>
 #include <BECore/Utils/ChildProcess.h>
+#include <Widgets/Projects/Builds/BagiCi.h>
 
 namespace BECore {
 
@@ -12,7 +13,6 @@ namespace BECore {
 
         /// The report is the one line of standard output, and no line of standard error starts so
         constexpr char kReportStart = '{';
-        constexpr float kPercent = 100.0f;
 
         class UploadProcess final : public IExportProcess {
         public:
@@ -139,23 +139,8 @@ namespace BECore {
     }
 
     Optional<float> ParseExportUploadProgress(StringView line) {
-        if (!line.starts_with('[') || !line.ends_with('%')) {
-            return std::nullopt;
-        }
-        const size_t slash = line.find('/');
-        const size_t close = line.find(']');
-        // The file name between them may hold spaces, so the percent is what follows the last one
-        const size_t space = line.rfind(' ');
-        if (slash == StringView::npos || close == StringView::npos || space == StringView::npos || slash > close || space < close) {
-            return std::nullopt;
-        }
-        const Optional<uint32_t> index = StringUtils::ParseNumber<uint32_t>(line.substr(1, slash - 1));
-        const Optional<uint32_t> count = StringUtils::ParseNumber<uint32_t>(line.substr(slash + 1, close - slash - 1));
-        const Optional<uint32_t> percent = StringUtils::ParseNumber<uint32_t>(line.substr(space + 1, line.size() - space - 2));
-        if (!index || !count || !percent || *index == 0 || *index > *count || static_cast<float>(*percent) > kPercent) {
-            return std::nullopt;
-        }
-        return (static_cast<float>(*index - 1) + static_cast<float>(*percent) / kPercent) / static_cast<float>(*count);
+        const Optional<BagiCiProgressLine> read = ParseBagiCiProgressLine(line);
+        return read ? Optional<float>(read->fraction) : std::nullopt;
     }
 
     std::expected<UniquePtr<IExportProcess>, String> StartExportUpload(Span<const String> arguments, StringView log, uint32_t killGraceMs) {

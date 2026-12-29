@@ -256,27 +256,35 @@ namespace BECore {
         return sent;
     }
 
+    Optional<BagiCiProgressLine> ParseBagiCiProgressLine(StringView line) {
+        if (!line.starts_with('[') || !line.ends_with('%')) {
+            return std::nullopt;
+        }
+        const size_t slash = line.find('/');
+        const size_t close = line.find(']');
+        // The file name may hold spaces, so the percent is what follows the last one
+        const size_t space = line.rfind(' ');
+        if (slash == StringView::npos || close == StringView::npos || space == StringView::npos || slash > close || space < close) {
+            return std::nullopt;
+        }
+        const Optional<uint32_t> index = StringUtils::ParseNumber<uint32_t>(line.substr(1, slash - 1));
+        const Optional<uint32_t> count = StringUtils::ParseNumber<uint32_t>(line.substr(slash + 1, close - slash - 1));
+        const Optional<uint32_t> percent = StringUtils::ParseNumber<uint32_t>(line.substr(space + 1, line.size() - space - 2));
+        if (!index || !count || !percent || *index == 0 || *index > *count || static_cast<float>(*percent) > kPercent) {
+            return std::nullopt;
+        }
+        const float fraction = (static_cast<float>(*index - 1) + static_cast<float>(*percent) / kPercent) / static_cast<float>(*count);
+        return BagiCiProgressLine{fraction, line.substr(close + 1, space - close - 1)};
+    }
+
     Optional<BagiCiProgress> ParseBagiCiProgress(StringView errorTail) {
         Optional<BagiCiProgress> progress;
         ForEachLineBackwards(errorTail, [&progress](StringView line) {
-            if (!line.starts_with('[') || !line.ends_with('%')) {
+            const Optional<BagiCiProgressLine> read = ParseBagiCiProgressLine(line);
+            if (!read) {
                 return true;
             }
-            const size_t slash = line.find('/');
-            const size_t close = line.find(']');
-            // The file name may hold spaces and be garbled by a code page, so only the numbers at both ends are read
-            const size_t space = line.rfind(' ');
-            if (slash == StringView::npos || close == StringView::npos || space == StringView::npos || slash > close || space < close) {
-                return true;
-            }
-            const Optional<uint32_t> index = StringUtils::ParseNumber<uint32_t>(line.substr(1, slash - 1));
-            const Optional<uint32_t> count = StringUtils::ParseNumber<uint32_t>(line.substr(slash + 1, close - slash - 1));
-            const Optional<uint32_t> percent = StringUtils::ParseNumber<uint32_t>(line.substr(space + 1, line.size() - space - 2));
-            if (!index || !count || !percent || *index == 0 || *index > *count || static_cast<float>(*percent) > kPercent) {
-                return true;
-            }
-            const float fraction = (static_cast<float>(*index - 1) + static_cast<float>(*percent) / kPercent) / static_cast<float>(*count);
-            progress = BagiCiProgress{fraction, TrimmedLine(line.substr(close + 1, space - close - 1)) == kPackingName};
+            progress = BagiCiProgress{read->fraction, TrimmedLine(read->name) == kPackingName};
             return false;
         });
         return progress;
