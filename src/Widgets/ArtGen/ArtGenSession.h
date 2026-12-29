@@ -348,24 +348,25 @@ namespace BECore {
             return _setup.state == ArtGenSetupState::Queued || _setup.state == ArtGenSetupState::Running;
         }
 
-        /// What `artgen_accept` and the panel's Accept run (ArtGenAccept.h in the editor; a fake in the tests); without one `artgen_accept` fails
+        // The hooks below are injected: ArtGenAccept.h and ArtGenModelAccept.h give the editor's, a test gives fakes
+
+        /// What `artgen_accept` and the panel's Accept run; without one `artgen_accept` fails
         void SetAcceptor(Acceptor acceptor) {
             _acceptor = acceptor;
         }
-        /// What a sound variant's Accept runs (ArtGenAccept.h in the editor; a fake in the tests)
+        /// What a sound variant's Accept runs
         void SetSoundAcceptor(SoundAcceptor acceptor) {
             _soundAcceptor = acceptor;
         }
-        /// What a model variant's Accept runs (ArtGenModelAccept.h in the editor; a fake in the tests)
+        /// What a model variant's Accept runs
         void SetModelAcceptor(ModelAcceptor acceptor) {
             _modelAcceptor = acceptor;
         }
-        /// What Keep runs for each row it keeps, before the manifest changes (ArtGenAccept.h in the editor; a fake in the tests)
+        /// What Keep runs for each row it keeps, before the manifest changes
         void SetKeeper(Keeper keeper) {
             _keeper = keeper;
         }
-        /// What Keep and a pick of a live row's own seed ask before they trust the row's pick (ArtGenAccept.h in the editor; a fake in the
-        /// tests). With none installed the app is taken to hold it
+        /// What Keep and a pick of a live row's own seed ask before they trust the row's pick. With none installed the app is taken to hold it
         void SetInstalledCheck(InstalledCheck check) {
             _installedCheck = check;
         }
@@ -374,12 +375,12 @@ namespace BECore {
         void SetAtlasPacker(AtlasPacker packer) {
             _atlasPacker = packer;
         }
-        /// What the first Accept all of an image set measures its frame with (ArtGenAccept.h in the editor; a fake in the tests)
+        /// What the first Accept all of an image set measures its frame with
         void SetFrameMeasurer(FrameMeasurer measurer) {
             _frameMeasurer = measurer;
         }
-        /// The batch an Accept all of images runs its acceptors inside (ArtGenAccept.h in the editor; fakes in the tests). Both hooks must be
-        /// given for a batch; a null one leaves every accept saving the library itself and every row marked as soon as it is written
+        /// The batch an Accept all of images runs its acceptors inside. Both hooks must be given for a batch; a null one leaves every accept saving
+        /// the library itself and every row marked as soon as it is written
         void SetAcceptBatch(BatchBegin begin, BatchEnd end) {
             _batchBegin = begin;
             _batchEnd = end;

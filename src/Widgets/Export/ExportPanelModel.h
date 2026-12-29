@@ -199,30 +199,13 @@ namespace BECore {
     /**
      * @brief The model of the Export window: starts the export, follows its output and offers the result, with no ImGui
      *
-     * What is exported: the running app; with a project open, the project, as an app of its own, its web page or its APK. The export is the script's, except
-     * in a package of the editor that can export by itself (`GetExportPackage`), which exports the open project only: as its app, or as its web page or APK
-     * when the package carries that player (`FindExportWebPlayer`, `FindExportAndroidPlayer`).
-     * One export at a time, which makes the ticked targets one after another: a target that fails or is refused does not stop the rest. The process runs on while the panel is closed; its end and the
-     * rest of its output are taken by the next `Update` or `PollProgress`. Destroying the model (a switch to Play mode) cancels it. The exit code of the export decides the state. A steady `Update`
-     * with no new output allocates nothing. The documents are asked for unsaved changes and the scenes are listed when the panel opens, when the pointer comes back to it and when an export starts.
-     * The assets are checked on command and at each start; a finding never stops an export.
+     * One export at a time. It runs on while the panel is closed, and the next `Update` or `PollProgress` takes its end and the rest of its output; destroying the
+     * model (a switch to Play mode) cancels it. The exit code of the export decides the state. A steady `Update` with no new output allocates nothing, so the
+     * documents with unsaved changes and the scenes are asked for only when the panel opens, when the pointer comes back to it and when an export starts (both
+     * allocate). The server of a web result stops by `export.stop`, a new export or the model's end, not by closing the panel. A run on a device (`Device/CLAUDE.md`)
+     * is one at a time with the export and the send (`Upload/CLAUDE.md`).
      *
-     * With "Upload to builds" ticked the targets that succeeded are then sent in one `put` (`Upload/CLAUDE.md`), a last phase of the same run.
-     * Nothing is sent after a cancel. A result can be sent later too, as an operation of its own. A send of packages older than the project's
-     * saved files is held, the run's too, until `export.uploadAnyway`.
-     *
-     * An agent follows the run as the job kind `export` (`ExportJobKind`): the operation serial moves once, when the run launches its first process, so only a start that took is a job.
-     *
-     * Running a web result starts a server with a log of its own: `export.stop`, a new export and the model's end stop it, closing the panel does
-     * not. The script's server opens the browser itself; for the package's own the model does, unless no person sees the window.
-     *
-     * An APK of the last run can be run on a device by `adb` (`Device/CLAUDE.md`): an operation of its own, one at a time with the export and the send.
-     * The list of devices is a process beside it, read when the panel opens, after an APK export and on `export.listDevices`.
-     *
-     * Commands (`EditorCommandIds`, run only while the panel is open): `export.start`, `export.cancel`, `export.openFolder`, `export.run`,
-     * `export.stop`, `export.check`, `export.openPage`, `export.upload`, `export.uploadAnyway`, `export.listDevices`,
-     * `export.runOnDevice` (a serial or nothing) and `export.openScreenshot`. `export.openFolder`, `export.run` and `export.upload`
-     * take the name of a target's platform, or nothing.
+     * What is exported, the targets, the upload and the job: CLAUDE.md here. Commands: `EditorCommandIds::kExport*`, run only while the panel is open.
      */
     class ExportPanelModel : public IPanelModel {
         BE_CLASS(ExportPanelModel)

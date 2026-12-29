@@ -80,13 +80,11 @@ namespace BECore {
     /**
      * @brief The model of the dialog of the projects: File > Open project... and what an editor with no project starts with
      *
-     * Its commands (`EditorCommandIds`) are `project.open` with no argument, `project.lists`, `project.lists.close`,
-     * `project.lists.folder` (it only closes the dialog: the system one is NewAppPanelModel's), `project.lists.openLocal`,
-     * `project.lists.openBuild`, `project.lists.refresh`, `project.lists.cancel` and `project.fetch`.
-     * The lists are read when the dialog opens and at a refresh, never per frame. The files of the folders with a record are read off the
-     * main thread when the dialog opens and after a fetch, and only while it is open. `openBuild` is a person's click and opens what it
-     * fetched; `project.fetch` opens nothing and also works on a closed dialog. Either waits for a list that is being read, and reads
-     * one first where the kept list does not name the project.
+     * The lists are read when the dialog opens and at a refresh, never per frame. The files of the folders with a record are read off the main thread when the
+     * dialog opens and after a fetch, and only while it is open. `project.lists.openBuild` is a person's click and opens what it fetched; `project.fetch` opens
+     * nothing and also works on a closed dialog. Either waits for a list that is being read, and reads one first where the kept list does not name the project.
+     *
+     * Commands: `EditorCommandIds::kProjectOpen`, `kProjectLists*` and `kProjectFetch` (CLAUDE.md here).
      */
     class ProjectsPanelModel : public IPanelModel {
         BE_CLASS(ProjectsPanelModel)

@@ -502,45 +502,18 @@ namespace BECore {
     };
 
     /**
-     * @brief The model of the Generate panel (`config/panels/GeneratePanel.xml`), with no ImGui: the service line, the setup of a local generator, the
-     * preset form, the run form, Accept, and the session set up for the control API
+     * @brief The model of the Generate panel (`config/panels/GeneratePanel.xml`), with no ImGui
      *
-     * The model is made with its `AssetPanelWidget` whether the window is open or not, so the control methods, the acceptors and the drop answer exist
-     * from the editor's start. Everything else the panel draws is the asset's; what the format cannot say is a slot of `ArtGenPanelSlots`.
+     * Made with its `AssetPanelWidget` whether the window is open or not, so the control methods, the acceptors, the job kinds (`ArtGenJobKinds.h`) and the answer to a
+     * variant dragged into another panel exist from the editor's start. The state of a run lives in `ArtGenSession`, which outlives the panel.
      *
-     * The state of a run lives in `ArtGenSession`, which outlives the panel; the model makes its view of it again only when a key moved (the session's
-     * `Version()`, whether a service polls, the control API's status, the bridge it started, the end of the bridge's start window), so a steady
-     * `Update` allocates nothing. `Initialize` installs the editor's acceptors in the session and registers its control methods (once per service). It also registers the job kinds `artgen.run` and
-     * `artgen.setup` (`ArtGenJobKinds.h`), which an agent follows with `job_status`.
+     * `Update` first applies what the controls wrote into the view (a field that differs from the form, an index that differs from the one shown; a pick of a preset
+     * drops the edits), loads the first preset that loads, or a new one, while the form is empty, and makes the view again only when a key moved (the form's revision, the session's `Version()`,
+     * whether a service polls, the control API's status, the bridge it started and the end of its start window), so a steady `Update` allocates nothing. A slot (`ArtGenPanelSlots`) notes a click and
+     * `EndUpdate` applies it. One sound plays at a time. The Set tab gives its pictures and sound back after a frame that did not draw it, a close of the panel
+     * included; the model's death stops the sound and drops every picture and clip it loaded.
      *
-     * The preset being edited is the model's `ArtGenPresetForm`: `Update` first applies what the controls wrote into the view (a field that differs from
-     * the form, an index that differs from the one shown; a pick loads that preset and drops the edits), then loads the first preset that loads, or a new
-     * one on the first workflow, while the form is empty, then makes the view again when the form's revision or the session moved. What the form offers
-     * follows its provider (Provider/CLAUDE.md, "The panel"). The inputs of the workflow or of the provider are the slot `artgenWorkflowInputs`
-     * (`ArtGenPanelSlots`), which edits the form in place.
-     *
-     * The Generate tab: the reference slot's picture is the slot `artgenReferencePicture` (`ArtGenReferencePanel`), the variants the grid of the slot
-     * `artgenVariants`; a click there is noted and applied in `EndUpdate` (a slot notes, the model applies). The thumbnails are loaded from the run's
-     * files and evicted when the run replaces them or the model dies. A variant dragged into another panel is answered from `ArtGenVariantDropEvent`,
-     * which the model subscribes to in `Initialize`, so also while the panel is closed.
-     *
-     * Models: a run of model variants is the slot `artgenModels` (`ArtGenModelSlot`: a row per variant and the preview of the picked one). Its
-     * Accept shares the name and the node of the image's views.
-     *
-     * Sounds: a run of sound variants is the slot `artgenSounds` (a waveform row per variant with Play / Stop and the dice; clicks noted, applied in
-     * `EndUpdate`), its settings and Accept are views. One sound plays at a time on the `Ui` bus: a row, the processed preview or the Set tab's. The Set
-     * tab is the slot `artgenSetTab` (`ArtGenSetPanel`); a frame in which it was not drawn (another tab, a collapsed window) and a close of the panel
-     * give its pictures and sound back. The model's death stops the sound and drops every picture and clip it loaded.
-     *
-     * Commands (`EditorCommandIds`, run only while the panel is open): `artgen.service` (`start`: the control API first when it is off, the bridge once
-     * it listens; `disconnect`), `artgen.setup` (`plan`, `install`, `start`, `stop`, `cancel`, `dismiss`), `artgen.preset` (`new`, `duplicate`, `save`,
-     * `saveAs`, `revert`, `resetSize`, `acceptDefaults`, `takeSlot`, `removeReference`), `artgen.saveAsOpened` (fills the Save-as name from the form),
-     * `artgen.reference` (`useFile`, `clear`, `useSprite`, `useShape`), `artgen.run` (`generate`, `cancel`), `artgen.accept` (`image`, `sound`, `model`) and
-     * `artgen.listen` (plays the picked sound as Accept would write it, or stops it), `artgen.pasteToken` (signs in to "My GPU machine" with the
-     * address field and the clipboard's text) and `artgen.signOut`.
-     *
-     * "My GPU machine" (`Gpu/CLAUDE.md`) is a row of the Provider combo: the session's target, never the preset's provider. While it is chosen the
-     * service's line and setup give way to `ArtGenGpuView`, and the model asks the server about the machine while the panel is open.
+     * Commands: `EditorCommandIds::kArtGen*`, run only while the panel is open. The rest: CLAUDE.md here, Provider/CLAUDE.md and Gpu/CLAUDE.md.
      */
     class ArtGenPanelModel : public IPanelModel, public SubscriptionHolder {
         BE_CLASS(ArtGenPanelModel)
