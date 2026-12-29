@@ -7,7 +7,10 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Model/GltfLayout.h>
+#include <BECore/Scene/NodeFileEdit/NodeFileReferences.h>
+#include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControlImportAnswers.h>
 #include <BECore/Scene/SceneControlNode.h>
@@ -179,6 +182,19 @@ namespace BECore {
                 return;
             }
 
+            const Vector<PlannedMove> moves = LayoutMoves(root, *layout, match);
+            Vector<FollowedReference> followed;
+            if (!moves.empty()) {
+                const auto nodeFiles = [](StringView path, pugi::xml_document& out, String& error) { return CoreManager::GetNodeFileImages().MakeLoader()(path, out, error); };
+                // The import takes no node and no component out, and writes no reference field
+                auto broken = CollectReferencesBrokenByMoves(**scene, {moves.data(), moves.size()}, nodeFiles, [](const FollowedReference&) { return false; });
+                if (!broken) {
+                    call.Fail(ControlErrors::kInvalidParams, Format("the import cannot move its nodes: {}", broken.error()));
+                    return;
+                }
+                followed = std::move(*broken);
+            }
+
             // Nothing can refuse from here on but a new name the pool lacks, and outside the authoring mode none goes in
             const bool authoring = source.authoring && source.authoring();
             PoolString rootName;
@@ -208,7 +224,8 @@ namespace BECore {
             Vector<PoolString> models;
             FindLayoutModels(*layout, {files.data(), files.size()}, models, layout->skipped);
 
-            const SceneLayoutImport import{*layout, *parent->node, root, rootName, {match.matched.data(), match.matched.size()}, {names.data(), names.size()}, {models.data(), models.size()}};
+            const SceneLayoutImport import{*layout, *parent->node, root, rootName, {match.matched.data(), match.matched.size()}, {names.data(), names.size()}, {models.data(), models.size()},
+                                           followed};
             SceneLayoutChanges changes = ApplySceneLayout(**scene, source.history, import, Format("Import layout {}", request->name));
             // Ahead of the failure too: what went in stays, and the editor and the journal have to hear of it
             if (changes.changed) {

@@ -393,7 +393,7 @@ namespace BECore::Migrate {
         }
 
         /// Converts @p node and what is below it; @p above is the box of the nearest node above that has a transform, or nullptr.
-        /// Recurses as deep as the document, which kMaxXmlDepth bounds
+        /// Recurses as deep as the document, which ReaderLimits::kMaxXmlNesting bounds
         void Nest(const XmlTextElement& node, const Box* above, MigrationContext& context) {
             if (IsInstance(node)) {
                 NoteInstance(node, context);

@@ -43,6 +43,9 @@ namespace BECore {
         /// Flat in a file, like UIBoxStyle: it reads and writes the attributes of the object the serializer is in
         template <>
         struct DataAccessor<UITextEffects> {
+            /// The attributes `UITextEffects::Serialize` writes
+            static constexpr StringView kFlatMembers[] = {"textOutline", "textShadow"};
+
             static void Save(ISerializer& s, const UITextEffects& value, StringView /*key*/) {
                 value.Serialize(s);
             }

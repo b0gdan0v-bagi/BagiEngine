@@ -8,7 +8,7 @@ namespace BECore {
     /**
      * @brief What a game asks of the device beyond the window: vibration and keeping the screen on. `CoreManager::GetDevice()`.
      *
-     * The backend is the platform's (`SDL3ApplicationFabric::Create` sets `SDLDeviceBackend`); without one nothing vibrates and the screen
+     * The backend is the platform's (`CreateSdlApplication` sets `SDLDeviceBackend`); without one nothing vibrates and the screen
      * follows the system. Main thread only.
      */
     class Device {

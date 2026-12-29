@@ -170,13 +170,19 @@ namespace BECore::Tests {
             return const_cast<ProfilerPanelView&>(_model->GetView());
         }
 
-        /// Gives the model a recorder of the test's own whose buffer for this thread has no room left
-        void UseFullRecorder() {
+        /// Gives the model a recorder of the test's own
+        void UseOwnRecorder() {
             _recorder = MakeUnique<ChromeTraceBackend>();
-            for (uint32_t i = 0; i < ChromeTraceBackend::kMaxEventsPerThread; ++i) {
+            _model->SetTraceRecorder(_recorder.get());
+        }
+
+        /// Makes that recorder drop an event of this thread. The session started after it, unknown to the panel, keeps the next write
+        /// small while the panel goes on counting from its own Record or Restart
+        void DropAnEvent() {
+            for (uint32_t i = 0; i <= ChromeTraceBackend::kMaxEventsPerThread; ++i) {
                 _recorder->FrameMark();
             }
-            _model->SetTraceRecorder(_recorder.get());
+            _recorder->MarkTraceStart();
         }
 
         FrameStatsCollector _stats;
@@ -471,37 +477,37 @@ namespace BECore::Tests {
 
     TEST_F(ProfilerPanelModelTest, WriteSaysThatASessionWithDroppedEventsIsIncomplete) {
         const TestTempFolder folder("profiler_panel_full");
-        UseFullRecorder();
+        UseOwnRecorder();
         const ProfilerStateGuard guard;
         View().tracePath = folder.PathOf("full.json");
         Run(EditorCommandIds::kProfilerTrace, "record");
-        _recorder->FrameMark();
+        DropAnEvent();
 
         Run(EditorCommandIds::kProfilerTrace, "write");
 
         EXPECT_NE(View().traceMessage.find("Written"), 0u) << View().traceMessage.c_str();
         EXPECT_NE(View().traceMessage.find("buffer is full"), String::npos) << View().traceMessage.c_str();
-        EXPECT_NE(View().traceMessage.find("Restart the editor"), String::npos) << View().traceMessage.c_str();
+        EXPECT_NE(View().traceMessage.find("Record or Restart starts an empty one"), String::npos) << View().traceMessage.c_str();
     }
 
     TEST_F(ProfilerPanelModelTest, DropsBeforeTheSessionStartedAreNotHeldAgainstItAlsoAfterRestart) {
         const TestTempFolder folder("profiler_panel_earlier_drops");
-        UseFullRecorder();
+        UseOwnRecorder();
         const ProfilerStateGuard guard;
         View().tracePath = folder.PathOf("trace.json");
         const String clean = Format("Written {}", View().tracePath);
 
-        _recorder->FrameMark();
+        DropAnEvent();
         Run(EditorCommandIds::kProfilerTrace, "record");
         Run(EditorCommandIds::kProfilerTrace, "write");
         EXPECT_EQ(View().traceMessage, clean);
 
-        _recorder->FrameMark();
+        DropAnEvent();
         Run(EditorCommandIds::kProfilerTrace, "restart");
         Run(EditorCommandIds::kProfilerTrace, "write");
         EXPECT_EQ(View().traceMessage, clean);
 
-        _recorder->FrameMark();
+        DropAnEvent();
         Run(EditorCommandIds::kProfilerTrace, "write");
         EXPECT_NE(View().traceMessage.find("buffer is full"), String::npos) << View().traceMessage.c_str();
     }

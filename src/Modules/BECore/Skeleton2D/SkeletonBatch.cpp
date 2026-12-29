@@ -8,20 +8,9 @@ namespace BECore {
     namespace {
 
         constexpr uint32_t kDefaultSkin = 0;
-        constexpr unsigned kMaxChannel = 255;
 
         /// Two triangles over the corners in the order of `ComputeAttachmentVertices`
         constexpr Array<int, 6> kRegionIndices = {0, 1, 2, 0, 2, 3};
-
-        /// @p a times @p b as a fraction of 255, rounded: 255 x 255 is 255, 255 x 128 is 128, 200 x 128 is 100
-        unsigned char MultiplyChannel(unsigned char a, unsigned char b) {
-            return static_cast<unsigned char>((static_cast<unsigned>(a) * b + kMaxChannel / 2) / kMaxChannel);
-        }
-
-        /// Straight alpha: the colours multiply and nothing else touches them (opacity is the renderer's)
-        Color MultiplyColors(Color slot, Color attachment) {
-            return Color{MultiplyChannel(slot.r, attachment.r), MultiplyChannel(slot.g, attachment.g), MultiplyChannel(slot.b, attachment.b), MultiplyChannel(slot.a, attachment.a)};
-        }
 
         uint32_t GetAttachmentIndexCount(const SkeletonAttachment& attachment) {
             return attachment.kind == SkeletonAttachmentKind::Region ? static_cast<uint32_t>(kRegionIndices.size()) : static_cast<uint32_t>(attachment.triangles.size());
@@ -137,7 +126,8 @@ namespace BECore {
         }
         SkeletonBatchRun& run = _runs.back();
 
-        const Color color = MultiplyColors(pose.SlotColors()[slot], attachment.color);
+        // Straight alpha: the colours multiply and nothing else touches them (opacity is the renderer's)
+        const Color color = Multiply(pose.SlotColors()[slot], attachment.color);
         const Vec2 uvSize = sprite.uvMax - sprite.uvMin;
         for (uint32_t vertex = 0; vertex < vertexCount; ++vertex) {
             const Vec2 uv = GetUv(attachment, vertex);

@@ -2,6 +2,7 @@
 #include <BECore/Resource/ResourceHandle.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/XmlResource.h>
+#include <BECore/Text/Font.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <TaskSystem/Task.h>
@@ -160,6 +161,30 @@ namespace BECore::Tests {
 
         const bool loaded = handle && handle->GetState() == ResourceState::Loaded;
         EXPECT_FALSE(loaded) << "A non-existent file must not load";
+    }
+
+    TEST_F(ResourceManagerTest, BothFormsGiveNothingForAPathNoLoaderTakes) {
+        auto& rm = CoreManager::GetResourceManager();
+        constexpr const char* kPath = "resource_test/a.nothing";
+
+        EXPECT_FALSE(rm.Load<XmlResource>(kPath));
+
+        auto taskHandle = CoreManager::GetTaskManager().Run(rm.LoadAsync<XmlResource>(kPath));
+        const auto result = taskHandle->GetResult();
+        ASSERT_TRUE(result.has_value());
+        EXPECT_FALSE(*result);
+    }
+
+    TEST_F(ResourceManagerTest, BothFormsGiveNothingForACachedResourceOfAnotherType) {
+        auto& rm = CoreManager::GetResourceManager();
+        ASSERT_TRUE(rm.Load<XmlResource>(kExistingConfig));
+
+        EXPECT_FALSE(rm.Load<Font>(kExistingConfig));
+
+        auto taskHandle = CoreManager::GetTaskManager().Run(rm.LoadAsync<Font>(kExistingConfig));
+        const auto result = taskHandle->GetResult();
+        ASSERT_TRUE(result.has_value());
+        EXPECT_FALSE(*result);
     }
 
     TEST_F(ResourceManagerTest, ResourceMemoryUsage) {

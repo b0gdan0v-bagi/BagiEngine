@@ -1,36 +1,26 @@
 #include "HeightMapLoader.h"
 
-#include <BECore/File/File.h>
-#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Resource/ContentRead.h>
 #include <BECore/Terrain/HeightMapResource.h>
 #include <Generated/HeightMapLoader.gen.hpp>
-#include <TaskSystem/Awaitables.h>
 
 namespace BECore {
+
+    HeightMapLoader::HeightMapLoader() : BackgroundResourceLoader(BE_TASK_LABEL("Load height map")) {}
 
     bool HeightMapLoader::CanLoad(StringView extension) const {
         return extension == kHeightMapFileSuffix;
     }
 
-    Task<IntrusivePtr<IResource>> HeightMapLoader::LoadAsync(PoolString path) {
-        co_await SwitchToBackground(TaskPriority::Normal, BE_TASK_LABEL("Load height map"));
-        co_return LoadInternal(path);
-    }
-
-    IntrusivePtr<IResource> HeightMapLoader::LoadSync(PoolString path) {
-        return LoadInternal(path);
-    }
-
-    IntrusivePtr<HeightMapResource> HeightMapLoader::LoadInternal(PoolString path) {
-        const auto realPath = CoreManager::GetFileSystem().ResolveContentPath(path.ToStringView());
-        if (realPath.Empty()) {
-            LOG_ERROR("HeightMapLoader: cannot open '{}'", path.ToStringView());
-            return HeightMapResource::CreateFailed(path);
-        }
-        auto bytes = ReadFileBytes(realPath, kMaxHeightMapBytes);
+    IntrusivePtr<IResource> HeightMapLoader::Load(PoolString path) {
+        auto bytes = ReadContentBytes(CoreManager::GetFileSystem(), path.ToStringView(), kMaxHeightMapBytes);
         if (!bytes) {
-            LOG_ERROR("HeightMapLoader: cannot read '{}': {}", path.ToStringView(), bytes.error());
+            if (bytes.error().failure == ContentReadFailure::NotAFile) {
+                LOG_ERROR("HeightMapLoader: cannot open '{}'", path.ToStringView());
+            } else {
+                LOG_ERROR("HeightMapLoader: cannot read '{}': {}", path.ToStringView(), bytes.error().reason);
+            }
             return HeightMapResource::CreateFailed(path);
         }
         return HeightMapResource::Create(path, std::move(*bytes));

@@ -34,15 +34,6 @@ namespace BECore {
             return {FiniteOrZero(area.x), FiniteOrZero(area.y), FiniteOrZero(area.w), FiniteOrZero(area.h)};
         }
 
-        unsigned char MultiplyChannel(unsigned char a, unsigned char b) {
-            constexpr int kMax = 255;
-            return static_cast<unsigned char>((a * b + kMax / 2) / kMax);
-        }
-
-        Color Multiply(Color a, Color b) {
-            return {MultiplyChannel(a.r, b.r), MultiplyChannel(a.g, b.g), MultiplyChannel(a.b, b.b), MultiplyChannel(a.a, b.a)};
-        }
-
         Vec2 PositionAt(const Particle& particle, double time, float gravityX, float gravityY) {
             const float age = static_cast<float>(time - particle.spawnTime);
             const float halfAgeSquared = kHalf * age * age;

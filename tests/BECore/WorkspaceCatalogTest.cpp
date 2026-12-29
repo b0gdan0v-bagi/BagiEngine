@@ -299,4 +299,12 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(WorkspaceCatalogTest, TheWindowNameOfAnIdNoPanelHasIsAnEmptyText) {
+        const StringView name = WorkspaceWindowName("NoSuchPanel"_intern);
+
+        EXPECT_TRUE(name.empty());
+        ASSERT_NE(name.data(), nullptr);
+        EXPECT_EQ(name.data()[0], '\0');
+    }
+
 }  // namespace BECore::Tests

@@ -8,8 +8,11 @@
 #include <BECore/Reflection/SchemaHash.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/NodeFileImages.h>
+#include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneConfigWriter.h>
+#include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeInstance.h>
+#include <EASTL/algorithm.h>
 
 namespace BECore {
 
@@ -66,6 +69,11 @@ namespace BECore {
             if (findings != nullptr) {
                 findings->errors = deserializer.GetErrors();
                 findings->warnings = deserializer.GetWarnings();
+            }
+        }
+        for (const IntrusivePtr<Scene>& scene : manager->GetScenes()) {
+            if (eastl::find(expansion.cutScenes.begin(), expansion.cutScenes.end(), scene->GetName().ToStringView()) != expansion.cutScenes.end()) {
+                scene->SetCutByLimit(true);
             }
         }
         return manager;

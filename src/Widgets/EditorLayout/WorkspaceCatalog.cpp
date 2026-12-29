@@ -116,6 +116,15 @@ namespace BECore {
         return {panels.data(), panels.size()};
     }
 
+    StringView WorkspaceWindowName(PoolString panelId) {
+        for (const WorkspacePanel& panel : GetWorkspacePanels()) {
+            if (panel.id == panelId) {
+                return panel.window;
+            }
+        }
+        return "";
+    }
+
     const ReadyWorkspace& GetReadyWorkspace(EditorWorkspace workspace) {
         using namespace EditorPanelIds;
         using Slot = WorkspaceSlot;

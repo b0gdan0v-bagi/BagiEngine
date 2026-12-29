@@ -6,11 +6,6 @@ namespace BECore {
 
     namespace {
 
-        template <typename TContainer>
-        uint64_t HeapBytes(const TContainer& values) {
-            return values.capacity() * sizeof(typename TContainer::value_type);
-        }
-
         uint64_t HeapBytesOf(const ModelData& data) {
             uint64_t bytes = HeapBytes(data.meshes) + HeapBytes(data.materials) + HeapBytes(data.images) + HeapBytes(data.nodes) + HeapBytes(data.skins) + HeapBytes(data.clips) +
                              HeapBytes(data.lods) + HeapBytes(data.warnings);
@@ -45,26 +40,14 @@ namespace BECore {
 
     IntrusivePtr<ModelResource> ModelResource::Create(PoolString path, ModelData data) {
         auto model = New<ModelResource>();
-        model->_path = path;
         model->_data = std::move(data);
         model->_meshBounds = ComputeMeshBounds(model->_data);
-        model->_state = ResourceState::Loaded;
+        model->MarkLoaded(path);
         return model;
     }
 
     IntrusivePtr<ModelResource> ModelResource::CreateFailed(PoolString path) {
-        auto model = New<ModelResource>();
-        model->_path = path;
-        model->_state = ResourceState::Failed;
-        return model;
-    }
-
-    ResourceState ModelResource::GetState() const {
-        return _state;
-    }
-
-    PoolString ModelResource::GetPath() const {
-        return _path;
+        return MakeFailed<ModelResource>(path);
     }
 
     uint64_t ModelResource::GetMemoryUsage() const {

@@ -19,6 +19,11 @@ namespace BECore {
 
     namespace {
 
+        using EditorJson::ReadBool;
+        using EditorJson::ReadClampedInt;
+        using EditorJson::SetValue;
+        using EditorJson::WarnWrongType;
+
         constexpr int kFileVersion = 1;
         constexpr const char* kEditorOrganization = "BagiEngine";
         constexpr const char* kEditorApplication = "Editor";
@@ -59,10 +64,6 @@ namespace BECore {
         // The one member of the "viewportPreview" object that is not in VisitPreviewMembers: the file names the device, the settings hold its index
         constexpr StringView kPreviewDeviceKey = "device";
 
-        void WarnWrongType(StringView file, StringView key, StringView expected) {
-            LOG_WARNING("Editor settings: '{}' in {} is not {}; using the default", key, file, expected);
-        }
-
         // The index of the device called @p name in the table of this build, -1 when there is none
         int32_t FindDeviceByName(StringView name) {
             const auto devices = UIPreview::GetDevices();
@@ -72,30 +73,6 @@ namespace BECore {
                 }
             }
             return -1;
-        }
-
-        // A bool member of @p object: left in @p value when absent, a warning and left when of another type
-        void ReadBool(JsonView object, StringView key, bool& value) {
-            if (!FindParam(object, key)) {
-                return;
-            }
-            if (const Optional<bool> read = GetParamBool(object, key)) {
-                value = *read;
-            } else {
-                WarnWrongType(kPreferencesFileName, key, "true or false");
-            }
-        }
-
-        // A side of the custom size: clamped into its range like the grid step
-        void ReadSide(JsonView object, StringView key, uint32_t& value) {
-            if (!FindParam(object, key)) {
-                return;
-            }
-            if (const Optional<int64_t> read = GetParamInt(object, key)) {
-                value = static_cast<uint32_t>(std::clamp<int64_t>(*read, kMinPreviewSide, kMaxPreviewSide));
-            } else {
-                WarnWrongType(kPreferencesFileName, key, "an integer");
-            }
         }
 
         // An enum member of @p object by name
@@ -140,9 +117,9 @@ namespace BECore {
                 using TValue = std::remove_reference_t<decltype(value)>;
                 extra.Erase(key);
                 if constexpr (std::is_same_v<TValue, bool>) {
-                    ReadBool(object, key, value);
+                    ReadBool(object, kPreferencesFileName, key, value);
                 } else if constexpr (std::is_same_v<TValue, uint32_t>) {
-                    ReadSide(object, key, value);
+                    ReadClampedInt(object, kPreferencesFileName, key, kMinPreviewSide, kMaxPreviewSide, value);
                 } else {
                     ReadEnum(object, key, value);
                 }
@@ -258,11 +235,6 @@ namespace BECore {
                 item.ReadText(text);
                 value.push_back(std::move(text));
             }
-        }
-
-        template <typename T>
-        void SetValue(JsonMemberMap& map, StringView key, T value) {
-            map.SetWith(key, [&](JsonWriter& writer) { writer.Value(value); });
         }
 
         void SetStrings(JsonMemberMap& map, StringView key, const Vector<String>& strings) {
@@ -465,14 +437,8 @@ namespace BECore {
                 WarnWrongType(kPreferencesFileName, kFontScaleKey, "a number");
             }
         }
-        ReadBool(content, kViewportGridKey, preferences.viewportGrid);
-        if (FindParam(content, kViewportGridStepKey)) {
-            if (const Optional<int64_t> step = GetParamInt(content, kViewportGridStepKey)) {
-                preferences.viewportGridStep = static_cast<int32_t>(std::clamp<int64_t>(*step, kMinViewportGridStep, kMaxViewportGridStep));
-            } else {
-                WarnWrongType(kPreferencesFileName, kViewportGridStepKey, "an integer");
-            }
-        }
+        ReadBool(content, kPreferencesFileName, kViewportGridKey, preferences.viewportGrid);
+        ReadClampedInt(content, kPreferencesFileName, kViewportGridStepKey, kMinViewportGridStep, kMaxViewportGridStep, preferences.viewportGridStep);
         if (const Optional<JsonView> preview = FindParam(content, kViewportPreviewKey)) {
             if (preview->IsObject()) {
                 ReadViewportPreview(*preview, preferences.viewportPreview, _extraViewportPreview);
@@ -485,8 +451,8 @@ namespace BECore {
         ReadString(content, kExternalEditorKey, preferences.externalEditor);
         ReadStringArray(content, kConsoleHistoryKey, preferences.consoleHistory);
         ReadStringArray(content, kRecentFilesKey, preferences.recentFiles);
-        ReadBool(content, kAutostartMcpKey, preferences.autostartMcp);
-        ReadBool(content, kKeepAgentChangesKey, preferences.keepAgentChanges);
+        ReadBool(content, kPreferencesFileName, kAutostartMcpKey, preferences.autostartMcp);
+        ReadBool(content, kPreferencesFileName, kKeepAgentChangesKey, preferences.keepAgentChanges);
         _preferences = ClampPreferences(preferences);
         return state;
     }

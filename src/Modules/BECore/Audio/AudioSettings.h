@@ -23,7 +23,7 @@ namespace BECore {
     /**
      * @brief The root of config/AudioConfig.xml: the defaults of the sound, which a game's file replaces whole.
      *
-     * `backend` names the IAudioBackend the application fabric makes (empty: the platform's); `voices` how many sound effects play at once; then the
+     * `backend` names the IAudioBackend CreateSdlApplication makes (empty: the platform's); `voices` how many sound effects play at once; then the
      * master and the buses as child elements `<master volume muted/>`, `<sfx/>`, `<music/>`, `<ui/>`. The player's own choice is kept apart
      * (AudioPreferences, in a save slot), so this file stays the default.
      */

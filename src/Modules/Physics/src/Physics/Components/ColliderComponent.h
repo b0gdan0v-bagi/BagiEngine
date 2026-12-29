@@ -47,7 +47,7 @@ namespace BECore {
         bool WantsInspectorWrites() const override {
             return true;
         }
-        /// In a 3D scene: a body there is a place in the world, so an origin shift moves its node whatever box is on it
+        /// In a 3D scene an origin shift moves a body's node whatever box is on it
         bool IsSpatial() const override;
         bool HasOnDraw() const override {
             return false;

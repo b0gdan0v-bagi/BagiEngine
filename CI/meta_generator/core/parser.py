@@ -22,7 +22,7 @@ from .models import (
 _RE_RAW_STRING_OPEN = re.compile(r'"([^()\\\s"]{0,16})\(')
 _RE_NAMESPACE = re.compile(r'\bnamespace\s+([\w:]+)\s*\{')
 _RE_CLASS_DEF = re.compile(
-    r'(?<!friend\s)(?:struct|class)\s+(\w+)\s*(?::([^{;]*))?(\{)',
+    r'(?<!friend\s)(?:struct|class)\s+(?:\[\[[^\]]*\]\]\s*)*(\w+)\s*(?::([^{;]*))?(\{)',
     re.DOTALL,
 )
 _RE_BE_MACRO = re.compile(r'\bBE_(CLASS|EVENT)\s*\(\s*(\w+)\s*(?:,\s*([^)]+?)\s*)?\)')

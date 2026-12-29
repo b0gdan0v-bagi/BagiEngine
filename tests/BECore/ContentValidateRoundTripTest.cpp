@@ -169,7 +169,7 @@ namespace BECore::Tests {
         EXPECT_NE(log.Find(LogLevel::Error, {"Content check: scene 'Main'", "ContentValidateNoSuchNode"}), nullptr);
     }
 
-    TEST_F(ContentValidateRoundTripTest, ACanvasNestedDeeperThanASnapshotCanBeWrittenIsNotCompared) {
+    TEST_F(ContentValidateRoundTripTest, ACanvasNestedDeeperThanAFileCanBeIsAnErrorOfTheSavedForm) {
         ASSERT_NO_FATAL_FAILURE(
             Start(R"(<node name="Hud"><components><component type="UICanvasComponent"><elements><element type="UIElement" name="Top"/></elements></component></components></node>)"));
         const IntrusivePtr<UICanvasComponent> canvas = Require(FindNodeBelow(_active->GetRootNode(), "Hud")).GetComponent<UICanvasComponent>();
@@ -182,8 +182,8 @@ namespace BECore::Tests {
 
         const ContentValidateAnswer answer = Validate();
 
-        EXPECT_NE(eastl::find(answer.findings.begin(), answer.findings.end(), StringView("Warning Unchecked Hud||"),
-                              [](const ContentFinding& finding, StringView brief) { return StringView(Brief(finding)) == brief; }),
+        EXPECT_NE(eastl::find_if(answer.findings.begin(), answer.findings.end(),
+                                 [](const ContentFinding& finding) { return finding.severity == ContentSeverity::Error && finding.message.find("nested deeper than") != String::npos; }),
                   answer.findings.end());
     }
 

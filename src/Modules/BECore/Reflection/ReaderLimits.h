@@ -22,7 +22,8 @@ namespace BECore::ReaderLimits {
     /// Elements of one array, in either format: a reflected list is sized by this count before its elements are read
     inline constexpr size_t kMaxArrayElements = 65536;
 
-    /// Entries on the stack of open XML objects, arrays and array elements (a recursive type such as a UI tree recurses once per two entries)
+    /// Entries on the stack of open XML objects, arrays and array elements (a recursive type such as a UI tree recurses once per two entries).
+    /// Also the element depth an XML document may have, the document element being 1 (XmlDocument and the node file readers)
     inline constexpr size_t kMaxXmlNesting = 256;
 
     /// A JSON text, in bytes; the tokenizer keeps offsets as `uint32_t`

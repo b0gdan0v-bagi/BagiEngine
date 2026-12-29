@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from export_support import TARGET, FakeGame, tree, write
+from export_support import TARGET, FakeGame, keep_changelog, tree, write
 
 import package_desktop
 from package_desktop import PackageError
@@ -64,6 +64,15 @@ def test_the_package_holds_the_program_its_libraries_and_the_content(tmp_path):
     if os.name != "nt":
         assert os.access(out / TARGET, os.X_OK)
     assert sorted(path.name for path in out.parent.iterdir()) == ["Game-debug"]
+
+
+def test_the_package_of_an_app_with_a_changelog_carries_it(tmp_path):
+    game = FakeGame(tmp_path)
+    keep_changelog(game.app_root)
+
+    out = make(game, tmp_path / "out")
+
+    assert {name for name in files_of(out / "content") if "change" in name.lower()} == {"app/CHANGELOG.md", "app/changelog/version.txt"}
 
 
 def test_only_a_release_package_asks_for_the_user_folder_of_its_program(tmp_path):

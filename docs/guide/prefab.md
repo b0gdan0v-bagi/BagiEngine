@@ -259,7 +259,7 @@ Two things cannot be applied yet, and the toast says so: what lies below an inst
 
 ### Take an apply back
 
-An apply is not a step of the scene, so `Ctrl+Z` does not take it back. The section has `Undo last apply` for it, beside `Apply all`, also when the node has no overrides left. Rest the pointer on it to see the file and the count it will take back. Press it: the node file is what it was before, the instances follow it again, and the badge you applied from has its override back, with the value you gave it, so you can apply it again or revert it. The editor keeps the last eight applies, and each press takes back the latest one. If someone changed the node file since (a save of its window, an undo in it, an edit on disk), the undo refuses with a toast and changes nothing; take the file back by hand then.
+An apply is not a step of the scene, so `Ctrl+Z` does not take it back. The section has `Undo last apply` for it, beside `Apply all`, also when the node has no overrides left. Rest the pointer on it to see the file and the count it will take back. Press it: the node file is what it was before, the instances follow it again, and the badge you applied from has its override back, with the value you gave it, so you can apply it again or revert it. What you did to that badge since the apply stays: it then keeps everything it has, the applied values among it, as overrides of the old file. If you deleted it, bring it back with `Ctrl+Z` first; until then the button refuses. The editor keeps the last eight applies, and each press takes back the latest one. If someone changed the node file since (a save of its window, an undo in it, an edit on disk), the undo refuses with a toast and changes nothing; take the file back by hand then.
 
 ## Change the node file while the editor is open
 
@@ -465,6 +465,7 @@ The block below is again from a run through the control API: the font size of `P
 
 - The change inside the nested badge is a patch of the pair, through `children[Upper]`. `Pair.xml` is not written.
 - `BadgeThree` is still a `<node ref>`, now inside a `patch-add`. A move keeps the numbers of a node, so its `x` and `y` count from the pair's corner now.
+- A field that names a node still names it after a move: the hierarchy, `scene_move_node`, `scene_put` and a layout import write a new text in the same step, or refuse the move and name the node that holds the field.
 
 Now take the scene as it was before that save, move `Lower` above `Upper` inside `PairOne` (`scene_move_node` with `index` 0) and save. No override can say that order, so the pair is written out in full, and the log says so:
 
@@ -480,6 +481,8 @@ Now take the scene as it was before that save, move `Lower` above `Upper` inside
 You do not have to write the file first. Build the node in the scene, then right-click it in the hierarchy and choose **New Node File...**. A window asks for the name of the file; it starts with `nodes/` and the node's name, and you can change it. The name has letters, digits, `_` and `-`, with `/` between folders. **OK** stays off, with the reason under the field, when the name is taken or the node cannot become a file.
 
 On **OK** the editor writes `config/nodes/<name>.xml` at once, into your content overlay or project folder when one is set, else into the top layer of `config`, with the node and everything below it, and puts an instance of that file where the node was. The instance is selected, and from then on it is an ordinary instance: change the file and it follows, change it in the scene and the change is an override.
+
+References follow the node. A field elsewhere in the scene that names the node or a node below it, such as the focus of a camera, is written anew to name the new instance, which gets an `instanceId` for that: `door` becomes `1a2b3c4d`, and `handle` becomes `1a2b3c4d/handle`. **Undo** takes these back with the rest. When such a field cannot be written (its node is locked or was made at run time, or the text comes from another node file), nothing is replaced and no file is written, and the message names the node that holds the field.
 
 The replacement is one step of the undo history. **Undo** gives you the original node back, with its children. The file stays on disk: the history holds changes to the scene, not files, and another scene may already use the file. Delete it yourself if you do not want it.
 

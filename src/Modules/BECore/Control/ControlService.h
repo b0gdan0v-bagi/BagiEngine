@@ -210,7 +210,7 @@ namespace BECore {
         void ReportTouch(ControlClient* client, uint64_t nodeId, StringView component = {}, StringView field = {}, uint32_t index = 0);
 
         /// Records that the call running now changed the content file at the virtual path @p path, into FileTouches() under the call's client; report only
-        /// a change that was done, as `PastUndo` for a file made or deleted. Nothing is recorded outside a call, for a call with no client and for an
+        /// a change that was done, as `PastUndo` for a file made, rewritten or deleted. Nothing is recorded outside a call, for a call with no client and for an
         /// empty path. Main thread
         void ReportFileTouch(StringView path, ControlFileChange change = ControlFileChange::Edited);
 

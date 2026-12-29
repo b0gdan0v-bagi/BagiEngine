@@ -154,7 +154,8 @@ namespace BECore {
             if (!sceneEl) {
                 ContentFinding finding;
                 finding.kind = ContentFindingKind::RoundTrip;
-                finding.message = "the text a save writes does not load as a file that holds the scene";
+                finding.message = saved.GetRefusal().empty() ? String("the text a save writes does not load as a file that holds the scene")
+                                                             : Format("the text a save writes would not load: {}", saved.GetRefusal());
                 findings.Add(eastl::move(finding));
                 return;
             }

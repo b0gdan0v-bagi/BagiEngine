@@ -1,4 +1,5 @@
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/XmlDepth.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneNodeInstance.h>
@@ -55,6 +56,11 @@ namespace BECore::Fuzz {
                     error = "not a node file";
                     return false;
                 }
+                // As the readers of the engine refuse it, before anything edits the document
+                if (FindTooDeepElement(out)) {
+                    error = Format("{}nested too deep", kNodeFileLimitError);
+                    return false;
+                }
                 RemoveSourceMarks(out.document_element());
                 return true;
             }
@@ -102,7 +108,7 @@ namespace BECore::Fuzz {
         /// The content of the node file of the input expanded as its document and the cook do, the file itself in the chain
         void CheckNodeFileContent(InputFiles& files) {
             pugi::xml_document file;
-            if (!file.load_buffer(files.node.data(), files.node.size()) || !IsNodeFile(file)) {
+            if (!file.load_buffer(files.node.data(), files.node.size()) || !IsNodeFile(file) || FindTooDeepElement(file)) {
                 return;
             }
             const StringView chain[] = {kNodeRef};
@@ -130,7 +136,7 @@ namespace BECore::Fuzz {
         }
 
         pugi::xml_document sceneDocument;
-        if (!sceneDocument.load_buffer(sceneText.data(), sceneText.size()) || !sceneDocument.document_element()) {
+        if (!sceneDocument.load_buffer(sceneText.data(), sceneText.size()) || !sceneDocument.document_element() || FindTooDeepElement(sceneDocument)) {
             return;
         }
 
@@ -141,7 +147,9 @@ namespace BECore::Fuzz {
         const size_t references = CountNodes(expanded.document_element()).references;
         const NodeExpansion expansion = ExpandNodeReferences(expanded.document_element(), files, true);
         const NodeCounts counts = CountNodes(expanded.document_element());
-        FUZZ_CHECK(expansion.expanded + expansion.errors.size() >= references);
+        // A cut takes references out with one error for all of them
+        FUZZ_CHECK(expansion.cutByLimit || expansion.expanded + expansion.errors.size() >= references);
+        FUZZ_CHECK(!FindTooDeepElement(expanded));
         FUZZ_CHECK(counts.references == 0);
         FUZZ_CHECK(counts.instances <= sceneText.size() + kMaxNestedNodeReferences);
         FUZZ_CHECK(files.nodeReads <= 1 && files.innerReads <= 1);

@@ -113,6 +113,9 @@ namespace BECore {
     /// Every engine panel a ready layout controls
     [[nodiscard]] Span<const WorkspacePanel> GetWorkspacePanels();
 
+    /// The window name of an engine panel, always a zero-terminated text for ImGui: `""`, never a null view, for an id no panel has
+    [[nodiscard]] StringView WorkspaceWindowName(PoolString panelId);
+
     [[nodiscard]] const ReadyWorkspace& GetReadyWorkspace(EditorWorkspace workspace);
 
     /// The panels the ready definition of an engine workspace opens and closes, every engine panel listed

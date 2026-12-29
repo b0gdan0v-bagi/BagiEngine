@@ -1,22 +1,20 @@
 #include "SDLWebDownload.h"
 
+#include <CoreSDL/VisibleAscii.h>
+
 #ifdef __EMSCRIPTEN__
+#include <BECore/Threading/BrowserMainThread.h>
 #include <emscripten/em_asm.h>
-#include <emscripten/threading.h>
 #endif
 
 namespace BECore {
 
     namespace {
 
-        constexpr unsigned char kFirstPrintable = 0x21;
-        constexpr unsigned char kLastPrintable = 0x7e;
-
         // A space is allowed in a mime type parameter ("text/plain; charset=utf-8")
         bool IsMimeTypeValid(StringView mimeType) {
             for (const char c : mimeType) {
-                const auto byte = static_cast<unsigned char>(c);
-                if (byte < ' ' || byte > kLastPrintable) {
+                if (c != ' ' && !IsVisibleAscii(c)) {
                     return false;
                 }
             }
@@ -30,8 +28,7 @@ namespace BECore {
             return false;
         }
         for (const char c : name) {
-            const auto byte = static_cast<unsigned char>(c);
-            if (byte < kFirstPrintable || byte > kLastPrintable || c == '/' || c == '\\') {
+            if (!IsVisibleAscii(c) || c == '/' || c == '\\') {
                 return false;
             }
         }
@@ -40,11 +37,6 @@ namespace BECore {
 
 #ifdef __EMSCRIPTEN__
     namespace {
-
-        // The page's document lives on the main thread (a Worker has no window)
-        void CheckOwner() {
-            ASSERT(emscripten_is_main_browser_thread(), "WebDownload is used off the main thread");
-        }
 
         // The JavaScript of EM_ASM is stringized as it stands, so clang-format must not touch it
         // clang-format off
@@ -80,7 +72,7 @@ namespace BECore {
             return std::unexpected(String("bad mime type"));
         }
 #ifdef __EMSCRIPTEN__
-        CheckOwner();
+        AssertBrowserMainThread("WebDownload");
         constexpr StringView kDefaultMimeType = "application/octet-stream";
         const StringView type = mimeType.empty() ? kDefaultMimeType : mimeType;
         // The sizes reach the page as int

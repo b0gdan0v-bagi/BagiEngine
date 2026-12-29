@@ -21,8 +21,9 @@
 #
 # Sets BE_SANITIZED (ON when any sanitizer is on) for the code after it. Asserts and expects are the preset's business: macos-fuzz,
 # macos-asan and macos-tsan keep them ON, because an assertion that an input can reach is a finding, and macos-fuzz-shipped turns them OFF, the flags
-# of a shipped build. cmake/sanitizers/ignorelist.txt (compile time) and cmake/sanitizers/tsan.supp (run time, the ThreadSanitizer test
-# presets) hold what vendored code cannot pass; tests/Fuzz/CLAUDE.md says how the fuzz targets and the corpus are made.
+# of a shipped build. cmake/sanitizers/ignorelist.txt (compile time), cmake/sanitizers/asan.supp (run time, the macos-asan test presets)
+# and cmake/sanitizers/tsan.supp (run time, the ThreadSanitizer test presets) hold what vendored code and system libraries cannot pass;
+# tests/Fuzz/CLAUDE.md says how the fuzz targets and the corpus are made.
 include_guard(GLOBAL)
 
 set(ENGINE_SANITIZE "" CACHE STRING "Sanitizers on every target, a ';' list of: address, undefined, thread (the presets macos-asan, macos-fuzz, macos-tsan)")
@@ -73,7 +74,7 @@ if(BE_SANITIZERS)
         list(APPEND BE_SANITIZER_FLAGS -fsanitize=thread)
     endif()
     add_compile_options(${BE_SANITIZER_FLAGS})
-    # The checks a vendored file cannot pass (cmake/sanitizers/ignorelist.txt); the runtime suppressions do not reach -fno-sanitize-recover.
+    # The checks a vendored file cannot pass (cmake/sanitizers/ignorelist.txt); UBSan's runtime suppressions do not reach -fno-sanitize-recover.
     # Clang only: GCC has no -fsanitize-ignorelist, so a GCC build gets no ignore list
     if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         add_compile_options(-fsanitize-ignorelist=${CMAKE_CURRENT_LIST_DIR}/sanitizers/ignorelist.txt)

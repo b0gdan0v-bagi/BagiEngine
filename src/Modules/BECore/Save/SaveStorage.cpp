@@ -1,8 +1,8 @@
 #include "SaveStorage.h"
 
 #ifdef __EMSCRIPTEN__
+#include <BECore/Threading/BrowserMainThread.h>
 #include <emscripten/em_asm.h>
-#include <emscripten/threading.h>
 #endif
 
 namespace BECore {
@@ -15,9 +15,8 @@ namespace BECore {
         }
 
 #ifdef __EMSCRIPTEN__
-        // The page's script and its mount live on the main thread (a Worker has no window)
         void CheckOwner() {
-            ASSERT(emscripten_is_main_browser_thread(), "The save storage is used off the main thread");
+            AssertBrowserMainThread("The save storage");
         }
 
         // The JavaScript of EM_ASM is stringized as it stands, so clang-format must not touch it (it splits === into == =)

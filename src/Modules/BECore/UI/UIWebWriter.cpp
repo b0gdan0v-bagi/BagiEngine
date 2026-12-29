@@ -46,8 +46,8 @@ namespace BECore {
                                              "fontFamily", "fontWeight", "textColor",   "placeholderColor", "selectionColor", "caretColor", "focusColor"};
 
         // The fields of the `UIChartComponent` of a chart, in the order they are written, and the `data-*` attributes of the element that give them
-        constexpr StringView kChartKeys[] = {"xMin",   "xMax",      "yMin",    "yMax", "grid",    "axisColor", "gridColor", "xTitle",   "yTitle",
-                                             "legend", "textColor", "readout", "zoom", "heatmap", "lowColor",  "highColor", "valueMin", "valueMax"};
+        constexpr StringView kChartKeys[] = {"xMin",   "xMax",      "yMin",    "yMax", "axes",    "grid",     "axisColor", "gridColor", "xTitle",  "yTitle",
+                                             "legend", "textColor", "readout", "zoom", "heatmap", "lowColor", "highColor", "valueMin",  "valueMax"};
 
         /// A key that goes into a component of its own, so no writer puts it on the element
         bool IsComponentKey(StringView key) {

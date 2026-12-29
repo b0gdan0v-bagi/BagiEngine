@@ -89,6 +89,8 @@ namespace BECore {
         /// A new document of @p document's kind called @p name. A success can also mean that it waits for an answer
         AppDocumentResult RequestNew(IAppDocument& document, StringView name);
         AppDocumentResult RequestOpen(IAppDocument& document, StringView name);
+        /// @p id is `kind/name`
+        AppDocumentResult RequestOpen(StringView id);
         AppDocumentResult RequestClose();
 
         [[nodiscard]] bool HasQuestion() const {
@@ -118,6 +120,9 @@ namespace BECore {
         void DismissSaveRefusal() {
             _saveRefusedByDisk = false;
         }
+
+        /// True for the first call of the run only: the editor opens a document by itself once, not again after a mode switch
+        [[nodiscard]] bool TakeStart();
 
         /// Undoes or redoes one step of the open document; `NothingToDo` unless it is the undo target and takes steps
         EditResult Step(bool redo);
@@ -155,6 +160,7 @@ namespace BECore {
         Vector<NotedFile> _noted;
         bool _saveRefusedByDisk = false;
         bool _discovered = false;
+        bool _startTaken = false;
         EditorDocumentsHandle _rows;  // last: its source reads the members above
     };
 

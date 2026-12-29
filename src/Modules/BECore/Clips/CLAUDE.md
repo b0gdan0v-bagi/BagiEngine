@@ -101,11 +101,11 @@ A `Sound` sub-track plays the file `target` on the `Sfx` bus from a callback at 
 
 ## Mixing
 
-`ClipMixer::Play` plays a clip as a **layer**: the same `Timeline` as `PlayClip`'s, but its setters hand the sample to a **channel** (one field of one component object) that writes the blend. The API contracts are in `ClipMixer.h`.
+`ClipMixer::Play` plays a clip as a **layer**: the same `Timeline` as `PlayClip`'s, but its setters hand the sample to a **channel** (one field of one component object) that writes the blend (two layers whose paths reach one field share its channel). The API contracts are in `ClipMixer.h`.
 
-- **The blend:** a layer counts on a channel once it has handed a sample and while its weight is above 0; one whose clip ended keeps counting with its last sample until removed. None counts: the field keeps its value. One: its sample exactly. Several: `float`, `Vec2`, `Color` and each angle of a `Rotation` take the mean weighted and normalized by the weights, `bool` the value of the heaviest, a tie to the layer started later.
+- **The blend:** a layer counts on a channel once it has handed a sample and while its weight is above 0; one whose clip ended keeps counting with its last sample until removed. None counts: the field keeps its value. One: its sample exactly. Several: `float`, `Vec2`, `Color` and each angle of a `Rotation` take the mean weighted and normalized by the weights, `bool` the value of the heaviest, a tie to the layer started later. A `Color` is rounded to the nearest and clamped to 0..255. A channel is recomputed after every sample and every change of a weight or removal, so whichever tween runs last leaves the right field; a field two layers write is written twice in a frame, and `OnPropertyWritten` hears both (each write is that of "A write" above).
 - **Weights** are 0..1, anything else is refused. `Fade` is a tween of the weight in game time, not scaled by the clip's `SetSpeed`; `CrossFade` brings one layer to 1 and removes the others (start the incoming layer at 0).
-- **Lifetime:** a component that owns the mixer and is the target of a clip is a cycle `owner -> mixer -> channel -> owner`, broken by `Clear()` in `OnDetached`, which never resets the pointer. `OnPropertyWritten` and `onCancel` may call back into the same mixer.
+- **Lifetime:** a component that owns the mixer and is the target of a clip is a cycle `owner -> mixer -> channel -> owner`, broken by `Clear()` in `OnDetached`, which never resets the pointer; `Remove` drops a layer's slots from the channels, so it leaves nothing behind. `OnPropertyWritten` and `onCancel` may call back into the same mixer.
 
 ## The component
 

@@ -12,7 +12,7 @@
 namespace BECore {
 
     // The number of characters of `v` in decimal, the minus sign of a negative one included
-    [[nodiscard]] constexpr size_t CountDigits(int v) {
+    [[deprecated("use Format(...).size()")]] [[nodiscard]] constexpr size_t CountDigits(int v) {
         size_t count = (v < 0) ? 1 : 0;
         unsigned int n = (v < 0) ? static_cast<unsigned int>(-static_cast<long long>(v)) : static_cast<unsigned int>(v);
 

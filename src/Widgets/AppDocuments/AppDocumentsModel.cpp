@@ -106,14 +106,7 @@ namespace BECore {
     }
 
     void AppDocumentsModel::RequestOpen(StringView argument) {
-        const size_t slash = argument.find('/');
-        AppDocuments& documents = AppDocuments::GetInstance();
-        IAppDocument* const document = slash != StringView::npos ? documents.Find(argument.substr(0, slash)) : nullptr;
-        if (document == nullptr) {
-            Report(std::unexpected(Format("'{}' names no document: kind/name.", argument)));
-            return;
-        }
-        FinishRequest(documents.RequestOpen(*document, argument.substr(slash + 1)));
+        FinishRequest(AppDocuments::GetInstance().RequestOpen(argument));
     }
 
     void AppDocumentsModel::FinishRequest(const AppDocumentResult& result) {

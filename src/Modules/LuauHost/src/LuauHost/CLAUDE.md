@@ -130,7 +130,7 @@ local c = self:clone("Board/Template", door)   -- a copy of a node of the scene 
 - **The ids of a clone** of a source that has any are new texts for the pool, as are its references to them, so they are charged to the same budget: `limit_exceeded` past it, and no node. They are numbered from the id without its `-<n>` (`CopiedIdBase::Unnumbered`), so a clone of a clone takes the freed numbers again.
 - **Bounded** by `LuauLimits` for the scripts of one scene: the spawned nodes that are in it, each node of a subtree counted, and the calls of one frame (`limit_exceeded`). A node stops counting when anyone takes it out. A state dump keeps the mark (`SceneNode::IsSpawned()`), so the nodes a load inserts count too.
 - **A node file is read once** per scene (`ScriptSpawner`), and again after a `ConfigChangedEvent` or a `ScenesWillRestoreEvent`.
-- **`stop` must not edit the tree:** `remove`, `spawn` and `clone` while any `stop` hook runs, while a state dump looks `save` or `restore` up or calls `save`, or by an instance that has ended, are `not_callable`.
+- **`stop` must not edit the tree:** `remove`, `spawn` and `clone` while any `stop` hook runs, while a state dump looks `save` or `restore` up or calls `save`, or by an instance that has ended, are `not_callable`. While a node leaves, the scene also refuses an insert made through a component method (`board:Show`, a write of `prefab`, `world:LoadNow`): one `LOG_ERROR`, nothing inserted.
 
 ## Scene systems
 

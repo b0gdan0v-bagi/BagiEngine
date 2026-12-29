@@ -7,11 +7,18 @@ Every file under `config/` (the engine's and the app's layers) is loaded at star
 ## Components
 
 - `XmlDocument` keeps what a person wrote (comments, declaration, text outside the root). `GetRoot()` is the root **element**, not the first child. `SaveToFile` lays the text out like the file on disk (`XmlLayoutMerge`; canonical text when the old layout cannot be carried, the DOM always wins), writes nothing when nothing changed, is atomic and follows a symbolic link.
+- **Refused whole** (`GetRefusal()`): a text nested deeper than `ReaderLimits::kMaxXmlNesting` elements, and a file over `kMaxXmlDocumentBytes`. Whole, not cut: pugixml removes a subtree recursively and the indented writer takes time square in the depth, so a deep tree is refused right after the parse, before anything edits it, and a save over such a file on disk keeps none of its layout. Code that may remove a deep subtree of a DOM uses `XmlDepth.h`.
 - `XmlTextPatch` edits start tags and removes or inserts elements in the text and leaves every other byte: a pugixml re-save loses quote style, `<a />` forms and wrapping, and a person's files (`config/nodes/*.xml`) are read in a diff.
 - `StringXmlWriter`: every XML save to a `String` goes through it, no local writer.
 - `CreateDeserializer(name)` is the one way to read a named config through the reflection; the result must not outlive a `ReloadConfig` of it. `OpenDeserializer(virtualPath)` does the same for a file, `.xml` or `.bin` by extension.
 - A loader of a config that holds one type and refuses it as a whole goes through `TypedConfig.h`: a cooked document has no element name, so its stamp is what keeps another type from passing for an empty one.
 - `MakeFromConfig<T>(name)` (`ConfigFactory.h`) returns defaults for a missing config, keeps what could be read and logs each error and finding, under a `ValueLinkScope` of the config's name (`Values/CLAUDE.md`). Include it from `.cpp` files only (pulls in `CoreManager.h`).
+
+## Content file limits
+
+A content file is untrusted input. A scene or node file past a limit of `XmlDocument` ("Components") is refused whole by the scene loader too, and what files and patches compose deeper than the depth limit is cut. Either sets `cutByLimit` (`Scene/SceneNodeFiles.h`).
+
+**What a limit cut is not saved over.** A scene save, in both `SceneSaveMode`s, is refused when a load of the file's `<scene>` is `cutByLimit`, and for as long as the live scene is `Scene::IsCutByLimit()` (built without the content), since the files may be fixed after the load: only loading it again clears that (a `SceneStateSnapshot` carries the mark, and a changed node file that would compose past a limit is not taken into its instances). A node file document's save is refused when what it nests is cut. No scene save, document save or node file made from a node writes a file deeper than the limit.
 
 ## ConfigManager
 

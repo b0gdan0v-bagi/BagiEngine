@@ -30,6 +30,7 @@ namespace BECore {
         kept.name = scene.GetName();
         kept.root = scene.GetRootNode().GetRuntimeId();
         kept.origin = scene.GetOrigin();
+        kept.cutByLimit = scene.IsCutByLimit();
         for (const IntrusivePtr<SceneNode>& node : scene.GetRootNode().GetChildren()) {
             if (!node->IsGenerated()) {
                 kept.nodes.push_back({node->GetName(), NodeSnapshot::Of(*node)});
@@ -84,6 +85,7 @@ namespace BECore {
                 nodes.push_back({node.name, node.snapshot.Reparented(found[i]->GetRootNode().GetRuntimeId())});
             }
             found[i]->RestoreOrigin(_scenes[i].origin);
+            found[i]->SetCutByLimit(_scenes[i].cutByLimit);
             complete = RestoreNodes(*found[i], nodes) && complete;
             found[i]->PrepareForSave();
         }
@@ -106,6 +108,7 @@ namespace BECore {
                 continue;
             }
             scene->RestoreOrigin(kept.origin);
+            scene->SetCutByLimit(kept.cutByLimit);
             complete = RestoreNodes(*scene, kept.nodes) && complete;
             scene->PrepareForSave();
         }

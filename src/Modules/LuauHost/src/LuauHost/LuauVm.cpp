@@ -3,6 +3,7 @@
 #include <BECore/Reflection/MethodCall.h>
 #include <BECore/Utils/AsciiText.h>
 #include <Events/EventsByName.h>
+#include <Luau/Common.h>
 #include <LuauHost/LuauBinding.h>
 #include <LuauHost/LuauSandbox.h>
 #include <LuauHost/LuauTableWriter.h>
@@ -18,6 +19,8 @@
 #include <BECore/Profiler/Alloc/AllocTracker.h>
 #endif
 
+LUAU_DYNAMIC_FASTFLAG(LuauGcHeapShrinkFix)
+
 namespace BECore {
 
     namespace {
@@ -26,6 +29,12 @@ namespace BECore {
 
         /// The stack slots an entry of the VM pushes: the handler, the function, its arguments (an instance with every built-in method) and results
         constexpr int kEntrySlots = 32;
+
+        /// Before the first state: off, the collector's pacer takes a heap that shrank for a huge allocation rate, whose cast and sum overflow
+        void EnableHeapShrinkFix() {
+            // Set on the first call: a static of the file could run before the flag's own constructor, which would put the default back
+            [[maybe_unused]] static const bool enabled = (DFFlag::LuauGcHeapShrinkFix.value = true);
+        }
 
         // The functions below are plain `lua_CFunction`s with no C++ object that a longjmp could skip (CLAUDE.md)
 
@@ -197,6 +206,7 @@ namespace BECore {
     }  // namespace
 
     LuauVm::LuauVm(ScriptHost& host, ILuauInstanceHost* instances, const LuauLimits& limits) : _guard(limits), _binding(MakeUnique<LuauBinding>(host, instances, _guard)) {
+        EnableHeapShrinkFix();
         _state = lua_newstate(&LuauVm::Allocate, this);
         luaL_openlibs(_state);
         InstallBoundedLuauLibrary(_state);
@@ -463,6 +473,7 @@ namespace BECore {
 
     Optional<String> LuauVm::CheckSyntax(StringView chunkName, StringView source) {
         // A state of its own: a loaded chunk is dropped unrun, and no VM is needed to check a file
+        EnableHeapShrinkFix();
         lua_State* state = luaL_newstate();
         Optional<String> error;
         if (Load(state, chunkName, source) != LUA_OK) {

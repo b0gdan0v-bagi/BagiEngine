@@ -56,6 +56,13 @@ class FakeGame:
         }))
 
 
+def keep_changelog(app_root: Path, version: str = "4.5.6\n") -> None:
+    """Turns the app's changelog on."""
+    write(app_root / "changelog" / "version.txt", version)
+    write(app_root / "changelog" / "entry.md")
+    write(app_root / "CHANGELOG.md")
+
+
 def tree(folder: Path) -> dict[str, bytes | None]:
     """Every file (its bytes) and folder (None) below `folder`: equal trees mean nothing was written or removed."""
     return {path.relative_to(folder).as_posix(): path.read_bytes() if path.is_file() else None for path in sorted(folder.rglob("*"))}

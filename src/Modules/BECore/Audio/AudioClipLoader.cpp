@@ -6,21 +6,13 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/ScratchArena.h>
 #include <Generated/AudioClipLoader.gen.hpp>
-#include <TaskSystem/Awaitables.h>
 
 namespace BECore {
 
+    AudioClipLoader::AudioClipLoader() : BackgroundResourceLoader(BE_TASK_LABEL("Load audio clip")) {}
+
     bool AudioClipLoader::CanLoad(StringView extension) const {
         return extension == ".wav" || extension == ".ogg" || extension == ".flac";
-    }
-
-    Task<IntrusivePtr<IResource>> AudioClipLoader::LoadAsync(PoolString path) {
-        co_await SwitchToBackground(TaskPriority::Normal, BE_TASK_LABEL("Load audio clip"));
-        co_return LoadInternal(path);
-    }
-
-    IntrusivePtr<IResource> AudioClipLoader::LoadSync(PoolString path) {
-        return LoadInternal(path);
     }
 
     namespace {
@@ -52,7 +44,7 @@ namespace BECore {
         return std::move(*bytes);
     }
 
-    IntrusivePtr<AudioClip> AudioClipLoader::LoadInternal(PoolString path) {
+    IntrusivePtr<IResource> AudioClipLoader::Load(PoolString path) {
         BE_PROFILE_SCOPE("AudioClipLoader::Load");
         // The file bytes die with the decode: only the decoded samples are kept. No co_await here: a scratch scope ends on its own thread
         ScratchScope scratch;

@@ -24,13 +24,12 @@ namespace BECore {
 
     /// Appends the response of a successful call, {"id":..,"ok":true,"result":..}, to @p out (never cleared); @p id is the JSON text of the request's id, written as it
     /// is (`kNullId` when there is none); @p writeResult writes the one value of `result`. The keys are in alphabetical order, so the order a client sees does not
-    /// depend on the way a response is written. Allocates only for the growth of @p out. False when @p writeResult did not write exactly one complete value: @p out is then back to its length before
-    /// the call, with nothing appended
-    bool AppendOkResponse(String& out, StringView id, FunctionRef<void(JsonWriter&)> writeResult);
-
-    /// AppendOkResponse for a writer that may fail (a different name: two FunctionRef parameters would make a lambda ambiguous): its error, or `internal_error` when it wrote no complete value, leaves
-    /// @p out as it was (nothing appended)
+    /// depend on the way a response is written. Allocates only for the growth of @p out. The error of @p writeResult, or `internal_error` when it wrote no complete
+    /// value, leaves @p out as it was (nothing appended)
     [[nodiscard]] std::expected<void, ControlError> TryAppendOkResponse(String& out, StringView id, WriteResultFn writeResult);
+
+    /// TryAppendOkResponse for a writer that cannot fail; false where that returns an error
+    [[deprecated("use TryAppendOkResponse")]] bool AppendOkResponse(String& out, StringView id, FunctionRef<void(JsonWriter&)> writeResult);
 
     /// Appends the response of a failed call, {"error":{"code":..,"message":..},"id":..,"ok":false}, to @p out (never cleared)
     void AppendErrorResponse(String& out, StringView id, const ControlError& error);

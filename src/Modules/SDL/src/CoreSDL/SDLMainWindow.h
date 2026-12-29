@@ -72,7 +72,7 @@ namespace BECore {
         /**
          * @brief What `--hidden-window` and `--backend` ask of a real window: call it before Initialize().
          *
-         * The flags of the config are changed by SDLUtils::ApplyStartOptions. @p backend is the choice the fabric derived (the command line,
+         * The flags of the config are changed by SDLUtils::ApplyStartOptions. @p backend is the choice CreateSdlApplication derived (the command line,
          * or the SDL GPU API when the config names that renderer: SDLUtils::WindowBackendFor), not the command line alone. The renderer reads
          * it back (GetBackend()), so the choice has one owner. A headless window ignores @p hidden.
          */

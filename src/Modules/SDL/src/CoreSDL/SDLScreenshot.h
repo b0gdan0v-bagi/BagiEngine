@@ -72,10 +72,6 @@ namespace BECore {
     /**
      * @brief Registers the `screenshot` method of the control API in @p service.
      *
-     * | Params | Result |
-     * |--------|--------|
-     * | `{"maxSize"}` (optional: the longer side of the picture, within kMinScreenshotSize and kMaxScreenshotSize) | `{"width", "height", "png_base64", "note"?}` |
-     *
      * The picture is what the renderer presents at the end of one frame that has a clock step of zero seconds: on the manual
      * clock that is a frame of its own, on the real clock the frame in which the request is handled. Nothing moves in it, so
      * a screenshot after an action shows the action's result. A renderer that answers later makes the call wait for more such

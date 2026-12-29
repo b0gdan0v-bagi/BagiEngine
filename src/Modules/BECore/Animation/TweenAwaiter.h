@@ -10,22 +10,11 @@ namespace BECore {
     /**
      * @brief `co_await` of a tween: suspends the coroutine until the tween completes or is cancelled, then gives the `TweenResult`.
      *
-     * **Game time.** The coroutine is resumed from inside `TweenManager::Advance`, so on the thread that calls it and on the frame clock
-     * (clamped to `Time::kMaxFrameTime`, the same ticks on the manual clock), never by the wall-clock scheduler of the task system:
-     * `DelaySec` / `DelayMs` ignore the frame clamp and the manual clock. Use `TweenManager::Wait` for a pause.
+     * **Main thread only:** the awaiter touches the handle without a lock (`TaskManager::RunOnMainThread`, or `co_await SwitchToMainThread()`
+     * first).
      *
-     * **Thread.** Main thread only: the awaiter touches the handle without a lock (`TaskManager::RunOnMainThread`, or
-     * `co_await SwitchToMainThread()` first).
-     *
-     * **The resume is a callback.** The coroutine continues inline, right after the `onComplete` / `onCancel` of the tween, with all the
-     * rules of a callback: a tween it starts first runs on the NEXT `Advance`, an `Advance` call from it is ignored while the walk is on.
-     *
-     * **Cancelled.** A cancelled tween (`Cancel`, `CancelAll`, a `ScopedTween`) resumes the coroutine with `Cancelled`. The destructor of a
-     * `ScopedTween` resumes it INSIDE the destructor: check the result and return before touching the owner.
-     *
-     * **`Clear` never resumes.** `TweenManager::Clear()` and its destructor drop the waiters without resuming them, because what the
-     * coroutine uses may be gone. The awaiter unregisters itself in its destructor, so a coroutine frame destroyed while it waits is
-     * never resumed later.
+     * The coroutine resumes inline from `TweenManager::Advance`, on game time, or inside the destructor of a `ScopedTween` that cancels the
+     * tween: on `Cancelled` return before touching the owner. `TweenManager::Clear()` never resumes it. The rules: `Animation/CLAUDE.md`, 9 and 10.
      *
      * Not copyable and not movable: the handle keeps its address while the coroutine waits.
      */

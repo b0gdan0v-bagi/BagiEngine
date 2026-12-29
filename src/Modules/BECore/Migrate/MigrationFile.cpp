@@ -4,6 +4,7 @@
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/Migrate/MigrationRegistry.h>
 #include <BECore/Migrate/XmlTextDocument.h>
+#include <BECore/Reflection/ReaderLimits.h>
 
 namespace BECore::Migrate {
 
@@ -33,6 +34,16 @@ namespace BECore::Migrate {
 
         String VersionError(StringView rel, const XmlTextElement& root, StringView reason) {
             return Format("{}:{}: {}", rel, root.Line(), reason);
+        }
+
+        /// Gives @p result the new text @p text, unless the engine's readers would refuse it for its size; false with the reason then
+        bool SetNewText(MigrationFileResult& result, String text) {
+            if (text.size() > ReaderLimits::kMaxXmlDocumentBytes) {
+                result.error = Format("{}: the migrated text is {} bytes, over the {} of an XML document: not written", result.rel, text.size(), ReaderLimits::kMaxXmlDocumentBytes);
+                return false;
+            }
+            result.after = std::move(text);
+            return true;
         }
 
     }  // namespace
@@ -74,7 +85,7 @@ namespace BECore::Migrate {
             }
         }
         if (stamped) {
-            result.after = document.ToText();
+            SetNewText(result, document.ToText());
         }
         return result;
     }
@@ -115,11 +126,13 @@ namespace BECore::Migrate {
                 }
             }
         }
-        if (StringView(name) != fileName) {
-            result.renamedTo = std::move(name);
+        const bool renamed = StringView(name) != fileName;
+        if ((renamed || StringView(text) != bytes) && !SetNewText(result, std::move(text))) {
+            // No new name either: the run would judge it and put its own reason in place of this one
+            return result;
         }
-        if (result.renamedTo || StringView(text) != bytes) {
-            result.after = std::move(text);
+        if (renamed) {
+            result.renamedTo = std::move(name);
         }
         return result;
     }
@@ -127,6 +140,13 @@ namespace BECore::Migrate {
     Optional<MigrationFileResult> ProcessManifest(StringView rel, StringView bytes, const MigrationRegistry& registry) {
         auto parsed = XmlTextDocument::Parse(bytes);
         if (!parsed) {
+            // Too long to be read, so it cannot say what it is; passed over, the engine would refuse the project at load
+            if (bytes.size() > ReaderLimits::kMaxXmlDocumentBytes) {
+                MigrationFileResult refused;
+                refused.rel = String(rel);
+                refused.error = Format("{}:{}", rel, parsed.error().ToString());
+                return refused;
+            }
             return std::nullopt;
         }
         XmlTextElement& root = (*parsed)->Root();
@@ -149,7 +169,7 @@ namespace BECore::Migrate {
         }
         result.manifestStamp = Format("{} {} to {}", kContentVersionAttribute, recorded ? StringView(*recorded) : StringView("absent"), latest);
         root.Set(kContentVersionAttribute, ToString(latest));
-        result.after = (*parsed)->ToText();
+        SetNewText(result, (*parsed)->ToText());
         return result;
     }
 

@@ -1,6 +1,7 @@
 # Compile-time ignore list of the sanitizer builds (-fsanitize-ignorelist=, cmake/BagiFuzz.cmake): a file is compiled without the named
-# check. It is the only way to silence a finding here: the runtime suppressions of UBSAN_OPTIONS do not apply to a build with
-# -fno-sanitize-recover (its abort handlers ignore them), and that flag is what makes a finding fail a test.
+# check. It is the only way to silence a UBSan finding or an instrumented ASan check: the runtime suppressions of UBSAN_OPTIONS do not
+# apply to a build with -fno-sanitize-recover (its abort handlers ignore them), and that flag is what makes a finding fail a test.
+# Reports of ASan's run-time interceptors out of a library that cannot be rebuilt are in asan.supp.
 # Format: a section [<check>] and under it src:<glob> lines (the glob matches the path as the compiler got it, so it starts with *; on
 # Windows a path can mix both slashes and, through ccache's base_dir, be relative (`..\..\external\SDL_image\src\miniz.h`), so a *
 # stands for every separator).
@@ -44,12 +45,3 @@ src:*Luau*VM*src*loslib.cpp
 src:*Luau*VM*src*lstrlib.cpp
 src:*Luau*VM*src*ltable.cpp
 src:*Luau*VM*src*lvmexecute.cpp
-
-# Luau's garbage collector pacer (src/Modules/Luau/VM/src/lgc.cpp:1368-1370, getheaptrigger; seen in BagiFuzzMutations, the script_source
-# target): "runtime error: 1.74884e+19 is outside the range of representable values of type 'long long'" and then "signed integer
-# overflow: 9223372036854775807 + ...". With the flag LuauGcHeapShrinkFix off, a heap that shrank makes an unsigned difference wrap into the
-# allocation rate, whose cast and sum are unchecked; the result is clamped to the heap goal afterwards. Vendored code.
-[float-cast-overflow]
-src:*Luau*VM*src*lgc.cpp
-[signed-integer-overflow]
-src:*Luau*VM*src*lgc.cpp

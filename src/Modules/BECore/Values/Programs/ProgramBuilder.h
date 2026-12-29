@@ -143,10 +143,6 @@ namespace BECore {
         /// The program, with the result in @p resultRegister; an error names the instruction that is not valid (an operand beyond the registers, a constant that is not there)
         [[nodiscard]] std::expected<Program, ProgramError> Finish(ProgramType resultType, uint8_t resultRegister, PoolString source = {}) const;
 
-        [[nodiscard]] size_t InstructionCount() const {
-            return _code.size();
-        }
-
     private:
         /// Adds @p index to the text constants unless it is one, keeping them ascending
         void MarkText(uint32_t index);
