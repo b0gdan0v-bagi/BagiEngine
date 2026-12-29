@@ -292,7 +292,7 @@ namespace BECore::Tests {
             ASSERT_FALSE(missing.has_value());
             EXPECT_TRUE(Says(missing.error().front(), "Bindings 'NoSuchBindings': there is no such config")) << missing.error().front().c_str();
 
-            const Linked other = LoadBindings("TestsConfig");
+            const Linked other = LoadBindings("AssertHandlersConfig");
             ASSERT_FALSE(other.has_value());
             EXPECT_TRUE(Says(other.error().front(), "the document element is 'root', not 'Bindings'")) << other.error().front().c_str();
         }

@@ -1,13 +1,14 @@
 #include <BECore/Application/ApplicationConfig.h>
 #include <BECore/Application/CommandLine.h>
+#include <BECore/Assert/AssertHandlers.h>
 #include <BECore/Config/ConfigFactory.h>
+#include <BECore/Config/ConfigNames.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/SceneLoader.h>
-#include <BECore/Tests/TestList.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
@@ -18,35 +19,43 @@ namespace BECore::Tests {
 
     namespace {
 
-        constexpr StringView kTestsConfig = "TestsConfig";
+        constexpr StringView kHandlersConfig = ConfigNames::assertHandlers.View();
         constexpr StringView kApplicationConfig = "ApplicationConfig";
 
-        // One letter off `tests`, the child element of the root of TestsConfig
-        constexpr const char* kTypoElement = "testz";
+        // One letter off `handlers`, the child element of the root of AssertHandlersConfig
+        constexpr const char* kTypoElement = "handlerz";
         // One letter off `renderer`, an attribute of ApplicationConfig
         constexpr const char* kTypoAttribute = "rendrer";
 
         constexpr StringView kSceneWithTypo = "<SceneManager><scenes><scene type=\"Scene\" name=\"Main\" nmae=\"x\"><nodes/></scene></scenes></SceneManager>";
 
         // One layout fault each: a repeated attribute, a repeated element, a second root. All of them load without strict layout
-        constexpr StringView kRepeatedAttribute = "<root>\n  <tests>\n    <test type=\"EngineSmokeTest\" type=\"EngineSmokeTest\"/>\n  </tests>\n</root>\n";
-        constexpr StringView kRepeatedElement = "<root>\n  <tests/>\n  <tests/>\n</root>\n";
-        constexpr StringView kSecondRoot = "<root>\n  <tests/>\n</root>\n<extra/>\n";
+        constexpr StringView kRepeatedAttribute = "<root>\n  <handlers>\n    <handler type=\"LogHandler\" type=\"LogHandler\"/>\n  </handlers>\n</root>\n";
+        constexpr StringView kRepeatedElement = "<root>\n  <handlers/>\n  <handlers/>\n</root>\n";
+        constexpr StringView kSecondRoot = "<root>\n  <handlers/>\n</root>\n<extra/>\n";
 
         constexpr StringView kSceneWithLayoutFaults = "<SceneManager><scenes><scene type=\"Scene\" name=\"Main\" name=\"Main\"><nodes/></scene></scenes></SceneManager><extra/>tail";
 
-        /// The errors of a TestList read through CreateDeserializer of @p configs
-        Vector<DeserializeError> ErrorsOfTestList(const ConfigManager& configs, const char* stem) {
+        /// The errors of an AssertHandlerManager read through CreateDeserializer of @p configs
+        Vector<DeserializeError> ErrorsOfHandlers(const ConfigManager& configs, const char* stem) {
             const auto deserializer = configs.CreateDeserializer(StringView(stem));
             if (!deserializer) {
                 ADD_FAILURE() << "no config " << stem;
                 return {};
             }
-            const auto list = New<Tests::TestList>();
-            list->Deserialize(*deserializer);
+            const auto manager = New<AssertHandlerManager>();
+            manager->Deserialize(*deserializer);
             deserializer->FinishLoad();
             const auto& errors = deserializer->GetErrors();
             return Vector<DeserializeError>(errors.begin(), errors.end());
+        }
+
+        /// The `handler` elements of the cached AssertHandlersConfig
+        size_t ConfiguredHandlerCount() {
+            const auto handlers = CoreManager::GetConfigManager().GetConfig(kHandlersConfig).GetPugiNode().child("handlers").children("handler");
+            const auto count = static_cast<size_t>(std::distance(handlers.begin(), handlers.end()));
+            EXPECT_GT(count, 0u);
+            return count;
         }
 
         Vector<String> CopyOf(Span<const String> arguments) {
@@ -105,11 +114,11 @@ namespace BECore::Tests {
     }
 
     TEST_F(ConfigDiagnosticsTest, CreateDeserializerHasTheMode) {
-        const auto warning = CoreManager::GetConfigManager().CreateDeserializer(kTestsConfig);
+        const auto warning = CoreManager::GetConfigManager().CreateDeserializer(kHandlersConfig);
         ASSERT_NE(warning, nullptr);
         EXPECT_EQ(warning->GetDiagnostics(), DiagnosticsMode::Warn);
         SetStrictConfig();
-        const auto strict = CoreManager::GetConfigManager().CreateDeserializer(kTestsConfig);
+        const auto strict = CoreManager::GetConfigManager().CreateDeserializer(kHandlersConfig);
         ASSERT_NE(strict, nullptr);
         EXPECT_EQ(strict->GetDiagnostics(), DiagnosticsMode::Error);
     }
@@ -120,44 +129,44 @@ namespace BECore::Tests {
     }
 
     TEST_F(ConfigDiagnosticsTest, AnUnknownKeyIsOneWarningWithTheConfigThePathAndTheSuggestion) {
-        AddStrayKey(kTestsConfig, kTypoElement);
+        AddStrayKey(kHandlersConfig, kTypoElement);
 
         LogRecorder recorder;
-        const auto list = MakeFromConfig<Tests::TestList>(kTestsConfig);
+        const auto manager = MakeFromConfig<AssertHandlerManager>(kHandlersConfig);
         LogEvent::Flush();
 
-        EXPECT_EQ(recorder.Count(LogLevel::Warning, {"Config 'TestsConfig'"}), 1u);
-        EXPECT_NE(recorder.Find(LogLevel::Warning, {"Config 'TestsConfig'", "testz: Unknown element 'testz'", "did you mean 'tests'?"}), nullptr);
-        EXPECT_EQ(recorder.Count(LogLevel::Error, {"Config 'TestsConfig'"}), 0u);
-        EXPECT_EQ(list->tests.size(), 1u);  // what could be read is kept
+        EXPECT_EQ(recorder.Count(LogLevel::Warning, {"Config 'AssertHandlersConfig'"}), 1u);
+        EXPECT_NE(recorder.Find(LogLevel::Warning, {"Config 'AssertHandlersConfig'", "handlerz: Unknown element 'handlerz'", "did you mean 'handlers'?"}), nullptr);
+        EXPECT_EQ(recorder.Count(LogLevel::Error, {"Config 'AssertHandlersConfig'"}), 0u);
+        EXPECT_EQ(manager->GetHandlers().size(), ConfiguredHandlerCount());  // what could be read is kept
     }
 
     TEST_F(ConfigDiagnosticsTest, TheStrictFlagMakesTheFindingAnError) {
-        AddStrayKey(kTestsConfig, kTypoElement);
+        AddStrayKey(kHandlersConfig, kTypoElement);
         SetStrictConfig();
 
         LogRecorder recorder;
-        MakeFromConfig<Tests::TestList>(kTestsConfig);
+        MakeFromConfig<AssertHandlerManager>(kHandlersConfig);
         LogEvent::Flush();
 
-        EXPECT_EQ(recorder.Count(LogLevel::Error, {"Config 'TestsConfig'", "testz: Unknown element 'testz'"}), 1u);
-        EXPECT_EQ(recorder.Count(LogLevel::Warning, {"Config 'TestsConfig'"}), 0u);
+        EXPECT_EQ(recorder.Count(LogLevel::Error, {"Config 'AssertHandlersConfig'", "handlerz: Unknown element 'handlerz'"}), 1u);
+        EXPECT_EQ(recorder.Count(LogLevel::Warning, {"Config 'AssertHandlersConfig'"}), 0u);
 
-        auto deserializer = CoreManager::GetConfigManager().CreateDeserializer(kTestsConfig);
+        auto deserializer = CoreManager::GetConfigManager().CreateDeserializer(kHandlersConfig);
         ASSERT_NE(deserializer, nullptr);
-        const auto list = New<Tests::TestList>();
-        list->Deserialize(*deserializer);
+        const auto manager = New<AssertHandlerManager>();
+        manager->Deserialize(*deserializer);
         deserializer->FinishLoad();
         EXPECT_TRUE(deserializer->HasErrors());
     }
 
     TEST_F(ConfigDiagnosticsTest, AWarningLeavesHasErrorsFalse) {
-        AddStrayKey(kTestsConfig, kTypoElement);
+        AddStrayKey(kHandlersConfig, kTypoElement);
 
-        auto deserializer = CoreManager::GetConfigManager().CreateDeserializer(kTestsConfig);
+        auto deserializer = CoreManager::GetConfigManager().CreateDeserializer(kHandlersConfig);
         ASSERT_NE(deserializer, nullptr);
-        const auto list = New<Tests::TestList>();
-        list->Deserialize(*deserializer);
+        const auto manager = New<AssertHandlerManager>();
+        manager->Deserialize(*deserializer);
         deserializer->FinishLoad();
 
         EXPECT_FALSE(deserializer->HasErrors());
@@ -166,12 +175,12 @@ namespace BECore::Tests {
 
     TEST_F(ConfigDiagnosticsTest, ACleanConfigLogsNothing) {
         LogRecorder recorder;
-        const auto list = MakeFromConfig<Tests::TestList>(kTestsConfig);
+        const auto manager = MakeFromConfig<AssertHandlerManager>(kHandlersConfig);
         LogEvent::Flush();
 
-        EXPECT_EQ(recorder.Count(LogLevel::Warning, {"Config 'TestsConfig'"}), 0u);
-        EXPECT_EQ(recorder.Count(LogLevel::Error, {"Config 'TestsConfig'"}), 0u);
-        EXPECT_EQ(list->tests.size(), 1u);
+        EXPECT_EQ(recorder.Count(LogLevel::Warning, {"Config 'AssertHandlersConfig'"}), 0u);
+        EXPECT_EQ(recorder.Count(LogLevel::Error, {"Config 'AssertHandlersConfig'"}), 0u);
+        EXPECT_EQ(manager->GetHandlers().size(), ConfiguredHandlerCount());
     }
 
     TEST_F(ConfigDiagnosticsTest, ApplicationConfigWithATypoCarriesAWarning) {
@@ -269,18 +278,18 @@ namespace BECore::Tests {
         configs.Initialize();
 
         for (const char* stem : {"Attribute", "Element", "Root"}) {
-            EXPECT_TRUE(ErrorsOfTestList(configs, stem).empty()) << stem;
+            EXPECT_TRUE(ErrorsOfHandlers(configs, stem).empty()) << stem;
         }
 
         SetStrictConfig();
         const auto expectOne = [&](const char* stem, StringView message, int32_t line) {
-            const Vector<DeserializeError> errors = ErrorsOfTestList(configs, stem);
+            const Vector<DeserializeError> errors = ErrorsOfHandlers(configs, stem);
             ASSERT_EQ(errors.size(), 1u) << stem;
             EXPECT_EQ(errors[0].errorMessage, message) << stem;
             EXPECT_EQ(errors[0].line, line) << stem;
         };
         expectOne("Attribute", "Repeated attribute 'type'", 3);
-        expectOne("Element", "Repeated element 'tests'", 3);
+        expectOne("Element", "Repeated element 'handlers'", 3);
         expectOne("Root", "More than one root element: 'extra'", 4);
     }
 

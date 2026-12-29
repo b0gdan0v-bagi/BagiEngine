@@ -31,8 +31,8 @@ namespace BECore {
      * @brief The projects of this computer: the folders directly below the projects folder and those this editor opened, fetched or sent before
      *
      * Nothing is kept in memory: every call reads the files, since another editor may have written them. The list of folders is written by the
-     * two `Record` calls only, with the keys this build does not know. A list that cannot be read whole gives what of it can, and is moved to
-     * `<name>.bad` by the first write. An empty user directory keeps no list.
+     * two `Record` calls only, with the keys this build does not know. A list that cannot be read whole gives what of it can, and is moved aside by
+     * the first write; one that cannot be read now gives no row and takes no write (`UserFileState`). An empty user directory keeps no list.
      */
     class ProjectLibrary {
     public:
@@ -42,8 +42,14 @@ namespace BECore {
             return _projectsFolder;
         }
 
-        /// The projects that have a manifest, the one opened, fetched or sent last first, then the others by name
-        [[nodiscard]] Vector<LibraryProject> List() const;
+        /// Whether a list of folders is kept: without one a `Record` call is always refused
+        [[nodiscard]] bool KeepsList() const {
+            return !_userDirectory.Empty();
+        }
+
+        /// The projects that have a manifest, the one opened, fetched or sent last first, then the others by name. When the list of folders cannot be
+        /// read now, @p error gets the sentence and only the folders of the projects folder are listed
+        [[nodiscard]] Vector<LibraryProject> List(String* error = nullptr) const;
 
         /// The folder of List() that records build @p build
         [[nodiscard]] Optional<Path> FindBuild(int64_t build) const {

@@ -785,8 +785,8 @@ namespace BECore::Tests {
 
     class ValueProgramConfigTest : public ::testing::Test {
     protected:
-        static constexpr StringView kConfig = "TestsConfig";
-        static constexpr StringView kConfigPrefix = "Config 'TestsConfig'";
+        static constexpr StringView kConfig = "AssertHandlersConfig";
+        static constexpr StringView kConfigPrefix = "Config 'AssertHandlersConfig'";
 
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -831,7 +831,7 @@ namespace BECore::Tests {
         LogEvent::Flush();
 
         EXPECT_EQ(recorder.Count(LogLevel::Error, {kConfigPrefix}), 1U);
-        EXPECT_NE(recorder.Find(LogLevel::Error, {kConfigPrefix, "damage", "column 15", "(document 'TestsConfig')"}), nullptr);
+        EXPECT_NE(recorder.Find(LogLevel::Error, {kConfigPrefix, "damage", "column 15", "(document 'AssertHandlersConfig')"}), nullptr);
         EXPECT_TRUE(document->damage.IsConst());
         EXPECT_EQ(document->damage.GetConst(), 7);
         EXPECT_EQ(document->power.Kind(), ValueKind::Program);  // what could be read is kept
@@ -843,7 +843,7 @@ namespace BECore::Tests {
         const auto document = MakeFromConfig<ValueFormulaDocument>(kConfig);
         LogEvent::Flush();
 
-        EXPECT_NE(recorder.Find(LogLevel::Error, {kConfigPrefix, "No context is declared", "caster.attack", "(document 'TestsConfig')"}), nullptr);
+        EXPECT_NE(recorder.Find(LogLevel::Error, {kConfigPrefix, "No context is declared", "caster.attack", "(document 'AssertHandlersConfig')"}), nullptr);
         EXPECT_TRUE(document->damage.IsConst());
     }
 

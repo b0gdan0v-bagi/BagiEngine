@@ -10,6 +10,7 @@
 #include <Widgets/ArtGen/Gpu/ArtGenGpuFiles.h>
 #include <Widgets/ArtGen/Gpu/ArtGenOrderWriter.h>
 #include <Widgets/ArtGen/Sets/ArtGenSetStore.h>
+#include <Widgets/EditorLayout/EditorFileLock.h>
 #include <chrono>
 
 namespace BECore {
@@ -139,12 +140,13 @@ namespace BECore {
             int64_t seed = 0;
         };
 
-        /// Says @p word of the variant @p seed of @p order in @p mark; a chosen one joins those chosen already
-        void Say(ArtInboxMark& mark, const ArtInboxOrder& order, int64_t seed, ArtInboxChoice word) {
+        /// Says @p word of the variant @p seed in @p mark, @p setPick being the manifest's pick of a set row; a chosen one joins those chosen
+        /// already
+        void Say(ArtInboxMark& mark, Optional<int64_t> setPick, int64_t seed, ArtInboxChoice word) {
             // A set row nothing was said of holds the manifest's pick, which the list starts from once something changes it
-            const bool picked = word == ArtInboxChoice::Chosen ? order.setPick.has_value() : order.setPick == seed && word == ArtInboxChoice::None;
+            const bool picked = word == ArtInboxChoice::Chosen ? setPick.has_value() : setPick == seed && word == ArtInboxChoice::None;
             if (!mark.chosen && picked) {
-                mark.chosen = Vector<int64_t>{*order.setPick};
+                mark.chosen = Vector<int64_t>{*setPick};
             }
             mark.rejected.erase(std::remove(mark.rejected.begin(), mark.rejected.end(), seed), mark.rejected.end());
             if (word == ArtInboxChoice::Rejected) {
@@ -160,6 +162,60 @@ namespace BECore {
             } else if (mark.chosen) {
                 mark.chosen->erase(std::remove(mark.chosen->begin(), mark.chosen->end(), seed), mark.chosen->end());
             }
+        }
+
+        /// ArtInbox::SetChoice() of the order @p id, whose seeds are @p seeds
+        void Choose(ArtInboxState& state, StringView id, Optional<int64_t> seed, ArtInboxChoice choice, Optional<int64_t> setPick, const Vector<int64_t>& seeds) {
+            ArtInboxMark& mark = state.At(id);
+            if (seed && choice == ArtInboxChoice::Chosen) {
+                mark.chosen = Vector<int64_t>();
+            }
+            if (seed) {
+                Say(mark, setPick, *seed, choice);
+            } else if (choice == ArtInboxChoice::Rejected) {
+                for (const int64_t variant : seeds) {
+                    Say(mark, setPick, variant, choice);
+                }
+            } else {
+                mark.rejected.clear();
+                mark.chosen.reset();
+                // An empty list, not an absent one: a set row's pick is marked no longer
+                if (setPick) {
+                    mark.chosen = Vector<int64_t>();
+                }
+            }
+        }
+
+        /**
+         * @brief Puts @p changes onto `inbox.json` of @p appRoot as it is now, under its lock, so that another editor's marks stay
+         *
+         * The answer is what the file holds then. A file that had to be moved aside is written from @p memory, when given, which has the
+         * changes already: every change can be made again.
+         */
+        std::expected<ArtInboxState, String> WriteMarks(const Path& appRoot, Vector<ArtInboxStateChange>& changes, const ArtInboxState* memory, String& notice,
+                                                        uint32_t lockWaitMs = kEditorFileLockWaitMs) {
+            const auto lock = EditorFileLock::Acquire(ArtInboxState::LockFileOf(appRoot), lockWaitMs);
+            if (!lock) {
+                return std::unexpected(lock.error());
+            }
+            std::expected<ArtInboxState, String> file = ArtInboxState::Load(appRoot, notice);
+            if (!file) {
+                return file;
+            }
+            const String found = file->ToText();
+            if (!notice.empty() && memory != nullptr) {
+                *file = *memory;
+            }
+            for (ArtInboxStateChange& change : changes) {
+                change(*file);
+            }
+            // Nothing to note makes no file
+            if (file->ToText() != found) {
+                if (auto saved = file->Save(appRoot); !saved) {
+                    return std::unexpected(std::move(saved.error()));
+                }
+            }
+            return file;
         }
 
         class Collector {
@@ -340,14 +396,130 @@ namespace BECore {
         return data && data->IsObject() ? SortedTextOf(*data) : String();
     }
 
+    ArtInbox::~ArtInbox() {
+        if (!Flush()) {
+            LOG_WARNING("Art inbox: what was marked in '{}' is lost", _appRoot);
+        }
+        for (auto& [root, changes] : _unkept) {
+            String notice;
+            if (!WriteMarks(Path(StringView(root)), changes, nullptr, notice)) {
+                LOG_WARNING("Art inbox: what was marked in '{}' is lost", root);
+            }
+        }
+    }
+
     void ArtInbox::SetRoot(StringView appRoot) {
         if (StringView(_appRoot) == appRoot) {
             return;
         }
+        if (!Flush()) {
+            _unkept[_appRoot] = std::move(_pending);
+        }
+        _pending.clear();
         _appRoot = String(appRoot);
-        _state = _appRoot.empty() ? ArtInboxState() : ArtInboxState::Load(Path(appRoot));
+        _state = ArtInboxState();
+        _unread = false;
+        _notice.clear();
+        _trouble.clear();
+        if (!_appRoot.empty()) {
+            if (const auto left = _unkept.find(_appRoot); left != _unkept.end()) {
+                _pending = std::move(left->second);
+                _unkept.erase(left);
+            }
+            Read();
+            // Whether it is written now or later, the marks are in memory
+            (void)Flush();
+        }
         _appName = _appRoot.empty() ? String() : ArtGenOrderAppName(Path(appRoot));
         Rescan();
+    }
+
+    void ArtInbox::Read() {
+        String notice;
+        std::expected<ArtInboxState, String> file = ArtInboxState::Load(Path(StringView(_appRoot)), notice);
+        if (!file) {
+            _unread = true;
+            Trouble(StringView(file.error()));
+            return;
+        }
+        _state = std::move(*file);
+        for (ArtInboxStateChange& change : _pending) {
+            change(_state);
+        }
+        _unread = false;
+        _notice = std::move(notice);
+        _trouble.clear();
+        ++_version;
+    }
+
+    void ArtInbox::Update(UserFileRetry::Clock::time_point now) {
+        if (!IsBehind()) {
+            _retry.Succeed();
+            return;
+        }
+        if (!_retry.IsPending()) {
+            _retry.Fail(ArtInboxState::kFileName, now);
+        } else if (_retry.IsDue(now)) {
+            for (auto left = _unkept.begin(); left != _unkept.end();) {
+                String notice;
+                if (WriteMarks(Path(StringView(left->first)), left->second, nullptr, notice, kEditorFileLockRetryWaitMs)) {
+                    left = _unkept.erase(left);
+                } else {
+                    ++left;
+                }
+            }
+            if (!_pending.empty()) {
+                (void)Flush(kEditorFileLockRetryWaitMs);
+            } else if (_unread) {
+                Read();
+            }
+            if (IsBehind()) {
+                _retry.Fail(ArtInboxState::kFileName, now);
+            } else {
+                _retry.Succeed();
+            }
+        }
+        _retry.Update();
+    }
+
+    const String& ArtInbox::Trouble(StringView why) {
+        String trouble = Format("{}; what you mark is kept and written later", why);
+        if (_trouble != trouble) {
+            LOG_WARNING("Art inbox: {}", trouble);
+            _trouble = std::move(trouble);
+            ++_version;
+        }
+        return _trouble;
+    }
+
+    std::expected<void, String> ArtInbox::Make(ArtInboxStateChange change) {
+        change(_state);
+        _pending.push_back(std::move(change));
+        ++_version;
+        return Flush();
+    }
+
+    std::expected<void, String> ArtInbox::Flush(uint32_t lockWaitMs) {
+        // Without a project there is no file
+        if (_appRoot.empty() || _pending.empty()) {
+            _pending.clear();
+            return {};
+        }
+        String notice;
+        // A memory that never read the file is no whole state of it
+        auto written = WriteMarks(Path(StringView(_appRoot)), _pending, _unread ? nullptr : &_state, notice, lockWaitMs);
+        if (!written) {
+            return std::unexpected(Trouble(StringView(written.error())));
+        }
+        _state = std::move(*written);
+        _pending.clear();
+        _unread = false;
+        _trouble.clear();
+        if (!notice.empty()) {
+            _notice = std::move(notice);
+        }
+        ++_version;
+        return {};
     }
 
     void ArtInbox::Rescan() {
@@ -412,14 +584,8 @@ namespace BECore {
         return mark != nullptr ? mark->ServerWordOf(seed) : ArtInboxChoice::None;
     }
 
-    std::expected<void, String> ArtInbox::Save() {
-        ++_version;
-        return _state.Save(Path(StringView(_appRoot)));
-    }
-
     std::expected<void, String> ArtInbox::NoteFetched(StringView serverId) {
-        _state.NoteFetched(serverId);
-        return Save();
+        return Make([id = String(serverId)](ArtInboxState& state) { state.NoteFetched(StringView(id)); });
     }
 
     std::expected<void, String> ArtInbox::MarkSeen(StringView id) {
@@ -429,11 +595,10 @@ namespace BECore {
         if (IsSeen(id)) {
             return {};
         }
-        _state.At(id).seen = true;
-        return Save();
+        return Make([order = String(id)](ArtInboxState& state) { state.At(StringView(order)).seen = true; });
     }
 
-    std::expected<void, String> ArtInbox::SetChoice(StringView id, Optional<int64_t> seed, ArtInboxChoice choice) {
+    std::expected<const ArtInboxOrder*, String> ArtInbox::FindToChoose(StringView id, Optional<int64_t> seed, ArtInboxChoice choice) const {
         const ArtInboxOrder* order = Find(id);
         if (order == nullptr) {
             return std::unexpected(Format("no order '{}'", id));
@@ -444,25 +609,19 @@ namespace BECore {
         if (!seed && choice == ArtInboxChoice::Chosen) {
             return std::unexpected(String("a choice names a seed"));
         }
-        ArtInboxMark& mark = _state.At(id);
-        if (seed && choice == ArtInboxChoice::Chosen) {
-            mark.chosen = Vector<int64_t>();
+        return order;
+    }
+
+    std::expected<void, String> ArtInbox::SetChoice(StringView id, Optional<int64_t> seed, ArtInboxChoice choice) {
+        const auto order = FindToChoose(id, seed, choice);
+        if (!order) {
+            return std::unexpected(order.error());
         }
-        if (seed) {
-            Say(mark, *order, *seed, choice);
-        } else if (choice == ArtInboxChoice::Rejected) {
-            for (const ArtInboxVariant& variant : order->variants) {
-                Say(mark, *order, variant.seed, choice);
-            }
-        } else {
-            mark.rejected.clear();
-            mark.chosen.reset();
-            // An empty list, not an absent one: a set row's pick is marked no longer
-            if (order->setPick) {
-                mark.chosen = Vector<int64_t>();
-            }
+        Vector<int64_t> seeds;
+        for (const ArtInboxVariant& variant : (*order)->variants) {
+            seeds.push_back(variant.seed);
         }
-        return Save();
+        return Make([name = String(id), seed, choice, setPick = (*order)->setPick, seeds = std::move(seeds)](ArtInboxState& state) { Choose(state, StringView(name), seed, choice, setPick, seeds); });
     }
 
     std::expected<void, String> ArtInbox::ApplyServerChoices(StringView id, const Vector<ArtInboxWord>& here, const Vector<ArtInboxWord>& server) {
@@ -473,14 +632,15 @@ namespace BECore {
         if (here.empty() && server.empty()) {
             return {};
         }
-        ArtInboxMark& mark = _state.At(id);
-        for (const ArtInboxWord& word : here) {
-            Say(mark, *order, word.seed, word.choice);
-        }
-        for (const ArtInboxWord& word : server) {
-            mark.SetServerWord(word.seed, word.choice);
-        }
-        return Save();
+        return Make([name = String(id), setPick = order->setPick, here, server](ArtInboxState& state) {
+            ArtInboxMark& mark = state.At(StringView(name));
+            for (const ArtInboxWord& word : here) {
+                Say(mark, setPick, word.seed, word.choice);
+            }
+            for (const ArtInboxWord& word : server) {
+                mark.SetServerWord(word.seed, word.choice);
+            }
+        });
     }
 
     std::expected<void, String> ArtInbox::NotePicked(StringView set, StringView job, int64_t seed) {
@@ -488,27 +648,26 @@ namespace BECore {
         if (order == _orders.end()) {
             return {};
         }
-        const bool moved = order->setPick != seed;
         order->setPick = seed;
-        const ArtInboxMark* mark = _state.Find(StringView(order->id));
-        if (mark != nullptr && (mark->chosen || mark->IsRejected(seed))) {
-            ArtInboxMark& kept = _state.At(StringView(order->id));
-            kept.chosen.reset();
-            kept.rejected.erase(std::remove(kept.rejected.begin(), kept.rejected.end(), seed), kept.rejected.end());
-            return Save();
-        }
-        if (moved) {
-            ++_version;
-        }
-        return {};
+        return Make([id = order->id, seed](ArtInboxState& state) {
+            const ArtInboxMark* mark = state.Find(StringView(id));
+            if (mark != nullptr && (mark->chosen || mark->IsRejected(seed))) {
+                ArtInboxMark& kept = state.At(StringView(id));
+                kept.chosen.reset();
+                kept.rejected.erase(std::remove(kept.rejected.begin(), kept.rejected.end(), seed), kept.rejected.end());
+            }
+        });
     }
 
     std::expected<void, String> ArtInbox::NoteAccepted(StringView id, int64_t seed, StringView name) {
-        if (auto chosen = SetChoice(id, seed, ArtInboxChoice::Chosen); !chosen) {
-            return chosen;
+        const auto order = FindToChoose(id, seed, ArtInboxChoice::Chosen);
+        if (!order) {
+            return std::unexpected(order.error());
         }
-        _state.At(id).accepted = String(name);
-        return Save();
+        return Make([chosen = String(id), seed, setPick = (*order)->setPick, accepted = String(name)](ArtInboxState& state) {
+            Choose(state, StringView(chosen), seed, ArtInboxChoice::Chosen, setPick, {});
+            state.At(StringView(chosen)).accepted = accepted;
+        });
     }
 
 }  // namespace BECore

@@ -7,7 +7,8 @@ saves of the editor and the script writes, which go into the project and never i
 of the MCP guide topic `project` on a new project (its script included, with the script guide of that program), the settings screen and
 live chart recipes of the topic `scripts` and its game of several scripts, each on a new project, an agent's first 2D game in an empty
 project (a sprite imported from a file, a body a script pushes, an unused file deleted), a new project of every game template played and one made
-through the editor's "New app" dialog. No session leaves a Warning or Error in the log. A build without the editor leaves out every session in
+through the editor's "New app" dialog. A `TestsConfig.xml` that an app of an older engine left in its `config/` does no harm: the cook copies it,
+the start logs nothing and `content_validate` of the project finds no error. No session leaves a Warning or Error in the log. A build without the editor leaves out every session in
 the editor, each named as SKIPPED, but the migration of the older copy, which it checks in the Play run mode. Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
 """
 
@@ -83,6 +84,9 @@ PLAY_ON = {"frames": 1, "dt": 0.1}  # game time between two looks at a game: one
 GUIDE_CUT_MARK = "(cut here:"  # the last line of a `script_guide` answer that was over its limit (LuauHost/ScriptGuide.cpp)
 EXIT_NO_PROJECT = 2  # kProjectExitUsage
 RUN_TIMEOUT_SECONDS = 60.0  # of a run with no control API: a cook, a refused start
+# A config the engine no longer reads, as an app of an older engine may still hold it, with a type of the app's own
+LEFTOVER_CONFIG = Path("config/TestsConfig.xml")
+LEFTOVER_SOURCE = b'<root><tests><test type="MyAppCheck" enabled="true"/></tests></root>\n'
 NO_EDITOR_WARNING = "this build has no editor"  # logged by a build without the editor that is started with --editor
 
 
@@ -108,15 +112,30 @@ def run_player(exe: Path, *flags: str) -> subprocess.CompletedProcess:
         raise SmokeFailure(f"{exe.name} {' '.join(flags)} did not end in {RUN_TIMEOUT_SECONDS} s") from None
 
 
+def copy_with_leftover(target: Path) -> Path:
+    project = copy_sample(target)
+    (project / LEFTOVER_CONFIG).write_bytes(LEFTOVER_SOURCE)
+    return project
+
+
+def check_leftover(client: BagiControlClient) -> None:
+    """A leftover config is no finding of the project and nothing the start complains of."""
+    checked = client.call("content_validate", {"project": True})
+    check(not checked["errors"], f"content_validate of a project with {LEFTOVER_CONFIG.as_posix()}: {checked['errors']}")
+    check_clean_log(client)
+
+
 def check_cook(exe: Path, work: Path) -> None:
-    """The cook of a project writes its content as the top layer."""
-    project = copy_sample(work / "cooked-project")
+    """The cook of a project writes its content as the top layer, a config the engine does not read as it is."""
+    project = copy_with_leftover(work / "cooked-project")
     out = work / "cooked"
     result = run_player(exe, f"--project={project}", f"--cook={out}", "--cook-verify")
     check(result.returncode == 0, f"the cook of the project exited with {result.returncode}:\n{result.stdout}{result.stderr}")
     layers = sorted(out.glob("layer*"), key=lambda layer: int(layer.name.removeprefix("layer")))
     check(bool(layers), f"the cook wrote no layer into {out}")
     top = layers[-1]
+    leftover = top / LEFTOVER_CONFIG
+    check(leftover.is_file() and leftover.read_bytes() == LEFTOVER_SOURCE, f"{top.name} does not hold {LEFTOVER_CONFIG.as_posix()} as it is")
     bindings = top / BINDINGS
     check(bindings.is_file() and bindings.read_bytes() == (project / BINDINGS).read_bytes(), f"{top.name} is not the project's layer: it has no {BINDINGS}")
     scenes = top / SCENE_CONFIG.with_suffix(".bin")
@@ -857,6 +876,7 @@ def main() -> int:
             ("chart recipe", [*editor, f"--project={chart}"], lambda client, headless: check_chart(client, chart)),
             ("new 2D project", [*editor, f"--project={fresh}"], lambda client, headless: check_new_project(client, fresh)),
             ("older project", [*older_mode, f"--project={older}"], lambda client, headless: check_migrated(client, older, originals, editor_built)),
+            ("leftover config", [*older_mode, f"--project={copy_with_leftover(work / 'leftover')}"], lambda client, headless: check_leftover(client)),
             ("new app dialog", [*editor, f"--project={copy_sample(work / 'dialog')}"], lambda client, headless: check_new_app(client, work / "from-dialog")),
             *template_sessions,
         ]

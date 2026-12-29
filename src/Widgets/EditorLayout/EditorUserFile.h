@@ -5,6 +5,8 @@
 #include <BECore/File/Path.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <Widgets/EditorLayout/EditorFileLock.h>
+#include <Widgets/EditorLayout/UserFile.h>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -14,10 +16,10 @@ namespace BECore {
     /**
      * @brief Reads the per-user JSON file of the editor at @p path into @p text and tapes it (the tape borrows @p text, so both stay with the caller)
      *
-     * False for a missing file, silently, and for a file that cannot be read, does not parse or is no object, with one warning and @p unreadable set.
-     * A UTF-8 byte order mark at the start is skipped. Never writes.
+     * `Text`: the tape holds one object. Otherwise @p tape holds nothing to use: `Absent` silently, `Unreadable` and `Broken` (it does not parse or is
+     * no object) with one warning. Never writes.
      */
-    [[nodiscard]] bool ReadEditorJsonFile(const Path& path, String& text, JsonTape& tape, bool& unreadable);
+    [[nodiscard]] UserFileState ReadEditorJsonFile(const Path& path, String& text, JsonTape& tape);
 
     /**
      * @brief Call before @p path is replaced by @p replacement: a file with another text gets that text copied to `<path>.bak`
@@ -28,13 +30,12 @@ namespace BECore {
     [[nodiscard]] bool KeepReplacedText(const Path& path, StringView replacement);
 
     /**
-     * @brief Writes @p content atomically. A file the caller found @p unreadable is first moved to `<name>.bad` and the flag cleared, so the user's old text is not lost
-     *
-     * When that move fails, nothing is written, @p unreadable stays set and the error says why.
+     * @brief Writes @p content atomically, decided by the file as it is now (UserFileState): one that cannot be read is left alone and the write
+     * refused with a sentence; one that is no JSON object is moved aside first (MoveUserFileAside), and a failed move refuses
      *
      * With @p copyDue given and set, the text this write replaces is kept (KeepReplacedText), and the first write that changes the file clears the flag.
      */
-    [[nodiscard]] std::expected<void, String> WriteEditorJsonFile(const Path& path, const JsonMemberMap& content, bool& unreadable, bool* copyDue = nullptr);
+    [[nodiscard]] std::expected<void, String> WriteEditorJsonFile(const Path& path, const JsonMemberMap& content, bool* copyDue = nullptr);
 
     /**
      * @brief How a save over another editor's text puts a changed member on it
@@ -57,29 +58,33 @@ namespace BECore {
      * The owner reads it (Read), says what its state builds after that (SetBase) and saves its state (Write). While the file holds what was last read or
      * written here, a save writes the whole content. Once another writer changed it, every save until the next Read keeps what the file holds and puts on
      * it only what the owner changed since its last successful save: the members it set and those it dropped. The owner never takes the other values
-     * into its state, so a value it did not change never looks changed later.
+     * into its state, so a value it did not change never looks changed later. A file that could not be read at Read counts as another writer's: it
+     * is merged onto, never replaced.
      */
     class EditorSharedFile {
     public:
         /// ReadEditorJsonFile; the text read, or that there was no file, is remembered
-        [[nodiscard]] bool Read(const Path& path, String& text, JsonTape& tape);
+        [[nodiscard]] UserFileState Read(const Path& path, String& text, JsonTape& tape);
 
         /// What the owner's state builds right after its load, not the file's text: a value it clamped or dropped is no change of its own
         void SetBase(const JsonMemberMap& own);
 
+        /// Whether @p own, the owner's state now, differs from the last base: there is something to save
+        [[nodiscard]] bool IsChanged(const JsonMemberMap& own) const;
+
         /**
-         * @brief Writes under `<path>.lock`, on the file as it is then
+         * @brief Writes under `<path>.lock`, waiting @p lockWaitMs for it, on the file as it is then
          *
-         * @p content is the whole file for a save nobody else wrote before; @p own is the part of it that counts as the owner's state, the next base. A
-         * file that does not parse is kept as `<name>.bad` (WriteEditorJsonFile, which also says what @p copyDue does). On an error the file stays as it
-         * is; another editor holding the lock is one.
+         * @p content is the whole file for a save nobody else wrote before; @p own is the part of it that counts as the owner's state, the next base.
+         * What the file is now decides as in WriteEditorJsonFile, which also says what @p copyDue does. On an error the file stays as it is; another
+         * editor holding the lock is one.
          */
-        [[nodiscard]] std::expected<void, String> Write(const Path& path, const JsonMemberMap& content, const JsonMemberMap& own, Span<const EditorMergeRule> rules, bool* copyDue = nullptr);
+        [[nodiscard]] std::expected<void, String> Write(const Path& path, const JsonMemberMap& content, const JsonMemberMap& own, Span<const EditorMergeRule> rules, bool* copyDue = nullptr,
+                                                        uint32_t lockWaitMs = kEditorFileLockWaitMs);
 
     private:
         Optional<String> _seen;  // the text last read or written; nothing: there was no file
         String _base;            // what the owner's state built then
-        bool _unreadable = false;
         bool _diverged = false;
     };
 

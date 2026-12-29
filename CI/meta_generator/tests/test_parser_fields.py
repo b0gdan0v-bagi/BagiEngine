@@ -59,8 +59,8 @@ def test_alias_type_and_name(parse, declaration, expected, primitive):
 @pytest.mark.parametrize("type_name, inner", [
     ("eastl::vector<IntrusivePtr<ILogSink>>", "ILogSink"),
     ("Vector<IntrusivePtr<ILogSink>>", "ILogSink"),
-    ("SmallVector<IntrusivePtr<Tests::ITest>, 4>", "Tests::ITest"),
-    ("Optional<IntrusivePtr<Tests::ITest>>", "Tests::ITest"),
+    ("SmallVector<IntrusivePtr<Probe::IBase>, 4>", "Probe::IBase"),
+    ("Optional<IntrusivePtr<Probe::IBase>>", "Probe::IBase"),
     ("Vector<MyIntrusivePtr<ILogSink>>", None),
     ("Vector<int32_t>", None),
 ])
