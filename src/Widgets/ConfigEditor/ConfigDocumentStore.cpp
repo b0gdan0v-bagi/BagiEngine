@@ -181,36 +181,4 @@ namespace BECore {
         }
     }
 
-    ConfigDocumentStoreHandle& ConfigDocumentStoreHandle::operator=(ConfigDocumentStoreHandle&& other) noexcept {
-        if (this != &other) {
-            Reset();
-            _token = eastl::exchange(other._token, 0);
-        }
-        return *this;
-    }
-
-    void ConfigDocumentStoreHandle::Reset() {
-        // The registry may be gone already (a test destroys it); there is then nothing to unregister
-        if (_token != 0 && ConfigDocumentStoreRegistry::IsInstanceCreated()) {
-            ConfigDocumentStoreRegistry::GetInstance().Unregister(_token);
-        }
-        _token = 0;
-    }
-
-    ConfigDocumentStoreHandle ConfigDocumentStoreRegistry::Register(ConfigDocumentStore& store) {
-        if (_store != nullptr && _store != &store) {
-            LOG_WARNING("[ConfigDocumentStore] a store is registered again, the new one replaces the old one");
-        }
-        _store = &store;
-        _token = ++_lastToken;
-        return ConfigDocumentStoreHandle(_token);
-    }
-
-    void ConfigDocumentStoreRegistry::Unregister(uint32_t token) {
-        if (token == _token) {
-            _store = nullptr;
-            _token = 0;
-        }
-    }
-
 }  // namespace BECore

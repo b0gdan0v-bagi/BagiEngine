@@ -63,30 +63,14 @@ namespace BECore {
             return trim(trim(trim(text, IsSpace), IsQuote), IsSpace);
         }
 
-        /// True when a `..` step is in @p path: it would leave the folder the path was made relative to
-        bool HasParentStep(StringView path) {
-            size_t start = 0;
-            while (start <= path.size()) {
-                size_t end = path.find('/', start);
-                if (end == StringView::npos) {
-                    end = path.size();
-                }
-                if (path.substr(start, end - start) == "..") {
-                    return true;
-                }
-                start = end + 1;
-            }
-            return false;
-        }
-
-        /// True when a preset may name @p image: the rule of `artgen_reference.py`, which the run is held to
+        /// True when a preset may name @p image: no looser than the rule of `artgen_reference.py`, which the run is held to
         bool IsInsideApp(StringView appRoot, StringView image) {
             // Before the disk is asked: a network path would make Windows connect to the host it names
             if (appRoot.empty() || PathIsNetwork(image) || image.find('\0') != StringView::npos) {
                 return false;
             }
             const Path named(image);
-            if (!named.IsAbsolute() && (IsAbsolute(image) || image.find('\\') != StringView::npos || HasParentStep(image))) {
+            if (!named.IsAbsolute() && (IsAbsolute(image) || image.find('\\') != StringView::npos || !PathIsConfined(image))) {
                 return false;
             }
             const auto real = WeaklyCanonicalPath(named.IsAbsolute() ? named.View() : (Path(appRoot) / image).View());
@@ -189,7 +173,7 @@ namespace BECore {
         const StringView fileView(file.data(), file.size());
         if (!root.empty() && fileView.size() > root.size() + 1 && fileView.substr(0, root.size()) == StringView(root.data(), root.size()) && fileView[root.size()] == '/') {
             const StringView inside = fileView.substr(root.size() + 1);
-            if (!HasParentStep(inside)) {
+            if (PathIsConfined(inside)) {
                 reference.image = String(inside);
                 return reference;
             }

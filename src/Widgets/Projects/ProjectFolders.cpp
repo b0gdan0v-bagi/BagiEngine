@@ -1,5 +1,6 @@
 #include "ProjectFolders.h"
 
+#include <BECore/Utils/AsciiText.h>
 #include <SDL3/SDL_filesystem.h>
 
 namespace BECore {
@@ -12,18 +13,10 @@ namespace BECore {
 
     }  // namespace
 
-    StringView TrimmedSpaces(StringView text) {
-        const size_t first = text.find_first_not_of(' ');
-        if (first == StringView::npos) {
-            return {};
-        }
-        return text.substr(first, text.find_last_not_of(' ') - first + 1);
-    }
-
     String FolderNameOf(StringView name) {
-        String result(TrimmedSpaces(name));
+        String result(AsciiText::Trim(name, " "));
         for (char& symbol : result) {
-            if (static_cast<uint8_t>(symbol) < 0x20 || symbol == 0x7F || kNotInFolderNames.find(symbol) != StringView::npos) {
+            if (AsciiText::IsControl(symbol) || kNotInFolderNames.find(symbol) != StringView::npos) {
                 symbol = '-';
             }
         }

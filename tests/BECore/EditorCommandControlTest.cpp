@@ -8,7 +8,6 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/TestFiles.h>
 #include <Events/ApplicationEvents.h>
-#include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommandAccess.h>
 #include <Widgets/EditorLayout/EditorCommandControl.h>
 #include <Widgets/EditorLayout/EditorHost.h>
@@ -248,6 +247,15 @@ namespace BECore::Tests {
         EXPECT_FALSE(HasRow(MemberOf(reply.Result(), "rows"), "terminal.newChat"));
         const ControlReply pools = List(R"({"query":"pool strings"})");
         EXPECT_TRUE(HasRow(MemberOf(pools.Result(), "rows"), kOpener));
+    }
+
+    TEST_F(EditorCommandControlTest, ANullOptionalMemberIsAnAbsentOne) {
+        const ControlReply listing = List(R"({"group":null,"query":null,"id":null})");
+        ASSERT_TRUE(listing.IsOk()) << listing.ErrorMessage().c_str();
+        EXPECT_TRUE(HasGroup(MemberOf(listing.Result(), "groups"), "view"));
+
+        const ControlReply ran = Run(R"({"id":"edit.undo","discard":null})");
+        EXPECT_TRUE(ran.IsOk()) << ran.ErrorMessage().c_str();
     }
 
     TEST_F(EditorCommandControlTest, ALongListingSaysTruncated) {

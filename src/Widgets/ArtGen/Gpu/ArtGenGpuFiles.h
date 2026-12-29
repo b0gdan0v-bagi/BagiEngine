@@ -3,7 +3,6 @@
 #include <BECore/File/Path.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
-#include <BECore/Utils/Sha256.h>
 #include <Widgets/ArtGen/Gpu/ArtGenGpuWire.h>
 #include <cstdint>
 #include <expected>
@@ -25,8 +24,6 @@ namespace BECore {
 
     /// The `seed` of a file's record; none for a text that holds no seed of 0 or more
     [[nodiscard]] Optional<int64_t> ArtGenGpuSeedOf(StringView provenance);
-
-    [[nodiscard]] String ArtGenGpuHexOf(const Sha256Digest& digest);
 
     /**
      * @brief Moves out of @p order the files that are to be taken. A run that made models gives only those; a file of no known kind or with no

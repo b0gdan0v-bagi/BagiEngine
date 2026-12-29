@@ -124,13 +124,20 @@ namespace BECore::Tests {
         EXPECT_EQ(Resolve(variables), Path("/var/signal.json"));
     }
 
-    TEST(TodoChangeSignalPathTest, TheWindowsHomeIsUsedWhenThereIsNoHome) {
+    TEST(TodoChangeSignalPathTest, TheWindowsProfileIsTheHomeOnWindowsOnly) {
         HashMap<String, String> variables;
         variables["USERPROFILE"] = "C:/Users/person";
+#ifdef _WIN32
         EXPECT_EQ(Resolve(variables), Path("C:/Users/person/.claude/todo/changed.json"));
 
         variables["HOME"] = "/home/person";
+        EXPECT_EQ(Resolve(variables), Path("C:/Users/person/.claude/todo/changed.json"));
+#else
+        EXPECT_TRUE(Resolve(variables).Empty());
+
+        variables["HOME"] = "/home/person";
         EXPECT_EQ(Resolve(variables), Path("/home/person/.claude/todo/changed.json"));
+#endif
     }
 
     TEST(TodoChangeSignalPathTest, ATildeWithNoHomeStaysAsWritten) {

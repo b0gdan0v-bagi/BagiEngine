@@ -441,6 +441,7 @@ namespace BECore::Tests {
         EXPECT_EQ(ArtGenNameFromSubject("White Knight!"), "white_knight");
         EXPECT_EQ(ArtGenNameFromSubject("  a -- b  "), "a_b");
         EXPECT_EQ(ArtGenNameFromSubject("Rook 2"), "rook_2");
+        EXPECT_EQ(ArtGenNameFromSubject("Con"), "con_1");
         EXPECT_EQ(ArtGenNameFromSubject("!!!"), "");
         EXPECT_EQ(ArtGenNameFromSubject(""), "");
         const String longName = ArtGenNameFromSubject(Format("{} b", String(100, 'a')));

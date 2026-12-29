@@ -348,9 +348,7 @@ namespace BECore {
         }
 
         ExportBundleIndex index;
-        for (const uint8_t byte : stamp.Finish()) {
-            index.stamp += Format("{:02x}", byte);
-        }
+        index.stamp = Sha256Hex(stamp.Finish());
         index.text = Format("{}\n{}", index.stamp, names);
         return index;
     }

@@ -2,6 +2,7 @@
 
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
+#include <BECore/Time/Backoff.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/FunctionRef.h>
@@ -270,7 +271,7 @@ namespace BECore {
 
         // Of the outage
         Optional<RemoteSessionTime> _retryAt;
-        std::chrono::milliseconds _retryDelay = RemoteSessionTiming::kFirstRetry;
+        Backoff<std::chrono::milliseconds> _retry{RemoteSessionTiming::kFirstRetry, RemoteSessionTiming::kMaxRetry};
         bool _outageReported = false;
 
         /// Never reset, so an id names one request of the session

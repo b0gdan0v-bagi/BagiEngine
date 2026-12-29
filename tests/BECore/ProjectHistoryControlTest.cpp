@@ -17,7 +17,6 @@
 #include <BECore/FileSystem/FileWatcher.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/FileSystem/ProjectFolder.h>
-#include <BECore/Format/Format.h>
 #include <BECore/Renderer/Material/MaterialDocument.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/Resource/ResourceManager.h>
@@ -695,6 +694,15 @@ namespace BECore::Tests {
             ASSERT_TRUE(list.IsOk()) << list.ErrorMessage().c_str();
             EXPECT_TRUE(StringView(StringOf(list.Result(), "problem")).starts_with("No restore point: ")) << StringOf(list.Result(), "problem").c_str();
             EXPECT_EQ(toasts.texts.size(), 1u);
+        }
+
+        TEST_F(ProjectHistoryControlTest, ANullCountIsAnAbsentOne) {
+            AgentWrites(kScript, "return { x = 1 }");
+
+            const ControlReply list = Call("project_history", R"({"point":null,"limit":null})");
+
+            ASSERT_TRUE(list.IsOk()) << list.ErrorMessage().c_str();
+            EXPECT_EQ(IntOf(list.Result(), "total"), Optional<int64_t>(2));
         }
 
         TEST_F(ProjectHistoryControlTest, HistoryListsPointsAndTheFilesOfOne) {

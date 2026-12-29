@@ -1,7 +1,7 @@
 #include "TodoText.h"
 
 #include <BECore/Control/ControlParams.h>
-#include <SDL3/SDL_stdinc.h>
+#include <BECore/Utils/Environment.h>
 
 namespace BECore {
 
@@ -9,7 +9,6 @@ namespace BECore {
 
         constexpr StringView kHomeVariable = "HOME";
         constexpr StringView kWindowsHomeVariable = "USERPROFILE";
-        constexpr StringView kHomePrefix = "~/";
 
     }  // namespace
 
@@ -47,21 +46,10 @@ namespace BECore {
     }
 
     void TodoEnvironment::Read(StringView name) {
-        if (const char* value = SDL_getenv(String(name).c_str())) {
-            _values[String(name)] = value;
+        const String key(name);
+        if (Optional<String> value = ReadEnvironmentVariable(key.c_str())) {
+            _values[key] = std::move(*value);
         }
-    }
-
-    StringView TodoHomeFolder(FunctionRef<StringView(StringView)> variable) {
-        const StringView posix = variable(kHomeVariable);
-        return posix.empty() ? variable(kWindowsHomeVariable) : posix;
-    }
-
-    Path ExpandTodoHome(StringView path, StringView home) {
-        if (path.starts_with(kHomePrefix) && !home.empty()) {
-            return Path(home) / path.substr(kHomePrefix.size());
-        }
-        return Path(path);
     }
 
 }  // namespace BECore

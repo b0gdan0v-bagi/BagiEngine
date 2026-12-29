@@ -1,6 +1,7 @@
 #include "ExportAndroidManifest.h"
 
 #include <BECore/Text/Utf8.h>
+#include <BECore/Utils/ByteStream.h>
 #include <EASTL/sort.h>
 
 namespace BECore {
@@ -435,31 +436,21 @@ namespace BECore {
 
         // --- writing -----------------------------------------------------------------------------------------------
 
-        void PutU16(Vector<uint8_t>& out, uint16_t value) {
-            out.push_back(static_cast<uint8_t>(value));
-            out.push_back(static_cast<uint8_t>(value >> 8));
-        }
-
-        void PutU32(Vector<uint8_t>& out, uint32_t value) {
-            PutU16(out, static_cast<uint16_t>(value));
-            PutU16(out, static_cast<uint16_t>(value >> 16));
-        }
-
         void PutBytes(Vector<uint8_t>& out, const Vector<uint8_t>& bytes) {
             out.insert(out.end(), bytes.begin(), bytes.end());
         }
 
         void PutChunk(Vector<uint8_t>& out, uint16_t kind, uint16_t headerSize, const Vector<uint8_t>& body) {
-            PutU16(out, kind);
-            PutU16(out, headerSize);
-            PutU32(out, static_cast<uint32_t>(kChunkHeaderBytes + body.size()));
+            AppendU16(out, kind);
+            AppendU16(out, headerSize);
+            AppendU32(out, static_cast<uint32_t>(kChunkHeaderBytes + body.size()));
             PutBytes(out, body);
         }
 
         void PutNode(Vector<uint8_t>& out, uint16_t kind, uint32_t line, uint32_t comment, const Vector<uint8_t>& body) {
             Vector<uint8_t> node;
-            PutU32(node, line);
-            PutU32(node, comment);
+            AppendU32(node, line);
+            AppendU32(node, comment);
             PutBytes(node, body);
             PutChunk(out, kind, kNodeHeaderBytes, node);
         }
@@ -541,13 +532,13 @@ namespace BECore {
             }
             if (!utf8) {
                 if (units.size() > kLongUtf16Length) {
-                    PutU16(out, static_cast<uint16_t>(0x8000 | (units.size() >> 16)));
+                    AppendU16(out, static_cast<uint16_t>(0x8000 | (units.size() >> 16)));
                 }
-                PutU16(out, static_cast<uint16_t>(units.size()));
+                AppendU16(out, static_cast<uint16_t>(units.size()));
                 for (const uint16_t unit : units) {
-                    PutU16(out, unit);
+                    AppendU16(out, unit);
                 }
-                PutU16(out, 0);
+                AppendU16(out, 0);
                 return true;
             }
             // Each unit on its own, so a character beyond the first 64 K is two surrogates of three bytes, as Android writes it
@@ -585,13 +576,13 @@ namespace BECore {
                 data.push_back(0);
             }
             Vector<uint8_t> body;
-            PutU32(body, static_cast<uint32_t>(strings.size()));
-            PutU32(body, 0);
-            PutU32(body, utf8 ? kUtf8PoolFlag : 0);
-            PutU32(body, static_cast<uint32_t>(kPoolHeaderBytes + sizeof(uint32_t) * strings.size()));
-            PutU32(body, 0);
+            AppendU32(body, static_cast<uint32_t>(strings.size()));
+            AppendU32(body, 0);
+            AppendU32(body, utf8 ? kUtf8PoolFlag : 0);
+            AppendU32(body, static_cast<uint32_t>(kPoolHeaderBytes + sizeof(uint32_t) * strings.size()));
+            AppendU32(body, 0);
             for (const uint32_t offset : offsets) {
-                PutU32(body, offset);
+                AppendU32(body, offset);
             }
             PutBytes(body, data);
             PutChunk(out, kStringPoolChunk, kPoolHeaderBytes, body);
@@ -643,34 +634,34 @@ namespace BECore {
             const uint32_t name = pool.Text(element.name);
             const uint32_t comment = pool.Text(element.comment);
             Vector<uint8_t> body;
-            PutU32(body, namespaceUri);
-            PutU32(body, name);
-            PutU16(body, kElementHeaderBytes + kPairBytes);
-            PutU16(body, kAttributeBytes);
-            PutU16(body, static_cast<uint16_t>(attributes.size()));
-            PutU16(body, placeOf(kAndroidNamespace, "id"));
-            PutU16(body, placeOf({}, "class"));
-            PutU16(body, placeOf({}, "style"));
+            AppendU32(body, namespaceUri);
+            AppendU32(body, name);
+            AppendU16(body, kElementHeaderBytes + kPairBytes);
+            AppendU16(body, kAttributeBytes);
+            AppendU16(body, static_cast<uint16_t>(attributes.size()));
+            AppendU16(body, placeOf(kAndroidNamespace, "id"));
+            AppendU16(body, placeOf({}, "class"));
+            AppendU16(body, placeOf({}, "style"));
             for (const ExportManifestAttribute* attribute : attributes) {
                 const uint32_t attributeNamespace = pool.Text(attribute->namespaceUri);
                 const uint32_t attributeName = pool.NameOf(*attribute);
                 const uint32_t raw = pool.Text(attribute->raw);
                 const uint32_t value = attribute->type == kTypeString ? pool.Text(attribute->text) : attribute->data;
-                PutU32(body, attributeNamespace);
-                PutU32(body, attributeName);
-                PutU32(body, raw);
-                PutU16(body, kTypedValueBytes);
+                AppendU32(body, attributeNamespace);
+                AppendU32(body, attributeName);
+                AppendU32(body, raw);
+                AppendU16(body, kTypedValueBytes);
                 body.push_back(0);
                 body.push_back(attribute->type);
-                PutU32(body, value);
+                AppendU32(body, value);
             }
             PutNode(out, kStartElementChunk, element.line, comment, body);
             for (const ExportManifestElement& child : element.children) {
                 PutElement(out, child, pool);
             }
             Vector<uint8_t> end;
-            PutU32(end, namespaceUri);
-            PutU32(end, name);
+            AppendU32(end, namespaceUri);
+            AppendU32(end, name);
             PutNode(out, kEndElementChunk, element.endLine, kNoString, end);
         }
 
@@ -771,8 +762,8 @@ namespace BECore {
             const uint32_t uri = pool.Text(entry.uri);
             auto& [line, pair] = namespaces.push_back();
             line = entry.line;
-            PutU32(pair, prefix);
-            PutU32(pair, uri);
+            AppendU32(pair, prefix);
+            AppendU32(pair, uri);
         }
         Vector<uint8_t> nodes;
         for (const auto& [line, pair] : namespaces) {
@@ -789,7 +780,7 @@ namespace BECore {
         }
         Vector<uint8_t> ids;
         for (const uint32_t id : pool.Ids()) {
-            PutU32(ids, id);
+            AppendU32(ids, id);
         }
         PutChunk(body, kResourceMapChunk, kChunkHeaderBytes, ids);
         PutBytes(body, nodes);

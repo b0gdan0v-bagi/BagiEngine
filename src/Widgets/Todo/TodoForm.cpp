@@ -1,5 +1,6 @@
 #include "TodoForm.h"
 
+#include <BECore/Utils/AsciiText.h>
 #include <Widgets/Todo/TodoText.h>
 
 namespace BECore {
@@ -11,21 +12,13 @@ namespace BECore {
         constexpr int kFirstSuffix = 2;
         constexpr int kMaxTodoIdAttempts = 1000;
 
-        bool IsAsciiLower(char symbol) {
-            return symbol >= 'a' && symbol <= 'z';
-        }
-
-        bool IsAsciiDigit(char symbol) {
-            return symbol >= '0' && symbol <= '9';
-        }
-
         /// The title as a slug of any length: no `-` at either end
         String Slug(StringView title) {
             String slug;
             bool pendingSeparator = false;
             for (const char raw : title) {
-                const char symbol = LowerTodoAscii(raw);
-                if (IsAsciiLower(symbol) || IsAsciiDigit(symbol)) {
+                const char symbol = AsciiText::ToLower(raw);
+                if (AsciiText::IsAlpha(symbol) || AsciiText::IsDigit(symbol)) {
                     if (pendingSeparator && !slug.empty()) {
                         slug += kIdSeparator;
                     }
@@ -58,7 +51,7 @@ namespace BECore {
                 return false;
             }
             for (size_t i = 0; i < left.size(); ++i) {
-                if (LowerTodoAscii(left[i]) != LowerTodoAscii(right[i])) {
+                if (AsciiText::ToLower(left[i]) != AsciiText::ToLower(right[i])) {
                     return false;
                 }
             }
@@ -86,14 +79,14 @@ namespace BECore {
         Vector<String> tags;
         while (tags.size() < kMaxTodoTags && !text.empty()) {
             const size_t comma = text.find(',');
-            const StringView item = TrimTodoText(text.substr(0, comma));
+            const StringView item = AsciiText::TrimWhitespace(text.substr(0, comma));
             text = comma == StringView::npos ? StringView() : text.substr(comma + 1);
             if (item.empty()) {
                 continue;
             }
             String tag(CutTodoText(item, kMaxTodoLabelBytes));
             for (char& symbol : tag) {
-                symbol = LowerTodoAscii(symbol);
+                symbol = AsciiText::ToLower(symbol);
             }
             if (!ContainsTodoString(tags, tag)) {
                 tags.push_back(std::move(tag));
@@ -150,7 +143,7 @@ namespace BECore {
     }
 
     String CheckTodoNewEntry(const TodoNewEntry& entry) {
-        const StringView title = TrimTodoText(entry.title);
+        const StringView title = AsciiText::TrimWhitespace(entry.title);
         if (title.empty()) {
             return "The title is empty.";
         }

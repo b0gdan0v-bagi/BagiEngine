@@ -2,32 +2,15 @@
 
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/Singleton.h>
+#include <Widgets/EditorLayout/SingleRegistry.h>
 #include <cstdint>
 
 namespace BECore {
 
     class EditorChatWindows;
 
-    /// The registration of a chat window or of a source of chats; it ends with the handle. Move-only
-    class EditorChatWindowHandle {
-    public:
-        EditorChatWindowHandle() = default;
-        ~EditorChatWindowHandle();
-
-        EditorChatWindowHandle(const EditorChatWindowHandle&) = delete;
-        EditorChatWindowHandle& operator=(const EditorChatWindowHandle&) = delete;
-        EditorChatWindowHandle(EditorChatWindowHandle&& other) noexcept;
-        EditorChatWindowHandle& operator=(EditorChatWindowHandle&& other) noexcept;
-
-        /// Unregisters now (a no-op for an empty handle)
-        void Reset();
-
-    private:
-        friend class EditorChatWindows;
-        explicit EditorChatWindowHandle(uint64_t token) : _token(token) {}
-
-        uint64_t _token = 0;
-    };
+    /// The registration of a chat window or of a source of chats (`RegistrationHandle` in EditorLayout/SingleRegistry.h)
+    using EditorChatWindowHandle = RegistrationHandle<EditorChatWindows>;
 
     /**
      * @brief The chat windows that are alive, by the ImGui id each is docked by, for the chat column of PanelDock
@@ -59,7 +42,7 @@ namespace BECore {
         }
 
     private:
-        friend class EditorChatWindowHandle;
+        friend EditorChatWindowHandle;
 
         void Unregister(uint64_t token);
 

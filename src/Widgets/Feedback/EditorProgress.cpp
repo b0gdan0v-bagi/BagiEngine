@@ -4,33 +4,6 @@
 
 namespace BECore {
 
-    EditorProgressHandle::~EditorProgressHandle() {
-        Reset();
-    }
-
-    EditorProgressHandle::EditorProgressHandle(EditorProgressHandle&& other) noexcept : _token(other._token) {
-        other._token = 0;
-    }
-
-    EditorProgressHandle& EditorProgressHandle::operator=(EditorProgressHandle&& other) noexcept {
-        if (this != &other) {
-            Reset();
-            _token = other._token;
-            other._token = 0;
-        }
-        return *this;
-    }
-
-    void EditorProgressHandle::Reset() {
-        if (_token != 0) {
-            // The registry may be gone already (a test destroys it); there is then nothing to unregister
-            if (EditorProgressRegistry::IsInstanceCreated()) {
-                EditorProgressRegistry::GetInstance().Unregister(_token);
-            }
-            _token = 0;
-        }
-    }
-
     EditorProgressHandle EditorProgressRegistry::Register(EditorProgressSource source) {
         const uint64_t token = _nextToken++;
         _entries.push_back({token, std::move(source)});
