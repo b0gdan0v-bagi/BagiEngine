@@ -9,17 +9,6 @@ namespace BECore {
         /// The longest text of a value, in bytes: it is one line of a tooltip
         constexpr size_t kMaxValueTextBytes = 96;
 
-        String JoinAttributes(pugi::xml_node element) {
-            String text;
-            for (const pugi::xml_attribute attribute : element.attributes()) {
-                if (!text.empty()) {
-                    text += ", ";
-                }
-                text += "{}={}"_format(attribute.name(), attribute.value());
-            }
-            return text;
-        }
-
         String Describe(const TypeDesc& type, StringView name, pugi::xml_node root) {
             for (const pugi::xml_attribute attribute : root.attributes()) {
                 if (name == attribute.name()) {
@@ -38,7 +27,7 @@ namespace BECore {
                     }
                     return items == 0 ? String("empty") : "{} items"_format(items);
                 }
-                String text = JoinAttributes(child);
+                String text = StringUtils::Join(child.attributes(), ", ", [](const pugi::xml_attribute& attribute) { return "{}={}"_format(attribute.name(), attribute.value()); });
                 if (child.first_child()) {
                     text += text.empty() ? "..." : ", ...";
                 }

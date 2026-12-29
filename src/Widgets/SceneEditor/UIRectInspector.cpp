@@ -199,6 +199,98 @@ namespace BECore {
             }
         }
 
+        bool InspectStackChild(const UIElement& parent, UIRectSpec& spec) {
+            bool changed = false;
+            ImGui::TextDisabled("The parent is a stack: the anchors, offsets and margin are ignored");
+            changed |= InspectLength("width", spec.width, parent.rect.w);
+            changed |= InspectLength("height", spec.height, parent.rect.h);
+            changed |= DragFloatsNamed("flex", "##flex", &spec.flex, 1, kFlexDragSpeed, "%.2f");
+            return changed;
+        }
+
+        /// The anchor preset button and the anchor and pivot fields, which keep the element where it is; @p inexactElement is set to the element when the limits kept that from being exact
+        bool InspectAnchors(const Rect& box, UIElement& element, IntrusivePtr<UIElement>& inexactElement) {
+            UIRectSpec& spec = element.style.rect;
+            bool changed = false;
+            const auto apply = [&](const UIRectEditResult& result) {
+                spec = result.spec;
+                inexactElement = result.exact ? IntrusivePtr<UIElement>() : IntrusivePtr<UIElement>(&element);
+                changed = true;
+            };
+            const bool hasBox = !box.IsEmpty();
+
+            const UIAnchorPreset* current = UIAnchorPresets::Match(spec);
+            ImGui::BeginDisabled(!hasBox);
+            char presetLabel[kButtonLabelSize];
+            snprintf(presetLabel, sizeof(presetLabel), "Anchor: %s##preset_button", current ? UIAnchorPresets::Name(*current) : "Custom");
+            if (ImGui::Button(presetLabel)) {
+                ImGui::OpenPopup("##anchor_presets");
+            }
+            if (ImGui::BeginPopup("##anchor_presets")) {
+                ImGui::TextDisabled("Shift: also the pivot, Alt: also the position");
+                if (const UIAnchorPreset* clicked = DrawAnchorGrid(current)) {
+                    const ImGuiIO& io = ImGui::GetIO();
+                    const UIAnchorApplyMode mode{.setPivot = io.KeyShift, .setPosition = io.KeyAlt};
+                    apply(UIAnchorPresets::Apply(box, spec, *clicked, mode));
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::EndPopup();
+            }
+            ImGui::EndDisabled();
+
+            const UIEffectiveAnchors anchors = UILayout::EffectiveAnchors(spec);
+            Vec2 anchorMin = anchors.min;
+            Vec2 anchorMax = anchors.max;
+            Vec2 pivot = anchors.pivot;
+            bool anchorsEdited = false;
+            ImGui::BeginDisabled(!hasBox);
+            anchorsEdited |= InspectVec2("Anchor min", "##anchor_min", anchorMin);
+            anchorsEdited |= InspectVec2("Anchor max", "##anchor_max", anchorMax);
+            anchorsEdited |= InspectVec2("Pivot", "##pivot", pivot);
+            ImGui::EndDisabled();
+            if (anchorsEdited) {
+                apply(WithAnchors(box, spec, anchorMin, anchorMax, pivot));
+            }
+            return changed;
+        }
+
+        bool InspectOffsets(const Rect& box, UIRectSpec& spec) {
+            bool changed = false;
+            // Offsets, sizes, margins: an axis that stretches ignores its offset and size, a point axis ignores its margin
+            const UIEffectiveAnchors now = UILayout::EffectiveAnchors(spec);
+            const bool stretchX = now.min.x < now.max.x;
+            const bool stretchY = now.min.y < now.max.y;
+
+            ImGui::BeginDisabled(stretchX);
+            changed |= InspectLength("x", spec.x, box.w);
+            changed |= InspectLength("width", spec.width, box.w);
+            ImGui::EndDisabled();
+            ImGui::BeginDisabled(stretchY);
+            changed |= InspectLength("y", spec.y, box.h);
+            changed |= InspectLength("height", spec.height, box.h);
+            ImGui::EndDisabled();
+
+            ImGui::BeginDisabled(!stretchX);
+            float horizontal[2] = {spec.margin.left, spec.margin.right};
+            ImGui::SetNextItemWidth(kPairWidth);
+            if (DragFloatsNamed("Margin left, right", "##margin_x", horizontal, 2, kUnitDragSpeed, "%.1f")) {
+                spec.margin.left = horizontal[0];
+                spec.margin.right = horizontal[1];
+                changed = true;
+            }
+            ImGui::EndDisabled();
+            ImGui::BeginDisabled(!stretchY);
+            float vertical[2] = {spec.margin.top, spec.margin.bottom};
+            ImGui::SetNextItemWidth(kPairWidth);
+            if (DragFloatsNamed("Margin top, bottom", "##margin_y", vertical, 2, kUnitDragSpeed, "%.1f")) {
+                spec.margin.top = vertical[0];
+                spec.margin.bottom = vertical[1];
+                changed = true;
+            }
+            ImGui::EndDisabled();
+            return changed;
+        }
+
     }  // namespace
 
     void DrawUIElementTree(UICanvasComponent& canvas, IntrusivePtr<UIElement>& selected) {
@@ -227,7 +319,6 @@ namespace BECore {
         }
 
         UIRectSpec& spec = element.style.rect;
-        bool changed = false;
 
         const size_t variantCount = CountOverridingVariants(canvas, element);
         if (variantCount > 0) {
@@ -235,10 +326,7 @@ namespace BECore {
         }
 
         if (parent->layout == UILayoutKind::Stack) {
-            ImGui::TextDisabled("The parent is a stack: the anchors, offsets and margin are ignored");
-            changed |= InspectLength("width", spec.width, parent->rect.w);
-            changed |= InspectLength("height", spec.height, parent->rect.h);
-            changed |= DragFloatsNamed("flex", "##flex", &spec.flex, 1, kFlexDragSpeed, "%.2f");
+            const bool changed = InspectStackChild(*parent, spec);
             if (changed) {
                 canvas.Invalidate();
             }
@@ -246,89 +334,18 @@ namespace BECore {
         }
 
         const Rect box = UIElementDrag::BoxOf(canvas.GetLayout(), *parent, element, element.style.rect.region);  // of the style the inspector edits, not of `active`
-        const bool hasBox = !box.IsEmpty();
-        if (!hasBox) {
+        if (box.IsEmpty()) {
             ImGui::TextColored(GetImGuiPalette().warning, "The box of the element has no size now (a hidden parent?): the anchor presets and the unit switch are off");
         }
 
-        const UIAnchorPreset* current = UIAnchorPresets::Match(spec);
-        ImGui::BeginDisabled(!hasBox);
-        char presetLabel[kButtonLabelSize];
-        snprintf(presetLabel, sizeof(presetLabel), "Anchor: %s##preset_button", current ? UIAnchorPresets::Name(*current) : "Custom");
-        if (ImGui::Button(presetLabel)) {
-            ImGui::OpenPopup("##anchor_presets");
-        }
-        if (ImGui::BeginPopup("##anchor_presets")) {
-            ImGui::TextDisabled("Shift: also the pivot, Alt: also the position");
-            if (const UIAnchorPreset* clicked = DrawAnchorGrid(current)) {
-                const ImGuiIO& io = ImGui::GetIO();
-                const UIAnchorApplyMode mode{.setPivot = io.KeyShift, .setPosition = io.KeyAlt};
-                const UIRectEditResult result = UIAnchorPresets::Apply(box, spec, *clicked, mode);
-                spec = result.spec;
-                inexactElement = result.exact ? IntrusivePtr<UIElement>() : IntrusivePtr<UIElement>(&element);
-                changed = true;
-                ImGui::CloseCurrentPopup();
-            }
-            ImGui::EndPopup();
-        }
-        ImGui::EndDisabled();
-
-        const UIEffectiveAnchors anchors = UILayout::EffectiveAnchors(spec);
-        Vec2 anchorMin = anchors.min;
-        Vec2 anchorMax = anchors.max;
-        Vec2 pivot = anchors.pivot;
-        bool anchorsEdited = false;
-        ImGui::BeginDisabled(!hasBox);
-        anchorsEdited |= InspectVec2("Anchor min", "##anchor_min", anchorMin);
-        anchorsEdited |= InspectVec2("Anchor max", "##anchor_max", anchorMax);
-        anchorsEdited |= InspectVec2("Pivot", "##pivot", pivot);
-        ImGui::EndDisabled();
-        if (anchorsEdited) {
-            const UIRectEditResult result = WithAnchors(box, spec, anchorMin, anchorMax, pivot);
-            spec = result.spec;
-            inexactElement = result.exact ? IntrusivePtr<UIElement>() : IntrusivePtr<UIElement>(&element);
-            changed = true;
-        }
-
-        const bool anchorsChanged = changed;
-
-        // Offsets, sizes, margins: an axis that stretches ignores its offset and size, a point axis ignores its margin
-        const UIEffectiveAnchors now = UILayout::EffectiveAnchors(spec);
-        const bool stretchX = now.min.x < now.max.x;
-        const bool stretchY = now.min.y < now.max.y;
-
-        ImGui::BeginDisabled(stretchX);
-        changed |= InspectLength("x", spec.x, box.w);
-        changed |= InspectLength("width", spec.width, box.w);
-        ImGui::EndDisabled();
-        ImGui::BeginDisabled(stretchY);
-        changed |= InspectLength("y", spec.y, box.h);
-        changed |= InspectLength("height", spec.height, box.h);
-        ImGui::EndDisabled();
-
-        ImGui::BeginDisabled(!stretchX);
-        float horizontal[2] = {spec.margin.left, spec.margin.right};
-        ImGui::SetNextItemWidth(kPairWidth);
-        if (DragFloatsNamed("Margin left, right", "##margin_x", horizontal, 2, kUnitDragSpeed, "%.1f")) {
-            spec.margin.left = horizontal[0];
-            spec.margin.right = horizontal[1];
-            changed = true;
-        }
-        ImGui::EndDisabled();
-        ImGui::BeginDisabled(!stretchY);
-        float vertical[2] = {spec.margin.top, spec.margin.bottom};
-        ImGui::SetNextItemWidth(kPairWidth);
-        if (DragFloatsNamed("Margin top, bottom", "##margin_y", vertical, 2, kUnitDragSpeed, "%.1f")) {
-            spec.margin.top = vertical[0];
-            spec.margin.bottom = vertical[1];
-            changed = true;
-        }
-        ImGui::EndDisabled();
-
-        changed |= InspectRegion(canvas, element, spec);
-        if (changed && !anchorsChanged) {
+        const bool anchorsChanged = InspectAnchors(box, element, inexactElement);
+        bool placementChanged = InspectOffsets(box, spec);
+        placementChanged |= InspectRegion(canvas, element, spec);
+        // Any other edit of the rect leaves nothing to warn about
+        if (placementChanged && !anchorsChanged) {
             inexactElement = nullptr;
         }
+        const bool changed = anchorsChanged || placementChanged;
 
         if (inexactElement.Get() == &element) {
             ImGui::TextColored(GetImGuiPalette().warning, "The limits or the aspect ratio keep the element from staying exactly where it was");
