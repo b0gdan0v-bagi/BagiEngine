@@ -2,8 +2,8 @@
 
 #include <BECore/Control/JsonTape.h>
 #include <BECore/File/File.h>
+#include <BECore/Text/Utf8.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
-#include <Widgets/ArtGen/ArtGenFileText.h>
 
 namespace BECore {
 
@@ -39,7 +39,7 @@ namespace BECore {
                 return std::unexpected(text.error());
             }
             JsonTape tape;
-            if (auto parsed = tape.Parse(WithoutUtf8Bom(StringView(*text))); !parsed) {
+            if (auto parsed = tape.Parse(Utf8::WithoutByteOrderMark(StringView(*text))); !parsed) {
                 return std::unexpected(Format("not JSON: {}", parsed.error().message));
             }
             auto set = ReadArtGenSet(JsonView(tape, 0));

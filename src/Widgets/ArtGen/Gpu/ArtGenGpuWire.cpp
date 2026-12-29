@@ -146,7 +146,7 @@ namespace BECore {
 
         /// Tapes @p text into @p tape; the error, and every error of the readers, names nothing of the text
         std::expected<JsonView, String> ReadObject(JsonTape& tape, StringView text) {
-            if (const auto parsed = tape.Parse(WithoutUtf8Bom(text)); !parsed) {
+            if (const auto parsed = tape.Parse(Utf8::WithoutByteOrderMark(text)); !parsed) {
                 return std::unexpected(Format("the server's answer is no JSON: {} at offset {}", parsed.error().message, parsed.error().offset));
             }
             const JsonView root(tape, 0);

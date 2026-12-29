@@ -1,6 +1,7 @@
 #include "ExportOutput.h"
 
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/File/File.h>
 #include <Widgets/Export/ExportLaunch.h>
 #include <Widgets/Export/ExportSigningKey.h>
 
@@ -46,7 +47,7 @@ namespace BECore {
             if (info->kind != FileKind::Directory) {
                 return std::unexpected(Format("'{}' exists and is not a folder", folder.View()));
             }
-            if (IsFileAt(folder / PackageLayout::kMarkerFile)) {
+            if (IsRegularFile((folder / PackageLayout::kMarkerFile).View())) {
                 return {};
             }
             const auto empty = IsEmptyDirectory(folder.View());
@@ -60,11 +61,6 @@ namespace BECore {
         }
 
     }  // namespace
-
-    bool IsFileAt(const Path& path) {
-        const auto info = GetFileInfo(path);
-        return info && info->kind == FileKind::File;
-    }
 
     Path WithoutTrailingSeparator(const Path& path) {
         StringView text = path.View();

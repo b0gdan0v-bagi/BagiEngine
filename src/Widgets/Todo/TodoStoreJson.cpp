@@ -5,6 +5,7 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/Text/Utf8.h>
 #include <Widgets/Todo/TodoText.h>
 
 namespace BECore {
@@ -216,7 +217,7 @@ namespace BECore {
 
         /// The tape of @p text without a byte order mark; the error is a sentence for the panel
         std::expected<void, String> Tokenize(JsonTape& tape, StringView text) {
-            if (const auto parsed = tape.Parse(WithoutTodoBom(text)); !parsed) {
+            if (const auto parsed = tape.Parse(Utf8::WithoutByteOrderMark(text)); !parsed) {
                 return std::unexpected(Format("the answer is no JSON: {} at offset {}", parsed.error().message, parsed.error().offset));
             }
             return {};
@@ -281,7 +282,7 @@ namespace BECore {
 
     String ParseTodoRefusal(StringView text) {
         JsonTape tape;
-        if (!tape.Parse(WithoutTodoBom(text))) {
+        if (!tape.Parse(Utf8::WithoutByteOrderMark(text))) {
             return {};
         }
         const Optional<JsonView> detail = FindParam(JsonView(tape, 0), "detail");

@@ -15,14 +15,6 @@ namespace BECore {
             return String(path.View());
         }
 
-        bool FileExists(const Path& path) {
-            if (path.Empty()) {
-                return false;
-            }
-            const auto info = GetFileInfo(path);
-            return info && info->kind == FileKind::File;
-        }
-
         /// The seed Accept all writes for a job: its pick, else for images its first variant; none for a sound or a model with no pick (a
         /// person listens to the one and looks at the other)
         Optional<int64_t> CandidateSeedOf(const ArtGenSet& set, const ArtGenSetJob& job) {
@@ -48,13 +40,13 @@ namespace BECore {
             variant.seed = picked->seed;
             variant.kind = picked->kind;
             const Path file = AbsoluteInSet(appRoot, set.name, picked->file);
-            if (!FileExists(file)) {
+            if (!IsRegularFile(file.View())) {
                 return std::unexpected(Format("the picked file '{}' is gone", picked->file));
             }
             variant.path = TextOfPath(file);
             if (!picked->provenance.empty()) {
                 const Path provenance = AbsoluteInSet(appRoot, set.name, picked->provenance);
-                if (!FileExists(provenance)) {
+                if (!IsRegularFile(provenance.View())) {
                     return std::unexpected(Format("the provenance file '{}' is gone", picked->provenance));
                 }
                 variant.provenancePath = TextOfPath(provenance);
@@ -117,7 +109,7 @@ namespace BECore {
             }
             for (const ArtGenSetVariant& variant : job.variants) {
                 const Path file = AbsoluteInSet(root, set.name, variant.file);
-                if (variant.kind == kKindImage && FileExists(file)) {
+                if (variant.kind == kKindImage && IsRegularFile(file.View())) {
                     files.push_back(TextOfPath(file));
                 }
             }

@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
+#include <BECore/Text/Utf8.h>
 #include <Widgets/Todo/TodoStoreTypes.h>
 #include <Widgets/Todo/TodoText.h>
 
@@ -131,7 +132,7 @@ namespace BECore {
 
     std::expected<TodoWorkersList, String> ParseTodoWorkers(StringView text) {
         JsonTape tape;
-        if (const auto parsed = tape.Parse(WithoutTodoBom(text)); !parsed) {
+        if (const auto parsed = tape.Parse(Utf8::WithoutByteOrderMark(text)); !parsed) {
             return std::unexpected(Format("the answer is no JSON: {} at offset {}", parsed.error().message, parsed.error().offset));
         }
         const JsonView root(tape, 0);

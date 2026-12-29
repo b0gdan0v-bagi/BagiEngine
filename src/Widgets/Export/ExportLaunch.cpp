@@ -1,5 +1,6 @@
 #include "ExportLaunch.h"
 
+#include <BECore/File/File.h>
 #include <BECore/File/FileStream.h>
 #include <BECore/Utils/ChildProcess.h>
 #include <SDL3/SDL_error.h>
@@ -25,11 +26,6 @@ namespace BECore {
 #if defined(_WIN32)
         constexpr StringView kExecutableSuffix = ".exe";
 #endif
-
-        bool IsFile(StringView path) {
-            const auto info = GetFileInfo(path);
-            return info && info->kind == FileKind::File;
-        }
 
         /// The null-ended argument array SDL takes; it points into @p arguments
         Vector<const char*> ArgumentPointers(Span<const String> arguments) {
@@ -372,11 +368,11 @@ namespace BECore {
         }
 #if defined(_WIN32)
         // A Windows shell starts a program by its name without the suffix and hands that name over
-        if (!IsFile(*path)) {
+        if (!IsRegularFile(*path)) {
             path->append(kExecutableSuffix.data(), kExecutableSuffix.size());
         }
 #endif
-        if (!IsFile(*path)) {
+        if (!IsRegularFile(*path)) {
             return std::unexpected(Format("There is no file '{}' to export: start the editor by its path", *path));
         }
         return std::move(*path);

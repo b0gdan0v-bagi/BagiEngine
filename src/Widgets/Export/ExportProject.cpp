@@ -33,7 +33,6 @@ namespace BECore {
         /// Refused beside the sources of `kExportShaderSources`
         constexpr StringView kShaderExtension = ".shader";
 
-        constexpr StringView kUtf8Bom = "\xEF\xBB\xBF";
         constexpr StringView kUsageKeyPrefixes[] = {"NS", "NFC"};
         constexpr StringView kUsageKeySuffix = "UsageDescription";
 
@@ -274,11 +273,7 @@ namespace BECore {
             return std::unexpected(read.error());
         }
         text = eastl::move(*read);
-        StringView json(text.data(), text.size());
-        if (json.starts_with(kUtf8Bom)) {
-            json.remove_prefix(kUtf8Bom.size());
-        }
-        if (const auto parsed = tape.Parse(json); !parsed) {
+        if (const auto parsed = tape.Parse(Utf8::WithoutByteOrderMark(StringView(text.data(), text.size()))); !parsed) {
             return std::unexpected(Format("'{}' cannot be read: {} at offset {}", file.View(), parsed.error().message, parsed.error().offset));
         }
         return true;

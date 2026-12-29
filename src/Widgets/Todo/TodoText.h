@@ -15,15 +15,6 @@ namespace BECore {
         return Utf8::CutToBytes(text, limit);
     }
 
-    /// @p text without a leading UTF-8 byte order mark: a JsonTape refuses the mark, and Notepad writes one into a file the person edited
-    [[nodiscard]] inline StringView WithoutTodoBom(StringView text) {
-        constexpr StringView kUtf8Bom = "\xEF\xBB\xBF";
-        if (text.starts_with(kUtf8Bom)) {
-            text.remove_prefix(kUtf8Bom.size());
-        }
-        return text;
-    }
-
     /// @p symbol in lower case when it is an ASCII capital; the locale never matters to an id, a tag or a host
     [[nodiscard]] inline char LowerTodoAscii(char symbol) {
         return symbol >= 'A' && symbol <= 'Z' ? static_cast<char>(symbol - 'A' + 'a') : symbol;

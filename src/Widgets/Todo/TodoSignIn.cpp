@@ -4,6 +4,7 @@
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/Utils/AsciiText.h>
 #include <Widgets/Todo/TodoStoreJson.h>
 #include <Widgets/Todo/TodoStoreTypes.h>
@@ -28,7 +29,7 @@ namespace BECore {
 
         /// A non-JSON answer, one that is no object and a BOM-led one are read by the same rule as the store's other answers
         bool OpenObject(StringView body, JsonTape& tape) {
-            return tape.Parse(WithoutTodoBom(body)) && JsonView(tape, 0).IsObject();
+            return tape.Parse(Utf8::WithoutByteOrderMark(body)) && JsonView(tape, 0).IsObject();
         }
 
         String Missing(StringView key) {
