@@ -105,6 +105,16 @@ namespace BECore {
         }
     }
 
+    uint32_t ReloadSpritesMovedBy(SceneNode& root, const AtlasWritten& written, PoolString skipped) {
+        uint32_t count = 0;
+        for (const PoolString member : written.changed) {
+            if (member != skipped) {
+                count += ReloadSpritesUsing(root, member, PoolString{});
+            }
+        }
+        return count;
+    }
+
     std::expected<ArtGenAtlasAnswer, ControlError> PackAtlasForControl(StringView group) {
         auto fail = [](const String& message) { return std::unexpected(ControlError{String("artgen_accept_failed"), message}); };
         auto& files = CoreManager::GetFileSystem();
@@ -124,9 +134,7 @@ namespace BECore {
         // The old pictures of the atlas path may be cached: drop them so the reload reads the new file
         CoreManager::GetResourceManager().Evict(packed->repacked->texturePath.ToStringView());
         if (Scene* scene = CoreManager::GetSceneManager().GetActiveScene()) {
-            for (const PoolString member : packed->repacked->changed) {
-                ReloadSpritesUsing(scene->GetRootNode(), member, PoolString{});
-            }
+            ReloadSpritesMovedBy(scene->GetRootNode(), *packed->repacked, PoolString{});
         }
         return MakeArtGenAtlasAnswer(*packed->repacked);
     }

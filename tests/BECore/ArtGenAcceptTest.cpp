@@ -240,6 +240,27 @@ namespace BECore::Tests {
         EXPECT_EQ(saves, 0);
     }
 
+    TEST(ArtGenLibraryEntryTest, AnEntryThatDiffersOnlyInAnOptOutIsSaved) {
+        const SpriteEntry base = LibraryEntry("queen", "assets/artgen/queen.png", Rect(0, 0, 64, 64));
+        SpriteEntry uncompressed = base;
+        uncompressed.compress = false;
+        SpriteEntry unmipped = base;
+        unmipped.mipmaps = false;
+        for (const SpriteEntry& other : {uncompressed, unmipped}) {
+            EXPECT_FALSE(IsSameSpriteEntry(base, other));
+            TextureLibrary library;
+            library.AddOrUpdate(base);
+            int saves = 0;
+            const auto stored = StoreSpriteEntry(library, other, [&saves] {
+                ++saves;
+                return true;
+            });
+            ASSERT_TRUE(stored);
+            EXPECT_TRUE(*stored);
+            EXPECT_EQ(saves, 1);
+        }
+    }
+
     TEST(ArtGenLibraryEntryTest, ANewEntryIsAddedAndSavedOnce) {
         TextureLibrary library;
         int saves = 0;

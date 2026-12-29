@@ -198,30 +198,6 @@ namespace BECore {
             return std::all_of(part.begin(), part.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.'; });
         }
 
-        bool IsSameRect(const Rect& a, const Rect& b) {
-            return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
-        }
-
-        bool IsSamePackRecord(const Optional<AtlasPackRecord>& a, const Optional<AtlasPackRecord>& b) {
-            if (a.has_value() != b.has_value()) {
-                return false;
-            }
-            return !a.has_value() || (a->padding == b->padding && a->sizeMode == b->sizeMode && a->maxSide == b->maxSide);
-        }
-
-        bool IsSameAtlasLink(const Optional<SpriteAtlasLink>& a, const Optional<SpriteAtlasLink>& b) {
-            if (a.has_value() != b.has_value()) {
-                return false;
-            }
-            if (!a.has_value()) {
-                return true;
-            }
-            if (a->name != b->name || a->source.has_value() != b->source.has_value() || !IsSamePackRecord(a->pack, b->pack)) {
-                return false;
-            }
-            return !a->source.has_value() || (a->source->texturePath == b->source->texturePath && IsSameRect(a->source->rect, b->source->rect));
-        }
-
     }  // namespace
 
     std::expected<void, String> CheckFileCase(const Path& media, const Path& record) {
@@ -289,7 +265,7 @@ namespace BECore {
     }
 
     bool IsSameSpriteEntry(const SpriteEntry& a, const SpriteEntry& b) {
-        return a.name == b.name && a.texturePath == b.texturePath && IsSameRect(a.srcRect, b.srcRect) && IsSameAtlasLink(a.atlas, b.atlas);
+        return a == b;
     }
 
     String ArtGenGameFile(StringView name, StringView kind) {
@@ -886,11 +862,7 @@ namespace BECore {
             accepted.reloadedSprites = ReloadSpritesUsing(scene->GetRootNode(), name, texturePath);
             if (accepted.repacked) {
                 // The accepted sprite is reloaded above; its neighbours moved in the atlas too
-                for (const PoolString member : accepted.repacked->changed) {
-                    if (member != name) {
-                        accepted.reloadedSprites += ReloadSpritesUsing(scene->GetRootNode(), member, PoolString{});
-                    }
-                }
+                accepted.reloadedSprites += ReloadSpritesMovedBy(scene->GetRootNode(), *accepted.repacked, name);
             }
         }
         return accepted;
