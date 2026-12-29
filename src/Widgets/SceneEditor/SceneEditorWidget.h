@@ -1,6 +1,5 @@
 #pragma once
 
-#include <BECore/Edit/SceneEditCapture.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/SceneConfigWriter.h>
@@ -23,8 +22,10 @@
 #include <Widgets/SceneEditor/ISceneEditorHost.h>
 #include <Widgets/SceneEditor/SceneAssetDrop.h>
 #include <Widgets/SceneEditor/SceneDialogEvents.h>
+#include <Widgets/SceneEditor/SceneDragRecorder.h>
 #include <Widgets/SceneEditor/SceneEditorEdits.h>
 #include <Widgets/SceneEditor/SceneSelection.h>
+#include <Widgets/SceneEditor/SceneSelectionAnnouncer.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <Widgets/SceneEditor/SelectionHistory.h>
 #include <Widgets/SceneEditor/UINodeFileSession.h>
@@ -275,12 +276,6 @@ namespace BECore {
         /// Lets go of what was kept of the tree, which lost a node to a node file, and selects and reveals @p instance
         void SelectReplacement(Scene& scene, const SceneNode& instance);
 
-        /// Answers a gizmo drag: the transforms are captured at Begin, ahead of the first write, a Commit records the drag as one step and a Cancel records nothing
-        void OnTransformEdit(const NodeTransformEditEvent& event);
-        /// The same for a drag of a collider handle
-        void OnColliderEdit(const ColliderEditEvent& event);
-        /// The same for a drag of the handle of a rope's pin
-        void OnRopeEdit(const RopeEditEvent& event);
         /// A field a control client wrote is unsaved like one the inspector edits, unless Save leaves its node out
         void OnNodeEdited(const SceneEvents::SceneNodeEditedEvent& event);
         /// A control client saved the active scene, so nothing of it is unsaved, unless canvas edits still wait to go into their node files, which only this Save writes
@@ -307,8 +302,7 @@ namespace BECore {
         /// Answers the Add Node dialog: the new node is revealed and becomes the selection, when the scene is the active one
         void OnNodeAdded(const SceneNodeAddedEvent& event);
 
-        /// Answers a drag of a canvas element in the viewport: the canvas is captured at Begin, a Change tells whether the layout
-        /// kept the spec exact, a Commit records the drag as one step and notes the element for the Save, a Cancel records nothing and forgets the inexact mark
+        /// Answers a drag of a canvas element in the viewport: `_drags` records it, and this notes the element for the Save and the inexact mark, which a Cancel forgets
         void OnUIRectDrag(const UIRectDragEvent& event);
 
         /// Brings the selection and HierarchyState::selected back in line after the hierarchy panel or a handler changed one of them: applies the clicked row, drops the nodes
@@ -367,10 +361,7 @@ namespace BECore {
         SelectionHistory _selectionHistory;
         SceneEditorEdits _edits;
         FocusArrival _focusArrival;
-        SceneEditCapture _gizmoCapture;               // open between the Begin and the end of a gizmo drag
-        SceneEditCapture _rectCapture;                // the same for a drag of a canvas element
-        SceneEditCapture _colliderCapture;            // the same for a drag of a collider handle
-        SceneEditCapture _ropeCapture;                // the same for a drag of the handle of a rope's pin
+        SceneDragRecorder _drags;
         Optional<Vector<uint64_t>> _selectionAtPlay;  // noted when the scenes were captured; none for a widget made during a Play
         Vector<uint64_t> _selectionToRestore;         // between the two restore events
         ComponentDefaults _componentDefaults;
@@ -385,14 +376,12 @@ namespace BECore {
         Vector<SceneNode*> _clickStack;                        // the nodes a repeated click goes through, the same
         uint64_t _clickedNodeId = 0;                           // the runtime id of the node the last plain click gave
         Vector<SceneNode*> _pathAncestors;                     // the same for the breadcrumbs
-        Vector<SceneNode*> _announcedNodes;                    // what SceneSelectionChangedEvent last told
-        const Scene* _announcedNodesScene = nullptr;
-        HierarchyModel::SelectionTracker _announcedSelection;  // what SceneNodeSelectedEvent last told
-        Scene* _lastScene = nullptr;                           // the scene the selection belongs to: a replaced scene drops it
-        SceneNode* _uiSelectionNode = nullptr;                 // the node whose canvas `_selectedUIElement` belongs to
-        IntrusivePtr<UIElement> _selectedUIElement;            // held, so that a tree edit cannot leave it dangling
-        UINodeFileSession _uiFileSession;                      // the elements changed since the last save, whose rects go into their node files
-        const FileSystem* _nodeFileSystem = nullptr;           // null: the program's
+        SceneSelectionAnnouncer _announcer;
+        Scene* _lastScene = nullptr;                  // the scene the selection belongs to: a replaced scene drops it
+        SceneNode* _uiSelectionNode = nullptr;        // the node whose canvas `_selectedUIElement` belongs to
+        IntrusivePtr<UIElement> _selectedUIElement;   // held, so that a tree edit cannot leave it dangling
+        UINodeFileSession _uiFileSession;             // the elements changed since the last save, whose rects go into their node files
+        const FileSystem* _nodeFileSystem = nullptr;  // null: the program's
         RemoteSceneView _remoteView;
         bool _showsRemote = false;                  // the local selection was dropped for the remote mode that is on
         const Scene* _diskCheckedScene = nullptr;   // the scene `_changedOnDisk` was found for; compared, never dereferenced
@@ -403,11 +392,6 @@ namespace BECore {
         ControlService* _control = nullptr;         // null: the program's; where `editor_selection` and the field help are registered
         IntrusivePtr<UIElement> _inexactUIElement;  // the element whose last edit the layout limits kept from being exact (the inspector warns)
         bool _focusRequested = false;               // a reveal was asked for: the window comes to the front on the next Update (never inside the event), so a background dock tab shows the hierarchy
-
-        // What UIElementSelectedEvent last told: compared, never dereferenced
-        const Scene* _announcedUIScene = nullptr;
-        const SceneNode* _announcedUINode = nullptr;
-        const UIElement* _announcedUIElement = nullptr;
 
         EditorDocumentsHandle _documents;   // the source of `editor_state`, ends with the widget
         SceneEditorHostHandle _hostHandle;  // ends with the widget, so a model never reaches a dead one
