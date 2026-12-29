@@ -5,13 +5,13 @@
 
 namespace BECore {
 
+    String Join(StringView place, StringView name) {
+        return place.empty() ? String(name) : Format("{}.{}", place, name);
+    }
+
     namespace {
 
         constexpr StringView kRootPlace = "the document element";
-
-        [[nodiscard]] String Join(StringView place, StringView name) {
-            return place.empty() ? String(name) : Format("{}.{}", place, name);
-        }
 
         [[nodiscard]] StringView PlaceText(StringView place) {
             return place.empty() ? kRootPlace : place;

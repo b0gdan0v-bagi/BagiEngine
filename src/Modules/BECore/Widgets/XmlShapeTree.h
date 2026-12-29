@@ -33,6 +33,9 @@ namespace BECore {
     /// The root element of a file, which a check reads
     using XmlShapeTree = XmlShapeElement;
 
+    /// The place of the member @p name of the element at @p place, as a message names it; @p place is empty for the root
+    [[nodiscard]] String Join(StringView place, StringView name);
+
     /// An element of @p shape with no attribute set and every list empty
     [[nodiscard]] XmlShapeElement MakeShapeElement(const XmlShape& shape);
 

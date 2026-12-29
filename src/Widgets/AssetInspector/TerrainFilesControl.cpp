@@ -58,10 +58,6 @@ namespace BECore {
             return TerrainFilesControlErrors::kSaveFailed;
         }
 
-        [[nodiscard]] ControlError Invalid(String message) {
-            return MakeControlError(kInvalidParams, std::move(message));
-        }
-
         /// The member @p key of @p params when it is there and no null
         [[nodiscard]] Optional<JsonView> FindMember(JsonView params, StringView key) {
             const Optional<JsonView> found = FindParam(params, key);
@@ -73,7 +69,7 @@ namespace BECore {
             if (const Optional<JsonView> found = FindMember(object, key)) {
                 const Optional<double> value = found->AsDouble();
                 if (!value || !(std::abs(*value) <= kMaxTerrainExtent)) {
-                    return Invalid(Format("{}'{}' must be a number within {} of 0", place, key, kMaxTerrainExtent));
+                    return MakeControlError(kInvalidParams, Format("{}'{}' must be a number within {} of 0", place, key, kMaxTerrainExtent));
                 }
                 target = static_cast<float>(*value);
             }
@@ -84,7 +80,7 @@ namespace BECore {
             if (const Optional<JsonView> found = FindMember(object, key)) {
                 const Optional<int64_t> value = found->AsInt64();
                 if (!value || *value < 0 || *value > int64_t{std::numeric_limits<uint32_t>::max()}) {
-                    return Invalid(Format("{}'{}' must be an integer of 0 or more", place, key));
+                    return MakeControlError(kInvalidParams, Format("{}'{}' must be an integer of 0 or more", place, key));
                 }
                 target = static_cast<uint32_t>(*value);
             }
@@ -95,7 +91,7 @@ namespace BECore {
             if (const Optional<JsonView> found = FindMember(params, key)) {
                 const Optional<bool> value = found->AsBool();
                 if (!value) {
-                    return Invalid(Format("'{}' must be a boolean", key));
+                    return MakeControlError(kInvalidParams, Format("'{}' must be a boolean", key));
                 }
                 target = *value;
             }
@@ -106,17 +102,17 @@ namespace BECore {
         [[nodiscard]] Optional<ControlError> ReadPoints(JsonView object, StringView place, Vector<Vec3>& points, size_t& total) {
             const Optional<JsonView> found = FindMember(object, kPointsKey);
             if (!found || !found->IsArray()) {
-                return Invalid(Format("{}'{}' must be a list of {{x, y, z}}", place, kPointsKey));
+                return MakeControlError(kInvalidParams, Format("{}'{}' must be a list of {{x, y, z}}", place, kPointsKey));
             }
             if (found->Size() > total) {
-                return Invalid(Format("{}the roads of a call have at most {} points together", place, kMaxTerrainRequestRoadPoints));
+                return MakeControlError(kInvalidParams, Format("{}the roads of a call have at most {} points together", place, kMaxTerrainRequestRoadPoints));
             }
             total -= found->Size();
             points.reserve(found->Size());
             constexpr StringView names[] = {"x", "y", "z"};
             for (const JsonView item : found->Items()) {
                 if (!item.IsObject()) {
-                    return Invalid(Format("{}'{}' must be a list of {{x, y, z}}", place, kPointsKey));
+                    return MakeControlError(kInvalidParams, Format("{}'{}' must be a list of {{x, y, z}}", place, kPointsKey));
                 }
                 if (const Optional<ControlError> refused = CheckParamNames(item, kPointsKey, names)) {
                     return refused;
@@ -145,7 +141,7 @@ namespace BECore {
                 names.push_back(number.key);
             }
             if (const Optional<ControlError> refused = CheckParamNames(object, what, {names.data(), names.size()})) {
-                return Invalid(Format("{}{}", place, refused->message));
+                return MakeControlError(kInvalidParams, Format("{}{}", place, refused->message));
             }
             for (const NumberMember& number : numbers) {
                 if (const Optional<ControlError> refused = ReadNumber(object, place, number.key, *number.target)) {
@@ -202,14 +198,14 @@ namespace BECore {
                 shape = std::move(road);
                 return refused;
             }
-            return Invalid(Format("{}'{}' is one of level, noise, hill, flat, road", place, kOpKey));
+            return MakeControlError(kInvalidParams, Format("{}'{}' is one of level, noise, hill, flat, road", place, kOpKey));
         }
 
         [[nodiscard]] Optional<ControlError> ReadRule(JsonView item, StringView place, TerrainPaintRule& rule, size_t& roadPoints) {
             const Optional<String> where = GetParamString(item, kWhereKey);
             const String kind = where.value_or(String());
             if (!FindMember(item, kLayerKey)) {
-                return Invalid(Format("{}'{}' is required", place, kLayerKey));
+                return MakeControlError(kInvalidParams, Format("{}'{}' is required", place, kLayerKey));
             }
             if (const Optional<ControlError> refused = ReadUint(item, place, kLayerKey, rule.layer)) {
                 return refused;
@@ -251,7 +247,7 @@ namespace BECore {
                 rule.where = std::move(road);
                 return refused;
             }
-            return Invalid(Format("{}'{}' is one of fill, slope, height, circle, road", place, kWhereKey));
+            return MakeControlError(kInvalidParams, Format("{}'{}' is one of fill, slope, height, circle, road", place, kWhereKey));
         }
 
         /// The list `ops` or `rules` of @p params, each item read by @p read into a `TItem`
@@ -259,14 +255,14 @@ namespace BECore {
         [[nodiscard]] Optional<ControlError> ReadList(JsonView params, StringView key, StringView one, Vector<TItem>& items, TRead read) {
             const Optional<JsonView> found = FindMember(params, key);
             if (!found || !found->IsArray() || found->Size() == 0 || found->Size() > kMaxTerrainRequestShapes) {
-                return Invalid(Format("'{}' must be a list of 1 to {} objects", key, kMaxTerrainRequestShapes));
+                return MakeControlError(kInvalidParams, Format("'{}' must be a list of 1 to {} objects", key, kMaxTerrainRequestShapes));
             }
             items.reserve(found->Size());
             size_t roadPoints = kMaxTerrainRequestRoadPoints;
             for (const JsonView item : found->Items()) {
                 const String place = Format("{} {}: ", one, items.size());
                 if (!item.IsObject()) {
-                    return Invalid(Format("{}it must be an object", place));
+                    return MakeControlError(kInvalidParams, Format("{}it must be an object", place));
                 }
                 if (const Optional<ControlError> refused = read(item, StringView(place), items.emplace_back(), roadPoints)) {
                     return refused;
@@ -279,7 +275,7 @@ namespace BECore {
         [[nodiscard]] Optional<ControlError> ReadTile(JsonView params, TerrainTileRange& tile) {
             const Optional<JsonView> size = FindMember(params, kTileSizeKey);
             if (!size || !size->IsObject() || !FindMember(*size, "x") || !FindMember(*size, "y") || !FindMember(params, kMinHeightKey) || !FindMember(params, kMaxHeightKey)) {
-                return Invalid(Format("'{}' as {{x, y}}, '{}' and '{}' are required: those of the TerrainComponent of the tile", kTileSizeKey, kMinHeightKey, kMaxHeightKey));
+                return MakeControlError(kInvalidParams, Format("'{}' as {{x, y}}, '{}' and '{}' are required: those of the TerrainComponent of the tile", kTileSizeKey, kMinHeightKey, kMaxHeightKey));
             }
             constexpr StringView sides[] = {"x", "y"};
             if (const Optional<ControlError> refused = CheckParamNames(*size, kTileSizeKey, sides)) {
