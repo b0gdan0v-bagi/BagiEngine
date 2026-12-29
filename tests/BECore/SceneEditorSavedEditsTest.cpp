@@ -1,21 +1,28 @@
 // What the editor lets a person do to a node survives a Save and a fresh load: the operations of the hierarchy and of the inspector crossed with the kinds
-// of node, each through the door the person uses. A refused operation changes nothing.
+// of node, each through the door the person uses, and again through the `scene_*` method of a control client. A refused operation changes nothing.
 
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ContentVersion.h>
+#include <BECore/Control/ControlTouches.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeFileImages.h>
+#include <BECore/Scene/SceneControl.h>
+#include <BECore/Scene/SceneControlComponents.h>
+#include <BECore/Scene/SceneControlStructure.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNodeControl.h>
 #include <BECore/SceneEditorFileHarness.h>
+#include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/SceneEditor/SceneDialogsModel.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <gtest/gtest.h>
@@ -61,16 +68,65 @@ namespace BECore::Tests {
             SavedOutcome outcome;
         };
 
-        Vector<SavedCell> SavedCells() {
-            Vector<SavedCell> cells;
-            for (const SavedRow& row : kSavedTable) {
+        /// What a control client gets. `PastTheLock` and `Unsaved` are the documented differences from the editor's doors (`control-scene-api.md`): the lock is
+        /// the person's guard alone, and a node made at run time is written with no step, which a save leaves out
+        CORE_ENUM(ClientOutcome, uint8_t, Saved, PastTheLock, Unsaved, NodeNotFound, GeneratedNode, HeldElsewhere)
+
+        struct ClientRow {
+            SavedOperation operation;
+            ClientOutcome outcomes[7];  ///< in the order of SavedTarget
+        };
+
+        constexpr ClientOutcome kDone = ClientOutcome::Saved;
+        constexpr ClientOutcome kPastLock = ClientOutcome::PastTheLock;
+        constexpr ClientOutcome kUnsaved = ClientOutcome::Unsaved;
+        constexpr ClientOutcome kNoNode = ClientOutcome::NodeNotFound;
+        constexpr ClientOutcome kGenerated = ClientOutcome::GeneratedNode;
+        /// Held by a named case: of the root and of a generated node `SceneControlStructureTest.ARefusedCallChangesNothingAndInternsNothing`,
+        /// `.ANodeMadeAtRunTimeAndWhatIsBelowItAreNotEdited` and `.ADuplicateThatIsRefusedChangesNothingAndLeavesNoStepTouchOrEvent`,
+        /// `SceneNodeControlTest.AGeneratedNodeIsWrittenWithNoStepAndNoMark` and `.ARefusedRequestChangesNothing`,
+        /// `SceneControlSetTest.ANodeThatIsGeneratedOrBelowOneIsWrittenWithNoStepAndNoMark` and `SceneControlComponentsTest.ARefusedCallChangesNothingAndInternsNothing`
+        constexpr ClientOutcome kElsewhere = ClientOutcome::HeldElsewhere;
+
+        // AddChild names the target as the parent, MoveInto moves another authored node to it; the scene root is the parent `null`, and no node otherwise
+        constexpr ClientRow kClientTable[] = {
+            //                                 root        authored  locked     generated   below       instance  its child
+            {SavedOperation::AddChild, {kDone, kDone, kPastLock, kElsewhere, kElsewhere, kDone, kDone}},
+            {SavedOperation::Delete, {kElsewhere, kDone, kPastLock, kElsewhere, kElsewhere, kDone, kDone}},
+            {SavedOperation::Duplicate, {kElsewhere, kDone, kDone, kElsewhere, kElsewhere, kDone, kDone}},
+            {SavedOperation::MoveInto, {kDone, kDone, kPastLock, kElsewhere, kElsewhere, kDone, kDone}},
+            {SavedOperation::Rename, {kNoNode, kDone, kPastLock, kElsewhere, kElsewhere, kDone, kDone}},
+            {SavedOperation::Layer, {kElsewhere, kDone, kPastLock, kElsewhere, kUnsaved, kDone, kDone}},
+            {SavedOperation::AddComponent, {kElsewhere, kDone, kPastLock, kElsewhere, kGenerated, kDone, kDone}},
+            {SavedOperation::RemoveComponent, {kNoNode, kDone, kPastLock, kElsewhere, kGenerated, kDone, kDone}},
+            {SavedOperation::EditField, {kNoNode, kDone, kPastLock, kUnsaved, kUnsaved, kDone, kDone}},
+            {SavedOperation::ToggleEnabled, {kNoNode, kDone, kPastLock, kElsewhere, kUnsaved, kDone, kDone}},
+        };
+
+        struct ClientCell {
+            SavedOperation operation;
+            SavedTarget target;
+            ClientOutcome outcome;
+        };
+
+        /// The cells of @p table that no other case holds
+        template <typename TCell, typename TRow, size_t Count, typename TOutcome>
+        Vector<TCell> CellsOf(const TRow (&table)[Count], TOutcome held) {
+            Vector<TCell> cells;
+            for (const TRow& row : table) {
                 for (size_t i = 0; i < eastl::size(row.outcomes); ++i) {
-                    if (row.outcomes[i] != kHeld) {
+                    if (row.outcomes[i] != held) {
                         cells.push_back({row.operation, static_cast<SavedTarget>(i), row.outcomes[i]});
                     }
                 }
             }
             return cells;
+        }
+
+        template <typename TCell>
+        std::string CellName(const ::testing::TestParamInfo<TCell>& info) {  //-NoStd: the name generator of gtest
+            const String name = "{}Of{}"_format(EnumUtils<SavedOperation>::ToString(info.param.operation), EnumUtils<SavedTarget>::ToString(info.param.target));
+            return std::string(name.c_str(), name.size());  //-NoStd: the name generator of gtest
         }
 
         constexpr StringView kNodes = R"(
@@ -118,42 +174,34 @@ namespace BECore::Tests {
             return text;
         }
 
-        class SceneEditorSavedEditsTest : public ::testing::TestWithParam<SavedCell>, protected SceneEditorFileHarness {
+        /// The scene of the table in a folder of the case's own, under the open Scene Editor
+        class SavedEditsFixture : public ::testing::Test, protected SceneEditorFileHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
             }
 
-            void SetUp() override {
+            /// The files, the editor over them and the nodes a file cannot say: run-time ones, the lock and, for the root as a target, its components
+            void SetUpScene(SavedTarget target) {
+                _target = target;
                 _folder = MakeUnique<TestTempFolder>("saved_edits");
                 _folder->Write("SceneConfig.xml",
                                Format(R"(<SceneManager contentVersion="{}"><scenes><scene type="Scene" name="Main"><nodes>{}</nodes></scene></scenes></SceneManager>)", kContentVersion, kNodes));
                 _folder->Write("nodes/Unit.xml", Format(R"(<node name="Unit" contentVersion="{}">{}</node>)", kContentVersion, kUnitBody));
                 ASSERT_NO_FATAL_FAILURE(Start(_folder->Root(), {.open = true, .nodeFiles = true}));
-                _index.Arm(*ImGui::GetCurrentContext());
-                _dialogs = New<SceneDialogsModel>();
-                _dialogs->Initialize();
-
                 SceneNode& made = Require(Node("Host").AddChild("Made"_intern).Get());
                 AddBodyComponents(made);
                 SceneNode& below = Require(made.AddChild("Below"_intern).Get());
                 below.SetGenerated(false);
                 AddBodyComponents(below);
                 Node("Locked").SetEditorFlags(EditorFlags::Locked);
-                if (GetParam().target == SavedTarget::Root) {
+                if (target == SavedTarget::Root) {
                     AddBodyComponents(Root());
                 }
-
-                Select(Node("Authored"));
-                // Whether a card is open is kept by its type: the fields of the next selected node are drawn too, also where they are disabled
-                ASSERT_NO_FATAL_FAILURE(ClickItem(Find("TransformComponent##card")));
-                Select(Node("Mover"));
-                Select(Target());
             }
 
             void TearDown() override {
-                _dialogs.Reset();
-                _index.Disarm();
+                TouchHighlights::GetInstance().Reset();
                 Stop();
                 _folder.reset();
             }
@@ -175,7 +223,7 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] SceneNode& Target() const {
-                switch (GetParam().target) {
+                switch (_target) {
                     case SavedTarget::Root:
                         return Root();
                     case SavedTarget::Authored:
@@ -203,6 +251,53 @@ namespace BECore::Tests {
             void Select(const SceneNode& node) const {
                 SelectSceneNodeRequestEvent::Emit(&Main(), &node);
                 Frames(3);
+            }
+
+            /// The scene `Main` as a second manager makes it from the files of the folder
+            void ExpectAFreshLoadToHold(const String& authored, const String& links) const {
+                FileSystem files;
+                ASSERT_TRUE(files.Mount(MountPoints::config, _folder->Root()));
+                ConfigManager configs(files);
+                configs.Initialize();
+                NodeFileImages images(files);
+                const IntrusivePtr<SceneManager> loaded = LoadSceneManagerFromConfig(configs, images);
+                loaded->Initialize();
+                const SceneNode& root = Require(loaded->GetSceneByName("Main"_intern)).GetRootNode();
+                EXPECT_EQ(AuthoredNodesText(root), authored);
+                EXPECT_EQ(LinksText(root), links);
+            }
+
+            /// The scene as the operation left it goes to the file through the editor's Save, and a fresh load holds what was authored
+            void ExpectSavedAsItStands() const {
+                const String authored = AuthoredNodesText(Root());
+                const String links = LinksText(Root());
+                ASSERT_TRUE(_editor->SaveActiveScene());
+                EXPECT_FALSE(History().IsDirty(Main()));
+                ExpectAFreshLoadToHold(authored, links);
+            }
+
+            SavedTarget _target = SavedTarget::Authored;
+            UniquePtr<TestTempFolder> _folder;
+        };
+
+        class SceneEditorSavedEditsTest : public SavedEditsFixture, public ::testing::WithParamInterface<SavedCell> {
+        protected:
+            void SetUp() override {
+                ASSERT_NO_FATAL_FAILURE(SetUpScene(GetParam().target));
+                _index.Arm(*ImGui::GetCurrentContext());
+                _dialogs = New<SceneDialogsModel>();
+                _dialogs->Initialize();
+                Select(Node("Authored"));
+                // Whether a card is open is kept by its type: the fields of the next selected node are drawn too, also where they are disabled
+                ASSERT_NO_FATAL_FAILURE(ClickItem(Find("TransformComponent##card")));
+                Select(Node("Mover"));
+                Select(Target());
+            }
+
+            void TearDown() override {
+                _dialogs.Reset();
+                _index.Disarm();
+                SavedEditsFixture::TearDown();
             }
 
             /// The last visible item that @p matches
@@ -351,23 +446,61 @@ namespace BECore::Tests {
                 Frames(3);
             }
 
-            /// The scene `Main` as a second manager makes it from the files of the folder
-            void ExpectAFreshLoadToHold(const String& authored, const String& links) const {
-                FileSystem files;
-                ASSERT_TRUE(files.Mount(MountPoints::config, _folder->Root()));
-                ConfigManager configs(files);
-                configs.Initialize();
-                NodeFileImages images(files);
-                const IntrusivePtr<SceneManager> loaded = LoadSceneManagerFromConfig(configs, images);
-                loaded->Initialize();
-                const SceneNode& root = Require(loaded->GetSceneByName("Main"_intern)).GetRootNode();
-                EXPECT_EQ(AuthoredNodesText(root), authored);
-                EXPECT_EQ(LinksText(root), links);
-            }
-
-            UniquePtr<TestTempFolder> _folder;
             ImGuiItemIndex _index;
             IntrusivePtr<SceneDialogsModel> _dialogs;
+        };
+
+        class SceneControlSavedEditsTest : public SavedEditsFixture, public ::testing::WithParamInterface<ClientCell> {
+        protected:
+            void SetUp() override {
+                ASSERT_NO_FATAL_FAILURE(SetUpScene(GetParam().target));
+                const auto active = [this] { return &Main(); };
+                const auto authoring = [] { return true; };
+                RegisterSceneControl(_service, active, authoring, &History());
+                RegisterSceneNodeControl(_service, active, &History());
+                RegisterSceneStructureControl(_service, active, authoring, History());
+                RegisterSceneComponentsControl(_service, active, History());
+            }
+
+            ControlReply Call(StringView method, StringView params) {
+                ControlReply reply;
+                _service.Post(MakeRequestText(1, method, params), [&reply](const String& text) { reply = ControlReply(StringView(text)); });
+                _service.Drain();
+                Frames(3);
+                return reply;
+            }
+
+            /// The `scene_*` call that does @p operation to the target
+            ControlReply Perform(SavedOperation operation) {
+                const uint64_t target = Target().GetRuntimeId();
+                // The scene root is a parent as `null`: its id names no node
+                const String parent = _target == SavedTarget::Root ? String("null") : Format("{}", target);
+                switch (operation) {
+                    case SavedOperation::AddChild:
+                        return Call("scene_add_node", Format(R"({{"name":"Added","parent":{}}})", parent));
+                    case SavedOperation::Delete:
+                        return Call("scene_remove_node", Format(R"({{"node":{}}})", target));
+                    case SavedOperation::Duplicate:
+                        return Call("scene_duplicate_node", Format(R"({{"node":{}}})", target));
+                    case SavedOperation::MoveInto:
+                        return Call("scene_move_node", Format(R"({{"node":{},"parent":{}}})", Node("Mover").GetRuntimeId(), parent));
+                    case SavedOperation::Rename:
+                        return Call("scene_rename_node", Format(R"({{"node":{},"name":"Renamed"}})", target));
+                    case SavedOperation::Layer:
+                        return Call("scene_set_node", Format(R"({{"node":{},"layer":{}}})", target, kNewLayer));
+                    case SavedOperation::AddComponent:
+                        return Call("scene_add_component", Format(R"({{"node":{},"type":"TextComponent"}})", target));
+                    case SavedOperation::RemoveComponent:
+                        return Call("scene_remove_component", Format(R"({{"node":{},"component":"QuadRendererComponent"}})", target));
+                    case SavedOperation::EditField:
+                        return Call("scene_set", Format(R"({{"node":{},"component":"TransformComponent","path":"x","value":7}})", target));
+                    case SavedOperation::ToggleEnabled:
+                        break;
+                }
+                return Call("scene_set", Format(R"({{"node":{},"component":"QuadRendererComponent","path":"enabled","value":false}})", target));
+            }
+
+            ControlService _service;
         };
 
     }  // namespace
@@ -385,18 +518,36 @@ namespace BECore::Tests {
             EXPECT_EQ(History().GetSteps().GetStepCount(), 0u);
             return;
         }
-        const String edited = AuthoredNodesText(Root());
-        const String links = LinksText(Root());
-        ASSERT_NE(edited, authored) << "the operation did not reach the scene";
+        ASSERT_NE(AuthoredNodesText(Root()), authored) << "the operation did not reach the scene";
         EXPECT_TRUE(History().IsDirty(Main()));
-        ASSERT_TRUE(_editor->SaveActiveScene());
-        EXPECT_FALSE(History().IsDirty(Main()));
-        ExpectAFreshLoadToHold(edited, links);
+        ExpectSavedAsItStands();
     }
 
-    INSTANTIATE_TEST_SUITE_P(Cells, SceneEditorSavedEditsTest, ::testing::ValuesIn(SavedCells()), [](const ::testing::TestParamInfo<SavedCell>& info) {
-        const String name = "{}Of{}"_format(EnumUtils<SavedOperation>::ToString(info.param.operation), EnumUtils<SavedTarget>::ToString(info.param.target));
-        return std::string(name.c_str(), name.size());  //-NoStd: the name generator of gtest
-    });
+    INSTANTIATE_TEST_SUITE_P(Cells, SceneEditorSavedEditsTest, ::testing::ValuesIn(CellsOf<SavedCell>(kSavedTable, kHeld)), CellName<SavedCell>);
+
+    TEST_P(SceneControlSavedEditsTest, AnAcceptedWriteIsLoadedAsItStandsAndARefusedOneChangesNothing) {
+        const String authored = AuthoredNodesText(Root());
+        const String every = EveryNodeText(Root());
+
+        const ControlReply reply = Perform(GetParam().operation);
+
+        const ClientOutcome outcome = GetParam().outcome;
+        if (outcome == kNoNode || outcome == kGenerated) {
+            EXPECT_EQ(reply.ErrorCode(), outcome == kNoNode ? "node_not_found" : "generated_node");
+            EXPECT_EQ(EveryNodeText(Root()), every);
+            EXPECT_FALSE(History().IsDirty(Main()));
+            EXPECT_EQ(History().GetSteps().GetStepCount(), 0u);
+            return;
+        }
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        ASSERT_NE(EveryNodeText(Root()), every) << "the call did not reach the scene";
+        // What tells the two accepted kinds apart: a step the person can take back, or a write no file ever holds
+        EXPECT_EQ(History().IsDirty(Main()), outcome != kUnsaved);
+        EXPECT_EQ(History().GetSteps().GetStepCount(), outcome == kUnsaved ? 0u : 1u);
+        EXPECT_EQ(AuthoredNodesText(Root()) != authored, outcome != kUnsaved);
+        ExpectSavedAsItStands();
+    }
+
+    INSTANTIATE_TEST_SUITE_P(Cells, SceneControlSavedEditsTest, ::testing::ValuesIn(CellsOf<ClientCell>(kClientTable, kElsewhere)), CellName<ClientCell>);
 
 }  // namespace BECore::Tests
