@@ -85,6 +85,8 @@ WORD = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z][a-z0-9]*|[A-Z]+|[a-z0-9]+")
 XMLLINT = "xmllint"
 XMLLINT_SUMMARY_ENDINGS = ("validates", "fails to validate")  # the closing line of a report, which says nothing about where
 XMLLINT_ERROR_LIMIT = 5  # lines of xmllint's report that go into a failure message
+
+
 @dataclass(frozen=True)
 class Attribute:
     name: str

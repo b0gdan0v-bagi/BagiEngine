@@ -25,10 +25,11 @@ sys.path.insert(0, str(ENGINE_DIR / "tools" / "control" / "tests"))
 sys.path.insert(0, str(ENGINE_DIR / "tools" / "schema"))
 
 from bagi_control_client import BagiControlClient  # noqa: E402
-from schema_to_xsd import check_files, convert_config_dir, find_xmllint  # noqa: E402
+from schema_to_xsd import Binding, check_files, convert_config_dir, find_xmllint  # noqa: E402
 from smoke import SCENARIOS, check, check_state_push, expect_error, find_ui_element, run_smoke  # noqa: E402
 
 DEMO_CONFIG_DIR = Path(__file__).resolve().parents[1] / "config"
+DEMO_CONFIG_TYPES = {"DemoTutorial": Binding("TutorialLibrary", None)}  # the files not named like their type
 DEMO_SCENE = "DemoScene"
 BOARD_SCENE = "BoardScene"
 SWITCHER = "SceneSwitcher"
@@ -291,10 +292,11 @@ def check_config_schema(client: BagiControlClient, headless: bool) -> None:
         return
     schema = client.call("schema")
     with tempfile.TemporaryDirectory() as temp_dir:
-        results = convert_config_dir(schema, DEMO_CONFIG_DIR, Path(temp_dir))
+        results = convert_config_dir(schema, DEMO_CONFIG_DIR, Path(temp_dir), DEMO_CONFIG_TYPES)
         covered = sorted(result.stem for result in results if result.xsd is not None)
         # A type the schema lost would leave its file unchecked without a finding
-        check("SceneConfig" in covered, f"SceneConfig.xml has no XSD, covered: {covered}")
+        for stem in ("SceneConfig", *DEMO_CONFIG_TYPES):
+            check(stem in covered, f"{stem}.xml has no XSD, covered: {covered}")
         for stem, lines in check_files(results, DEMO_CONFIG_DIR).items():
             check(False, f"tools/demo/config/{stem}.xml does not match its XSD: {lines[0]}")
 
