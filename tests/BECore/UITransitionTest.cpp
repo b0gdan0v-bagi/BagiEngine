@@ -3,6 +3,9 @@
 #include <gtest/gtest.h>
 #include <limits>
 
+// The cases of the deprecated `IsActive` and `TargetVisible` stay until the names are removed
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+
 namespace BECore::Tests {
 
     namespace {

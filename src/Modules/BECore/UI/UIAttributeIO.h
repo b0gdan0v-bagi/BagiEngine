@@ -17,8 +17,8 @@ namespace BECore {
         bool ReadEdges(IDeserializer& d, StringView key, UIEdges& out);
 
         /// "x,y" (UIText::FormatFraction2): an anchor or a pivot
-        void WriteVec2Fraction(ISerializer& s, StringView key, const Vec2& value);
-        /// Writes the attribute only when the optional holds a value
+        [[deprecated("unused by the engine, removed in the next major release")]] void WriteVec2Fraction(ISerializer& s, StringView key, const Vec2& value);
+        /// Writes the anchor or pivot as "x,y" (UIText::FormatFraction2), only when the optional holds a value
         void WriteOptionalVec2Fraction(ISerializer& s, StringView key, const Optional<Vec2>& value);
         /// Sets @p out when the attribute is there and well formed; otherwise leaves it as it was (a malformed one is reported to @p d)
         void ReadOptionalVec2Fraction(IDeserializer& d, StringView key, Optional<Vec2>& out);
