@@ -23,10 +23,6 @@ namespace BECore {
         // Draws of a fresh seed for a more-run before the call gives up; the range is 2^32 wide, so a second draw is already a rarity
         constexpr int32_t kMaxSeedDraws = 16;
 
-        Path RootPath(const String& root) {
-            return Path(StringView(root));
-        }
-
         int64_t DrawSeed() {
             std::random_device device;
             return std::uniform_int_distribution<int64_t>(0, kSeedRange - 1)(device);
@@ -51,18 +47,6 @@ namespace BECore {
             }
             const auto info = GetFileInfo(path);
             return info && info->kind == FileKind::File;
-        }
-
-        /// "label: a, b"; nothing when @p names is empty. The parts are joined with "; "
-        void AppendNames(String& text, StringView label, const Vector<String>& names) {
-            if (names.empty()) {
-                return;
-            }
-            String joined;
-            for (const String& name : names) {
-                joined += joined.empty() ? name : Format(", {}", name);
-            }
-            text += text.empty() ? Format("{}: {}", label, joined) : Format("; {}: {}", label, joined);
         }
 
         /// The seed Accept all writes for a job: its pick, else for images its first variant; none for a sound or a model with no pick (a

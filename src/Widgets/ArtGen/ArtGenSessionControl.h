@@ -7,6 +7,7 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/File/Path.h>
 #include <BECore/Types/Types.h>
 #include <Widgets/ArtGen/ArtGenFileText.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
@@ -74,8 +75,25 @@ namespace BECore::ArtGenControl {
         return std::unexpected(String("'provider' must be \"gpu\" or \"comfyui\""));
     }
 
-    /// Wraps a handler of the session, a member or a free function over it, as a control method: a value is the reply, an error the failure. A handler answers the compact text of a
-    /// document written by hand (a `String`, src/Widgets/ArtGen/CLAUDE.md, "The contract") or a reflected struct of ArtGenAnswers.h, which writes itself
+    inline Path RootPath(const String& root) {
+        return Path(StringView(root));
+    }
+
+    /// "label: a, b"; nothing when @p names is empty. The parts are joined with "; "
+    inline void AppendNames(String& text, StringView label, const Vector<String>& names) {
+        if (names.empty()) {
+            return;
+        }
+        String joined;
+        for (const String& name : names) {
+            joined += joined.empty() ? name : Format(", {}", name);
+        }
+        text += text.empty() ? Format("{}: {}", label, joined) : Format("; {}: {}", label, joined);
+    }
+
+    /// Wraps a handler of the session, a member or a free function over it, as a control method: a value is the reply, an error the failure.
+    /// A handler answers the compact text of a document written by hand (a `String`, src/Widgets/ArtGen/CLAUDE.md, "The contract") or a reflected
+    /// struct of ArtGenAnswers.h, which writes itself
     template <auto Method>
     void Register(ControlService& service, ArtGenSession& session, StringView name) {
         service.RegisterHandler(name, [&session](ControlCall& call) {
