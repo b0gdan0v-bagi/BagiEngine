@@ -165,6 +165,17 @@ namespace BECore::Tests {
         EXPECT_FALSE(screen.ShowsNoText()) << "what scrolled off was shown";
     }
 
+    TEST(TerminalScreenTest, ABlankLineInTheScrollbackIsNoText) {
+        TerminalScreen screen(kRows, kCols, kScrollback);
+        for (uint16_t i = 1; i < kRows; ++i) {
+            screen.Write("\r\n");
+        }
+        // With the cursor on the last row a smaller screen pushes its first line out
+        screen.Resize(kRows - 1, kCols);
+        ASSERT_GT(screen.GetScrollbackCount(), 0u);
+        EXPECT_TRUE(screen.ShowsNoText());
+    }
+
     TEST(TerminalScreenTest, LinesThatScrollOffTheTopGoToTheScrollbackNewestFirst) {
         TerminalScreen screen(3, kCols, kScrollback);
         screen.Write("a\r\nb\r\nc\r\nd\r\ne");
