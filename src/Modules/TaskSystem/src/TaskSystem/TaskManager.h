@@ -156,6 +156,7 @@ namespace BECore {
             _frameBudget = budget < Duration::zero() ? Duration::zero() : budget;
         }
 
+        /// For tests
         [[nodiscard]] Duration GetFrameBudget() const {
             return _frameBudget;
         }

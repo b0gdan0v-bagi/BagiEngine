@@ -249,12 +249,17 @@ namespace BECore::Tests {
         EXPECT_GT(seconds, held);
         EXPECT_LE(seconds, held + 2.0f * static_cast<float>(FrameLoopHarness::kFrameSeconds)) << "it goes on from where it stood";
 
-        demand.SetLowPower(true);
+        FramePacingParams params = demand.GetParams();
+        params.lowPower = true;
+        demand.Configure(params);
+        demand.Request();
         ASSERT_TRUE(loop.Settle());
         held = seconds;
         EXPECT_EQ(loop.Run(kLongSeconds), 0);
         EXPECT_EQ(seconds, held);
-        demand.SetLowPower(false);
+        params.lowPower = false;
+        demand.Configure(params);
+        demand.Request();
         demand.NoteInput(loop.Now());
         loop.Run(1.0);
         EXPECT_GT(seconds, held);
