@@ -1020,6 +1020,14 @@ namespace BECore {
     }
 
     void SceneEditorWidget::Update() {
+        RemoteSession* const remote = FollowActiveScene();
+        if (BeginSceneWindow()) {
+            DrawPanes(remote);
+            ImGui::End();
+        }
+    }
+
+    RemoteSession* SceneEditorWidget::FollowActiveScene() {
         _edits.SealFinishedGesture();
         // Also while the window is closed: the steps of a scene end when another one becomes active
         if (Scene* const active = CoreManager::FindActiveScene()) {
@@ -1051,7 +1059,10 @@ namespace BECore {
         if (remote == nullptr) {
             FollowSceneConfig();
         }
+        return remote;
+    }
 
+    bool SceneEditorWidget::BeginSceneWindow() {
         // A reveal (a pick in the viewport, a request) opens a closed panel too
         if (_focusRequested) {
             _open = true;
@@ -1059,14 +1070,14 @@ namespace BECore {
         if (!_open) {
             _focusArrival.Reset();
             _edits.Release();
-            return;
+            return false;
         }
         // The Phone layout draws one page at a time: another page is on screen, so this window has no focus and no `End`; a reveal waits for the page
         ImGuiWindowFlags flags = ImGuiWindowFlags_None;
         if (!BeginPhonePage(EditorPanelIds::kSceneEditor, PhoneWindowRole::Page, flags)) {
             _focusArrival.Reset();
             _edits.Release();
-            return;
+            return false;
         }
         SetNextDesktopWindowSize(ImVec2(kDefaultWindowWidth, kDefaultWindowHeight));
         if (_focusRequested) {
@@ -1083,12 +1094,14 @@ namespace BECore {
         if (!shown) {
             _edits.Release();
             ImGui::End();
-            return;
+            return false;
         }
+        return true;
+    }
 
+    void SceneEditorWidget::DrawPanes(RemoteSession* remote) {
         if (remote != nullptr) {
             _remoteView.Draw(*remote, kToolbarAsset, kInspectorAsset);
-            ImGui::End();
             return;
         }
 
@@ -1099,7 +1112,6 @@ namespace BECore {
             AnnounceSelection(nullptr);
             AnnounceUIElement(nullptr);
             EmptyState(ICON_LC_LAYERS, "No active scene");
-            ImGui::End();
             return;
         }
 
@@ -1142,8 +1154,6 @@ namespace BECore {
         }
 
         ImGui::EndChild();
-
-        ImGui::End();
     }
 
     void SceneEditorWidget::DrawSelectionPath(Scene& scene) {

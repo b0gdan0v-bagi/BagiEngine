@@ -305,6 +305,16 @@ namespace BECore {
         /// Answers a drag of a canvas element in the viewport: `_drags` records it, and this notes the element for the Save and the inexact mark, which a Cancel forgets
         void OnUIRectDrag(const UIRectDragEvent& event);
 
+        /// The part of Update() that runs also while the window is closed: the history and the selection follow the active scene and the remote mode. Returns the attached program's session, null
+        /// outside remote mode
+        [[nodiscard]] RemoteSession* FollowActiveScene();
+
+        /// Begins the window; false when nothing of it is drawn, and then the cards' captures are released and the window needs no End
+        [[nodiscard]] bool BeginSceneWindow();
+
+        /// The inside of the window: the view of @p remote when it is not null, else the hierarchy and the inspector of the active scene
+        void DrawPanes(RemoteSession* remote);
+
         /// Brings the selection and HierarchyState::selected back in line after the hierarchy panel or a handler changed one of them: applies the clicked row, drops the nodes
         /// that are no longer in the tree, takes a node that only HierarchyState::selected names (a created, duplicated or revealed one) as the whole selection, and makes the
         /// primary node the selected one
