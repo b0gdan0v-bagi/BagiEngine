@@ -59,7 +59,6 @@ namespace BECore {
         BE_REFLECT_FIELD bool lowerLayerShows = false;
         BE_REFLECT_FIELD bool cookedFormStays = false;
         /// Why the last confirm did nothing
-        BE_REFLECT_FIELD bool hasProblem = false;
         BE_REFLECT_FIELD String problem;
         /// The person was told that no restore point holds the file: the next confirm goes on without one
         bool withoutPoint = false;
@@ -95,7 +94,6 @@ namespace BECore {
         BE_REFLECT_FIELD String path;
         BE_REFLECT_FIELD bool pathEditable = false;
         /// What `of` may name, the first choice naming nothing; empty for a kind without choices
-        BE_REFLECT_FIELD bool hasChoices = false;
         BE_REFLECT_FIELD Vector<String> choices;
         BE_REFLECT_FIELD int32_t choice = 0;
         BE_REFLECT_FIELD String color = "#FFFFFF";
@@ -109,7 +107,6 @@ namespace BECore {
         BE_REFLECT_FIELD double pitch = 0.0;
         BE_REFLECT_FIELD double seconds = 0.0;
         /// Why the last Create did nothing
-        BE_REFLECT_FIELD bool hasProblem = false;
         BE_REFLECT_FIELD String problem;
     };
 
@@ -137,7 +134,6 @@ namespace BECore {
         BE_REFLECT_FIELD String renameHint;
         BE_REFLECT_FIELD String deleteHint;
         /// What went wrong with a delete or a rename, or what it left behind
-        BE_REFLECT_FIELD bool hasMessage = false;
         BE_REFLECT_FIELD String message;
         BE_REFLECT_FIELD AssetChangeView change;
         BE_REFLECT_FIELD AssetMakeView make;

@@ -424,7 +424,7 @@ namespace BECore::Tests {
             StartWithFile();
 
             ASSERT_EQ(View().pairs.size(), 3u);
-            EXPECT_TRUE(View().hasPairs);
+            EXPECT_FALSE(View().pairs.empty());
             EXPECT_EQ(View().pairs[0].result, "Pass");
             EXPECT_EQ(View().pairs[1].result, "Fail");
             EXPECT_EQ(View().pairs[1].min, "3");
@@ -448,7 +448,7 @@ namespace BECore::Tests {
         TEST_F(ThemeEditorPanelModelTest, AFileWithNoPairsSaysSo) {
             StartWithFile("<UIThemes><theme id=\"a\"><color name=\"x\" value=\"1,1,1,255\"/></theme></UIThemes>");
 
-            EXPECT_FALSE(View().hasPairs);
+            EXPECT_TRUE(View().pairs.empty());
             EXPECT_TRUE(View().pairs.empty());
         }
 

@@ -63,7 +63,6 @@ namespace BECore {
 
     void AttachPanelModel::SetError(StringView error) {
         _view.error.assign(error.data(), error.size());
-        _view.hasError = !error.empty();
     }
 
 }  // namespace BECore

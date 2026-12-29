@@ -68,11 +68,11 @@ namespace BECore::Tests {
     };
 
     TEST_F(ShadersPanelModelTest, AProblemIsARowWithItsPlaceAndGoesAwayWithTheFix) {
-        EXPECT_FALSE(View().hasProblems);
+        EXPECT_TRUE(View().problems.empty());
 
         BreakTiny();
 
-        EXPECT_TRUE(View().hasProblems);
+        EXPECT_FALSE(View().problems.empty());
         ASSERT_EQ(View().problems.size(), 1u);
         const ShaderProblemRow& row = View().problems.front();
         EXPECT_EQ(row.shader, "Tiny");
@@ -84,7 +84,7 @@ namespace BECore::Tests {
         _library.Refresh();
         _model->Update();
 
-        EXPECT_FALSE(View().hasProblems);
+        EXPECT_TRUE(View().problems.empty());
         EXPECT_TRUE(View().problems.empty());
     }
 

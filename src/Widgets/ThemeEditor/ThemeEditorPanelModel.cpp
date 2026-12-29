@@ -335,7 +335,6 @@ namespace BECore {
             row.result = row.passes ? kPass : kFail;
             _view.failingCount += row.passes ? 0 : 1;
         }
-        _view.hasPairs = !_view.pairs.empty();
     }
 
     void ThemeEditorPanelModel::AppendDocuments(Vector<EditorDocumentState>& out) const {

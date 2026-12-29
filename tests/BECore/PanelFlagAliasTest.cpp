@@ -8,9 +8,11 @@
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Generated/PanelFlagAliasProbe.gen.hpp>
+#include <Widgets/AppDocuments/AppDocumentsModel.h>
 #include <Widgets/ArtGen/ArtGenPanelViews.h>
 #include <Widgets/ArtGen/Inbox/ArtInboxPanelModel.h>
 #include <Widgets/ArtGen/Sources/ArtSourcesPanelModel.h>
+#include <Widgets/AssetBrowser/AssetBrowserPanelModel.h>
 #include <Widgets/EditorLayout/EditorDialogsModel.h>
 #include <Widgets/EditorLayout/HistoryPanelModel.h>
 #include <Widgets/EditorLayout/MainMenuModel.h>
@@ -21,8 +23,14 @@
 #include <Widgets/Projects/NewAppPanelModel.h>
 #include <Widgets/Projects/ProjectsPanelModel.h>
 #include <Widgets/Projects/SendProjectPanelModel.h>
+#include <Widgets/RemoteEditor/AttachPanelModel.h>
 #include <Widgets/Scenarios/ScenariosPanelModel.h>
+#include <Widgets/Shaders/ShadersPanelModel.h>
+#include <Widgets/StringTable/StringTablePanelModel.h>
 #include <Widgets/Terminal/TerminalChatModel.h>
+#include <Widgets/TextureEditor/SpriteAtlasPanel.h>
+#include <Widgets/TextureEditor/SpriteLibraryPanelModel.h>
+#include <Widgets/ThemeEditor/ThemeEditorPanelModel.h>
 #include <Widgets/Todo/TodoEntriesModel.h>
 #include <Widgets/Todo/TodoPanelModel.h>
 #include <Widgets/Todo/TodoWorkersModel.h>
@@ -175,6 +183,22 @@ namespace BECore::Tests {
         ExpectAlias("hasError", &ScenariosPanelView::error);
         ExpectAlias("hasStatus", &ScenariosPanelView::status);
         ExpectAlias("hasReport", &ScenariosPanelView::report);
+        ExpectAlias("hasKinds", &AppDocumentsView::kinds);
+        ExpectAlias("hasRows", &AppDocumentsView::rows);
+        ExpectAlias("hasError", &AppDocumentsView::error);
+        ExpectAlias("hasConfirmError", &AppDocumentsView::confirmError);
+        ExpectAlias("hasProblem", &AssetChangeView::problem);
+        ExpectAlias("hasProblem", &AssetMakeView::problem);
+        ExpectAlias("hasChoices", &AssetMakeView::choices);
+        ExpectAlias("hasMessage", &AssetBrowserView::message);
+        ExpectAlias("hasError", &AttachPanelView::error);
+        ExpectAlias("hasProblems", &ShadersPanelView::problems);
+        ExpectAlias("hasReferences", &StringTablePanelView::references);
+        ExpectAlias("hasLeftPlaces", &StringTablePanelView::leftPlaces);
+        ExpectAlias("hasSaveError", &SpriteLibraryPanelView::saveError);
+        ExpectAlias("hasDropMessage", &SpriteLibraryPanelView::dropMessage);
+        ExpectAlias("hasStatus", &SpriteAtlasView::status);
+        ExpectAlias("hasPairs", &ThemeEditorPanelView::pairs);
     }
 
     TEST_F(PanelFlagAliasTest, AFieldOfTheFlagsOwnNameWinsOverTheAlias) {

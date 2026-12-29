@@ -38,18 +38,14 @@ namespace BECore {
         /// What `document.new` calls the document
         BE_REFLECT_FIELD String newName;
         BE_REFLECT_FIELD Vector<AppDocumentKindRow> kinds;
-        BE_REFLECT_FIELD bool hasKinds = false;
         BE_REFLECT_FIELD Vector<AppDocumentRow> rows;
-        BE_REFLECT_FIELD bool hasRows = false;
         /// The sentence of the last request the dialog was refused
         BE_REFLECT_FIELD String error;
-        BE_REFLECT_FIELD bool hasError = false;
         /// The `open` of the popup about unsaved changes
         BE_REFLECT_FIELD bool confirmOpen = false;
         BE_REFLECT_FIELD String confirmText;
         /// Why the Save of that popup failed
         BE_REFLECT_FIELD String confirmError;
-        BE_REFLECT_FIELD bool hasConfirmError = false;
         /// The `open` of the popup about a save that a change on disk refused
         BE_REFLECT_FIELD bool saveRefusedOpen = false;
         BE_REFLECT_FIELD String saveRefusedMessage;

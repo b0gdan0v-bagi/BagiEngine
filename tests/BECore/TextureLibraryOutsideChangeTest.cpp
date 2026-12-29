@@ -219,12 +219,12 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(_model->SaveLibrary());
         EXPECT_TRUE(_model->IsDirty());
-        EXPECT_TRUE(_model->GetView().hasSaveError);
+        EXPECT_FALSE(_model->GetView().saveError.empty());
         EXPECT_TRUE(_model->GetView().changedOnDisk);
 
         Run(EditorCommandIds::kSpriteLibraryReloadLibrary);
         EXPECT_FALSE(_model->IsDirty());
-        EXPECT_FALSE(_model->GetView().hasSaveError);
+        EXPECT_TRUE(_model->GetView().saveError.empty());
         EXPECT_FALSE(_model->GetView().changedOnDisk);
         EXPECT_TRUE(Has("outside"));
     }
@@ -241,7 +241,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(_model->SaveLibrary());
         Run(EditorCommandIds::kSpriteLibrarySaveOverDisk);
         EXPECT_FALSE(_model->IsDirty());
-        EXPECT_FALSE(_model->GetView().hasSaveError);
+        EXPECT_TRUE(_model->GetView().saveError.empty());
         EXPECT_NE(FileText().find("name=\"new_sprite\""), String::npos);
     }
 
@@ -253,7 +253,7 @@ namespace BECore::Tests {
 
         Run(EditorCommandIds::kSpriteLibraryReloadLibrary);
         EXPECT_TRUE(_model->IsDirty());
-        EXPECT_TRUE(_model->GetView().hasSaveError);
+        EXPECT_FALSE(_model->GetView().saveError.empty());
         EXPECT_TRUE(Has("new_sprite"));
         EXPECT_EQ(FileText(), conflict);
     }
@@ -284,7 +284,7 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kSpriteLibraryReloadLibrary);
         _model->Update();
 
-        EXPECT_TRUE(_model->GetView().hasSaveError);
+        EXPECT_FALSE(_model->GetView().saveError.empty());
     }
 
     TEST_F(TextureLibraryOutsideChange, ARefusalGoesWhenTheEditIsUndone) {
@@ -297,7 +297,7 @@ namespace BECore::Tests {
         _model->Update();
 
         EXPECT_FALSE(_model->IsDirty());
-        EXPECT_FALSE(_model->GetView().hasSaveError);
+        EXPECT_TRUE(_model->GetView().saveError.empty());
         EXPECT_FALSE(_model->GetView().changedOnDisk);
     }
 
@@ -313,7 +313,7 @@ namespace BECore::Tests {
         _model->Update();
 
         EXPECT_FALSE(_model->IsDirty());
-        EXPECT_TRUE(_model->GetView().hasSaveError);
+        EXPECT_FALSE(_model->GetView().saveError.empty());
         EXPECT_FALSE(_model->GetView().changedOnDisk);
     }
 

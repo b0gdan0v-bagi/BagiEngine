@@ -35,7 +35,6 @@ namespace BECore {
         /// The answer of the last name change, Pack or Unpack; cleared when another sprite is selected
         BE_REFLECT_FIELD String status;
         BE_REFLECT_FIELD bool statusError = false;
-        BE_REFLECT_FIELD bool hasStatus = false;
     };
 
     /// Where Pack writes (`io`) and how Unpack checks that a source file is still there; a test's own folder instead of the game's
