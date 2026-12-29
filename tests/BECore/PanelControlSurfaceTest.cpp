@@ -197,6 +197,31 @@ namespace BECore::Tests {
         EXPECT_TRUE(probe.flag);
     }
 
+    TEST_F(PanelControlSurfaceTest, TheStateOfAListIsWhetherItHoldsRowsAndTheStateOfATextIsItsText) {
+        const PanelLoadResult loaded = LoadPanelAsset(R"(<PanelAsset id="States" title="States" open="true">
+  <sources><source name="p" model="Probe"/></sources>
+  <elements><element type="PanelText" id="note" text="x" visible="p.rows and p.title and !p.hasNumbers"/></elements>
+</PanelAsset>)");
+        ASSERT_TRUE(loaded.asset && loaded.issues.empty());
+        controls = CollectPanelControls(*loaded.asset);
+
+        EXPECT_EQ(ReadText("p.title"), "Files");
+        for (const bool full : {true, false}) {
+            if (!full) {
+                probe.rows.clear();
+                probe.numbers.clear();
+            } else {
+                probe.numbers = {1};
+            }
+            const PanelValue rows = surface.Read(Control("p.rows"), sources);
+            ASSERT_EQ(rows.kind, PanelValueKind::Bool);
+            EXPECT_EQ(rows.flag, full);
+            const PanelValue numbers = surface.Read(Control("p.hasNumbers"), sources);
+            ASSERT_EQ(numbers.kind, PanelValueKind::Bool) << "a flag name the view has no field of reads as the flag did";
+            EXPECT_EQ(numbers.flag, full);
+        }
+    }
+
     TEST_F(PanelControlSurfaceTest, ControlsComeInTreeOrder) {
         Vector<String> ids;
         for (const PanelControlInfo& info : controls) {

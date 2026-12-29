@@ -220,7 +220,7 @@ namespace BECore::Tests {
                 const auto binding = ParseCondition(text);
                 ASSERT_TRUE(binding.has_value()) << where.c_str();
                 bool value = false;
-                EXPECT_EQ(reader.ReadBool(_sources, *binding, value), PanelReadStatus::Ok) << where.c_str() << ": " << String(text).c_str();
+                EXPECT_EQ(reader.ReadTruth(_sources, *binding, value), PanelReadStatus::Ok) << where.c_str() << ": " << String(text).c_str();
             };
             const auto readText = [&](StringView text, const String& where) {
                 const auto binding = ParseBinding(text);

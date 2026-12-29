@@ -295,7 +295,7 @@ namespace BECore::Tests {
             for (const Vector<PanelConditionTerm>& alternative : parsed->alternatives) {
                 for (const PanelConditionTerm& term : alternative) {
                     if (term.compare == PanelCompare::Truth) {
-                        EXPECT_EQ(_reader.ReadBool(_sources, term.binding, flag), PanelReadStatus::Ok) << condition.c_str();
+                        EXPECT_EQ(_reader.ReadTruth(_sources, term.binding, flag), PanelReadStatus::Ok) << condition.c_str();
                     } else if (term.numeric) {
                         EXPECT_EQ(_reader.ReadNumber(_sources, term.binding, number), PanelReadStatus::Ok) << condition.c_str();
                     } else {
