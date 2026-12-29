@@ -1,7 +1,7 @@
 #pragma once
 
 #include <BECore/PoolString/PoolString.h>
-#include <BECore/Reflection/DataAccessor.h>
+#include <BECore/Reflection/DataAccessorFwd.h>
 #include <BECore/Reflection/IPropertyVisitor.h>
 #include <BECore/Types/Types.h>
 #include <BECore/UI/UIVariantCondition.h>

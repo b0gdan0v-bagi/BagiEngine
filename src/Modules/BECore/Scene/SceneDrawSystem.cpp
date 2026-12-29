@@ -11,6 +11,7 @@
 #include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneEllipseMesh.h>
+#include <EASTL/sort.h>
 
 namespace BECore {
 

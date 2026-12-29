@@ -4,6 +4,7 @@
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <Common/RecordingRenderer.h>
+#include <EASTL/sort.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {

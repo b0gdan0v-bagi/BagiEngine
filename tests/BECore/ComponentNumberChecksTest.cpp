@@ -1,3 +1,4 @@
+#include <BECore/Reflection/TypedRef.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Components/SkeletonComponent.h>
 #include <BECore/Scene/SceneNode.h>

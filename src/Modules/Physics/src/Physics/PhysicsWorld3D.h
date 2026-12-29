@@ -2,6 +2,7 @@
 
 #include <BECore/Math/Vec3.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Reflection/TypedRef.h>
 #include <BECore/Scene/SceneSystem.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/PassKey.h>

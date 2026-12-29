@@ -1,6 +1,5 @@
 #pragma once
 
-#include <BECore/Reflection/TypedRef.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
 
@@ -10,6 +9,7 @@ namespace BECore {
     class IRenderer;
     struct OriginShift;
     struct Ray3;
+    struct TypedRef;
 
     /// A 3D shape that a system has for a component, as a pick meets it
     struct ScenePickShape {
@@ -37,9 +37,7 @@ namespace BECore {
          *
          * A system with `BE_CLASS` opens itself with `return TypedRef::Of(*this);`. The object is one that lives as long as the system.
          */
-        virtual TypedRef GetScriptObject() {
-            return {};
-        }
+        virtual TypedRef GetScriptObject();
 
         /**
          * @brief What the system shows over its scene: Scene::Draw() calls it after the draw list, with draws in scene units

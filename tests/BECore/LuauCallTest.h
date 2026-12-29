@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Reflection/NodeId.h>
+#include <BECore/Reflection/TypedRef.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneSystem.h>

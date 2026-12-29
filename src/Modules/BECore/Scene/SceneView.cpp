@@ -1,5 +1,6 @@
 #include "SceneView.h"
 
+#include <BECore/Reflection/DataAccessor.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/ISerializer.h>
 #include <cmath>
