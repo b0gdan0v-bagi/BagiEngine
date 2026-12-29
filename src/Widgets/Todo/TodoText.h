@@ -1,10 +1,8 @@
 #pragma once
 
 #include <BECore/Control/JsonView.h>
-#include <BECore/File/Path.h>
 #include <BECore/Text/Utf8.h>
 #include <BECore/Types/Types.h>
-#include <BECore/Utils/FunctionRef.h>
 #include <Widgets/Todo/TodoStoreTypes.h>
 #include <initializer_list>
 
@@ -84,12 +82,6 @@ namespace BECore {
 
         HashMap<String, String> _values;
     };
-
-    /// `$HOME`, else `$USERPROFILE`, from the value of an environment variable by name; empty when both are
-    [[nodiscard]] StringView TodoHomeFolder(FunctionRef<StringView(StringView)> variable);
-
-    /// @p path with a leading `~/` as the folder @p home; as written when it has none or @p home is empty
-    [[nodiscard]] Path ExpandTodoHome(StringView path, StringView home);
 
     [[nodiscard]] inline bool ContainsTodoString(const Vector<String>& list, StringView text) {
         for (const String& item : list) {

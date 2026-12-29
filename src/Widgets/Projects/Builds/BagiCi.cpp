@@ -5,7 +5,7 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Text/Utf8.h>
 #include <BECore/Utils/ChildProcess.h>
-#include <SDL3/SDL_stdinc.h>
+#include <BECore/Utils/Environment.h>
 
 namespace BECore {
 
@@ -137,8 +137,7 @@ namespace BECore {
     const Optional<String>& GetBagiCi() {
         FoundProgram& found = Found();
         if (!found.looked) {
-            const char* variable = SDL_getenv(kBagiCiVariable);
-            found.program = FindBagiCi(variable != nullptr ? Optional<String>(String(variable)) : std::nullopt);
+            found.program = FindBagiCi(ReadEnvironmentVariable(kBagiCiVariable));
             found.looked = true;
         }
         return found.program;

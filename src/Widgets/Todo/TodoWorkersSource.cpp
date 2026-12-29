@@ -3,9 +3,9 @@
 #include <BECore/File/File.h>
 #include <BECore/Time/FrameWake.h>
 #include <BECore/Utils/EngineTools.h>
+#include <BECore/Utils/Environment.h>
 #include <BECore/Utils/ProcessAnswer.h>
 #include <SDL3/SDL_platform_defines.h>
-#include <SDL3/SDL_stdinc.h>
 #include <Widgets/Todo/TodoText.h>
 
 namespace BECore {
@@ -127,8 +127,8 @@ namespace BECore {
 #else
         constexpr bool kWindows = false;
 #endif
-        const char* configured = SDL_getenv("BAGI_PYTHON");
-        const String python = TodoWorkersPython(configured != nullptr ? StringView(configured) : StringView(), kWindows);
+        const String configured = ReadEnvironmentVariable("BAGI_PYTHON").value_or(String());
+        const String python = TodoWorkersPython(configured, kWindows);
         const String root = ResolveTodoWorkersRoot(script->View(), [](StringView folder) { return HasGit(folder); });
         return MakeUnique<ProcessSource>(BuildTodoWorkersLaunch(python, script->View(), root), true);
     }

@@ -7,9 +7,9 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Text/Utf8.h>
 #include <BECore/Time/FrameWake.h>
+#include <BECore/Utils/Environment.h>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_platform_defines.h>
-#include <SDL3/SDL_stdinc.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 
@@ -40,13 +40,11 @@ namespace BECore {
 
 #if defined(SDL_PLATFORM_WINDOWS)
         String CommandProcessorPath() {
-            const char* const processor = SDL_getenv(kCommandProcessorVariable);
-            return processor != nullptr && processor[0] != '\0' ? String(processor) : String(kTerminalFallbackCommandProcessor);
+            return ReadEnvironmentVariable(kCommandProcessorVariable).value_or(String(kTerminalFallbackCommandProcessor));
         }
 #else
         String ShellPath() {
-            const char* const shell = SDL_getenv(kShellVariable);
-            return shell != nullptr ? String(shell) : String();
+            return ReadEnvironmentVariable(kShellVariable).value_or(String());
         }
 #endif
 
