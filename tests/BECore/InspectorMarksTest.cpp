@@ -13,14 +13,13 @@
 #include <BECore/Scene/SceneManager.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/Feedback/UIMotion.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/ComponentInspectors.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -32,8 +31,6 @@ namespace BECore::Tests {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
         constexpr ImVec2 kInspectorSize{600.0f, 880.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
         constexpr float kDragDistance = 40.0f;
         constexpr uint64_t kNode = 7;
         constexpr StringView kMarkText = "changed:";
@@ -46,29 +43,19 @@ namespace BECore::Tests {
             return count;
         }
 
-        class InspectorMarksTest : public ::testing::Test {
+        class InspectorMarksTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
             }
 
             void SetUp() override {
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                _fonts = LoadImGuiFonts(io, _buffers);
-                SetActiveImGuiFonts(_fonts);
-                ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-                _index.Arm(*ImGui::GetCurrentContext());
+                StartImGui({.displaySize = kDisplaySize});
                 _highlights.Connect(_service.Touches());
             }
 
             void TearDown() override {
-                _index.Disarm();
-                ImGui::DestroyContext();
-                SetActiveImGuiFonts({});
+                StopImGui();
             }
 
             /// A report of the agent about the inspected node, taken in at once
@@ -81,49 +68,31 @@ namespace BECore::Tests {
                 return _highlights.FindMark(node, component.GetTypeMeta().typeName, field);
             }
 
-            /// One frame with the inspector of `_component`; with @p log the text it drew goes into `_text`
-            void Frame(bool log = false) {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
+            /// The inspector of `_component`
+            void OnDraw() override {
                 ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
                 ImGui::SetNextWindowSize(kInspectorSize);
                 ImGui::Begin("Inspector");
-                if (log) {
-                    ImGui::LogBegin(ImGuiLogFlags_OutputBuffer, 0);
-                }
                 const ComponentTouches touches{_highlights, _node, _component->GetTypeMeta().typeName, 0, _changes};
                 _changed |= RenderComponentInspector(_component, _marked ? &touches : nullptr);
-                if (log) {
-                    _text = ImGui::GetCurrentContext()->LogBuffer.c_str();
-                    ImGui::LogFinish();
-                }
                 ImGui::End();
-                ImGui::Render();
-            }
-
-            void Settle() {
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    Frame();
-                }
             }
 
             /// The text of a settled frame of the inspector
             StringView Drawn() {
                 Settle();
-                Frame(true);
+                Frame(&_text);
                 return _text;
             }
 
-            /// The position among the visible items of the first whose label holds @p part
+            /// The position among the items of the one `Find()` answers
             [[nodiscard]] size_t IndexOf(StringView part) const {
-                const auto& items = _index.Items();
-                for (size_t i = 0; i < items.size(); ++i) {
-                    if (items[i].visible && StringView(items[i].label).find(part) != StringView::npos) {
-                        return i;
-                    }
+                const ImGuiItemRecord* const item = Find(part);
+                if (item == nullptr) {
+                    ADD_FAILURE() << "no item " << String(part).c_str();
+                    return 0;
                 }
-                ADD_FAILURE() << "no item " << String(part).c_str();
-                return 0;
+                return static_cast<size_t>(item - _index.Items().data());
             }
 
             [[nodiscard]] ImVec2 CenterOf(size_t index) const {
@@ -144,14 +113,11 @@ namespace BECore::Tests {
                 Settle();
             }
 
-            void Click(StringView label) {
+            void Click(StringView part) {
                 Settle();
-                Drag(CenterOf(IndexOf(label)), 0.0f);
+                ImGuiHarness::Click(part);
             }
 
-            ImGuiFontBuffers _buffers;
-            ImGuiFonts _fonts;
-            ImGuiItemIndex _index;
             ControlService _service;
             IntrusivePtr<ControlClient> _agent = _service.OpenLocalClient("agent");
             TouchHighlights _highlights;
@@ -322,7 +288,7 @@ namespace BECore::Tests {
         _component = audio.Get();
         _index.Disarm();  // the index copies the labels
         const auto frames = [this] {
-            for (int i = 0; i < kSettleFrames; ++i) {
+            for (int i = 0; i < kDefaultSettleFrames; ++i) {
                 Frame();
             }
         };

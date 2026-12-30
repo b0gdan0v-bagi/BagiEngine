@@ -6,14 +6,13 @@
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Generated/FieldHelpPanelTestModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorLayoutSource.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -23,8 +22,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 4;
         constexpr int kSteadyFrames = 8;
         constexpr StringView kPanelConfigName = "FieldHelpPanel";
         constexpr StringView kShippedModel = "model=\"FieldHelpPanelModel\"";
@@ -42,7 +39,7 @@ namespace BECore::Tests {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "FieldHelpPanel.xml";
         }
 
-        class FieldHelpAssetTest : public ::testing::Test {
+        class FieldHelpAssetTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
@@ -60,22 +57,12 @@ namespace BECore::Tests {
                 _manager.Initialize();
                 FieldHelpPanelTestModel::files = &_configFiles;
 
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                _fonts = LoadImGuiFonts(io, _buffers);
-                SetActiveImGuiFonts(_fonts);
-                ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-                _index.Arm(*ImGui::GetCurrentContext());
+                StartImGui({.displaySize = kDisplaySize});
             }
 
             void TearDown() override {
                 _widget.Reset();
-                _index.Disarm();
-                ImGui::DestroyContext();
-                SetActiveImGuiFonts({});
+                StopImGui();
                 FieldHelpPanelTestModel::files = nullptr;
                 FieldHelpPanelTestModel::made = nullptr;
                 RemoveDirectory(_dir);
@@ -101,17 +88,8 @@ namespace BECore::Tests {
                 return FieldHelpPanelTestModel::made->GetView();
             }
 
-            void Frame() {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
+            void OnDraw() override {
                 _widget->Update();
-                ImGui::Render();
-            }
-
-            void Settle() {
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    Frame();
-                }
             }
 
             /// Opens the panel on the probe component
@@ -126,40 +104,11 @@ namespace BECore::Tests {
                 Settle();
             }
 
-            const ImGuiItemRecord* Find(StringView part) {
-                for (const ImGuiItemRecord& item : _index.Items()) {
-                    if (item.visible && StringView(item.label).find(part) != StringView::npos) {
-                        return &item;
-                    }
-                }
-                return nullptr;
-            }
-
-            void Click(StringView part) {
-                const ImGuiItemRecord* const item = Find(part);
-                ASSERT_NE(item, nullptr) << String(part).c_str();
-                ImGuiIO& io = ImGui::GetIO();
-                io.AddMousePosEvent(item->CenterX(), item->CenterY());
-                Frame();
-                io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
-                Frame();
-                io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
-                Settle();
-            }
-
-            void TypeText(const char* text) {
-                ImGui::GetIO().AddInputCharactersUTF8(text);
-                Settle();
-            }
-
             Path _dir;
             FileSystem _configFiles;
             ConfigManager _manager{_configFiles};
-            ImGuiFontBuffers _buffers;
-            ImGuiFonts _fonts;
             /// The layout the asset reads (`layout.phone`): Desktop, so the six-column table is the one drawn
             EditorLayoutSource _layoutSource;
-            ImGuiItemIndex _index;
             IntrusivePtr<AssetPanelWidget> _widget;
         };
 
@@ -167,14 +116,14 @@ namespace BECore::Tests {
 
     TEST_F(FieldHelpAssetTest, ARowIsSelectedByAClickWhatIsTypedIsItsEntryAndSaveWritesIt) {
         ASSERT_NO_FATAL_FAILURE(Start());
-        EXPECT_EQ(Find(kSaveButton), nullptr) << "hidden until its command";
+        EXPECT_FALSE(Shows(kSaveButton)) << "hidden until its command";
         Open();
-        EXPECT_EQ(Find(kDescriptionField), nullptr) << "nothing is selected";
+        EXPECT_FALSE(Shows(kDescriptionField)) << "nothing is selected";
 
         ASSERT_NO_FATAL_FAILURE(Click(kCountRow));
         EXPECT_EQ(View().selectedField, "count");
         ASSERT_NO_FATAL_FAILURE(Click(kDescriptionField));
-        TypeText("how many");
+        Type("how many");
         EXPECT_TRUE(View().dirty);
         // The click on another row takes the field's focus: its text must stay with the row it was typed for
         ASSERT_NO_FATAL_FAILURE(Click(kTitleRow));

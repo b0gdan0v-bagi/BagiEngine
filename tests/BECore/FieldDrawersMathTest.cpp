@@ -21,11 +21,10 @@
 #include <BECore/UI/UIElementStyle.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/ComponentInspectors.h>
 #include <Widgets/SceneEditor/ImGuiPropertyVisitor.h>
 #include <Widgets/SceneEditor/SceneEditorEdits.h>
@@ -39,10 +38,8 @@ namespace BECore::Tests {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
         constexpr ImVec2 kWindowSize{600.0f, 880.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
         constexpr int kManyFrames = 30;
-        /// Longer than the delay of a tooltip at kFrameSeconds a frame
+        /// Longer than the delay of a tooltip at the harness's frame length
         constexpr int kTooltipFrames = 60;
         constexpr float kDragPixels = 40.0f;
         /// Far enough to leave any range of these cases
@@ -63,69 +60,33 @@ namespace BECore::Tests {
             return count;
         }
 
-        class FieldDrawersMathTest : public ::testing::Test {
+        class FieldDrawersMathTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
             }
 
             void SetUp() override {
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                _fonts = LoadImGuiFonts(io, _buffers);
-                SetActiveImGuiFonts(_fonts);
-                ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-                _index.Arm(*ImGui::GetCurrentContext());
+                StartImGui({.displaySize = kDisplaySize});
             }
 
             void TearDown() override {
-                _index.Disarm();
-                ImGui::DestroyContext();
-                SetActiveImGuiFonts({});
+                StopImGui();
             }
 
-            /// One frame with what `_draw` draws; with @p log the text of the frame goes into `_text`
-            void Frame(bool log = false) {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
+            /// What `_draw` draws
+            void OnDraw() override {
                 ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
                 ImGui::SetNextWindowSize(kWindowSize);
                 ImGui::Begin("Inspector");
-                if (log) {
-                    ImGui::LogBegin(ImGuiLogFlags_OutputBuffer, 0);
-                }
                 _draw();
-                if (log) {
-                    _text = ImGui::GetCurrentContext()->LogBuffer.c_str();
-                    ImGui::LogFinish();
-                }
                 ImGui::End();
-                ImGui::Render();
-            }
-
-            void Settle() {
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    Frame();
-                }
             }
 
             /// One field of the inspector, as the generated walk visits it
             template <typename T>
             void Field(ImGuiPropertyVisitor& visitor, const FieldAttributes& attributes, T& value, StringView name) {
                 _changed |= PropVisit::VisitField(visitor, attributes, [&] { return PropVisit::Visit(visitor, value, name); });
-            }
-
-            /// The visible item whose label holds @p part, the one @p skip of them below the first
-            [[nodiscard]] const ImGuiItemRecord* Find(StringView part, size_t skip = 0) const {
-                for (const ImGuiItemRecord& item : _index.Items()) {
-                    if (item.visible && StringView(item.label).find(part) != StringView::npos && skip-- == 0) {
-                        return &item;
-                    }
-                }
-                return nullptr;
             }
 
             /// Presses on @p at, moves the pointer by @p distance to the right over a few frames and lets go
@@ -158,7 +119,7 @@ namespace BECore::Tests {
                 for (int i = 0; i < kTooltipFrames; ++i) {
                     Frame();
                 }
-                Frame(true);
+                Frame(&_text);
                 return _text;
             }
 
@@ -208,9 +169,6 @@ namespace BECore::Tests {
                 EXPECT_EQ(scale.y, 0.5);
             }
 
-            ImGuiFontBuffers _buffers;
-            ImGuiFonts _fonts;
-            ImGuiItemIndex _index;
             MoveOnlyFunction<void()> _draw;
             String _text;
             bool _changed = false;
@@ -230,7 +188,7 @@ namespace BECore::Tests {
         for (int i = 0; i < kManyFrames; ++i) {
             Frame();
         }
-        Frame(true);
+        Frame(&_text);
 
         EXPECT_FALSE(_changed);
         EXPECT_TRUE(color == untouched);
@@ -284,9 +242,10 @@ namespace BECore::Tests {
         };
         Settle();
 
-        EXPECT_NE(Find("x##label_"), nullptr);
-        // The channels of the first element
-        DragItem("##X");
+        EXPECT_TRUE(Shows("x##label_"));
+        // The channels of the first element, whose labels every element has
+        const ImGuiItemRecord& channel = Require(FindNth("##X", 0));
+        Drag({channel.CenterX(), channel.CenterY()}, kDragPixels);
 
         EXPECT_GT(At(colors, 0).r, 10);
         EXPECT_EQ(At(colors, 1).r, 10);
@@ -303,9 +262,9 @@ namespace BECore::Tests {
         };
         Settle();
 
-        EXPECT_NE(Find("x##label_"), nullptr);
-        EXPECT_NE(Find("z##label_"), nullptr) << "the elements of the list stand on one row each";
-        DragItem("z##label_");
+        EXPECT_TRUE(Shows("x##label_"));
+        EXPECT_TRUE(Shows("z##label_")) << "the elements of the list stand on one row each";
+        DragItem("z##label_3_z");
 
         EXPECT_GT(At(points, 0).z, 3.0);
         EXPECT_EQ(At(points, 0).x, 1.0);
@@ -327,7 +286,7 @@ namespace BECore::Tests {
         };
         Settle();
         for (const StringView part : {"w##label_", "m00##label_", "m33##label_"}) {
-            EXPECT_NE(Find(part), nullptr) << String(part).c_str();
+            EXPECT_TRUE(Shows(part)) << String(part).c_str();
         }
         const Vec4d vectorBefore = vector;
         const Quatd rotationBefore = rotation;
@@ -348,7 +307,7 @@ namespace BECore::Tests {
         EXPECT_EQ(rotation.w, rotationBefore.w);
 
         // The first item of that name in the window is the vector's, the quaternion's comes after it
-        DragItem("y##label_");
+        DragItem("y##label_2");
         EXPECT_GT(vector.y, vectorBefore.y);
         EXPECT_EQ(vector.x, vectorBefore.x);
         EXPECT_EQ(vector.z, vectorBefore.z);
@@ -356,7 +315,8 @@ namespace BECore::Tests {
         EXPECT_EQ(rotation.y, rotationBefore.y);
 
         const Vec4d vectorAfter = vector;
-        const ImGuiItemRecord& second = Require(Find("y##label_", 1));
+        // The elements of the list have the same labels
+        const ImGuiItemRecord& second = Require(FindNth("y##label_", 1));
         Drag({second.CenterX(), second.CenterY()}, kDragPixels);
         EXPECT_GT(rotation.y, rotationBefore.y);
         EXPECT_EQ(rotation.x, rotationBefore.x);
@@ -441,11 +401,11 @@ namespace BECore::Tests {
             Field(visitor, {}, style, "style");
         };
 
-        DragItem("x##label_");
+        DragItem("x##label_3_x");
 
         EXPECT_GT(Require(style.rect.pivot).x, 0.5f);
         EXPECT_FALSE(style.rect.anchorMin.has_value()) << "an absent value stays absent";
-        EXPECT_EQ(Find("pivot##"), nullptr) << "no tree node";
+        EXPECT_FALSE(Shows("pivot##")) << "no tree node";
     }
 
     TEST_F(FieldDrawersMathTest, AGestureInTheColourPickerIsOneUndoStep) {

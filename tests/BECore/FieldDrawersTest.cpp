@@ -11,12 +11,11 @@
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/FieldDrawers/FieldDrawers.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelInterpreter.h>
 #include <Widgets/SceneEditor/ComponentInspectors.h>
 #include <Widgets/SceneEditor/ImGuiPropertyVisitor.h>
@@ -30,9 +29,7 @@ namespace BECore::Tests {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
         constexpr ImVec2 kWindowSize{600.0f, 880.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
-        /// Longer than the delay of a tooltip at kFrameSeconds a frame
+        /// Longer than the delay of a tooltip at the harness's frame length
         constexpr int kTooltipFrames = 60;
         constexpr size_t kLabelSize = 64;
 
@@ -86,22 +83,14 @@ namespace BECore::Tests {
             return count;
         }
 
-        class FieldDrawersTest : public ::testing::Test {
+        class FieldDrawersTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
             }
 
             void SetUp() override {
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                _fonts = LoadImGuiFonts(io, _buffers);
-                SetActiveImGuiFonts(_fonts);
-                ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-                _index.Arm(*ImGui::GetCurrentContext());
+                StartImGui({.displaySize = kDisplaySize});
             }
 
             void TearDown() override {
@@ -114,34 +103,16 @@ namespace BECore::Tests {
                 UnregisterFieldDrawer<uint8_t>(DrawerNames::kPick);
                 UnregisterFieldDrawer<PoolString>(DrawerNames::kPick);
                 UnregisterFieldDrawer<String>(DrawerNames::kPick);
-                _index.Disarm();
-                ImGui::DestroyContext();
-                SetActiveImGuiFonts({});
+                StopImGui();
             }
 
-            /// One frame with what `_draw` draws; with @p log the text of the frame goes into `_text`
-            void Frame(bool log = false) {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
+            /// What `_draw` draws
+            void OnDraw() override {
                 ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
                 ImGui::SetNextWindowSize(kWindowSize);
                 ImGui::Begin("Inspector");
-                if (log) {
-                    ImGui::LogBegin(ImGuiLogFlags_OutputBuffer, 0);
-                }
                 _draw();
-                if (log) {
-                    _text = ImGui::GetCurrentContext()->LogBuffer.c_str();
-                    ImGui::LogFinish();
-                }
                 ImGui::End();
-                ImGui::Render();
-            }
-
-            void Settle() {
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    Frame();
-                }
             }
 
             /// One field of the inspector, as the generated walk visits it
@@ -150,26 +121,10 @@ namespace BECore::Tests {
                 _changed |= PropVisit::VisitField(visitor, attributes, [&] { return PropVisit::Visit(visitor, value, name); });
             }
 
-            [[nodiscard]] const ImGuiItemRecord* Find(StringView part) const {
-                for (const ImGuiItemRecord& item : _index.Items()) {
-                    if (item.visible && StringView(item.label).find(part) != StringView::npos) {
-                        return &item;
-                    }
-                }
-                return nullptr;
-            }
-
+            /// A click after what the case changed has settled
             void Click(StringView part) {
                 Settle();
-                const ImGuiItemRecord* item = Find(part);
-                ASSERT_NE(item, nullptr) << "no item " << String(part).c_str();
-                ImGuiIO& io = ImGui::GetIO();
-                io.AddMousePosEvent(item->CenterX(), item->CenterY());
-                Frame();
-                io.AddMouseButtonEvent(0, true);
-                Frame();
-                io.AddMouseButtonEvent(0, false);
-                Settle();
+                ImGuiHarness::Click(part);
             }
 
             /// The text of a frame after the pointer rested on the item long enough for a tooltip
@@ -180,13 +135,10 @@ namespace BECore::Tests {
                 for (int i = 0; i < kTooltipFrames; ++i) {
                     Frame();
                 }
-                Frame(true);
+                Frame(&_text);
                 return _text;
             }
 
-            ImGuiFontBuffers _buffers;
-            ImGuiFonts _fonts;
-            ImGuiItemIndex _index;
             MoveOnlyFunction<void()> _draw;
             String _text;
             bool _changed = false;
@@ -211,8 +163,8 @@ namespace BECore::Tests {
         EXPECT_EQ(At(gauges, 1).level, 1);
         EXPECT_EQ(At(gauges, 0).level, 0);
         EXPECT_EQ(gauge.level, 0);
-        EXPECT_NE(Find("type gauge##"), nullptr);
-        EXPECT_EQ(Find("level"), nullptr);
+        EXPECT_TRUE(Shows("type gauge##"));
+        EXPECT_FALSE(Shows("level"));
     }
 
     TEST_F(FieldDrawersTest, TheNamedDrawerComesBeforeTheTypesAndTheTypesBeforeTheDefault) {
@@ -227,20 +179,20 @@ namespace BECore::Tests {
         };
 
         Settle();
-        EXPECT_NE(Find("named dial##"), nullptr);
-        EXPECT_NE(Find("type other##"), nullptr);
+        EXPECT_TRUE(Shows("named dial##"));
+        EXPECT_TRUE(Shows("type other##"));
 
         RegisterFieldDrawer<Gauge>(GaugeButton("later"));
         Settle();
-        EXPECT_NE(Find("later other##"), nullptr);
-        EXPECT_EQ(Find("type other##"), nullptr);
+        EXPECT_TRUE(Shows("later other##"));
+        EXPECT_FALSE(Shows("type other##"));
 
         UnregisterFieldDrawer<Gauge>();
         Settle();
-        EXPECT_NE(Find("named dial##"), nullptr);
+        EXPECT_TRUE(Shows("named dial##"));
         // The default editor of a compound: its tree node
-        EXPECT_NE(Find("other##"), nullptr);
-        EXPECT_EQ(Find("later other##"), nullptr);
+        EXPECT_TRUE(Shows("other##"));
+        EXPECT_FALSE(Shows("later other##"));
     }
 
     TEST_F(FieldDrawersTest, ARegisteredDrawerStandsInPlaceOfABuiltInOneUntilItIsRemoved) {
@@ -250,17 +202,17 @@ namespace BECore::Tests {
             Field(visitor, {}, color, "color");
         };
         Settle();
-        ASSERT_EQ(Find("mine color##"), nullptr);
+        ASSERT_FALSE(Shows("mine color##"));
 
         RegisterFieldDrawer<Color>([](const FieldDrawerContext& context, Color&) { return TaggedButton("mine", context); });
         Settle();
-        EXPECT_NE(Find("mine color##"), nullptr);
-        EXPECT_EQ(Find("##X"), nullptr);
+        EXPECT_TRUE(Shows("mine color##"));
+        EXPECT_FALSE(Shows("##X"));
 
         UnregisterFieldDrawer<Color>();
         Settle();
-        EXPECT_EQ(Find("mine color##"), nullptr);
-        EXPECT_NE(Find("##X"), nullptr);
+        EXPECT_FALSE(Shows("mine color##"));
+        EXPECT_TRUE(Shows("##X"));
     }
 
     TEST_F(FieldDrawersTest, ANamedDrawerServesANumberABoolAndAStringOnlyInAFieldThatNamesIt) {
@@ -296,8 +248,8 @@ namespace BECore::Tests {
         EXPECT_EQ(level, 3);
         EXPECT_EQ(id, picked);
         EXPECT_EQ(title, "text");
-        EXPECT_EQ(Find("pick plain##"), nullptr);
-        EXPECT_NE(Find("plain##label_"), nullptr) << "the field with no name keeps the number editor";
+        EXPECT_FALSE(Shows("pick plain##"));
+        EXPECT_TRUE(Shows("plain##label_")) << "the field with no name keeps the number editor";
     }
 
     TEST_F(FieldDrawersTest, AReadOnlyFieldDisablesItsDrawerAndTheTooltipShowsOverAllOfIt) {

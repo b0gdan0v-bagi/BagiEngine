@@ -1,9 +1,8 @@
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/PoolString/PoolString.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/ImGuiPropertyVisitor.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -14,8 +13,6 @@ namespace BECore::Tests {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
         constexpr ImVec2 kWindowSize{800.0f, 400.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
         constexpr int kPauseFrames = 30;  // longer than ImGui's double click time
         constexpr float kDragPixels = 40.0f;
         constexpr size_t kLongText = 1000;
@@ -25,29 +22,19 @@ namespace BECore::Tests {
     }  // namespace
 
     /// The generic inspector's fields over a few values, in an ImGui context with no backend, driven by the mouse and the keyboard
-    class InspectorValueFieldTest : public ::testing::Test {
+    class InspectorValueFieldTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
         }
 
         void SetUp() override {
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui({.displaySize = kDisplaySize});
             Settle();
         }
 
         void TearDown() override {
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
         }
 
         template <typename T>
@@ -57,9 +44,7 @@ namespace BECore::Tests {
             visitor.EndField();
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
             ImGui::SetNextWindowSize(kWindowSize);
             ImGui::Begin("Inspector");
@@ -68,23 +53,11 @@ namespace BECore::Tests {
             DrawField(visitor, "key", _key);
             DrawField(visitor, "hash", _hash);
             ImGui::End();
-            ImGui::Render();
         }
 
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
-        }
-
-        /// The first visible item whose label starts with @p start
-        const ImGuiItemRecord* Find(StringView start) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && StringView(item.label).starts_with(start)) {
-                    return &item;
-                }
-            }
-            return nullptr;
+        /// The one visible item whose label starts with @p start
+        const ImGuiItemRecord* FindStart(StringView start) const {
+            return Only([start](const ImGuiItemRecord& item) { return StringView(item.label).starts_with(start); }, "labelled from '{}'"_format(start));
         }
 
         /// Clicks into the field, types @p text at the end of what it holds and leaves it active
@@ -93,21 +66,11 @@ namespace BECore::Tests {
             for (int i = 0; i < kPauseFrames; ++i) {
                 Frame();
             }
-            const ImGuiItemRecord* item = Find(field);
+            const ImGuiItemRecord* item = FindStart(field);
             ASSERT_NE(item, nullptr);
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(item->CenterX(), item->CenterY());
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Settle();
-            io.AddKeyEvent(ImGuiKey_End, true);
-            Frame();
-            io.AddKeyEvent(ImGuiKey_End, false);
-            Settle();
-            io.AddInputCharactersUTF8(text);
-            Settle();
+            ClickItem(*item);
+            PressKey(ImGuiKey_End);
+            Type(text);
         }
 
         void DragRight(const ImGuiItemRecord* item) {
@@ -127,9 +90,6 @@ namespace BECore::Tests {
         String _text;
         PoolString _key;
         uint64_t _hash = kWideNumber;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
     };
 
     TEST_F(InspectorValueFieldTest, AnEditCutsNeitherALongTextNorALongPoolString) {
@@ -152,14 +112,14 @@ namespace BECore::Tests {
     }
 
     TEST_F(InspectorValueFieldTest, ADragOfTheNameOfAWideNumberKeepsItsLowDigits) {
-        ASSERT_NO_FATAL_FAILURE(DragRight(Find("hash##label_")));
+        ASSERT_NO_FATAL_FAILURE(DragRight(FindStart("hash##label_")));
 
         // An integer drag moves by one per pixel
         EXPECT_EQ(_hash, kWideNumber + static_cast<uint64_t>(kDragPixels));
     }
 
     TEST_F(InspectorValueFieldTest, ADragOfAWideNumbersFieldKeepsItsLowDigits) {
-        const ImGuiItemRecord* name = Find("hash##label_");
+        const ImGuiItemRecord* name = FindStart("hash##label_");
         ASSERT_NE(name, nullptr);
         ASSERT_NE(name, _index.Items().data());
 

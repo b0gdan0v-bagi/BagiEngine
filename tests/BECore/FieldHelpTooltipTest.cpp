@@ -8,10 +8,9 @@
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/ComponentDefaults.h>
 #include <Widgets/SceneEditor/ComponentInspectors.h>
 #include <Widgets/SceneEditor/FieldHelp.h>
@@ -26,73 +25,36 @@ namespace BECore::Tests {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
         constexpr ImVec2 kInspectorSize{600.0f, 880.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
-        /// Longer than the delay of a tooltip at kFrameSeconds a frame
+        /// Longer than the delay of a tooltip at the harness's frame length
         constexpr int kTooltipFrames = 60;
         /// From the reset arrow of a difference line to a point of its text
         constexpr float kIntoTheLine = 20.0f;
 
-        class FieldHelpTooltipTest : public ::testing::Test {
+        class FieldHelpTooltipTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
             }
 
             void SetUp() override {
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                _fonts = LoadImGuiFonts(io, _buffers);
-                SetActiveImGuiFonts(_fonts);
-                ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-                _index.Arm(*ImGui::GetCurrentContext());
+                StartImGui({.displaySize = kDisplaySize});
             }
 
             void TearDown() override {
-                _index.Disarm();
-                ImGui::DestroyContext();
-                SetActiveImGuiFonts({});
+                StopImGui();
             }
 
-            /// One frame with the inspector of `_component` and a button after it that asks for the help of `flipX`; with @p log the text it drew goes into `_text`
-            void Frame(bool log = false) {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
+            /// The inspector of `_component` and a button after it that asks for the help of `flipX`
+            void OnDraw() override {
                 ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
                 ImGui::SetNextWindowSize(kInspectorSize);
                 ImGui::Begin("Inspector");
-                if (log) {
-                    ImGui::LogBegin(ImGuiLogFlags_OutputBuffer, 0);
-                }
                 ImGui::Indent();
                 RenderComponentInspector(_component, nullptr, &_defaults, _withHelp ? &_tooltips : nullptr);
                 ImGui::Button("Outside##outside");
                 ShowFieldHelp("flipX");
                 ImGui::Unindent();
-                if (log) {
-                    _text = ImGui::GetCurrentContext()->LogBuffer.c_str();
-                    ImGui::LogFinish();
-                }
                 ImGui::End();
-                ImGui::Render();
-            }
-
-            void Settle() {
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    Frame();
-                }
-            }
-
-            [[nodiscard]] const ImGuiItemRecord* Find(StringView part) const {
-                for (const ImGuiItemRecord& item : _index.Items()) {
-                    if (item.visible && StringView(item.label).find(part) != StringView::npos) {
-                        return &item;
-                    }
-                }
-                return nullptr;
             }
 
             /// Rests the pointer at the point until a tooltip would show and returns the text of that frame, the tooltip's included
@@ -101,7 +63,7 @@ namespace BECore::Tests {
                 for (int i = 0; i < kTooltipFrames; ++i) {
                     Frame();
                 }
-                Frame(true);
+                Frame(&_text);
                 return _text;
             }
 
@@ -119,9 +81,6 @@ namespace BECore::Tests {
                 return text.find(part.data(), 0, part.size()) != String::npos;
             }
 
-            ImGuiFontBuffers _buffers;
-            ImGuiFonts _fonts;
-            ImGuiItemIndex _index;
             FieldHelp _help;
             ComponentDefaults _defaults;
             FieldTooltips _tooltips{_help, _defaults};
@@ -161,7 +120,7 @@ namespace BECore::Tests {
         Describe("HelpProbeComponent", "active", "Whether it runs");
         Describe("HelpProbeComponent", "title", "What it is called");
         Settle();
-        Frame(true);
+        Frame(&_text);
         EXPECT_FALSE(Contains(_text, "default:")) << "nothing is hovered: " << _text.c_str();
 
         // The generic inspector names an item by the index of its field
