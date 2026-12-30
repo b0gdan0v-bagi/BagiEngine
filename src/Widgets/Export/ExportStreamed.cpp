@@ -203,8 +203,12 @@ namespace BECore {
         std::expected<void, String> AddStreamedFiles(const Path& project, StringView contentFolder, Vector<ExportStreamedFile>& files) {
             const Path folder = project / contentFolder / kExportStreamedName;
             const Optional<FileInfo> info = GetFileInfo(folder);
-            if (!info || info->kind != FileKind::Directory) {
+            if (!info && !IsSymbolicLink(folder)) {
                 return {};
+            }
+            if (!info || info->kind != FileKind::Directory) {
+                // The pack leaves this name out whatever it is, so nobody else would miss the files
+                return UnreadableExportContent(folder);
             }
             return WalkExportContent(folder, [&](const Path& relative, FileKind kind) -> std::expected<void, String> {
                 if (kind == FileKind::Directory) {

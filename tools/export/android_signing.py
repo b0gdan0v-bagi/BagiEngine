@@ -47,11 +47,21 @@ def key_folder(environment: Mapping[str, str] | None = None, system: str | None 
     return base / KEY_FOLDER
 
 
+def _is_there(file: Path) -> bool:
+    """As `FindKeyFile` of ExportSigningKey.cpp: a link that leads nowhere is the person's key all the same, and a folder that cannot be
+    looked into raises (`Path.exists` follows the link, and on newer Pythons takes such a folder for a "no")."""
+    try:
+        os.lstat(file)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    return True
+
+
 def existing_key(folder: Path) -> android_apk.KeyFiles | None:
     """The key in `folder`, None when there is none yet. PackageError for half of one, which is never made whole with a new key."""
     key, certificate = folder / KEY_NAME, folder / CERTIFICATE_NAME
     try:
-        has_key, has_certificate = key.exists(), certificate.exists()
+        has_key, has_certificate = _is_there(key), _is_there(certificate)
     except OSError as error:
         raise PackageError(f"cannot look for your signing key in {folder}: {error.strerror}") from error
     if has_key and has_certificate:

@@ -30,6 +30,37 @@ namespace BECore::Tests {
         EXPECT_EQ(streamed.error(), UnreadableExportContent(link).error());
     }
 
+    TEST(ExportStreamedTest, AStreamedFolderThatIsALinkToNowhereIsRefused) {
+#ifdef PLATFORM_WINDOWS
+        GTEST_SKIP() << "making a link needs a right of its own on Windows";
+#endif
+        for (const StringView mount : {StringView("config"), StringView("assets")}) {
+            SCOPED_TRACE(mount.data());
+            TestTempFolder folder{"export_streamed"};
+            const Path project(folder.PathOf("project"));
+            const Path link = project / mount / "streamed";
+            WriteFile(project / mount / "kept.txt", "kept");
+            CreateSymlink(link, project / "missing");
+
+            const auto streamed = ReadExportStreamed(project);
+
+            ASSERT_FALSE(streamed.has_value());
+            EXPECT_EQ(streamed.error(), UnreadableExportContent(link).error());
+        }
+    }
+
+    TEST(ExportStreamedTest, AFileInThePlaceOfAStreamedFolderIsRefused) {
+        TestTempFolder folder{"export_streamed"};
+        const Path project(folder.PathOf("project"));
+        const Path file = project / "assets" / "streamed";
+        WriteFile(file, "no folder");
+
+        const auto streamed = ReadExportStreamed(project);
+
+        ASSERT_FALSE(streamed.has_value());
+        EXPECT_EQ(streamed.error(), UnreadableExportContent(file).error());
+    }
+
     TEST(ExportStreamedTest, TheSplitOfAProjectIsThatOfTheExportScript) {
         const ExportWebCases cases;
         const JsonView list = cases.Section("streamed");

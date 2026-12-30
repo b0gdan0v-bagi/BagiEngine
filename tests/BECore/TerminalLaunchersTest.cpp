@@ -237,6 +237,9 @@ namespace BECore::Tests {
         EXPECT_EQ(ChooseWindowsShell(only("powershell"), kProcessor), "C:\\bin\\powershell.exe");
         const auto batchPwsh = [](StringView name) -> Optional<String> { return Format("C:\\bin\\{}{}", name, name == "pwsh" ? ".cmd" : ".exe"); };
         EXPECT_EQ(ChooseWindowsShell(batchPwsh, kProcessor), "C:\\bin\\powershell.exe");
+        // Windows drops the trailing dot, so this names the batch file too
+        const auto dottedPwsh = [](StringView name) -> Optional<String> { return Format("C:\\bin\\{}{}", name, name == "pwsh" ? ".cmd." : ".exe"); };
+        EXPECT_EQ(ChooseWindowsShell(dottedPwsh, kProcessor), "C:\\bin\\powershell.exe");
         EXPECT_EQ(ChooseWindowsShell(FindNothing, kProcessor), String(kProcessor));
     }
 
