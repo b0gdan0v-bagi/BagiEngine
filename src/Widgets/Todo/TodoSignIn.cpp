@@ -6,6 +6,7 @@
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/Text/Utf8.h>
 #include <BECore/Utils/AsciiText.h>
+#include <BECore/Utils/HostAddress.h>
 #include <Widgets/Todo/TodoStoreJson.h>
 #include <Widgets/Todo/TodoStoreTypes.h>
 #include <Widgets/Todo/TodoText.h>
@@ -156,7 +157,7 @@ namespace BECore {
         if (!origin) {
             return TodoLoginPageTrust::Hidden;
         }
-        if (origin->scheme == kTodoHttp && !IsTodoThisMachine(origin->host)) {
+        if (origin->scheme == kTodoHttp && !IsLoopbackHost(origin->host)) {
             return TodoLoginPageTrust::Hidden;
         }
         const Optional<TodoOrigin> store = SplitNamedOrigin(address);

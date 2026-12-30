@@ -17,7 +17,7 @@ Built only with `ENGINE_WITH_REMOTE_CONTROL` (default ON, OFF on the web); witho
 The control API can play, reset and quit the app, so the default `HandshakePolicy::loopbackOnly` admits only the person at this machine:
 
 - Binds `127.0.0.1` only. No token: any local process can connect (accepted: off by default).
-- `Host` must name this machine, port allowed: defeats DNS rebinding (403). What names it is `IsLoopbackHost()` (`HostAddress.h`), the one rule of the module, for `Origin` and the HTTP client's token too.
+- `Host` must name this machine, port allowed: defeats DNS rebinding (403). What names it is `IsLoopbackHost()` (`BECore/Utils/HostAddress.h`), the one rule of the engine, for `Origin` and the HTTP client's token too.
 - `Origin`, when present, must be an `http(s)://` loopback page. Browsers always send it, programs do not: a web page cannot connect, a script can. The `null` origin (`file://`) is refused.
 - At most `WebSocketServer::kMaxConnections`, handshakes included (503 beyond). `kHandshakeTimeout` is one deadline for the whole handshake; `kMaxHandshakeBytes` caps the request head.
 - **Public mode (`loopbackOnly = false`), for the room server:** its secret is the room token, no cookies. The fields are those of `HandshakePolicy`, how an `Origin` matches the allow list is told at `IsOriginAllowed()` (`WebSocketHandshake.h`). **`Origin` guards against pages only**: a program sends none, or any it likes. A refusal quotes the origin (`QuoteForMessage()`). `healthPath` answers a plain `GET` before those checks, with no `onOpen`.

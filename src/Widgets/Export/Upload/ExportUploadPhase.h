@@ -14,7 +14,7 @@ namespace BECore {
     /// themselves are the window's, which also starts the process.
     class ExportUploadPhase {
     public:
-        /// A new run: what the last send left is forgotten
+        /// A new run: no error yet, and it is no send of its own; the held targets are dropped by `Release()`
         void BeginRun() {
             _error.clear();
             _alone = false;

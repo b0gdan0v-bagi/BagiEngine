@@ -63,6 +63,7 @@ Read configs through `CoreManager::GetConfigManager()`; do not load engine confi
 
 - Prefer a reflected struct plus `MakeFromConfig<T>` (`ApplicationConfig`, `AppsConfig` are the shape) over hand-written attribute loops, which are for small fixed shapes not yet reflected. Do not construct an `XmlDeserializer` for a named config.
 - A caller of `CreateDeserializer` or `OpenDeserializer` whose document holds `Value` fields opens its own `ValueLinkScope(name)`.
+- A setting a project must not choose is read through `OpenProgramConfig` (`ProgramConfig.h`): the program's own file, never one of the open project.
 - `SetStrictValues(true)` is opt-in for a config whose bad boolean or number must be an error and not a zero (`ApplicationConfig`).
 
 **Findings of a config load:** a read through `CreateDeserializer` reports an unknown key, a missing `required` field and a value outside `range` as `LOG_WARNING` `Config 'X': path: message`, so a typo never silently does nothing. `--strict-config` makes them errors, and also what a read would pass over, such as a repeated element (`reflection-module.md`, "Serialization"). A reader that drives the deserializer itself calls `FinishLoad()` before it logs; one that takes keys of the same file beside the reflected struct calls `NoteKnownKey`. Never switch the mode off to silence a config. An app checks its own files with `ExpectConfigFilesClean` (`tests/Common/ConfigFilesCheck.h`).

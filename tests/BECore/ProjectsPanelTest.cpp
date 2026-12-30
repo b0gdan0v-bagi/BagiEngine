@@ -401,6 +401,23 @@ namespace BECore::Tests {
         EXPECT_EQ(View().builds[3].mark, "changed here and in builds");
     }
 
+    TEST_F(ProjectsPanelTest, ARecordThatChangedUnderTheDialogIsCheckedAgain) {
+        const Path folder = WriteSentProject("Cats", "Cats", 2);
+        OpenWithBuilds(Builds({"Cats"}));
+        ASSERT_EQ(LocalRow(folder).mark, "newer in builds");
+
+        // What a send that ends while the dialog is open leaves: other files under a record of the latest build
+        Edit(folder);
+        const auto files = HashProjectFiles(folder);
+        ASSERT_TRUE(files.has_value());
+        ASSERT_TRUE(WriteProjectBuildRecord(folder, {"Cats", 7, "ab", "mac", "2026-12-01T10:20:30Z", files->fingerprint, files->stamp}).has_value());
+        Run(EditorCommandIds::kProjectListsRefresh);
+        OpenWithBuilds(Builds({"Cats"}));
+        _model.Update();
+
+        EXPECT_EQ(LocalRow(folder).mark, "same as in builds");
+    }
+
     TEST_F(ProjectsPanelTest, AnEditedFolderOfTheLatestBuildOpensAsItIs) {
         const Path cats = WriteSentProject("Cats", "Cats", 7);
         Edit(cats);

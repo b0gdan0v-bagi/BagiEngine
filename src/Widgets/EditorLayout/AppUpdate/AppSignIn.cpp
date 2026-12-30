@@ -2,6 +2,7 @@
 
 #include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/Base64.h>
+#include <BECore/Utils/HostAddress.h>
 #include <BECore/Utils/Sha256.h>
 #include <Widgets/EditorLayout/AppUpdate/AppSession.h>
 #include <random>
@@ -36,9 +37,8 @@ namespace BECore {
 #endif
 
         bool IsHost(StringView authority) {
-            const size_t colon = authority.find(':');
-            const StringView name = authority.substr(0, colon);
-            return !name.empty() && std::all_of(name.begin(), name.end(), AsciiText::IsHostCharacter) && (colon == StringView::npos || AsciiText::IsPort(authority.substr(colon + 1)));
+            const Optional<HostPort> split = SplitHostPort(authority);
+            return split && !split->host.empty() && std::all_of(split->host.begin(), split->host.end(), AsciiText::IsHostCharacter);
         }
 
         bool IsPageName(StringView name) {

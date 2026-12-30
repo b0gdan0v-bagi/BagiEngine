@@ -151,8 +151,9 @@ namespace BECore {
         void Record(UserFileRetry::Clock::time_point now);
         void Open();
         void CloseDialog();
-        /// Reads the library, keeping what is known of the files of a folder whose record stayed
-        void ReadLocal();
+        /// Reads the library, keeping what is known of the files of a folder whose record stayed. True when some record is new or changed, so that its
+        /// files are not read yet
+        [[nodiscard]] bool ReadLocal();
         /// Starts reading the files of the folders that have a record
         void CheckLocal();
         void PollCheck();

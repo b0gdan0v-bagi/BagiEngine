@@ -201,7 +201,7 @@ namespace BECore {
         [[nodiscard]] Chat& Emplace(TerminalChatId id, TerminalLauncherKind kind, String title);
         /// The launcher's line for @p kind on this platform, or the program of `SetProgram`
         [[nodiscard]] std::expected<TerminalStartLine, String> MakeStartLine(TerminalLauncherKind kind);
-        /// Hangs the old program up and starts the session of @p chat with @p environment's variables
+        /// Starts the session of @p chat with @p environment's variables. The caller has hung up a program the chat had before
         void Start(Chat& chat, TerminalStartLine line, McpTerminalEnvironment environment);
         void Revoke(Chat& chat);
         /// Hangs the program of @p chat up and keeps it in `_ending`

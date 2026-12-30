@@ -8,6 +8,7 @@
 #include <BECore/File/HomeFolder.h>
 #include <BECore/Text/Utf8.h>
 #include <BECore/Utils/AsciiText.h>
+#include <BECore/Utils/HostAddress.h>
 #include <Widgets/Todo/SignInFile.h>
 #include <Widgets/Todo/TodoStoreTypes.h>
 #include <Widgets/Todo/TodoText.h>
@@ -31,18 +32,13 @@ namespace BECore {
             return AsciiText::IsHexDigit(symbol) || symbol == ':' || symbol == '.';
         }
 
-        /// The length of the host that starts @p authority; 0 when it starts with none
-        size_t MeasureHost(StringView authority) {
-            if (authority.starts_with('[')) {
-                const size_t close = authority.find(']');
-                if (close == StringView::npos) {
-                    return 0;
-                }
-                const StringView literal = authority.substr(1, close - 1);
-                return !literal.empty() && std::all_of(literal.begin(), literal.end(), IsIpv6Character) ? close + 1 : 0;
+        /// Whether @p host of SplitHostPort() is a name or a bracketed IPv6 literal
+        bool IsTodoHost(StringView host) {
+            if (host.starts_with('[')) {
+                const StringView literal = host.substr(1, host.size() - 2);
+                return !literal.empty() && std::all_of(literal.begin(), literal.end(), IsIpv6Character);
             }
-            const StringView name = authority.substr(0, authority.find(':'));
-            return std::all_of(name.begin(), name.end(), IsUrlHostCharacter) ? name.size() : 0;
+            return !host.empty() && std::all_of(host.begin(), host.end(), IsUrlHostCharacter);
         }
 
         /// The sign-in a text holds; the errors name @p fileName and never quote the text
@@ -101,16 +97,13 @@ namespace BECore {
         const StringView rest = text.substr(origin.scheme.size());
         origin.authority = rest.substr(0, rest.find_first_of("/?#"));
         origin.tail = rest.substr(origin.authority.size());
-        const size_t hostLength = MeasureHost(origin.authority);
-        if (hostLength == 0) {
+        const Optional<HostPort> split = SplitHostPort(origin.authority);
+        if (!split || !IsTodoHost(split->host)) {
             return std::nullopt;
         }
-        origin.host = origin.authority.substr(0, hostLength);
-        if (const StringView after = origin.authority.substr(hostLength); !after.empty()) {
-            if (after.front() != ':' || !AsciiText::IsPort(after.substr(1))) {
-                return std::nullopt;
-            }
-            origin.port = after.substr(1);
+        origin.host = split->host;
+        if (split->port) {
+            origin.port = origin.authority.substr(origin.host.size() + 1);
         }
         return origin;
     }
@@ -133,7 +126,7 @@ namespace BECore {
         if (origin->host.starts_with('[')) {
             return std::unexpected(String(kTodoIpv6Refusal));
         }
-        if (origin->scheme == kTodoHttp && !IsTodoThisMachine(origin->host)) {
+        if (origin->scheme == kTodoHttp && !IsLoopbackHost(origin->host)) {
             return std::unexpected(String("a token must not cross a network in clear text: use https://, or http://localhost for a store on this machine"));
         }
         String address(origin->scheme);

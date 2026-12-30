@@ -79,7 +79,6 @@ namespace BECore {
         constexpr Array<StringView, 2> kPowerShells = {"pwsh", "powershell"};
         constexpr StringView kNoBannerFlag = "-NoLogo";
         constexpr StringView kBatchFileExtension = ".cmd";
-        constexpr StringView kOldBatchFileExtension = ".bat";
         /// `/d`: no command of the registry's `AutoRun` runs first; `/s`: the outer quotes of what follows `/c` are taken off and the rest is kept
         constexpr StringView kCommandProcessorSwitches = " /d /s /c ";
         constexpr StringView kFindTextProgram = "findstr.exe";
@@ -90,10 +89,6 @@ namespace BECore {
             const StringView file = PathFilenameAnySeparator(program);
             const StringView stem = file.substr(0, file.find_last_of('.'));
             return std::any_of(kPowerShells.begin(), kPowerShells.end(), [stem](StringView shell) { return AsciiText::EqualsIgnoreCase(stem, shell); });
-        }
-
-        bool IsBatchFile(StringView program) {
-            return AsciiText::EndsWithIgnoreCase(program, kBatchFileExtension) || AsciiText::EndsWithIgnoreCase(program, kOldBatchFileExtension);
         }
 
         String WithBackslashes(StringView path) {
@@ -252,7 +247,8 @@ namespace BECore {
 
     String ChooseWindowsShell(FunctionRef<Optional<String>(StringView)> finder, StringView commandProcessor) {
         for (const StringView shell : kPowerShells) {
-            if (Optional<String> found = finder(shell)) {
+            // A batch file is no shell: the pty refuses to start one
+            if (Optional<String> found = finder(shell); found && !WindowsProcessText::IsBatchFile(*found)) {
                 return std::move(*found);
             }
         }
@@ -293,7 +289,7 @@ namespace BECore {
         start.environment.emplace_back(String(kNoCurrentDirectoryVariable), String("1"));
         const Vector<Pair<StringView, String>> flags = AgentFlags(kind, hint);
         const bool probed = kind == TerminalLauncherKind::OpenCode;
-        if (!probed && !IsBatchFile(file)) {
+        if (!probed && !WindowsProcessText::IsBatchFile(file)) {
             start.arguments.push_back(file);
             for (const Pair<StringView, String>& flag : flags) {
                 start.arguments.emplace_back(flag.first);

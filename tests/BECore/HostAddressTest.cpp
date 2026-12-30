@@ -1,5 +1,5 @@
+#include <BECore/Utils/HostAddress.h>
 #include <Common/Printers.h>
-#include <RemoteControl/HostAddress.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {

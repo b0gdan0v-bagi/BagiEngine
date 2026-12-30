@@ -41,6 +41,9 @@ namespace BECore {
      * With a template the program is started through SDL_CreateProcess with an argument array, never through a shell, and not waited for;
      * without one (or an unusable one) the file goes to the system opener as a `file://` URL, without the line. On failure it returns false and
      * @p error holds the text from SDL.
+     *
+     * The program gets `NoDefaultCurrentDirectoryInExePath=1`: its working folder may be a project of somebody else, and a `cmd /c code`
+     * of a template would run the `code.cmd` found there.
      */
     bool LaunchEditor(StringView launchTemplate, const char* file, uint32_t line, String& error);
 

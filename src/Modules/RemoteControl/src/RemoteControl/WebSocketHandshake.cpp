@@ -2,7 +2,7 @@
 
 #include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/Base64.h>
-#include <RemoteControl/HostAddress.h>
+#include <BECore/Utils/HostAddress.h>
 #include <RemoteControl/HttpText.h>
 #include <RemoteControl/Sha1.h>
 

@@ -114,7 +114,7 @@ namespace BECore {
             }
             if (WindowsProcessText::IsBatchFile(path)) {
                 // Windows runs these through cmd.exe, whose rules would read an argument as a command
-                return std::unexpected(Format("cannot run {}: a batch file needs a shell; name the program it starts", path));
+                return std::unexpected(WindowsProcessText::BatchFileRefusal(path));
             }
             Optional<Vector<wchar_t>> full = FullPath(path);
             const DWORD attributes = full ? GetFileAttributesW(full->data()) : INVALID_FILE_ATTRIBUTES;

@@ -1,7 +1,7 @@
 #include "ReleaseCheck.h"
 
-#include <BECore/Application/ApplicationConfig.h>
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/ProgramConfig.h>
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/FileSystem/FileSystem.h>

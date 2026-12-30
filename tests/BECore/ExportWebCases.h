@@ -38,6 +38,15 @@ namespace BECore::Tests {
         return text;
     }
 
+    /// The text of a case with `{project}` replaced by the path of @p project
+    inline String WithProject(String text, const Path& project) {
+        constexpr StringView kPlaceholder = "{project}";
+        for (size_t at = text.find(kPlaceholder.data()); at != String::npos; at = text.find(kPlaceholder.data())) {
+            text.replace(at, kPlaceholder.size(), project.View().data(), project.View().size());
+        }
+        return text;
+    }
+
     inline void WriteSquarePng(const Path& file, uint32_t side) {
         const auto png = EncodePng(PixelBuffer{side, side, Vector<uint8_t>(size_t{side} * side * kBytesPerPixel, UINT8_MAX)}, 0);
         ASSERT_TRUE(png.has_value()) << png.error().c_str();

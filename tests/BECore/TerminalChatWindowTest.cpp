@@ -244,17 +244,21 @@ namespace BECore::Tests {
             return nullptr;
         }
 
-        void ClickButton(StringView windowPart, StringView text) {
-            const ImGuiItemRecord* item = FindButton(windowPart, text);
-            ASSERT_NE(item, nullptr) << String(text).c_str();
+        void ClickItem(const ImGuiItemRecord& item) {
             ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(item->CenterX(), item->CenterY());
+            io.AddMousePosEvent(item.CenterX(), item.CenterY());
             Frame();
             io.AddMouseButtonEvent(0, true);
             Frame();
             io.AddMouseButtonEvent(0, false);
             Frame();
             Settle();
+        }
+
+        void ClickButton(StringView windowPart, StringView text) {
+            const ImGuiItemRecord* item = FindButton(windowPart, text);
+            ASSERT_NE(item, nullptr) << String(text).c_str();
+            ClickItem(*item);
         }
 
         /// The drawn icon-only button whose label ends with @p idPart (`##<id>` of the asset), in a window whose name holds @p windowPart
@@ -267,14 +271,7 @@ namespace BECore::Tests {
                 }
             }
             ASSERT_NE(item, nullptr) << String(idPart).c_str();
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(item->CenterX(), item->CenterY());
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Frame();
-            Settle();
+            ClickItem(*item);
         }
 
         TerminalChatId AddByEvent(TerminalLauncherKind kind) {
@@ -511,8 +508,7 @@ namespace BECore::Tests {
         ASSERT_EQ(_widget->GetChats().GetCount(), 2u);
         const TerminalChatId id = _widget->GetChats().GetView(1).id;
         EXPECT_EQ(Chat(id).kind, TerminalLauncherKind::Claude);
-        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(id, "fix-the-board"); }));
-        EXPECT_TRUE(ScreenHas(id, "ready"));
+        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(id, "ready") && ScreenHas(id, "fix-the-board"); }));
     }
 
     TEST_F(TerminalChatWindowTest, TheInsertButtonsAndTheStartAgentPasteSendNoLineBreakOfAName) {

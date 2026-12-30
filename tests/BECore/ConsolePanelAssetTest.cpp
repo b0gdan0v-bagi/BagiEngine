@@ -304,6 +304,26 @@ namespace BECore::Tests {
         EXPECT_GE(rows->Scroll.y, before);
     }
 
+    TEST_F(ConsolePanelAssetTest, ARowHasTheWholeTextTooltipOnlyWhenTextFollowsItsFirstLine) {
+        // The list follows the log, so the last row drawn is the line just added
+        const auto lastRow = [this]() {
+            Settle();
+            ImVec2 center(0.0f, 0.0f);
+            for (const ImGuiItemRecord& item : _index.Items()) {
+                if (item.visible && item.label == kRowLabel) {
+                    center = ImVec2(item.CenterX(), item.CenterY());
+                }
+            }
+            return center;
+        };
+
+        AddLine(_history, LogLevel::Error, "shader info log\r\n", kChessFile);
+        EXPECT_FALSE(TooltipAt(lastRow()));
+
+        AddLine(_history, LogLevel::Error, "script error\nstack traceback", kChessFile);
+        EXPECT_TRUE(TooltipAt(lastRow()));
+    }
+
     TEST_F(ConsolePanelAssetTest, TheLostCounterIsOnTheToolbarOnlyAboveZero) {
         const ImGuiItemRecord* clear = Find("Clear");
         ASSERT_NE(clear, nullptr);
