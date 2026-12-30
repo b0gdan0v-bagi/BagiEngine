@@ -1,4 +1,5 @@
 #include <BECore/Resource/TextureLibrary.h>
+#include <Common/ArtGenTestSupport.h>
 #include <Common/Printers.h>
 #include <Widgets/TextureEditor/SpriteLibraryView.h>
 #include <gtest/gtest.h>
@@ -10,16 +11,10 @@ namespace BECore::Tests {
         constexpr float kTextureSize = 100.0f;
         constexpr float kTolerance = 0.0001f;
 
-        SpriteEntry MakeEntry(const char* name, const char* path, Rect rect = Rect(0.0f, 0.0f, 10.0f, 10.0f)) {
-            SpriteEntry entry;
-            entry.name = PoolString::Intern(name);
-            entry.texturePath = PoolString::Intern(path);
-            entry.srcRect = rect;
-            return entry;
-        }
+        const Rect kEntryRect(0.0f, 0.0f, 10.0f, 10.0f);
 
         SpriteEntry Grouped(const char* name, const char* path, const char* group) {
-            SpriteEntry entry = MakeEntry(name, path);
+            SpriteEntry entry = LibraryEntry(name, path, kEntryRect);
             SpriteAtlasLink link;
             link.name = PoolString::Intern(group);
             entry.atlas = link;
@@ -37,7 +32,7 @@ namespace BECore::Tests {
 
         /// No group, a group "pieces" of two (one packed), another group "ui"
         void FillMixed(TextureLibrary& library) {
-            library.AddOrUpdate(MakeEntry("Plain", "assets/plain.png"));
+            library.AddOrUpdate(LibraryEntry("Plain", "assets/plain.png", kEntryRect));
             library.AddOrUpdate(Grouped("Pawn", "assets/sheet.png", "pieces"));
             library.AddOrUpdate(Packed("King", "pieces", "assets/sheet.png"));
             library.AddOrUpdate(Grouped("Button", "assets/ui.png", "ui"));
@@ -63,13 +58,13 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST(SpriteLibraryViewTest, StateIsSingleGroupedOrPacked) {
-        EXPECT_EQ(AtlasStateOf(MakeEntry("a", "t.png")), SpriteAtlasState::Single);
+        EXPECT_EQ(AtlasStateOf(LibraryEntry("a", "t.png", kEntryRect)), SpriteAtlasState::Single);
         EXPECT_EQ(AtlasStateOf(Grouped("a", "t.png", "g")), SpriteAtlasState::Grouped);
         EXPECT_EQ(AtlasStateOf(Packed("a", "g", "s.png")), SpriteAtlasState::Packed);
     }
 
     TEST(SpriteLibraryViewTest, LinkWithoutNameIsSingleUnlessItHasASource) {
-        SpriteEntry noName = MakeEntry("a", "t.png");
+        SpriteEntry noName = LibraryEntry("a", "t.png", kEntryRect);
         noName.atlas = SpriteAtlasLink{};
         EXPECT_EQ(AtlasStateOf(noName), SpriteAtlasState::Single);
 
@@ -83,12 +78,12 @@ namespace BECore::Tests {
 
     TEST(SpriteLibraryViewTest, GroupsAreSortedCountedAndNonEmpty) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("Plain", "p.png"));
+        library.AddOrUpdate(LibraryEntry("Plain", "p.png", kEntryRect));
         library.AddOrUpdate(Grouped("B1", "s.png", "zeta"));
         library.AddOrUpdate(Packed("A1", "alpha", "s.png"));
         library.AddOrUpdate(Packed("A2", "alpha", "s.png"));
         library.AddOrUpdate(Grouped("A3", "s.png", "alpha"));
-        SpriteEntry noName = MakeEntry("Empty", "p.png");
+        SpriteEntry noName = LibraryEntry("Empty", "p.png", kEntryRect);
         noName.atlas = SpriteAtlasLink{};
         library.AddOrUpdate(noName);
 
@@ -104,7 +99,7 @@ namespace BECore::Tests {
 
     TEST(SpriteLibraryViewTest, NoGroupsInALibraryWithoutAtlases) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("a", "t.png"));
+        library.AddOrUpdate(LibraryEntry("a", "t.png", kEntryRect));
         EXPECT_TRUE(ListAtlasGroups(library).empty());
     }
 
@@ -134,7 +129,7 @@ namespace BECore::Tests {
     }
 
     TEST(SpriteLibraryViewTest, NoAtlasIgnoresTheStateOfAnEntryWithAnEmptyGroupName) {
-        SpriteEntry packedNoName = MakeEntry("a", "t.png");
+        SpriteEntry packedNoName = LibraryEntry("a", "t.png", kEntryRect);
         packedNoName.atlas = SpriteAtlasLink{};
         SpriteSource source;
         source.texturePath = Name("s.png");
@@ -155,8 +150,8 @@ namespace BECore::Tests {
 
     TEST(SpriteLibraryViewTest, FilterOverALibraryWithNoGroupKeepsEverythingUnderNoAtlas) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("a", "t.png"));
-        library.AddOrUpdate(MakeEntry("b", "t.png"));
+        library.AddOrUpdate(LibraryEntry("a", "t.png", kEntryRect));
+        library.AddOrUpdate(LibraryEntry("b", "t.png", kEntryRect));
         EXPECT_EQ(FilterSprites(library, NoAtlasFilter()), (Vector<uint32_t>{0, 1}));
     }
 
@@ -184,7 +179,7 @@ namespace BECore::Tests {
 
     TEST(SpriteLibraryViewTest, ListKeyIsStableAndPinned) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("a", "t.png"));
+        library.AddOrUpdate(LibraryEntry("a", "t.png", kEntryRect));
         library.AddOrUpdate(Packed("b", "grp", "s.png"));
         // Pinned: the fixed hash must not drift with a compiler or a standard library
         constexpr uint64_t kExpectedKey = 0x857d7f77434395a5ULL;
@@ -194,31 +189,31 @@ namespace BECore::Tests {
 
     TEST(SpriteLibraryViewTest, ListKeyMovesWithWhatTheListShows) {
         TextureLibrary base;
-        base.AddOrUpdate(MakeEntry("a", "t.png"));
+        base.AddOrUpdate(LibraryEntry("a", "t.png", kEntryRect));
         base.AddOrUpdate(Grouped("b", "s.png", "grp"));
         const uint64_t baseKey = LibraryListKey(base);
 
         {
             TextureLibrary other;
-            other.AddOrUpdate(MakeEntry("a2", "t.png"));
+            other.AddOrUpdate(LibraryEntry("a2", "t.png", kEntryRect));
             other.AddOrUpdate(Grouped("b", "s.png", "grp"));
             EXPECT_NE(LibraryListKey(other), baseKey) << "name";
         }
         {
             TextureLibrary other;
-            other.AddOrUpdate(MakeEntry("a", "t2.png"));
+            other.AddOrUpdate(LibraryEntry("a", "t2.png", kEntryRect));
             other.AddOrUpdate(Grouped("b", "s.png", "grp"));
             EXPECT_NE(LibraryListKey(other), baseKey) << "texture path";
         }
         {
             TextureLibrary other;
-            other.AddOrUpdate(MakeEntry("a", "t.png"));
+            other.AddOrUpdate(LibraryEntry("a", "t.png", kEntryRect));
             other.AddOrUpdate(Grouped("b", "s.png", "grp2"));
             EXPECT_NE(LibraryListKey(other), baseKey) << "group name";
         }
         {
             TextureLibrary other;
-            other.AddOrUpdate(MakeEntry("a", "t.png"));
+            other.AddOrUpdate(LibraryEntry("a", "t.png", kEntryRect));
             SpriteEntry packed = Grouped("b", "s.png", "grp");
             packed.atlas->source = SpriteSource{};
             other.AddOrUpdate(packed);
@@ -227,24 +222,24 @@ namespace BECore::Tests {
         {
             TextureLibrary other;
             other.AddOrUpdate(Grouped("b", "s.png", "grp"));
-            other.AddOrUpdate(MakeEntry("a", "t.png"));
+            other.AddOrUpdate(LibraryEntry("a", "t.png", kEntryRect));
             EXPECT_NE(LibraryListKey(other), baseKey) << "order";
         }
     }
 
     TEST(SpriteLibraryViewTest, ListKeyIgnoresRects) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("a", "t.png", Rect(0.0f, 0.0f, 10.0f, 10.0f)));
+        library.AddOrUpdate(LibraryEntry("a", "t.png", Rect(0.0f, 0.0f, 10.0f, 10.0f)));
         const uint64_t before = LibraryListKey(library);
-        library.AddOrUpdate(MakeEntry("a", "t.png", Rect(5.0f, 6.0f, 7.0f, 8.0f)));
+        library.AddOrUpdate(LibraryEntry("a", "t.png", Rect(5.0f, 6.0f, 7.0f, 8.0f)));
         EXPECT_EQ(LibraryListKey(library), before);
     }
 
     TEST(SpriteLibraryViewTest, ListKeySeparatesNeighbouringStrings) {
         TextureLibrary one;
-        one.AddOrUpdate(MakeEntry("ab", "c"));
+        one.AddOrUpdate(LibraryEntry("ab", "c", kEntryRect));
         TextureLibrary two;
-        two.AddOrUpdate(MakeEntry("a", "bc"));
+        two.AddOrUpdate(LibraryEntry("a", "bc", kEntryRect));
         EXPECT_NE(LibraryListKey(one), LibraryListKey(two));
     }
 

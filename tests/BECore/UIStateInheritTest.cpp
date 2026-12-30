@@ -28,17 +28,17 @@ namespace BECore::Tests {
 
     namespace {
 
-        // Screen units equal pixels (800 x 600). The picture of every Icon is the same texture; the glyphs are the other textured draws.
-        //   Btn      (10, 10, 200 x 60)    a clicker; an image child Icon and a text child Cap; the fills of the states
-        //   Deep     (10, 100, 200 x 60)   a clicker; a plain Wrap (stretched) holds the image DeepIcon: a grandchild
-        //   Dead     (10, 200, 200 x 60)   no clicker, blocksInput, hoverColor; an image child DeadIcon and a text child DeadCap
-        //   Other    (300, 10, 200 x 60)   a clicker; an image child OtherIcon (the second button of a row)
-        //   Off      (300, 100, 200 x 60)  a clicker, disabled; an image child OffIcon
-        //   Bare     (300, 200, 200 x 60)  a clicker; a text child BareCap only, so the selected bar takes its colour
-        //   Plain    (300, 300, 200 x 60)  a clicker and no children, no text: the bar is white
-        //   Holder   (550, 10, 200 x 60)   a clicker; HolderButton, an element with a clicker and a fill per state, is its child
-        //   Holder2  (550, 100, 200 x 60)  a clicker; a UIDropdown, a toggle and a slider (elements with a clicker and the component) are its children, a strip at its right edge is bare
-        //   Checked  (550, 200, 200 x 60)  a clicker and a probe component that says checked; a child CheckedIcon
+        // Screen units equal pixels. The picture of every Icon is the same texture; the glyphs are the other textured draws.
+        //   Btn      a clicker; an image child Icon and a text child Cap; the fills of the states
+        //   Deep     a clicker; a plain Wrap (stretched) holds the image DeepIcon: a grandchild
+        //   Dead     no clicker, blocksInput, hoverColor; an image child DeadIcon and a text child DeadCap
+        //   Other    a clicker; an image child OtherIcon (the second button of a row)
+        //   Off      a clicker, disabled; an image child OffIcon
+        //   Bare     a clicker; a text child BareCap only, so the selected bar takes its colour
+        //   Plain    a clicker and no children, no text: the bar is white
+        //   Holder   a clicker; HolderButton, an element with a clicker and a fill per state, is its child
+        //   Holder2  a clicker; a UIDropdown, a toggle and a slider (elements with a clicker and the component) are its children, a strip at its right edge is bare
+        //   Checked  a clicker and a probe component that says checked; a child CheckedIcon
         constexpr const char* kInheritXml = R"(
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>

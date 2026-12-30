@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Physics/PhysicsContactTestSupport.h>
 #include <BECore/Physics/PhysicsSceneTestSupport.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <Common/GlbBuilder.h>
@@ -81,10 +82,6 @@ namespace BECore::Tests {
             FAIL() << "no contact of the kind " << EnumUtils<PhysicsContactKind>::ToString(kind).data() << " in " << most << " steps";
         }
 
-        static String NameOf(const PhysicsContactSide& side) {
-            return side.node ? String(side.node->GetName().CStr()) : String();
-        }
-
         /// Every contact of the last step as lines, floats by their bits: equal text is equal arrays
         String DumpContacts() const {
             String lines;
@@ -101,19 +98,7 @@ namespace BECore::Tests {
 
         /// The one contact of @p kind, its sides named @p first and @p second whichever way round
         PhysicsContact Only(PhysicsContactKind kind, StringView first, StringView second) const {
-            const Span<const PhysicsContact> contacts = Contacts(kind);
-            EXPECT_EQ(contacts.size(), 1u);
-            if (contacts.empty()) {
-                return {};
-            }
-            PhysicsContact contact = contacts[0];
-            if (NameOf(contact.a) != first) {
-                eastl::swap(contact.a, contact.b);
-                contact.normal = {-contact.normal.x, -contact.normal.y, -contact.normal.z};
-            }
-            EXPECT_EQ(NameOf(contact.a), first);
-            EXPECT_EQ(NameOf(contact.b), second);
-            return contact;
+            return OnlyContact(Contacts(kind), first, second);
         }
     };
 

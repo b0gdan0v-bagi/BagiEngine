@@ -4,6 +4,7 @@
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/ControlTouches.h>
+#include <BECore/DocumentControlFixture.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Reflection/ReaderLimits.h>
@@ -19,7 +20,6 @@
 #include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/ControlTestSupport.h>
-#include <Common/EngineEnvironment.h>
 #include <Common/FreshText.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -78,10 +78,19 @@ namespace BECore::Tests {
     }  // namespace
 
     /// The scene source with a service, a registry, a history and a config folder of its own: nothing shipped is written
-    class DocumentControlSceneTest : public ::testing::Test, public SubscriptionHolder {
+    class DocumentControlSceneTest : public DocumentControlFixture, public SubscriptionHolder {
     protected:
-        static void SetUpTestSuite() {
-            EngineEnvironment::EnsureCoreServices();
+        ControlService& Service() override {
+            return _service;
+        }
+
+        EditorDocuments& Panels() override {
+            return _panels;
+        }
+
+        /// The calls are a client's, whose writes the touch record keeps
+        IntrusivePtr<ControlClient> Client() override {
+            return _client;
         }
 
         void SetUp() override {
@@ -120,20 +129,6 @@ namespace BECore::Tests {
             _active = _manager->GetSceneByName("Main"_intern);
             ASSERT_NE(_active, nullptr);
             _provided = &_configs;
-        }
-
-        /// As a client, whose writes the touch record keeps
-        ControlReply Call(StringView method, StringView params = {}) {
-            ControlReply reply;
-            _service.Post(MakeRequestText(1, method, params), [&reply](const String& text) { reply = ControlReply(StringView(text)); }, _client);
-            _service.Drain();
-            return reply;
-        }
-
-        /// The raw `value` of the answer, or the code of the refusal
-        String Value(StringView method, StringView params) {
-            const ControlReply reply = Call(method, params);
-            return reply.IsOk() ? RawOf(reply.Result(), "value") : String(reply.ErrorCode());
         }
 
         SceneNode& Box() {

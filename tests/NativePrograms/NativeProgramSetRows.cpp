@@ -7,6 +7,7 @@
 #include <BECore/Values/Programs/Lists/ListImage.h>
 #include <BECore/Values/Programs/ProgramBuilder.h>
 #include <NativePrograms/NativeProgramSet.h>
+#include <NativePrograms/NativeProgramSetAssembler.h>
 
 namespace BECore::Tests {
 
@@ -74,25 +75,21 @@ namespace BECore::Tests {
         /// The size of the registered type `FieldOffset<ProgramDomainValue>` names
         constexpr uint8_t kDomainFieldBytes = sizeof(ProgramDomainData::DomainBits256);
 
-        /// Assembles one program: registers are taken in order and never given back, so the numbers in the code are the order of the calls
-        class RowAssembler {
+        /// The assembler with the loads of the row programs
+        class RowAssembler : public ProgramAssembler {
         public:
-            explicit RowAssembler(String name) : _name(std::move(name)) {}
-
-            [[nodiscard]] uint8_t Acquire() {
-                return _builder.AcquireRegister().value_or(0);
-            }
+            using ProgramAssembler::ProgramAssembler;
 
             /// A register loaded from the field of @p T at @p level
             template <typename T>
             [[nodiscard]] uint8_t Load(LevelIndex level, bool second = false) {
                 const uint8_t reg = Acquire();
                 if constexpr (std::is_same_v<T, ProgramEnum>) {
-                    _builder.EmitLoadSlot(reg, ProgramType::Enum, SlotRef{level, FieldOffset<T>()}, kEnumFieldBytes);
+                    Builder().EmitLoadSlot(reg, ProgramType::Enum, SlotRef{level, FieldOffset<T>()}, kEnumFieldBytes);
                 } else if constexpr (std::is_same_v<T, ProgramDomainValue>) {
-                    _builder.EmitLoadSlot(reg, ProgramType::Domain, SlotRef{level, FieldOffset<T>()}, kDomainFieldBytes);
+                    Builder().EmitLoadSlot(reg, ProgramType::Domain, SlotRef{level, FieldOffset<T>()}, kDomainFieldBytes);
                 } else {
-                    _builder.EmitLoadSlot(reg, kProgramTypeOf<T>, SlotRef{level, FieldOffset<T>(second)});
+                    Builder().EmitLoadSlot(reg, kProgramTypeOf<T>, SlotRef{level, FieldOffset<T>(second)});
                 }
                 return reg;
             }
@@ -100,53 +97,9 @@ namespace BECore::Tests {
             /// A register loaded from the enum field of @p bytes bytes at @p offset
             [[nodiscard]] uint8_t LoadEnum(LevelIndex level, uint32_t offset, uint8_t bytes) {
                 const uint8_t reg = Acquire();
-                _builder.EmitLoadSlot(reg, ProgramType::Enum, SlotRef{level, offset}, bytes);
+                Builder().EmitLoadSlot(reg, ProgramType::Enum, SlotRef{level, offset}, bytes);
                 return reg;
             }
-
-            [[nodiscard]] ProgramBuilder& Builder() {
-                return _builder;
-            }
-
-            /// Interns the program with its result in @p resultRegister and appends it to @p programs unless it is there already
-            std::expected<void, String> Finish(ProgramType resultType, uint8_t resultRegister, Vector<ProgramId>& programs) {
-                auto program = _builder.Finish(resultType, resultRegister, PoolString::Intern(_name));
-                if (!program.has_value()) {
-                    return std::unexpected(Format("{}: {}", _name, program.error().message));
-                }
-                const Optional<ProgramId> id = ProgramPool::Intern(std::move(*program));
-                if (!id.has_value()) {
-                    return std::unexpected(Format("{}: the program pool is full", _name));
-                }
-                if (std::find(programs.begin(), programs.end(), *id) == programs.end()) {
-                    programs.push_back(*id);
-                }
-                return {};
-            }
-
-        private:
-            String _name;
-            ProgramBuilder _builder;
-        };
-
-        /// The first error of a run of steps: a set with a hole would generate a file that quietly lacks it
-        class Steps {
-        public:
-            void Add(std::expected<void, String> result) {
-                if (!result.has_value() && _error.empty()) {
-                    _error = std::move(result.error());
-                }
-            }
-
-            [[nodiscard]] std::expected<void, String> Result() {
-                if (!_error.empty()) {
-                    return std::unexpected(std::move(_error));
-                }
-                return {};
-            }
-
-        private:
-            String _error;
         };
 
         /// The operands of the three-level row: the first at A, the second at B, the third at C

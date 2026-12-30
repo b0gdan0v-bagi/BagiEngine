@@ -2,11 +2,11 @@
 
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/DocumentControlFixture.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FakeFileWatchBackend.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/FileWatcher.h>
-#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/Material/MaterialDocumentSource.h>
 #include <BECore/Renderer/Material/MaterialResource.h>
@@ -18,9 +18,9 @@
 #include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/ControlTestSupport.h>
-#include <Common/EngineEnvironment.h>
 #include <Common/FreshText.h>
 #include <Common/Printers.h>
+#include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <gtest/gtest.h>
@@ -47,10 +47,14 @@ namespace BECore::Tests {
     }  // namespace
 
     /// A material source with a ControlService and document registries of the test's own, wired as CoreManager wires it
-    class DocumentControlMaterialTest : public ::testing::Test {
+    class DocumentControlMaterialTest : public DocumentControlFixture {
     protected:
-        static void SetUpTestSuite() {
-            EngineEnvironment::EnsureCoreServices();
+        ControlService& Service() override {
+            return _service;
+        }
+
+        EditorDocuments& Panels() override {
+            return _panels;
         }
 
         void SetUp() override {
@@ -65,13 +69,7 @@ namespace BECore::Tests {
             _materialsHandle.Reset();
             _materials.reset();
             CoreManager::GetResourceManager().ClearCache();
-            if (!_engineLayers.empty()) {
-                FileSystem& engine = CoreManager::GetFileSystem();
-                engine.Unmount(MountPoints::assets);
-                for (const Path& layer : _engineLayers) {
-                    engine.Mount(MountPoints::assets, layer);
-                }
-            }
+            _loaders.reset();
             RemoveDirectory(_base);
         }
 
@@ -81,9 +79,8 @@ namespace BECore::Tests {
 
         /// Lets the resource loaders find the material too, as a game whose content holds it would. Use through ASSERT_NO_FATAL_FAILURE
         void MountForLoaders() {
-            FileSystem& engine = CoreManager::GetFileSystem();
-            _engineLayers = engine.GetMountLayers(MountPoints::assets);
-            ASSERT_TRUE(engine.Mount(MountPoints::assets, _base / "root" / "assets"));
+            _loaders = MakeUnique<ScopedAssetsLayer>(_base / "root" / "assets");
+            ASSERT_TRUE(_loaders->IsMounted());
         }
 
         /// The material resource of the file, as a component that loads its path gets it
@@ -114,31 +111,11 @@ namespace BECore::Tests {
             RegisterContentValidateControl(_service, {[] { return nullptr; }, [] { return nullptr; }, [] { return nullptr; }, &_documents, &_panels, [] { return true; }});
         }
 
-        ControlReply Call(StringView method, StringView params = {}) {
-            return CallControlText(_service, 1, method, params);
-        }
-
-        /// The raw `value` of the answer, or the code of the refusal
-        String Value(StringView method, StringView params) {
-            const ControlReply reply = Call(method, params);
-            return reply.IsOk() ? RawOf(reply.Result(), "value") : String(reply.ErrorCode());
-        }
-
-        /// `<id> <open> <dirty>` of every material row of `doc_list`
-        Vector<String> Listed() {
-            const ControlReply reply = Call("doc_list", R"({"kind":"material"})");
-            Vector<String> rows;
-            for (const JsonView item : MemberOf(reply.Result(), "documents").Items()) {
-                rows.push_back(Format("{} {} {}", StringOf(item, "id"), BoolOf(item, "open").value_or(false), BoolOf(item, "dirty").value_or(false)));
-            }
-            return rows;
-        }
-
         Path _base;
         FileSystem _fileSystem;
         FileWatcher _watcher{_fileSystem};
-        Vector<Path> _engineLayers;  // of the engine's `assets` mount, while the test's folder is one of them
-        ShaderLibrary _shaders;      // empty: the materials of the cases name no shader
+        UniquePtr<ScopedAssetsLayer> _loaders;
+        ShaderLibrary _shaders;  // empty: the materials of the cases name no shader
         ContentDocuments _documents;
         UniquePtr<MaterialDocumentSource> _materials;
         ContentDocumentsHandle _materialsHandle;

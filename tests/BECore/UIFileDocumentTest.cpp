@@ -1,16 +1,14 @@
 // A `.ui.xml` screen as a document: read, written by property path, undone and saved with no scene and no control service, over a content root of
 // the test's own.
 
-#include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/JsonStreamSerializer.h>
-#include <BECore/Control/JsonTape.h>
-#include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/UI/UIDocument.h>
 #include <BECore/UI/UIDocumentLoader.h>
 #include <BECore/UI/UIFileDocument.h>
 #include <BECore/UI/UIScreenContent.h>
+#include <Common/ContentDocumentFixture.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/ScopedContentMount.h>
@@ -58,23 +56,9 @@ namespace BECore::Tests {
         constexpr StringView kHudX = "elements[0].style.x.value";
         constexpr StringView kScoreText = "elements[0].children[0].components[0].text";
 
-        PropertyValue Number(int64_t value) {
-            return PropertyValue(std::in_place_type<int64_t>, value);
-        }
-
-        PropertyValue Text(StringView value) {
-            return PropertyValue(std::in_place_type<String>, String(value));
-        }
-
-        ContentAddress At(StringView path) {
-            ContentAddress address;
-            address.path = String(path);
-            return address;
-        }
-
     }  // namespace
 
-    class UIFileDocumentTest : public ::testing::Test {
+    class UIFileDocumentTest : public ContentDocumentFixture {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -94,6 +78,10 @@ namespace BECore::Tests {
             RemoveDirectory(_folder);
         }
 
+        XmlFileDocument& Document() override {
+            return *_document;
+        }
+
         Path File() const {
             return _folder / "root" / "assets" / "ui" / "hud.ui.xml";
         }
@@ -109,81 +97,6 @@ namespace BECore::Tests {
             }
             _fileSystem.Initialize();
             _document = MakeUnique<UIFileDocument>(_fileSystem, PoolString::Intern(kScreenPath));
-        }
-
-        /// The value as JSON, or the code of the refusal
-        String Read(const ContentAddress& address) {
-            const std::expected<PropertyValue, ControlError> value = _document->Get(address);
-            if (!value) {
-                return String(value.error().code);
-            }
-            String text;
-            JsonWriter writer(text);
-            WritePropertyValue(writer, *value);
-            return text;
-        }
-
-        String Read(StringView path) {
-            return Read(At(path));
-        }
-
-        /// Empty, or the code of the refusal
-        String Write(StringView path, const PropertyValue& value) {
-            const std::expected<void, ControlError> written = _document->Set(At(path), value);
-            return written ? String() : String(written.error().code);
-        }
-
-        /// The snapshot, or the code of the refusal
-        String Snapshot(StringView path = {}) {
-            String text;
-            JsonWriter writer(text);
-            const std::expected<void, ControlError> written = _document->WriteSnapshot(At(path), writer);
-            return written ? text : String(written.error().code);
-        }
-
-        /// The notes of a save that has to succeed
-        Vector<String> Save() {
-            std::expected<Vector<String>, ControlError> saved = _document->Save();
-            if (!saved) {
-                ADD_FAILURE() << saved.error().message.c_str();
-                return {};
-            }
-            return std::move(*saved);
-        }
-
-        /// `changed` or `same` for a put that was taken, or the code of the refusal
-        String Put(StringView path, StringView json) {
-            JsonTape tape;
-            EXPECT_TRUE(tape.Parse(json).has_value()) << String(json).c_str();
-            const std::expected<bool, ControlError> changed = _document->Put(At(path), JsonView(tape, 0));
-            return changed ? String(*changed ? "changed" : "same") : String(changed.error().code);
-        }
-
-        /// `<at> of <size>` of an insert that was taken, or the code of the refusal; @p json is the `value` when it is not empty
-        String Insert(StringView path, Optional<size_t> at, StringView type = {}, StringView json = {}) {
-            JsonTape tape;
-            Optional<JsonView> element;
-            if (!json.empty()) {
-                EXPECT_TRUE(tape.Parse(json).has_value()) << String(json).c_str();
-                element = JsonView(tape, 0);
-            }
-            const std::expected<ListEditResult, ControlError> inserted = _document->ListInsert(At(path), at, type, element);
-            return inserted ? Format("{} of {}", inserted->at, inserted->size) : String(inserted.error().code);
-        }
-
-        String Remove(StringView path, size_t at) {
-            const std::expected<ListEditResult, ControlError> removed = _document->ListRemove(At(path), at);
-            return removed ? Format("{} of {}", removed->at, removed->size) : String(removed.error().code);
-        }
-
-        Optional<EditResult> Undo() {
-            const auto result = _document->Undo();
-            return result ? Optional<EditResult>(*result) : Optional<EditResult>();
-        }
-
-        Optional<EditResult> Redo() {
-            const auto result = _document->Redo();
-            return result ? Optional<EditResult>(*result) : Optional<EditResult>();
         }
 
         Path _folder;

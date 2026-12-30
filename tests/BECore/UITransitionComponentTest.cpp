@@ -31,15 +31,15 @@ namespace BECore::Tests {
 
     namespace {
 
-        // Hud (output 800 x 600, scale 1, every colour has alpha 200 so the halves are whole numbers). All the transitions are Linear and take one second.
-        //   Plain   (10, 10, 100 x 40)    no component
-        //   Fader   (10, 60, 100 x 40)    fade; child FaderButton (0, 0, 60 x 40) with a clicker
-        //   Mover   (200, 100, 100 x 80)  no fade, scale from 0.5 about its centre, slides 32 down
-        //   Late    (10, 200, 100 x 40)   hidden at load
-        //   Pop     (10, 260, 100 x 40)   a component with no duration: the old pop
-        //   Open    (300, 10, 100 x 40)   a clicker, input stays on during the transition
-        //   Under   (500, 10, 100 x 100)  a clicker; Shield above it blocks input and has the component
-        //   Frame   (10, 320, 200 x 60)   opacity 0.5 with the child FrameKid (0, 0, 100 x 60) that has the component
+        // Hud (scale 1, every colour has alpha 200 so the halves are whole numbers). All the transitions are Linear and take one second.
+        //   Plain    no component
+        //   Fader    fade; child FaderButton with a clicker
+        //   Mover    no fade, scales from half about its centre, slides down
+        //   Late     hidden at load
+        //   Pop      a component with no duration: the old pop
+        //   Open     a clicker, input stays on during the transition
+        //   Under    a clicker; Shield above it blocks input and has the component
+        //   Frame    opacity 0.5 with the child FrameKid that has the component
         constexpr const char* kTransitionXml = R"(
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>

@@ -19,13 +19,6 @@ namespace BECore::Tests {
         constexpr float kPortraitCornerWidth = 200.0f;
         constexpr float kTransitionSeconds = 1.0f;
 
-        UILayoutContext Output(float width, float height) {
-            UILayoutContext context;
-            context.outputWidth = width;
-            context.outputHeight = height;
-            return context;
-        }
-
         const PreviewDevice& DeviceWithCutout() {
             for (const PreviewDevice& device : UIPreview::GetDevices()) {
                 if (device.cutout > 0.0f) {

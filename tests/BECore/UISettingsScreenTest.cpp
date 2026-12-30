@@ -33,8 +33,7 @@ namespace BECore::Tests {
      *
      * **One run per language.** The validator reads the text that is shown, so a screen is checked once for every language of the table, and a new language added to the table
      * is covered without touching the test (`ForEachLanguage`). The table has `en`, `ru` and `de`, which is deliberately long (its captions together are 40 % or more longer than the English
-     * ones, counted in characters, and a test holds that). **The validator is not enough for text:** a text with `overflow="Ellipsis"` (the default) "can shrink", so `TextDoesNotFit` is never
-     * reported for it; `Problems()` asks `CheckContent()` of every control on the word that is shown, in every language, on every case of the matrix and in the narrowest window alone.
+     * ones, counted in characters, and a test holds that).
      *
      * **A row with `crossAlign="Stretch"` gives its children the height of the row**, an explicit `height` or none: a control that is meant to be a touch target of 56 units sits in a
      * row of 56 and the rows that hold a thin or short control (the slider, the progress bar) use `crossAlign="Center"`, so the height written in the file is the height that is laid

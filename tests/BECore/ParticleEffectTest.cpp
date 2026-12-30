@@ -1,8 +1,9 @@
+#include <BECore/ParticleEffectTestSupport.h>
 #include <BECore/Particles/ParticleEffect.h>
 #include <BECore/Reflection/XmlDeserializer.h>
-#include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/UI/UIColor.h>
 #include <Common/Printers.h>
+#include <Common/ReflectedRoundTrip.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -11,15 +12,6 @@ namespace BECore::Tests {
 
         constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
         constexpr float kInfinity = std::numeric_limits<float>::infinity();
-
-        String SaveEffect(const ParticleEffect& effect) {
-            XmlSerializer serializer;
-            if (serializer.BeginObject("effect")) {
-                effect.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.SaveToString();
-        }
 
         /// Reads the <effect> element of @p xml into @p out; the errors of the reader go to @p errors when given. Use through ASSERT_NO_FATAL_FAILURE.
         void LoadEffect(StringView xml, ParticleEffect& out, Vector<DeserializeError>* errors = nullptr) {
@@ -31,44 +23,6 @@ namespace BECore::Tests {
             if (errors != nullptr) {
                 *errors = deserializer.GetErrors();
             }
-        }
-
-        /// Every field away from its default
-        ParticleEffect MakeChangedEffect() {
-            ParticleEffect effect;
-            effect.looping = true;
-            effect.rate = 45.5f;
-            effect.burstCount = 7;
-            effect.maxParticles = 512;
-            effect.seed = 987654321u;
-            effect.lifetimeMin = 0.25f;
-            effect.lifetimeMax = 1.75f;
-            effect.shape = ParticleShape::Circle;
-            effect.shapeRadius = 12.5f;
-            effect.speedMin = 10.0f;
-            effect.speedMax = 250.0f;
-            effect.direction = 270.0f;
-            effect.spread = 45.0f;
-            effect.gravityX = -3.5f;
-            effect.gravityY = 400.0f;
-            effect.size = ParticleCurve(16.0f, 2.0f, EaseType::QuadOut);
-            effect.sizeJitter = 0.25f;
-            effect.rotation = ParticleCurve(-90.0f, 180.0f, EaseType::SineInOut);
-            effect.rotationJitter = 30.0f;
-            effect.color.from = Color(255, 200, 50, 255);
-            effect.color.to = Color(200, 20, 10, 0);
-            effect.color.ease = EaseType::CubicIn;
-            effect.spriteId = "Spark"_intern;
-            effect.texturePath = "assets/spark.png"_intern;
-            effect.flipbook.columns = 4;
-            effect.flipbook.rows = 2;
-            effect.flipbook.frames = 7;
-            effect.flipbook.mode = ParticleFlipbookMode::Loop;
-            effect.flipbook.fps = 24.0f;
-            effect.flipbook.randomStart = true;
-            effect.blend = BlendMode::Add;
-            effect.frameClass = ParticleFrameClass::DecorativeLoop;
-            return effect;
         }
 
         void ExpectCurveEq(const ParticleCurve& actual, const ParticleCurve& expected) {
@@ -86,48 +40,18 @@ namespace BECore::Tests {
             EXPECT_EQ(actual.randomStart, expected.randomStart);
         }
 
-        void ExpectEffectEq(const ParticleEffect& actual, const ParticleEffect& expected) {
-            EXPECT_EQ(actual.looping, expected.looping);
-            EXPECT_FLOAT_EQ(actual.rate, expected.rate);
-            EXPECT_EQ(actual.burstCount, expected.burstCount);
-            EXPECT_EQ(actual.maxParticles, expected.maxParticles);
-            EXPECT_EQ(actual.seed, expected.seed);
-            EXPECT_FLOAT_EQ(actual.lifetimeMin, expected.lifetimeMin);
-            EXPECT_FLOAT_EQ(actual.lifetimeMax, expected.lifetimeMax);
-            EXPECT_EQ(actual.shape, expected.shape);
-            EXPECT_FLOAT_EQ(actual.shapeRadius, expected.shapeRadius);
-            EXPECT_FLOAT_EQ(actual.speedMin, expected.speedMin);
-            EXPECT_FLOAT_EQ(actual.speedMax, expected.speedMax);
-            EXPECT_FLOAT_EQ(actual.direction, expected.direction);
-            EXPECT_FLOAT_EQ(actual.spread, expected.spread);
-            EXPECT_FLOAT_EQ(actual.gravityX, expected.gravityX);
-            EXPECT_FLOAT_EQ(actual.gravityY, expected.gravityY);
-            ExpectCurveEq(actual.size, expected.size);
-            EXPECT_FLOAT_EQ(actual.sizeJitter, expected.sizeJitter);
-            ExpectCurveEq(actual.rotation, expected.rotation);
-            EXPECT_FLOAT_EQ(actual.rotationJitter, expected.rotationJitter);
-            EXPECT_PRED2(ColorsEqual, actual.color.from, expected.color.from);
-            EXPECT_PRED2(ColorsEqual, actual.color.to, expected.color.to);
-            EXPECT_EQ(actual.color.ease, expected.color.ease);
-            EXPECT_EQ(actual.spriteId, expected.spriteId);
-            EXPECT_EQ(actual.texturePath, expected.texturePath);
-            ExpectFlipbookEq(actual.flipbook, expected.flipbook);
-            EXPECT_EQ(actual.blend, expected.blend);
-            EXPECT_EQ(actual.frameClass, expected.frameClass);
-        }
-
         /// The effect written as the text a scene file carries
         constexpr StringView kSceneText = R"(<root>
   <effect looping="true" rate="45.5" burstCount="7" maxParticles="512" seed="987654321"
           lifetimeMin="0.25" lifetimeMax="1.75" shape="Circle" shapeRadius="12.5"
-          speedMin="10" speedMax="250" direction="270" spread="45" gravityX="-3.5" gravityY="400"
+          speedMin="10" speedMax="250" direction="270" spread="45" gravityX="-3.5" gravityY="400" gravityZ="9.5"
           sizeJitter="0.25" rotationJitter="30" spriteId="Spark" texturePath="assets/spark.png"
           blend="Add" frameClass="DecorativeLoop">
     <size from="16" to="2" ease="QuadOut"/>
     <rotation from="-90" to="180" ease="SineInOut"/>
     <color ease="CubicIn">
-      <from r="255" g="200" b="50" a="255"/>
-      <to r="200" g="20" b="10" a="0"/>
+      <from r="250" g="200" b="50" a="220"/>
+      <to r="200" g="20" b="10" a="30"/>
     </color>
     <flipbook columns="4" rows="2" frames="7" mode="Loop" fps="24" randomStart="true"/>
   </effect>
@@ -161,7 +85,14 @@ namespace BECore::Tests {
 
     TEST(ParticleEffectTest, RoundTripKeepsEveryField) {
         const ParticleEffect original = MakeChangedEffect();
-        const String xml = SaveEffect(original);
+        const Vector<EffectLeaf> changed = LeavesOf(original);
+        const Vector<EffectLeaf> defaults = LeavesOf(ParticleEffect());
+        ASSERT_FALSE(changed.empty());
+        ASSERT_EQ(changed.size(), defaults.size());
+        for (size_t i = 0; i < changed.size(); ++i) {
+            EXPECT_TRUE(changed[i].text != defaults[i].text || changed[i].number != defaults[i].number) << changed[i].path.c_str() << " is left at its default";
+        }
+        const String xml = SaveXml(original, "effect");
 
         ParticleEffect loaded;
         Vector<DeserializeError> errors;

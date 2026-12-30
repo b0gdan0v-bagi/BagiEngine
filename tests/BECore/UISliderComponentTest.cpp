@@ -28,22 +28,22 @@ namespace BECore::Tests {
 
     namespace {
 
-        // A Screen canvas in window pixels (output 800 x 600, scale 1). Every slider is one element with a clicker (`stateLook="false"`) and a `UISliderComponent`, 56 high unless said:
-        //   left column (x 100, 300 wide):
-        //     Volume (y 10)   bind volume, 0..1 step 0.1; a plate with fills of states
-        //     Fine   (y 100)  bind fine, 0..100 step 5
-        //     Free   (y 200)  bind free, 0..1 continuous, explicit colours
-        //     Unit   (y 300)  bind unit, 0..10 step 1
-        //     Quarter(y 400)  bind quarter, 0..1 step 0.25
-        //     Odd    (y 500)  bind odd, 0..1 step 0.3 (not a whole number of steps)
-        //     Round  (y 560)  30 high, partShape Round, explicit colours
-        //   right column (x 450, 300 wide):
-        //     Off      (y 10)   the clicker is disabled
-        //     NoAction (y 100)  no action
-        //     Other    (y 200)  a second slider, bind other, 0..1 step 0.1
-        //     Short    (y 300)  30 high: below a touch target of 32
-        //     Reversed (y 400)  maxValue below minValue
-        //     Narrow   (y 500)  40 wide, 56 high: narrower than its thumb would be
+        // A Screen canvas in window pixels. Every slider is one element with a clicker (`stateLook="false"`) and a `UISliderComponent`, as high as a touch target unless said:
+        //   left column:
+        //     Volume   bind volume, 0..1 step 0.1; a plate with fills of states
+        //     Fine     bind fine, 0..100 step 5
+        //     Free     bind free, 0..1 continuous, explicit colours
+        //     Unit     bind unit, 0..10 step 1
+        //     Quarter  bind quarter, 0..1 step 0.25
+        //     Odd      bind odd, 0..1 step 0.3 (not a whole number of steps)
+        //     Round    below a touch target, partShape Round, explicit colours
+        //   right column:
+        //     Off      the clicker is disabled
+        //     NoAction no action
+        //     Other    a second slider, bind other, 0..1 step 0.1
+        //     Short    below a touch target
+        //     Reversed maxValue below minValue
+        //     Narrow   narrower than its thumb would be
         constexpr const char* kSliderXml = R"(
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>

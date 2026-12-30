@@ -8,11 +8,11 @@
 #include <BECore/Edit/PlayEvents.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/EditingServices.h>
 #include <BECore/FileSystem/FakeFileWatchBackend.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/FileWatcher.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/PrefabApplyFixture.h>
 #include <BECore/RefCounted/New.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Scene/Components/ClickableComponent.h>

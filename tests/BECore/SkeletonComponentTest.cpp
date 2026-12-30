@@ -58,9 +58,6 @@ namespace BECore::Tests {
         constexpr const char* kHand = "SkelCompHand";
         constexpr const char* kArmGold = "SkelCompArmGold";
 
-        constexpr float kBoxWidth = 100.0f;
-        constexpr float kBoxHeight = 200.0f;
-
         String PathOf(const char* texture) {
             return Format("evictprobe/{}.evictprobe", texture);
         }

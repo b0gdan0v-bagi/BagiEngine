@@ -24,13 +24,6 @@ namespace BECore::Tests {
             bool open = false;
         };
 
-        UILayoutContext Output(float width, float height) {
-            UILayoutContext context;
-            context.outputWidth = width;
-            context.outputHeight = height;
-            return context;
-        }
-
         IntrusivePtr<UIElement> AddBox(UIElement& parent, const char* name, float x, float y, float width, float height, bool interactive = false) {
             auto box = parent.AddChild(PoolString::Intern(name));
             box->style.rect.x = UILength::Px(x);

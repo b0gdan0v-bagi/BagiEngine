@@ -9,6 +9,7 @@
 #include <BECore/Memory/ScratchArena.h>
 #include <BECore/Time/Time.h>
 #include <Common/AllocCheck.h>
+#include <Common/ControlFrames.h>
 #include <Common/ControlTestSupport.h>
 #include <Generated/ControlArenaAnswerTypes.gen.hpp>
 #include <gtest/gtest.h>
@@ -84,16 +85,6 @@ namespace BECore::Tests {
                 service.Post(text, [this](const String& reply) { replies.push_back(reply); });
             }
 
-            /// The application loop of the manual clock: a frame runs while a step is due
-            void RunDueFrames() {
-                constexpr int kGuard = 1000;  // a loop that does not end would hang the test run
-                for (int frames = 0; service.IsStepDue() && frames < kGuard; ++frames) {
-                    CoreManager::GetTime().Advance(service.GetStepSeconds());
-                    service.Drain();
-                    service.EndFrame();
-                }
-            }
-
             ControlService service;
             Vector<String> replies;
         };
@@ -152,7 +143,7 @@ namespace BECore::Tests {
 
             Post(MakeRequestText(1, "batch", R"({"calls":[{"method":"arena"},{"method":"step","params":{"frames":2}},{"method":"arena_deferred"},{"method":"arena"}]})"));
             service.Drain();
-            RunDueFrames();
+            RunDueFrames(service);
 
             ASSERT_EQ(replies.size(), 1u);
             EXPECT_EQ(ScratchBytes(), before);

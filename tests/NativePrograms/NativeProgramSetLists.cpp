@@ -6,6 +6,7 @@
 #include <BECore/Values/Programs/Opcode.h>
 #include <BECore/Values/Programs/ProgramBuilder.h>
 #include <NativePrograms/NativeProgramSet.h>
+#include <NativePrograms/NativeProgramSetAssembler.h>
 
 namespace BECore::Tests {
 
@@ -34,81 +35,33 @@ namespace BECore::Tests {
             return MakeListDescriptor(OffsetOf(object, field), DescribeType<List>());
         }
 
-        /// Assembles one program: the registers are taken in order and never given back, apart from the temporaries of a loop body
-        class ListAssembler {
+        /// The assembler with the loads of the list programs
+        class ListAssembler : public ProgramAssembler {
         public:
-            explicit ListAssembler(String name) : _name(std::move(name)) {}
-
-            [[nodiscard]] uint8_t Acquire() {
-                return _builder.AcquireRegister().value_or(0);
-            }
-
-            [[nodiscard]] ProgramBuilder& Builder() {
-                return _builder;
-            }
+            using ProgramAssembler::ProgramAssembler;
 
             /// A register loaded from the `i32` of the operands at `kOperandsLevelA`: a threshold or an index that changes from case to case
             [[nodiscard]] uint8_t LoadCaseInt() {
                 const uint8_t reg = Acquire();
-                _builder.EmitLoadSlot(reg, ProgramType::Int32, SlotRef{kOperandsLevelA, OffsetOf(Probe<ProgramRowOperands>(), Probe<ProgramRowOperands>().i32)});
+                Builder().EmitLoadSlot(reg, ProgramType::Int32, SlotRef{kOperandsLevelA, OffsetOf(Probe<ProgramRowOperands>(), Probe<ProgramRowOperands>().i32)});
                 return reg;
             }
 
             [[nodiscard]] uint8_t ConstInt(int32_t value) {
                 const uint8_t reg = Acquire();
-                _builder.EmitLoadConst(reg, value);
+                Builder().EmitLoadConst(reg, value);
                 return reg;
             }
 
             [[nodiscard]] uint8_t LoadElem(ProgramType type, uint8_t element, uint32_t offset, uint8_t enumBytes = 0) {
                 const uint8_t reg = Acquire();
-                _builder.EmitLoadElem(reg, type, element, offset, enumBytes);
+                Builder().EmitLoadElem(reg, type, element, offset, enumBytes);
                 return reg;
             }
 
             void Release(uint8_t reg) {
-                _builder.ReleaseRegister(reg);
+                Builder().ReleaseRegister(reg);
             }
-
-            /// Interns the program with its result in @p resultRegister and appends it to @p programs unless it is there already
-            std::expected<void, String> Finish(ProgramType resultType, uint8_t resultRegister, Vector<ProgramId>& programs) {
-                auto program = _builder.Finish(resultType, resultRegister, PoolString::Intern(_name));
-                if (!program.has_value()) {
-                    return std::unexpected(Format("{}: {}", _name, program.error().message));
-                }
-                const Optional<ProgramId> id = ProgramPool::Intern(std::move(*program));
-                if (!id.has_value()) {
-                    return std::unexpected(Format("{}: the program pool is full", _name));
-                }
-                if (std::find(programs.begin(), programs.end(), *id) == programs.end()) {
-                    programs.push_back(*id);
-                }
-                return {};
-            }
-
-        private:
-            String _name;
-            ProgramBuilder _builder;
-        };
-
-        /// The first error of a run of steps
-        class Steps {
-        public:
-            void Add(std::expected<void, String> result) {
-                if (!result.has_value() && _error.empty()) {
-                    _error = std::move(result.error());
-                }
-            }
-
-            [[nodiscard]] std::expected<void, String> Result() {
-                if (!_error.empty()) {
-                    return std::unexpected(std::move(_error));
-                }
-                return {};
-            }
-
-        private:
-            String _error;
         };
 
         /// `acc = identity; for element in list: body(element, acc)`, the result being `acc`; the body is a function of the assembler, the element and the accumulator that emits its code

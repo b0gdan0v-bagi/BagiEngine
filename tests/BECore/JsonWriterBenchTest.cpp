@@ -1,5 +1,4 @@
-// Disabled benchmarks of the writer paths (`.claude/rules/perf-project.md`): allocations and time of a message written with `JsonWriter`. The numbers of the DOM
-// path they replaced are in the notes of the entry `json-deserializer`.
+// Disabled benchmarks of the writer paths (`.claude/rules/perf-project.md`): allocations and time of a message written with `JsonWriter`.
 
 #include <Apps/AppControl.h>
 #include <Apps/AppManager.h>
@@ -21,6 +20,7 @@
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Reflection/TypedRef.h>
 #include <BECore/Rooms/RoomMessageText.h>
+#include <BECore/RoomsBenchMessages.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
@@ -136,8 +136,6 @@ namespace BECore::Tests {
 
         constexpr int kHandSize = 7;
         constexpr int kTableCards = 5;
-        constexpr int kListedRooms = 20;
-        constexpr int kLobbySeats = 4;
 
         /// The shape of the demo card game's seat view (about 40 members: the hand, the table, the scores). Both texts are made once outside the measured part: the
         /// figure is the message around the game's own JSON
@@ -195,33 +193,6 @@ namespace BECore::Tests {
             }
             writer.EndArray();
             return text;
-        }
-
-        LobbySnapshot MakeBenchLobby() {
-            LobbySnapshot lobby;
-            lobby.room = "ABCDE";
-            lobby.game = "cards";
-            lobby.phase = RoomPhase::Lobby;
-            lobby.hostSeat = 0;
-            lobby.seats = {{0, SeatKind::Human, "Ann", true}, {1, SeatKind::Human, "Bob", false}, {2, SeatKind::Computer, {}, false}, {3, SeatKind::Empty, {}, false}};
-            lobby.options = R"({"fast":true,"rounds":3})";
-            return lobby;
-        }
-
-        RoomListMessage MakeBenchRoomList() {
-            RoomListMessage list;
-            list.game = "cards";
-            for (int i = 0; i < kListedRooms; ++i) {
-                RoomListing listing;
-                listing.room = Format("ROOM{}", i % 10);
-                listing.host = "Host name";
-                listing.taken = i % kLobbySeats;
-                listing.seats = kLobbySeats;
-                listing.started = i % 2 == 0;
-                listing.options = R"({"fast":true,"rounds":3})";
-                list.rooms.push_back(listing);
-            }
-            return list;
         }
 
         /// The writer appends into a `String` that kept its capacity

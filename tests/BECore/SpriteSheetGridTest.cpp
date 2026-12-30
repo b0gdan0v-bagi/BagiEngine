@@ -1,4 +1,5 @@
 #include <BECore/Resource/TextureLibrary.h>
+#include <Common/ArtGenTestSupport.h>
 #include <Common/Printers.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/TextureEditor/SpriteSheetGrid.h>
@@ -10,14 +11,6 @@ namespace BECore::Tests {
 
         constexpr int kChessSheetWidth = 700;
         constexpr int kChessSheetHeight = 381;
-
-        SpriteEntry MakeEntry(const char* name, const char* path, Rect rect) {
-            SpriteEntry entry;
-            entry.name = PoolString::Intern(name);
-            entry.texturePath = PoolString::Intern(path);
-            entry.srcRect = rect;
-            return entry;
-        }
 
         SheetGridSpec Grid(int columns, int rows, int margin = 0, int spacing = 0) {
             SheetGridSpec spec;
@@ -252,8 +245,8 @@ namespace BECore::Tests {
 
     TEST(SpriteSheetGridTest, OverwriteListsTheReplacedNames) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("p_0", "assets/old.png", Rect(1.0f, 2.0f, 3.0f, 4.0f)));
-        library.AddOrUpdate(MakeEntry("other", "assets/old.png", Rect()));
+        library.AddOrUpdate(LibraryEntry("p_0", "assets/old.png", Rect(1.0f, 2.0f, 3.0f, 4.0f)));
+        library.AddOrUpdate(LibraryEntry("other", "assets/old.png", Rect()));
 
         auto plan = PlanGrid(library, "assets/s.png"_intern, 20, 10, Grid(2, 1), Named("p"), SheetConflictPolicy::Overwrite);
         ASSERT_TRUE(plan.has_value());
@@ -265,7 +258,7 @@ namespace BECore::Tests {
 
     TEST(SpriteSheetGridTest, OverwriteKeepsTheOptOutsAndTheGroupWithItsPackRecord) {
         TextureLibrary library;
-        SpriteEntry old = MakeEntry("p_0", "assets/old.png", Rect(1.0f, 2.0f, 3.0f, 4.0f));
+        SpriteEntry old = LibraryEntry("p_0", "assets/old.png", Rect(1.0f, 2.0f, 3.0f, 4.0f));
         old.mipmaps = false;
         old.compress = false;
         SpriteAtlasLink link;
@@ -290,7 +283,7 @@ namespace BECore::Tests {
 
     TEST(SpriteSheetGridTest, OverwriteLeavesAPackedSpriteAsItIsAndCountsIt) {
         TextureLibrary library;
-        SpriteEntry packed = MakeEntry("p_0", "assets/atlases/pieces.png", Rect(1.0f, 2.0f, 3.0f, 4.0f));
+        SpriteEntry packed = LibraryEntry("p_0", "assets/atlases/pieces.png", Rect(1.0f, 2.0f, 3.0f, 4.0f));
         SpriteAtlasLink link;
         link.name = "pieces"_intern;
         link.source = SpriteSource{};
@@ -314,7 +307,7 @@ namespace BECore::Tests {
 
     TEST(SpriteSheetGridTest, SkipCountsTheExistingNamesAndLeavesThemOut) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("p_0", "assets/old.png", Rect(1.0f, 2.0f, 3.0f, 4.0f)));
+        library.AddOrUpdate(LibraryEntry("p_0", "assets/old.png", Rect(1.0f, 2.0f, 3.0f, 4.0f)));
 
         auto plan = PlanGrid(library, "assets/s.png"_intern, 20, 10, Grid(2, 1), Named("p"), SheetConflictPolicy::Skip);
         ASSERT_TRUE(plan.has_value());
@@ -326,7 +319,7 @@ namespace BECore::Tests {
 
     TEST(SpriteSheetGridTest, ACellNamedAsASpriteInOtherLettersIsLeftOutUnderEitherPolicy) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("P_0", "assets/old.png", Rect(1.0f, 2.0f, 3.0f, 4.0f)));
+        library.AddOrUpdate(LibraryEntry("P_0", "assets/old.png", Rect(1.0f, 2.0f, 3.0f, 4.0f)));
 
         for (const SheetConflictPolicy policy : {SheetConflictPolicy::Overwrite, SheetConflictPolicy::Skip}) {
             auto plan = PlanGrid(library, "assets/s.png"_intern, 20, 10, Grid(2, 1), Named("p"), policy);
@@ -352,7 +345,7 @@ namespace BECore::Tests {
 
     TEST(SpriteSheetGridTest, PlanningLeavesTheLibraryAlone) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("p_0", "assets/old.png", Rect(1.0f, 2.0f, 3.0f, 4.0f)));
+        library.AddOrUpdate(LibraryEntry("p_0", "assets/old.png", Rect(1.0f, 2.0f, 3.0f, 4.0f)));
 
         auto plan = PlanGrid(library, "assets/s.png"_intern, 20, 10, Grid(2, 1), Named("p"), SheetConflictPolicy::Overwrite);
         ASSERT_TRUE(plan.has_value());
@@ -363,9 +356,9 @@ namespace BECore::Tests {
 
     TEST(SpriteSheetGridTest, ApplyReplacesInPlaceAndAppendsNewOnesInCellOrder) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("first", "assets/old.png", Rect()));
-        library.AddOrUpdate(MakeEntry("p_1", "assets/old.png", Rect(9.0f, 9.0f, 9.0f, 9.0f)));
-        library.AddOrUpdate(MakeEntry("last", "assets/old.png", Rect()));
+        library.AddOrUpdate(LibraryEntry("first", "assets/old.png", Rect()));
+        library.AddOrUpdate(LibraryEntry("p_1", "assets/old.png", Rect(9.0f, 9.0f, 9.0f, 9.0f)));
+        library.AddOrUpdate(LibraryEntry("last", "assets/old.png", Rect()));
 
         auto plan = PlanGrid(library, "assets/s.png"_intern, 30, 10, Grid(3, 1), Named("p"), SheetConflictPolicy::Overwrite);
         ASSERT_TRUE(plan.has_value());
@@ -413,7 +406,7 @@ namespace BECore::Tests {
 
     TEST(SpriteSheetGridTest, RectSliceOverwriteListsAndSkipCounts) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("p_1", "assets/old.png", Rect(1.0f, 2.0f, 3.0f, 4.0f)));
+        library.AddOrUpdate(LibraryEntry("p_1", "assets/old.png", Rect(1.0f, 2.0f, 3.0f, 4.0f)));
         const PoolString sheet = "assets/s.png"_intern;
 
         auto overwrite = PlanRectSlice(library, sheet, Islands(), Named("p"), SheetConflictPolicy::Overwrite);
@@ -457,9 +450,9 @@ namespace BECore::Tests {
 
     TEST(SpriteSheetGridTest, RectSliceLeavesTheLibraryAloneAndApplyKeepsOrder) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("first", "assets/old.png", Rect()));
-        library.AddOrUpdate(MakeEntry("p_1", "assets/old.png", Rect(9.0f, 9.0f, 9.0f, 9.0f)));
-        library.AddOrUpdate(MakeEntry("last", "assets/old.png", Rect()));
+        library.AddOrUpdate(LibraryEntry("first", "assets/old.png", Rect()));
+        library.AddOrUpdate(LibraryEntry("p_1", "assets/old.png", Rect(9.0f, 9.0f, 9.0f, 9.0f)));
+        library.AddOrUpdate(LibraryEntry("last", "assets/old.png", Rect()));
 
         auto plan = PlanRectSlice(library, "assets/s.png"_intern, Islands(), Named("p"), SheetConflictPolicy::Overwrite);
         ASSERT_TRUE(plan.has_value());
@@ -480,7 +473,7 @@ namespace BECore::Tests {
 
     TEST(SpriteSheetGridTest, APlanOfTheGridCellsHoldsOneEntryPerCellInCellOrder) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("p_03", "assets/old.png", Rect()));
+        library.AddOrUpdate(LibraryEntry("p_03", "assets/old.png", Rect()));
         const PoolString sheet = "assets/s.png"_intern;
         const SheetGridSpec spec = Grid(4, 3, 2, 1);
 

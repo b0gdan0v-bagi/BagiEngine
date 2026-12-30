@@ -1,17 +1,13 @@
 #include <Apps/AppControl.h>
-#include <Apps/AppManager.h>
 #include <Apps/ReplayFile.h>
-#include <Apps/SessionRecorder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Random/Rng.h>
+#include <BECore/ReplayFixture.h>
 #include <BECore/ReplayTestGame.h>
 #include <BECore/Time/Time.h>
 #include <Common/ControlledCalls.h>
-#include <Common/EngineEnvironment.h>
-#include <Common/JsonDoc.h>
 #include <Common/Printers.h>
 #include <Common/ReplayCheck.h>
-#include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <gtest/gtest-spi.h>
 #include <gtest/gtest.h>
@@ -20,8 +16,6 @@ namespace BECore::Tests {
 
     namespace {
 
-        constexpr double kFrameSeconds = 0.25;  // exact in binary
-        constexpr int kLockFrames = 2;          // kFrameSeconds * kLockFrames is the lock of `arm`
         constexpr StringView kGameName = "ReplayTest";
         constexpr int kDieFaces = 6;
         StringView View(const String& text) {
@@ -35,63 +29,23 @@ namespace BECore::Tests {
             return Path(__FILE__).Parent() / "replays" / "replay_test_game.jsonl";
         }
 
-        class ReplayCheckTest : public ::testing::Test {
+        class ReplayCheckTest : public ReplayFixture {
         protected:
-            static void SetUpTestSuite() {
-                EngineEnvironment::EnsureCoreServices();
-            }
-
-            void SetUp() override {
-                _path = TestTempPath(Format("replay_check_{}", ::testing::UnitTest::GetInstance()->current_test_info()->name()));
-                CoreManager::GetTime().Reset();
-                ReplayTestGame::RestartSeedCounter();
-                AppManager::GetInstance().Initialize();
-                AppManager::GetInstance().SwitchTo("ReplayTest"_intern);
-            }
-
-            void TearDown() override {
-                SessionRecorder::DestroyInstance();
-                AppManager::GetInstance().Shutdown();
-                CoreManager::GetTime().Reset();
-                RemoveFileIfPresent(_path);
-            }
-
-            static ReplayTestGame& Game() {
-                return *AppManager::GetInstance().GetActive()->Cast<ReplayTestGame>();
-            }
-
-            static void Frame() {
-                CoreManager::GetTime().Advance(kFrameSeconds);
-                Game().Update(kFrameSeconds);
-            }
+            ReplayCheckTest() : ReplayFixture("replay_check") {}
 
             void WriteFile(StringView text) const {
                 Tests::WriteFile(_path, text);
             }
 
-            /// The session of the committed file: reset, roll, arm, a wait of the lock, roll, set_state, roll
+            /// The session of the committed file
             String RecordSession() {
-                EXPECT_TRUE(SessionRecorder::GetInstance().Start(_path.View(), *AppManager::GetInstance().GetActive(), "replay test game").has_value());
-                EXPECT_TRUE(ControlledReset(Game(), JsonDoc(Format("{{\"seed\":{}}}", kSeed))).has_value());
-                Frame();
-                EXPECT_TRUE(ControlledAction(Game(), JsonDoc(R"({"type":"roll"})")).has_value());
-                EXPECT_TRUE(ControlledAction(Game(), JsonDoc(R"({"type":"arm"})")).has_value());
-                for (int i = 0; i < kLockFrames; ++i) {
-                    Frame();
-                }
-                EXPECT_TRUE(ControlledAction(Game(), JsonDoc(R"({"type":"roll"})")).has_value());
-                EXPECT_TRUE(ControlledSetState(Game(), JsonDoc(R"({"rolls":[6,6]})")).has_value());
-                EXPECT_TRUE(ControlledAction(Game(), JsonDoc(R"({"type":"roll"})")).has_value());
-                SessionRecorder::GetInstance().Stop();
-                return ReadFile(_path);
+                return ReplayFixture::RecordSession(kSeed, "replay test game");
             }
 
             static void Step(ReplayTestGame& game, double seconds) {
                 CoreManager::GetTime().Advance(seconds);
                 game.Update(seconds);
             }
-
-            Path _path;
         };
 
     }  // namespace

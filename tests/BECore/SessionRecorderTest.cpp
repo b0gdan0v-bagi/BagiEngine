@@ -6,14 +6,13 @@
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/ClassMeta.h>
+#include <BECore/ReplayFixture.h>
 #include <BECore/ReplayTestGame.h>
 #include <BECore/Time/Time.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/ControlledCalls.h>
-#include <Common/EngineEnvironment.h>
 #include <Common/JsonDoc.h>
 #include <Common/Printers.h>
-#include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <gtest/gtest.h>
 
@@ -21,32 +20,9 @@ namespace BECore::Tests {
 
     namespace {
 
-        constexpr double kFrameSeconds = 0.25;  // exact in binary, so gaps compare with EXPECT_EQ
-
-        class SessionRecorderTest : public ::testing::Test {
+        class SessionRecorderTest : public ReplayFixture {
         protected:
-            static void SetUpTestSuite() {
-                EngineEnvironment::EnsureCoreServices();
-            }
-
-            void SetUp() override {
-                _path = TestTempPath(Format("session_recorder_{}", ::testing::UnitTest::GetInstance()->current_test_info()->name()));
-                CoreManager::GetTime().Reset();
-                ReplayTestGame::RestartSeedCounter();
-                AppManager::GetInstance().Initialize();
-                AppManager::GetInstance().SwitchTo("ReplayTest"_intern);
-            }
-
-            void TearDown() override {
-                SessionRecorder::DestroyInstance();
-                AppManager::GetInstance().Shutdown();
-                CoreManager::GetTime().Reset();
-                RemoveFileIfPresent(_path);
-            }
-
-            static ReplayTestGame& Game() {
-                return *AppManager::GetInstance().GetActive()->Cast<ReplayTestGame>();
-            }
+            SessionRecorderTest() : ReplayFixture("session_recorder") {}
 
             [[nodiscard]] String PathText() const {
                 return String(_path.View());
@@ -54,10 +30,6 @@ namespace BECore::Tests {
 
             std::expected<void, ControlError> StartRecording(StringView title = {}) {
                 return SessionRecorder::GetInstance().Start(PathText(), *AppManager::GetInstance().GetActive(), title);
-            }
-
-            [[nodiscard]] String ReadRecording() const {
-                return ReadFile(_path);
             }
 
             [[nodiscard]] ParsedReplay ParseRecording() const {
@@ -77,8 +49,6 @@ namespace BECore::Tests {
             static ControlReply Call(StringView method, StringView paramsText) {
                 return CallControlText(CoreManager::GetControlService(), 1, method, paramsText);
             }
-
-            Path _path;
         };
 
     }  // namespace

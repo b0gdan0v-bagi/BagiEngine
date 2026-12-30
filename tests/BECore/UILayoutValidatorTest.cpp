@@ -30,13 +30,6 @@ namespace BECore::Tests {
             }
         };
 
-        UILayoutContext Output(float width, float height) {
-            UILayoutContext context;
-            context.outputWidth = width;
-            context.outputHeight = height;
-            return context;
-        }
-
         /// A canvas of 1000 x 500 units at scale 1, so the rects of the elements are the rects the test wrote down
         UICanvasLayout MakeCanvas() {
             UICanvasLayout canvas;

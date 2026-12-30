@@ -34,6 +34,7 @@
 #include <BECore/Utils/ScopeGuard.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
+#include <Common/EditorCommandRecorder.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
@@ -42,6 +43,7 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/ToastRecorder.h>
 #include <Events/SubscriptionHolder.h>
 #include <Physics/Components/BoxColliderComponent.h>
 #include <Physics/Components/RopeComponent.h>
@@ -138,21 +140,6 @@ namespace BECore::Tests {
             }
         };
 
-        /// The warnings the editor showed
-        class WarningRecorder : public SubscriptionHolder {
-        public:
-            WarningRecorder() {
-                Subscribe<EditorToastEvent, &WarningRecorder::OnToast>(this);
-            }
-
-            size_t count = 0;
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                count += event.level == ToastLevel::Warning ? 1 : 0;
-            }
-        };
-
         /// The dialog requests the editor made
         class NodeFileRequestRecorder : public SubscriptionHolder {
         public:
@@ -167,21 +154,6 @@ namespace BECore::Tests {
             void OnRequest(const SceneNewNodeFileRequestEvent& event) {
                 ++count;
                 node = event.node;
-            }
-        };
-
-        /// The commands the hotkeys ran
-        class CommandRecorder : public SubscriptionHolder {
-        public:
-            CommandRecorder() {
-                Subscribe<EditorCommandEvent, &CommandRecorder::OnCommand>(this);
-            }
-
-            Vector<PoolString> commands;
-
-        private:
-            void OnCommand(const EditorCommandEvent& event) {
-                commands.push_back(event.commandId);
             }
         };
 
@@ -582,16 +554,16 @@ namespace BECore::Tests {
     }
 
     TEST_F(SceneEditorUndoTest, ASaveWarnsWhenANodeFileTakesNoWrite) {
-        const WarningRecorder warnings;
+        const ToastRecorder warnings;
         MovePanel();
         Run(EditorCommandIds::kSceneSave);
-        ASSERT_EQ(warnings.count, 0u);
+        ASSERT_EQ(warnings.Count(ToastLevel::Warning), 0u);
 
         WriteFile(_dir / "nodes" / "UndoPanel.xml", "<node");
         MovePanel();
         Run(EditorCommandIds::kSceneSave);
 
-        EXPECT_EQ(warnings.count, 1u);
+        EXPECT_EQ(warnings.Count(ToastLevel::Warning), 1u);
         EXPECT_FALSE(IsDirty()) << "the scene itself is saved";
     }
 
@@ -643,7 +615,7 @@ namespace BECore::Tests {
 
     TEST_F(SceneEditorUndoTest, TheUndoChordsRunOnlyWhileNoTextFieldHasTheKeyboardAndNoItemIsHeld) {
         const HotkeyMap hotkeys;
-        const CommandRecorder recorder;
+        const EditorCommandRecorder recorder;
         char text[32] = "two words";
         bool focusText = false;
         ImVec2 button;
@@ -682,7 +654,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(ImGui::GetIO().WantTextInput);
         press(ImGuiKey_Z, false);
         press(ImGuiKey_Z, true);
-        EXPECT_TRUE(recorder.commands.empty()) << "a text field has the keyboard";
+        EXPECT_TRUE(recorder.recorded.empty()) << "a text field has the keyboard";
 
         // A press on the button takes the keyboard from the field and holds an item, as a drag does
         ImGui::GetIO().AddMousePosEvent(button.x, button.y);
@@ -691,7 +663,7 @@ namespace BECore::Tests {
         frames();
         ASSERT_FALSE(ImGui::GetIO().WantTextInput);
         press(ImGuiKey_Z, false);
-        EXPECT_TRUE(recorder.commands.empty()) << "a drag is in progress";
+        EXPECT_TRUE(recorder.recorded.empty()) << "a drag is in progress";
         ImGui::GetIO().AddMouseButtonEvent(0, false);
         frames();
 
@@ -699,7 +671,7 @@ namespace BECore::Tests {
         press(ImGuiKey_Z, true);
         // The chord of mode.toggle is the application's to read
         press(ImGuiKey_E, true);
-        EXPECT_EQ(recorder.commands, (Vector<PoolString>{EditorCommandIds::kEditUndo, EditorCommandIds::kEditRedo}));
+        EXPECT_EQ(recorder.Ids(), (Vector<PoolString>{EditorCommandIds::kEditUndo, EditorCommandIds::kEditRedo}));
     }
 
     TEST_F(SceneEditorUndoTest, ADragOverSeveralFramesIsOneStepAndTwoDragsAreTwo) {
@@ -1682,21 +1654,21 @@ namespace BECore::Tests {
     TEST_F(SceneEditorUndoTest, SaveIsRefusedAndDisabledWhileTheGamePlays) {
         MovePanel();
         const String loaded = ReadFile(_sceneFile);
-        const CommandRecorder commands;
-        const WarningRecorder warnings;
+        const EditorCommandRecorder commands;
+        const ToastRecorder warnings;
         Play();
 
         ASSERT_NO_FATAL_FAILURE(ClickFound(Find("Save")));
-        EXPECT_TRUE(commands.commands.empty()) << "a disabled button gives no click";
+        EXPECT_TRUE(commands.recorded.empty()) << "a disabled button gives no click";
         Run(EditorCommandIds::kSceneSave);
 
-        EXPECT_EQ(warnings.count, 1u);
+        EXPECT_EQ(warnings.Count(ToastLevel::Warning), 1u);
         EXPECT_EQ(ReadFile(_sceneFile), loaded);
         EXPECT_EQ(UnsavedNodeFiles(), 1u) << "the node files were not written either";
 
         Stop();
         ASSERT_NO_FATAL_FAILURE(ClickFound(Find("Save")));
-        EXPECT_EQ(warnings.count, 1u);
+        EXPECT_EQ(warnings.Count(ToastLevel::Warning), 1u);
         EXPECT_NE(ReadFile(_sceneFile), loaded);
         EXPECT_FALSE(IsDirty());
     }
@@ -1903,17 +1875,17 @@ namespace BECore::Tests {
     }
 
     TEST_F(SceneEditorUndoTest, AddNodeFileRefusesWhatCannotBePlacedWithOneToastAndNoChange) {
-        const WarningRecorder warnings;
+        const ToastRecorder warnings;
         const String before = SceneText();
 
         RunWith(EditorCommandIds::kSceneEditorAddNodeFile, "nodes/NoSuchFile");
         RunWith(EditorCommandIds::kSceneEditorAddNodeFile, "../outside");
         RunWith(EditorCommandIds::kSceneEditorAddNodeFile, "");
-        EXPECT_EQ(warnings.count, 3u);
+        EXPECT_EQ(warnings.Count(ToastLevel::Warning), 3u);
 
         Play();
         RunWith(EditorCommandIds::kSceneEditorAddNodeFile, "nodes/Extra");
-        EXPECT_EQ(warnings.count, 4u) << "a node file is not placed while the game plays";
+        EXPECT_EQ(warnings.Count(ToastLevel::Warning), 4u) << "a node file is not placed while the game plays";
         Stop();
 
         EXPECT_EQ(SceneText(), before);
@@ -1953,32 +1925,32 @@ namespace BECore::Tests {
     }
 
     TEST_F(SceneEditorUndoTest, NewNodeFileRefusesWhatCannotBecomeAFileWithOneToastAndLeavesTheSceneAndTheHistoryAsTheyWere) {
-        const WarningRecorder warnings;
+        const ToastRecorder warnings;
         const NodeFileRequestRecorder requests;
         const String before = SceneText();
 
         RunWith(EditorCommandIds::kSceneEditorNewNodeFile, "nodes/NoSelection");
-        EXPECT_EQ(warnings.count, 1u) << "nothing is selected";
+        EXPECT_EQ(warnings.Count(ToastLevel::Warning), 1u) << "nothing is selected";
 
         Select(Node("Hud"));
         RunWith(EditorCommandIds::kSceneEditorNewNodeFile, "nodes/OfAnInstance");
-        EXPECT_EQ(warnings.count, 2u) << "an instance has its file";
+        EXPECT_EQ(warnings.Count(ToastLevel::Warning), 2u) << "an instance has its file";
         Run(EditorCommandIds::kSceneEditorNewNodeFile);
-        EXPECT_EQ(warnings.count, 3u) << "the dialog is not opened for it either";
+        EXPECT_EQ(warnings.Count(ToastLevel::Warning), 3u) << "the dialog is not opened for it either";
 
         Select(Node("Board"));
         RunWith(EditorCommandIds::kSceneEditorNewNodeFile, "nodes/UndoPanel");
         RunWith(EditorCommandIds::kSceneEditorNewNodeFile, "not a ref");
-        EXPECT_EQ(warnings.count, 5u) << "a name that is taken, a name that is none";
+        EXPECT_EQ(warnings.Count(ToastLevel::Warning), 5u) << "a name that is taken, a name that is none";
 
         Node("Board").SetEditorFlags(EditorFlags::Locked);
         RunWith(EditorCommandIds::kSceneEditorNewNodeFile, "nodes/OfALockedNode");
-        EXPECT_EQ(warnings.count, 6u);
+        EXPECT_EQ(warnings.Count(ToastLevel::Warning), 6u);
         Node("Board").SetEditorFlags(EditorFlags::None);
 
         Play();
         RunWith(EditorCommandIds::kSceneEditorNewNodeFile, "nodes/WhilePlaying");
-        EXPECT_EQ(warnings.count, 7u);
+        EXPECT_EQ(warnings.Count(ToastLevel::Warning), 7u);
         Stop();
 
         EXPECT_EQ(SceneText(), before);

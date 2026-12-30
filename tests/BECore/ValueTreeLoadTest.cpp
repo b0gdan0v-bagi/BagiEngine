@@ -4,8 +4,8 @@
 #include <BECore/Control/JsonDeserializer.h>
 #include <BECore/Reflection/BinaryDeserializer.h>
 #include <BECore/Reflection/BinarySerializer.h>
-#include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
+#include <BECore/ValueLoadTestSupport.h>
 #include <BECore/ValueTestTypes.h>
 #include <BECore/Values/Nodes/CalcNode.h>
 #include <BECore/Values/Programs/Program.h>
@@ -22,9 +22,7 @@ namespace BECore::Tests {
 
     namespace {
 
-        constexpr StringView kState = "State";
         constexpr StringView kDocumentName = "units/fireball.xml";
-        constexpr StringView kContext = R"(<context caster="ValueUnitStats" cast="ValueCastInfo"/>)";
         constexpr int32_t kDefaultDamage = 7;
         // The levels the reader of XML allows (ReaderLimits) and what a tree may be (ExprLimits::kMaxTreeHeight)
         constexpr size_t kLevelsOverTheReader = 300;
@@ -32,16 +30,6 @@ namespace BECore::Tests {
 
         // `caster.attack * 2` as a tree, in the element form of XML
         constexpr StringView kAttackTimesTwo = R"(<tree type="CalcBinary" op="Mul"><left type="CalcRead" path="caster.attack"/><right type="CalcNumber" text="2"/></tree>)";
-
-        /// Loads `<root><State>@p children</State></root>` into @p target; the caller has the link scope open. Every error and warning, one text
-        template <typename Struct>
-        String LoadXml(StringView children, Struct& target, DiagnosticsMode diagnostics = DiagnosticsMode::Off) {
-            XmlDeserializer reader;
-            reader.SetDiagnostics(diagnostics);
-            const String xml = Format("<root><State>{}</State></root>", children);
-            EXPECT_TRUE(reader.LoadFromString(xml)) << xml.c_str();
-            return ReadAndReport(reader, target);
-        }
 
         /// `State.damage.tree` of the binary form, written node by node as the reader reads it: `caster.attack * 2`
         Vector<uint8_t> BinaryTreeDocument() {

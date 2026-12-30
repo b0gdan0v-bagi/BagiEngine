@@ -33,16 +33,8 @@ namespace BECore::Tests {
             }
         };
 
-        SpriteEntry EntryOf(const char* name, StringView path, const Rect& rect) {
-            SpriteEntry entry;
-            entry.name = PoolString::Intern(name);
-            entry.texturePath = PoolString::Intern(path);
-            entry.srcRect = rect;
-            return entry;
-        }
-
         SpriteEntry EntryInGroup(const char* name, StringView path, const Rect& rect, const char* group) {
-            SpriteEntry entry = EntryOf(name, path, rect);
+            SpriteEntry entry = LibraryEntry(name, path, rect);
             SpriteAtlasLink link;
             link.name = PoolString::Intern(group);
             entry.atlas = link;

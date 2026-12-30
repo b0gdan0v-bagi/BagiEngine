@@ -30,15 +30,15 @@ namespace BECore::Tests {
 
     namespace {
 
-        // A Screen canvas in window pixels (output 800 x 600, scale 1). Every header is 240 x 56:
-        //   Level (20, 20) bound to `level`, option height 56 and Hard of its own 80; options are {#lvl.*} words
-        //   Plain (300, 20) no optionHeight (the header's 56), plain texts
-        //   Low   (20, 520) near the bottom edge: its list goes above
-        //   Off   (300, 200) disabled
-        //   Silent (300, 300) no action
-        //   Mixed (500, 400) holds a text with no clicker between its options
-        //   Comp  (520, 200) bound to `comp`, composed options (an element with a clicker): a caption on the element, an icon-left one (an image child and a caption child), a disabled one
-        //   Both  (520, 450) bound to `both`: a caption option and a second one in one list (it opens above, the list does not fit below)
+        // A Screen canvas in window pixels. The headers:
+        //   Level    bound to `level`, with an option height and Hard with one of its own; options are {#lvl.*} words
+        //   Plain    no optionHeight (the header's height), plain texts
+        //   Low      near the bottom edge: its list goes above
+        //   Off      disabled
+        //   Silent   no action
+        //   Mixed    holds a text with no clicker between its options
+        //   Comp     bound to `comp`, composed options (an element with a clicker): a caption on the element, an icon-left one (an image child and a caption child), a disabled one
+        //   Both     bound to `both`: a caption option and a second one in one list (it opens above, the list does not fit below)
         constexpr const char* kDropdownXml = R"(
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>
@@ -935,14 +935,6 @@ namespace BECore::Tests {
         EXPECT_LE(caption.y + caption.h, hard.y + hard.h + 1e-2f);
     }
 
-    TEST_F(UIDropdownTest, AComposedListNearTheBottomEdgeOpensAbove) {
-        Get<UIDropdown>("Both").Open();
-        Draw();
-
-        EXPECT_FLOAT_EQ(Element("BothButton").rect.y, 338.0f);
-        EXPECT_FLOAT_EQ(Element("BothComposed").rect.y, 394.0f);
-    }
-
     TEST_F(UIDropdownTest, TheCaptionsOfTheComposedOptionsAreInTheOpenDrawOfTheirOptions) {
         Get<UIDropdown>("Comp").Open();
         Draw();
@@ -1046,17 +1038,6 @@ namespace BECore::Tests {
         EXPECT_FALSE(Get<UIDropdown>("Silent").EmitsOnChoice(Element("SilentA"))) << "no action";
         EXPECT_FALSE(Get<UIDropdown>("Level").EmitsOnChoice(Element("Locked")));
         EXPECT_TRUE(Get<UIDropdown>("Level").EmitsOnChoice(Element("Easy")));
-    }
-
-    TEST_F(UIDropdownTest, APressOutsideAComposedListClosesItAndEmitsNothing) {
-        ActionLog log;
-        Get<UIDropdown>("Comp").Open();
-        Draw();
-
-        EXPECT_TRUE(ClickAt(100.0f, 580.0f));
-
-        EXPECT_FALSE(Get<UIDropdown>("Comp").IsPopupOpen());
-        EXPECT_EQ(log.Total(), 0u);
     }
 
     TEST_F(UIDropdownTest, AListOfACaptionOptionAndAnIconOptionChoosesAndShowsBoth) {

@@ -49,13 +49,6 @@ namespace BECore::Tests {
             }
         };
 
-        UILayoutContext Output(float width, float height) {
-            UILayoutContext context;
-            context.outputWidth = width;
-            context.outputHeight = height;
-            return context;
-        }
-
         const UILayoutContext kOutput = Output(800.0f, 600.0f);
 
         void Size(UIElement& element, float width, float height) {

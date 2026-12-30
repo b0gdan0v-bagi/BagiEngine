@@ -1,10 +1,5 @@
 #pragma once
 
-// First: InstanceOverrides.h keys a HashMap by PoolString without including the hash, and a later include is too late.
-// clang-format off
-#include <BECore/PoolString/PoolStringMap.h>
-// clang-format on
-
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Edit/CommandHistory.h>
@@ -12,6 +7,7 @@
 #include <BECore/Edit/NodeFileSync.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/EditingServices.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Components/TransformComponent.h>
@@ -41,20 +37,6 @@ namespace BECore::Tests {
     <element type="UIElement" name="Picture" width="10" height="10"><components><component type="UIImageComponent" sprite="ApplyProbe"/></components></element>
   </children></element>
 </elements></component></components>)";
-
-    /// The history of the scenes is emptied and editing begins: what a case that applies or follows a node file needs of the services
-    inline void BeginEditingServices() {
-        CoreManager::GetSceneEditHistory().Clear();
-        CoreManager::GetPlaySession().Reset();
-        CoreManager::GetPlaySession().BeginEditing();
-    }
-
-    /// Takes back what a case set in the services, also when it failed half way; the scene manager goes last
-    inline void EndEditingServices() {
-        CoreManager::GetPlaySession().Reset();
-        CoreManager::GetSceneEditHistory().Clear();
-        EngineEnvironment::UseSceneManager({});
-    }
 
     /// A scene of node file instances over a content root of the case's own, with what an apply to prefab works through. A suite makes its folder,
     /// writes its node files and then loads its scene config

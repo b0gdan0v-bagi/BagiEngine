@@ -22,13 +22,6 @@ namespace BECore::Tests {
         constexpr int kRows = 100;
         constexpr float kListExtent = kPadding + kRows * kRow + (kRows - 1) * kSpacing + kPadding;
 
-        UILayoutContext Output(float width, float height) {
-            UILayoutContext context;
-            context.outputWidth = width;
-            context.outputHeight = height;
-            return context;
-        }
-
         const UILayoutContext kOutput = Output(800.0f, 600.0f);
 
         /// A canvas at scale 1, so the rects of the elements are the numbers the test wrote down

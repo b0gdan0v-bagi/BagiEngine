@@ -1,9 +1,9 @@
 // The particle preset files as config documents (ParticleEditor/ParticlePresetsFile): the mirror, the element name the library reads, the check and the library following a save.
 
 #include <BECore/ConfigDocumentClient.h>
-#include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
 #include <Common/Printers.h>
+#include <Common/ReflectedRoundTrip.h>
 #include <Common/Require.h>
 #include <Common/ShippedConfig.h>
 #include <Widgets/ParticleEditor/ParticleEditorModel.h>
@@ -15,15 +15,6 @@ namespace BECore::Tests {
 
         constexpr StringView kFile = "ParticlePresets.xml";
         constexpr StringView kDocument = "config:ParticlePresets";
-
-        String Written(const ParticleEffect& effect) {
-            XmlSerializer serializer;
-            if (serializer.BeginObject("effect")) {
-                effect.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.SaveToString();
-        }
 
     }  // namespace
 
@@ -79,9 +70,9 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(Require(after.Find("Fire")).speedMax, 90.0f);
         ParticleEffect expected = Require(before.Find("Fire"));
         expected.speedMax = 90.0f;
-        EXPECT_EQ(Written(Require(after.Find("Fire"))), Written(expected));
+        EXPECT_EQ(SaveXml(Require(after.Find("Fire")), "effect"), SaveXml(expected, "effect"));
         for (const StringView name : {"Confetti", "Smoke", "Sparks"}) {
-            EXPECT_EQ(Written(Require(after.Find(name))), Written(Require(before.Find(name)))) << name.data();
+            EXPECT_EQ(SaveXml(Require(after.Find(name)), "effect"), SaveXml(Require(before.Find(name)), "effect")) << name.data();
         }
     }
 
@@ -101,7 +92,7 @@ namespace BECore::Tests {
 
         ParticlePresets library(_fileSystem);
         library.Reload();
-        EXPECT_EQ(Written(Require(library.Find("Spark Burst"))), Written(found));
+        EXPECT_EQ(SaveXml(Require(library.Find("Spark Burst")), "effect"), SaveXml(found, "effect"));
     }
 
     TEST_F(ParticlePresetsDocumentTest, APutOfTheListAndASetOfALeafAreOneUndoStepEach) {

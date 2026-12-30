@@ -23,6 +23,7 @@
 #include <Common/ScopedShippedConfig.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -51,10 +52,6 @@ namespace BECore::Tests {
             return Format("<SceneManager><scenes><scene type=\"Scene\" name=\"Deep\"><nodes>\n{}\n</nodes></scene></scenes></SceneManager>\n", nodes);
         }
 
-        bool Says(StringView message, StringView part) {
-            return message.find(part) != StringView::npos;
-        }
-
         class SceneDepthLimitTest : public ::testing::Test {
         protected:
             void SetUp() override {
@@ -81,8 +78,8 @@ namespace BECore::Tests {
                 const NodeExpansion expansion = LoadSceneDocument(scene, out);
                 EXPECT_TRUE(expansion.cutByLimit);
                 ASSERT_EQ(expansion.errors.size(), 1u);
-                EXPECT_TRUE(Says(expansion.errors.front(), named)) << expansion.errors.front().c_str();
-                EXPECT_TRUE(Says(expansion.errors.front(), "scene 'Deep'")) << expansion.errors.front().c_str();
+                EXPECT_TRUE(Contains(expansion.errors.front(), named)) << expansion.errors.front().c_str();
+                EXPECT_TRUE(Contains(expansion.errors.front(), "scene 'Deep'")) << expansion.errors.front().c_str();
                 EXPECT_FALSE(FindTooDeepElement(out));
                 EXPECT_TRUE(FindTooDeepElement(out, ReaderLimits::kMaxXmlNesting - 1)) << "cut above the limit";
             }
@@ -171,8 +168,8 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(loader("nodes/Over", out, error));
         EXPECT_TRUE(StringView(error).starts_with(kNodeFileLimitError)) << error.c_str();
-        EXPECT_TRUE(Says(error, "Over.xml")) << error.c_str();
-        EXPECT_TRUE(Says(error, Format("line {} ", ReaderLimits::kMaxXmlNesting + 1))) << error.c_str();
+        EXPECT_TRUE(Contains(error, "Over.xml")) << error.c_str();
+        EXPECT_TRUE(Contains(error, Format("line {} ", ReaderLimits::kMaxXmlNesting + 1))) << error.c_str();
         EXPECT_FALSE(out.first_child());
     }
 
@@ -183,7 +180,7 @@ namespace BECore::Tests {
         const NodeExpansion read = LoadSceneDocument(scene, out);
         EXPECT_TRUE(read.cutByLimit);
         ASSERT_EQ(read.errors.size(), 1u);
-        EXPECT_TRUE(Says(read.errors.front(), "SceneConfig.xml")) << read.errors.front().c_str();
+        EXPECT_TRUE(Contains(read.errors.front(), "SceneConfig.xml")) << read.errors.front().c_str();
         EXPECT_FALSE(out.first_child());
 
         XmlDocument document;
@@ -200,7 +197,7 @@ namespace BECore::Tests {
         const NodeExpansion instanced = LoadSceneDocument(WriteScene("<node ref=\"nodes/Huge\"/>"), out);
         EXPECT_TRUE(instanced.cutByLimit);
         ASSERT_EQ(instanced.errors.size(), 1u);
-        EXPECT_TRUE(Says(instanced.errors.front(), "nodes/Huge")) << instanced.errors.front().c_str();
+        EXPECT_TRUE(Contains(instanced.errors.front(), "nodes/Huge")) << instanced.errors.front().c_str();
         EXPECT_EQ(instanced.expanded, 0u);
     }
 
@@ -212,7 +209,7 @@ namespace BECore::Tests {
         const NodeExpansion read = LoadSceneDocument(scene, out);
         EXPECT_TRUE(read.cutByLimit);
         ASSERT_EQ(read.errors.size(), 1u);
-        EXPECT_TRUE(Says(read.errors.front(), limit)) << read.errors.front().c_str();
+        EXPECT_TRUE(Contains(read.errors.front(), limit)) << read.errors.front().c_str();
         EXPECT_FALSE(out.first_child());
 
         WriteNode("nodes/Big", "<node name=\"a\"/>");
@@ -221,7 +218,7 @@ namespace BECore::Tests {
         String error;
         EXPECT_FALSE(loader("nodes/Big", out, error));
         EXPECT_TRUE(StringView(error).starts_with(kNodeFileLimitError)) << error.c_str();
-        EXPECT_TRUE(Says(error, limit)) << error.c_str();
+        EXPECT_TRUE(Contains(error, limit)) << error.c_str();
     }
 
     TEST_F(SceneDepthLimitTest, FilesWithinTheLimitThatComposePastItAreCutThere) {
@@ -284,7 +281,7 @@ namespace BECore::Tests {
 
             for (const SceneSaveMode mode : {SceneSaveMode::Compare, SceneSaveMode::Overwrite}) {
                 const String reason = Save(mode);
-                EXPECT_TRUE(Says(reason, "past a size or nesting limit")) << reason.c_str();
+                EXPECT_TRUE(Contains(reason, "past a size or nesting limit")) << reason.c_str();
                 EXPECT_EQ(ReadFile(File()), before);
             }
         }
@@ -299,7 +296,7 @@ namespace BECore::Tests {
 
         for (const SceneSaveMode mode : {SceneSaveMode::Compare, SceneSaveMode::Overwrite}) {
             const String reason = Save(mode);
-            EXPECT_TRUE(Says(reason, "load the scene again")) << reason.c_str();
+            EXPECT_TRUE(Contains(reason, "load the scene again")) << reason.c_str();
             EXPECT_EQ(ReadFile(File()), before);
         }
 
@@ -307,8 +304,8 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Reload());
         AddMine();
         EXPECT_EQ(Save(), String());
-        EXPECT_TRUE(Says(ReadFile(File()), "ref=\"nodes/Deep\""));
-        EXPECT_FALSE(Says(ReadFile(File()), "patch-"));
+        EXPECT_TRUE(Contains(ReadFile(File()), "ref=\"nodes/Deep\""));
+        EXPECT_FALSE(Contains(ReadFile(File()), "patch-"));
 
         // A Stop puts back what the scene held at the Play, so what was cut from that too
         EXPECT_TRUE(cut.Restore(*_scenes));
@@ -329,7 +326,7 @@ namespace BECore::Tests {
         WriteNode("nodes/Inner", Versioned(DeepNode(20)));
 
         const String reason = Save();
-        EXPECT_TRUE(Says(reason, "load the scene again")) << reason.c_str();
+        EXPECT_TRUE(Contains(reason, "load the scene again")) << reason.c_str();
         EXPECT_EQ(ReadFile(File()), before);
     }
 
@@ -355,8 +352,8 @@ namespace BECore::Tests {
 
         EXPECT_EQ(Save(), String());
 
-        EXPECT_TRUE(Says(ReadFile(File()), "Mine"));
-        EXPECT_TRUE(Says(ReadFile(File()), "ref=\"nodes/Good\""));
+        EXPECT_TRUE(Contains(ReadFile(File()), "Mine"));
+        EXPECT_TRUE(Contains(ReadFile(File()), "ref=\"nodes/Good\""));
     }
 
     TEST_F(SceneSaveLimitTest, ALiveTreePastTheLimitIsNotWrittenAndTheDocumentStaysAsTheFile) {
@@ -373,7 +370,7 @@ namespace BECore::Tests {
 
         for (const SceneSaveMode mode : {SceneSaveMode::Compare, SceneSaveMode::Overwrite}) {
             const String reason = Save(mode);
-            EXPECT_TRUE(Says(reason, "nested deeper")) << reason.c_str();
+            EXPECT_TRUE(Contains(reason, "nested deeper")) << reason.c_str();
             EXPECT_EQ(ReadFile(File()), before);
         }
 
@@ -381,8 +378,8 @@ namespace BECore::Tests {
         chain->GetParent()->RemoveChild(chain.Get());
         AddMine();
         EXPECT_EQ(Save(), String());
-        EXPECT_TRUE(Says(ReadFile(File()), "Mine"));
-        EXPECT_FALSE(Says(ReadFile(File()), "Chain"));
+        EXPECT_TRUE(Contains(ReadFile(File()), "Mine"));
+        EXPECT_FALSE(Contains(ReadFile(File()), "Chain"));
     }
 
     TEST_F(SceneSaveLimitTest, ANodeFileDeeperThanTheLimitIsNotWritten) {
@@ -393,7 +390,7 @@ namespace BECore::Tests {
         const auto written = WriteNodeFile(CoreManager::GetConfigManager().GetFileSystem(), "nodes/Made"_intern, deep);
 
         ASSERT_FALSE(written.has_value());
-        EXPECT_TRUE(Says(written.error(), "nested deeper")) << written.error().c_str();
+        EXPECT_TRUE(Contains(written.error(), "nested deeper")) << written.error().c_str();
         EXPECT_FALSE(PathExists(_folder.Root() / "nodes/Made.xml"));
     }
 
@@ -411,7 +408,7 @@ namespace BECore::Tests {
 
         for (const SceneSaveMode mode : {SceneSaveMode::Compare, SceneSaveMode::Overwrite}) {
             const String reason = Save(mode);
-            EXPECT_TRUE(Says(reason, "over the size")) << reason.c_str();
+            EXPECT_TRUE(Contains(reason, "over the size")) << reason.c_str();
             EXPECT_EQ(ReadFile(File()), before);
         }
 
@@ -420,7 +417,7 @@ namespace BECore::Tests {
         }
         AddMine();
         EXPECT_EQ(Save(), String());
-        EXPECT_TRUE(Says(ReadFile(File()), "Mine"));
+        EXPECT_TRUE(Contains(ReadFile(File()), "Mine"));
     }
 
     TEST_F(SceneSaveLimitTest, ATextOverTheSizeLimitIsNotSavedByTheConfigManager) {
@@ -441,7 +438,7 @@ namespace BECore::Tests {
         const auto written = WriteNodeFile(CoreManager::GetConfigManager().GetFileSystem(), "nodes/Big"_intern, big);
 
         ASSERT_FALSE(written.has_value());
-        EXPECT_TRUE(Says(written.error(), "over the")) << written.error().c_str();
+        EXPECT_TRUE(Contains(written.error(), "over the")) << written.error().c_str();
         EXPECT_FALSE(PathExists(_folder.Root() / "nodes/Big.xml"));
     }
 

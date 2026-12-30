@@ -2,12 +2,13 @@
 
 #include <BECore/Cook/EditableConfigs.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/ParticleEffectTestSupport.h>
 #include <BECore/Particles/ParticleSimulation.h>
 #include <BECore/Reflection/XmlDeserializer.h>
-#include <BECore/Reflection/XmlSerializer.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
+#include <Common/ReflectedRoundTrip.h>
 #include <Common/Require.h>
 #include <Common/ShippedConfig.h>
 #include <Common/TempPath.h>
@@ -32,53 +33,6 @@ namespace BECore::Tests {
 
         String Preset(StringView name, uint32_t seed) {
             return Format("<preset name=\"{}\"><effect seed=\"{}\"/></preset>", name, seed);
-        }
-
-        String SaveEffect(const ParticleEffect& effect) {
-            XmlSerializer serializer;
-            if (serializer.BeginObject("effect")) {
-                effect.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.SaveToString();
-        }
-
-        /// Every field away from its default, the flipbook and the curves included
-        ParticleEffect MakeChangedEffect() {
-            ParticleEffect effect;
-            effect.looping = true;
-            effect.rate = 45.5f;
-            effect.burstCount = 7;
-            effect.maxParticles = 512;
-            effect.seed = 987654321u;
-            effect.lifetimeMin = 0.25f;
-            effect.lifetimeMax = 1.75f;
-            effect.shape = ParticleShape::Circle;
-            effect.shapeRadius = 12.5f;
-            effect.speedMin = 10.0f;
-            effect.speedMax = 250.0f;
-            effect.direction = 270.0f;
-            effect.spread = 45.0f;
-            effect.gravityX = -3.5f;
-            effect.gravityY = 400.0f;
-            effect.size = ParticleCurve(16.0f, 2.0f, EaseType::QuadOut);
-            effect.sizeJitter = 0.25f;
-            effect.rotation = ParticleCurve(-90.0f, 180.0f, EaseType::SineInOut);
-            effect.rotationJitter = 30.0f;
-            effect.color.from = Color(255, 200, 50, 255);
-            effect.color.to = Color(200, 20, 10, 0);
-            effect.color.ease = EaseType::CubicIn;
-            effect.spriteId = "Spark"_intern;
-            effect.texturePath = "assets/spark.png"_intern;
-            effect.flipbook.columns = 4;
-            effect.flipbook.rows = 2;
-            effect.flipbook.frames = 7;
-            effect.flipbook.mode = ParticleFlipbookMode::Loop;
-            effect.flipbook.fps = 24.0f;
-            effect.flipbook.randomStart = true;
-            effect.blend = BlendMode::Add;
-            effect.frameClass = ParticleFrameClass::DecorativeLoop;
-            return effect;
         }
 
         const ParticlePresetListing* FindListing(const ParticlePresets& presets, StringView name) {
@@ -159,7 +113,7 @@ namespace BECore::Tests {
     TEST_F(ParticlePresetsTest, SaveAsKeepsEveryFieldAndSortsByName) {
         ParticlePresets presets = Load();
         const ParticleEffect changed = MakeChangedEffect();
-        ASSERT_NE(SaveEffect(changed), SaveEffect(ParticleEffect())) << "the round trip below would prove nothing";
+        ASSERT_NE(SaveXml(changed, "effect"), SaveXml(ParticleEffect(), "effect")) << "the round trip below would prove nothing";
         const uint64_t loaded = presets.GetVersion();
 
         EXPECT_FALSE(PathExists(GameFile()));
@@ -176,8 +130,8 @@ namespace BECore::Tests {
         EXPECT_EQ(fresh.List()[0].name, "Alpha");
         EXPECT_EQ(fresh.List()[1].name, "Zeta");
         ASSERT_NE(fresh.Find("Zeta"), nullptr);
-        EXPECT_EQ(SaveEffect(*fresh.Find("Zeta")), SaveEffect(changed));
-        EXPECT_EQ(SaveEffect(*fresh.Find("Alpha")), SaveEffect(ParticleEffect()));
+        EXPECT_EQ(SaveXml(*fresh.Find("Zeta"), "effect"), SaveXml(changed, "effect"));
+        EXPECT_EQ(SaveXml(*fresh.Find("Alpha"), "effect"), SaveXml(ParticleEffect(), "effect"));
     }
 
     TEST_F(ParticlePresetsTest, ASavedPresetIsNotSanitized) {
@@ -332,7 +286,7 @@ namespace BECore::Tests {
             EXPECT_EQ(listing->origin, ParticlePresetOrigin::Engine) << name.data();
 
             const ParticleEffect& effect = Require(presets.Find(name));
-            EXPECT_EQ(SaveEffect(effect), SaveEffect(effect.Sanitized())) << name.data() << " holds a value outside its range";
+            EXPECT_EQ(SaveXml(effect, "effect"), SaveXml(effect.Sanitized(), "effect")) << name.data() << " holds a value outside its range";
 
             ParticleSimulation simulation;
             simulation.Reserve(effect.maxParticles);
@@ -413,7 +367,7 @@ namespace BECore::Tests {
         presets.Reload();
         ASSERT_EQ(file.presets.size(), presets.List().size());
         for (const ParticlePresetEntry& entry : file.presets) {
-            EXPECT_EQ(SaveEffect(entry.effect), SaveEffect(Require(presets.Find(StringView(entry.name.data(), entry.name.size()))))) << entry.name.c_str();
+            EXPECT_EQ(SaveXml(entry.effect, "effect"), SaveXml(Require(presets.Find(StringView(entry.name.data(), entry.name.size()))), "effect")) << entry.name.c_str();
         }
         EXPECT_TRUE(CheckParticlePresetsFile(file).empty());
     }

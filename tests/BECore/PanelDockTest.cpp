@@ -6,9 +6,8 @@
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
-#include <Events/SubscriptionHolder.h>
+#include <Common/ToastRecorder.h>
 #include <Widgets/Feedback/AgentChanges.h>
-#include <Widgets/Feedback/ToastEvents.h>
 
 namespace BECore::Tests {
 
@@ -41,18 +40,6 @@ namespace BECore::Tests {
 
             SceneEditHistory history;
             ControlService service;
-        };
-
-        struct ToastRecorder : public SubscriptionHolder {
-            ToastRecorder() {
-                Subscribe<EditorToastEvent, &ToastRecorder::OnToast>(this);
-            }
-
-            void OnToast(const EditorToastEvent& event) {
-                texts.push_back(event.text);
-            }
-
-            Vector<String> texts;
         };
 
     }  // namespace
@@ -600,7 +587,8 @@ namespace BECore::Tests {
         Settle();
         Settle();
 
-        EXPECT_EQ(toasts.texts, (Vector<String>{"Config Editor and Sprite Library are now part of Files", "The Scenes panel is now the list of the scene button in the top bar"}));
+        EXPECT_EQ(toasts.recorded, (Vector<RecordedToast>{{ToastLevel::Info, "Config Editor and Sprite Library are now part of Files"},
+                                                          {ToastLevel::Info, "The Scenes panel is now the list of the scene button in the top bar"}}));
     }
 
 }  // namespace BECore::Tests

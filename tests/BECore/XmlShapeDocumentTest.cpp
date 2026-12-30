@@ -2,11 +2,11 @@
 // into the file with no control service, over a folder of the test's own.
 
 #include <BECore/Control/ControlProperty.h>
-#include <BECore/Control/JsonTape.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Widgets/ContentCheck.h>
 #include <BECore/Widgets/ContentFindings.h>
 #include <BECore/Widgets/XmlShapeDocument.h>
+#include <Common/ContentDocumentFixture.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
@@ -83,23 +83,9 @@ namespace BECore::Tests {
 </Cfg>
 )";
 
-        PropertyValue Number(int64_t value) {
-            return PropertyValue(std::in_place_type<int64_t>, value);
-        }
-
-        PropertyValue Text(StringView value) {
-            return PropertyValue(std::in_place_type<String>, String(value));
-        }
-
-        ContentAddress At(StringView path) {
-            ContentAddress address;
-            address.path = String(path);
-            return address;
-        }
-
     }  // namespace
 
-    class XmlShapeDocumentTest : public ::testing::Test {
+    class XmlShapeDocumentTest : public ContentDocumentFixture {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -115,6 +101,10 @@ namespace BECore::Tests {
             RemoveDirectory(_folder);
         }
 
+        XmlFileDocument& Document() override {
+            return *_document;
+        }
+
         Path File() const {
             return _folder / "cfg.xml";
         }
@@ -127,90 +117,9 @@ namespace BECore::Tests {
             _document = MakeUnique<XmlShapeDocument>(_fileSystem, *_registry.FindByStem("Cfg"), String("Cfg"), String("config/Cfg.xml"), [file]() -> std::expected<Path, String> { return file; });
         }
 
-        /// The value as JSON, or the code of the refusal
-        String Read(StringView path) {
-            const std::expected<PropertyValue, ControlError> value = _document->Get(At(path));
-            if (!value) {
-                return String(value.error().code);
-            }
-            String text;
-            JsonWriter writer(text);
-            WritePropertyValue(writer, *value);
-            return text;
-        }
-
-        /// Empty, or the code of the refusal
-        String Write(StringView path, const PropertyValue& value) {
-            const std::expected<void, ControlError> written = _document->Set(At(path), value);
-            return written ? String() : String(written.error().code);
-        }
-
-        /// The snapshot, or the code of the refusal
-        String Snapshot(StringView path = {}) {
-            String text;
-            JsonWriter writer(text);
-            const std::expected<void, ControlError> written = _document->WriteSnapshot(At(path), writer);
-            return written ? text : String(written.error().code);
-        }
-
-        /// `changed` or `same` for a put that was taken, else the code of the refusal
-        String Put(StringView path, StringView json) {
-            JsonTape tape;
-            EXPECT_TRUE(tape.Parse(json).has_value());
-            const std::expected<bool, ControlError> put = _document->Put(At(path), JsonView(tape, 0));
-            return put ? String(*put ? "changed" : "same") : String(put.error().code);
-        }
-
-        /// `<at>/<size>` for an insert that was taken, else the code of the refusal; @p json is the element, none when empty
-        String Insert(StringView path, Optional<size_t> at, StringView json = {}, StringView type = {}) {
-            JsonTape tape;
-            Optional<JsonView> element;
-            if (!json.empty()) {
-                EXPECT_TRUE(tape.Parse(json).has_value());
-                element = JsonView(tape, 0);
-            }
-            const std::expected<ListEditResult, ControlError> inserted = _document->ListInsert(At(path), at, type, element);
-            return inserted ? Format("{}/{}", inserted->at, inserted->size) : String(inserted.error().code);
-        }
-
-        String Remove(StringView path, size_t at) {
-            const std::expected<ListEditResult, ControlError> removed = _document->ListRemove(At(path), at);
-            return removed ? Format("{}/{}", removed->at, removed->size) : String(removed.error().code);
-        }
-
-        /// The notes of a save that has to succeed
-        Vector<String> Save() {
-            std::expected<Vector<String>, ControlError> saved = _document->Save();
-            if (!saved) {
-                ADD_FAILURE() << saved.error().message.c_str();
-                return {};
-            }
-            return std::move(*saved);
-        }
-
-        String SaveError() {
-            const std::expected<Vector<String>, ControlError> saved = _document->Save();
-            return saved ? String("saved") : Format("{}: {}", saved.error().code, saved.error().message);
-        }
-
         /// The lines the file has now that its first text did not
         Vector<String> Changed(StringView from = kFile) {
             return ChangedLines(from, ReadFile(File()));
-        }
-
-        Optional<EditResult> Undo() {
-            const auto result = _document->Undo();
-            return result ? Optional<EditResult>(*result) : Optional<EditResult>();
-        }
-
-        Optional<EditResult> Redo() {
-            const auto result = _document->Redo();
-            return result ? Optional<EditResult>(*result) : Optional<EditResult>();
-        }
-
-        Optional<EditResult> Jump(size_t position) {
-            const auto result = _document->JumpTo(position);
-            return result ? Optional<EditResult>(*result) : Optional<EditResult>();
         }
 
         Path _folder;
@@ -299,9 +208,9 @@ namespace BECore::Tests {
     TEST_F(XmlShapeDocumentTest, AnElementIsInsertedAtTheHeadTheMiddleAndTheEndOfAFlatList) {
         ASSERT_NO_FATAL_FAILURE(Start());
 
-        EXPECT_EQ(Insert("tags", 0, R"({"text":"head"})"), "0/3");
-        EXPECT_EQ(Insert("tags", 2, R"({"text":"middle"})"), "2/4");
-        EXPECT_EQ(Insert("tags", std::nullopt, R"({"text":"end"})"), "4/5");
+        EXPECT_EQ(InsertValue("tags", 0, R"({"text":"head"})"), "0 of 3");
+        EXPECT_EQ(InsertValue("tags", 2, R"({"text":"middle"})"), "2 of 4");
+        EXPECT_EQ(InsertValue("tags", std::nullopt, R"({"text":"end"})"), "4 of 5");
         EXPECT_TRUE(Save().empty());
 
         EXPECT_EQ(Snapshot("tags"), R"([{"text":"head"},{"text":"t1"},{"text":"middle"},{"text":"t2"},{"text":"end"}])");
@@ -321,8 +230,8 @@ namespace BECore::Tests {
     TEST_F(XmlShapeDocumentTest, AnElementIsInsertedIntoAWrappedListAndAStepKeepsTheCommentBetweenItems) {
         ASSERT_NO_FATAL_FAILURE(Start());
 
-        EXPECT_EQ(Insert("groups[0].items", 1, R"({"id":7,"label":"seven"})"), "1/3");
-        EXPECT_EQ(Insert("groups", std::nullopt, R"({"name":"c","items":[{"id":3}]})"), "2/3");
+        EXPECT_EQ(InsertValue("groups[0].items", 1, R"({"id":7,"label":"seven"})"), "1 of 3");
+        EXPECT_EQ(InsertValue("groups", std::nullopt, R"({"name":"c","items":[{"id":3}]})"), "2 of 3");
         EXPECT_TRUE(Save().empty());
 
         EXPECT_EQ(Snapshot("groups[0].items"), R"([{"id":1,"label":""},{"id":7,"label":"seven"},{"id":2}])");
@@ -336,16 +245,16 @@ namespace BECore::Tests {
     TEST_F(XmlShapeDocumentTest, TheFirstElementOfAnEmptyListMakesTheWrapperAndTheLastRemovedLeavesIt) {
         ASSERT_NO_FATAL_FAILURE(Start(kBare));
 
-        EXPECT_EQ(Insert("groups", std::nullopt, R"({"name":"a"})"), "0/1");
-        EXPECT_EQ(Insert("tags", std::nullopt, R"({"text":"t"})"), "0/1");
+        EXPECT_EQ(InsertValue("groups", std::nullopt, R"({"name":"a"})"), "0 of 1");
+        EXPECT_EQ(InsertValue("tags", std::nullopt, R"({"text":"t"})"), "0 of 1");
         EXPECT_TRUE(Save().empty());
         const String made = ReadFile(File());
         EXPECT_NE(made.find("<groups>"), String::npos) << made.c_str();
         EXPECT_NE(made.find(R"(<group name="a" />)"), String::npos);
         EXPECT_NE(made.find(R"(<tag text="t" />)"), String::npos);
 
-        EXPECT_EQ(Remove("groups", 0), "0/0");
-        EXPECT_EQ(Remove("tags", 0), "0/0");
+        EXPECT_EQ(Remove("groups", 0), "0 of 0");
+        EXPECT_EQ(Remove("tags", 0), "0 of 0");
         EXPECT_TRUE(Save().empty());
         const String emptied = ReadFile(File());
         EXPECT_NE(emptied.find("groups"), String::npos) << "the wrapper stays: " << emptied.c_str();
@@ -357,8 +266,8 @@ namespace BECore::Tests {
     TEST_F(XmlShapeDocumentTest, ARemovedElementLeavesTheOthersAsTheyWere) {
         ASSERT_NO_FATAL_FAILURE(Start());
 
-        EXPECT_EQ(Remove("tags", 0), "0/1");
-        EXPECT_EQ(Remove("groups[0].items", 0), "0/1");
+        EXPECT_EQ(Remove("tags", 0), "0 of 1");
+        EXPECT_EQ(Remove("groups[0].items", 0), "0 of 1");
         EXPECT_TRUE(Save().empty());
 
         EXPECT_EQ(Snapshot("tags"), R"([{"text":"t2"}])");
@@ -407,23 +316,23 @@ namespace BECore::Tests {
     TEST_F(XmlShapeDocumentTest, AnInsertThatNeedsAValueAnAtOrATypeIsRefusedWithItsCode) {
         ASSERT_NO_FATAL_FAILURE(Start());
 
-        EXPECT_EQ(Insert("groups", std::nullopt), "invalid_params");  // a group has a required name
-        EXPECT_EQ(Insert("tags", std::nullopt), "2/3");               // a tag has no required attribute: a default element
-        EXPECT_EQ(Insert("tags", std::nullopt, R"({"text":"t"})", "Tag"), "invalid_params");
-        EXPECT_EQ(Insert("tags", 9, R"({"text":"t"})"), "out_of_range");
-        EXPECT_EQ(Insert("size", std::nullopt, R"({"text":"t"})"), "not_a_list");
-        EXPECT_EQ(Insert("groups[0]", std::nullopt, R"({"id":1})"), "not_a_list");
+        EXPECT_EQ(InsertValue("groups", std::nullopt), "invalid_params");  // a group has a required name
+        EXPECT_EQ(InsertValue("tags", std::nullopt), "2 of 3");            // a tag has no required attribute: a default element
+        EXPECT_EQ(Insert("tags", std::nullopt, "Tag", R"({"text":"t"})"), "invalid_params");
+        EXPECT_EQ(InsertValue("tags", 9, R"({"text":"t"})"), "out_of_range");
+        EXPECT_EQ(InsertValue("size", std::nullopt, R"({"text":"t"})"), "not_a_list");
+        EXPECT_EQ(InsertValue("groups[0]", std::nullopt, R"({"id":1})"), "not_a_list");
         EXPECT_EQ(Remove("tags", 3), "out_of_range");
         EXPECT_EQ(Remove("name", 0), "not_a_list");
-        EXPECT_EQ(Remove("tags", 0), "0/2");
+        EXPECT_EQ(Remove("tags", 0), "0 of 2");
     }
 
     TEST_F(XmlShapeDocumentTest, AnInsertThenARemoveInOneSessionIsNoChangeAndWritesNothing) {
         ASSERT_NO_FATAL_FAILURE(Start());
 
-        ASSERT_EQ(Insert("tags", 1, R"({"text":"x"})"), "1/3");
+        ASSERT_EQ(InsertValue("tags", 1, R"({"text":"x"})"), "1 of 3");
         EXPECT_TRUE(_document->HasUnsavedEdits());
-        ASSERT_EQ(Remove("tags", 1), "1/2");
+        ASSERT_EQ(Remove("tags", 1), "1 of 2");
 
         EXPECT_FALSE(_document->HasUnsavedEdits());
         EXPECT_TRUE(Save().empty());
@@ -433,7 +342,7 @@ namespace BECore::Tests {
     TEST_F(XmlShapeDocumentTest, EachWriteIsOneStepAndUndoAndRedoMoveTheCurrentForm) {
         ASSERT_NO_FATAL_FAILURE(Start());
         ASSERT_EQ(Write("name", Text("y")), "");
-        ASSERT_EQ(Insert("tags", std::nullopt, R"({"text":"z"})"), "2/3");
+        ASSERT_EQ(InsertValue("tags", std::nullopt, R"({"text":"z"})"), "2 of 3");
         ASSERT_EQ(_document->PeekHistory().GetStepCount(), 2u);
 
         EXPECT_EQ(Undo(), EditResult::Applied);
@@ -570,8 +479,8 @@ namespace BECore::Tests {
 
     TEST_F(XmlShapeDocumentTest, TheSavedFileLoadsAsTheCurrentFormAndAnotherDocumentSeesIt) {
         ASSERT_NO_FATAL_FAILURE(Start());
-        ASSERT_EQ(Insert("groups[1].items", std::nullopt, R"({"id":5,"label":"five"})"), "0/1");
-        ASSERT_EQ(Insert("tags", 0, R"({"text":"first"})"), "0/3");
+        ASSERT_EQ(InsertValue("groups[1].items", std::nullopt, R"({"id":5,"label":"five"})"), "0 of 1");
+        ASSERT_EQ(InsertValue("tags", 0, R"({"text":"first"})"), "0 of 3");
         ASSERT_EQ(Write("size", Number(7)), "");
         const String expected = Snapshot();
         EXPECT_TRUE(Save().empty());
@@ -585,12 +494,12 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Start(kOneGroup));
 
         // Head, tail and middle in turn, against a list that grows and shrinks
-        ASSERT_EQ(Insert("groups", 0, R"({"name":"first"})"), "0/2");
-        ASSERT_EQ(Insert("groups", 1, R"({"name":"second"})"), "1/3");
+        ASSERT_EQ(InsertValue("groups", 0, R"({"name":"first"})"), "0 of 2");
+        ASSERT_EQ(InsertValue("groups", 1, R"({"name":"second"})"), "1 of 3");
         EXPECT_TRUE(Save().empty());
         EXPECT_EQ(Snapshot("groups"), R"([{"name":"first","items":[]},{"name":"second","items":[]},{"name":"a","items":[]}])");
 
-        ASSERT_EQ(Remove("groups", 1), "1/2");
+        ASSERT_EQ(Remove("groups", 1), "1 of 2");
         ASSERT_EQ(Put("groups[1]", R"({"name":"a2"})"), "changed");
         EXPECT_TRUE(Save().empty());
         EXPECT_EQ(Snapshot("groups"), R"([{"name":"first","items":[]},{"name":"a2","items":[]}])");
@@ -620,7 +529,7 @@ namespace BECore::Tests {
             ASSERT_NE(Put("tags", list).find("changed"), String::npos) << String(list).c_str();
             // An element in the middle of a group that is edited at the same time as the group list grows
             ASSERT_EQ(Put("groups[0].items", R"([{"id":2},{"id":3}])"), "changed");
-            ASSERT_EQ(Insert("groups", 0, R"({"name":"z"})"), "0/3");
+            ASSERT_EQ(InsertValue("groups", 0, R"({"name":"z"})"), "0 of 3");
             const String expected = Snapshot();
             EXPECT_TRUE(Save().empty()) << String(list).c_str();
 

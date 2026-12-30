@@ -46,13 +46,6 @@ namespace BECore::Tests {
             }
         };
 
-        UILayoutContext Output(float width, float height) {
-            UILayoutContext context;
-            context.outputWidth = width;
-            context.outputHeight = height;
-            return context;
-        }
-
         const UILayoutContext kOutput = Output(800.0f, 600.0f);
 
         /// A canvas at scale 1 with one table in it. A column is added with its header cell and the cell of the row template together

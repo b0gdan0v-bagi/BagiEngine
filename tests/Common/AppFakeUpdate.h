@@ -9,7 +9,6 @@
 
 namespace BECore::Tests {
 
-    inline constexpr StringView kUpdateOrigin = "https://releases.example";
     inline constexpr StringView kUpdateAddress = "https://releases.example/api/v1/apps/editor-mac/latest";
     inline constexpr StringView kUpdatePage = "https://releases.example/editor-mac/";
 

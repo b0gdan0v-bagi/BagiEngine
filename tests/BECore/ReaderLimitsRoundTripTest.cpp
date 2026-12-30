@@ -13,6 +13,7 @@
 #include <BECore/Reflection/DataAccessor.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
+#include <Common/ReflectedRoundTrip.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -20,14 +21,6 @@ namespace BECore::Tests {
     namespace {
 
         CORE_ENUM(WireFormat, uint8_t, Binary, Xml, Json)
-
-        String ErrorsOf(const IDeserializer& reader) {
-            String text;
-            for (const DeserializeError& error : reader.GetErrors()) {
-                AppendFormat(text, "{}: {}\n", error.path, error.errorMessage);
-            }
-            return text;
-        }
 
         template <typename TRead>
         void ReadBack(IDeserializer& reader, bool loaded, TRead&& read) {

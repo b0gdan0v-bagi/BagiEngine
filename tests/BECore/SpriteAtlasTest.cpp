@@ -1,5 +1,6 @@
 #include <BECore/Renderer/MipChain.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <Common/ArtGenTestSupport.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -10,25 +11,9 @@ namespace BECore::Tests {
 
     namespace {
 
-        constexpr uint8_t kOpaque = 255;
         constexpr uint32_t kChessSheetWidth = 700;
         constexpr uint32_t kChessSheetHeight = 381;
         constexpr uint32_t kByteMask = 0xFF;
-
-        /// One colour for the whole image: a crop of it is told by its colour
-        RgbaImage MakeSolid(uint32_t width, uint32_t height, uint8_t red, uint8_t green, uint8_t blue) {
-            RgbaImage image;
-            image.width = width;
-            image.height = height;
-            image.pixels.resize(static_cast<size_t>(width) * height * kBytesPerPixel);
-            for (size_t i = 0; i < static_cast<size_t>(width) * height; ++i) {
-                image.pixels[i * kBytesPerPixel + 0] = red;
-                image.pixels[i * kBytesPerPixel + 1] = green;
-                image.pixels[i * kBytesPerPixel + 2] = blue;
-                image.pixels[i * kBytesPerPixel + 3] = kOpaque;
-            }
-            return image;
-        }
 
         /// Every pixel tells its place, so a crop that took in a neighbour or is off by one shows
         RgbaImage MakeGradient(uint32_t width, uint32_t height) {

@@ -2,15 +2,11 @@
 // config, their weights and transitions, and what the component frees when it goes away.
 
 #include <BECore/Animation/TweenManager.h>
+#include <BECore/AnimationPlayerFixture.h>
 #include <BECore/ClipTestHelpers.h>
 #include <BECore/ClipTestTypes.h>
-#include <BECore/Config/ConfigManager.h>
 #include <BECore/Control/JsonDeserializer.h>
-#include <BECore/Control/JsonStreamSerializer.h>
-#include <BECore/Control/JsonWriter.h>
 #include <BECore/Edit/PlaySession.h>
-#include <BECore/FileSystem/FileSystem.h>
-#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Reflection/MethodCall.h>
@@ -30,16 +26,12 @@
 #include <Common/TestFiles.h>
 #include <cmath>
 #include <gtest/gtest.h>
-#include <limits>
 
 namespace BECore::Tests {
 
     using namespace ClipTest;
 
     namespace {
-
-        // Frame and key times are powers of two, so the sums and the interpolated numbers are exact
-        constexpr float kFrame = 0.25f;
 
         String RampClip(float to, const char* attributes = "") {
             return Format(R"(<Clip {}><tracks><track path="component/ClipProbe/speed" kind="Float"><keys><key time="0" value="0"/><key time="1" value="{}"/></keys></track></tracks></Clip>)",
@@ -54,92 +46,30 @@ namespace BECore::Tests {
             return Format(R"(<node name="{}"><components><component type="ClipProbe"/><component type="AnimationPlayerComponent" playOnStart="false">{}</component></components></node>)", name, body);
         }
 
-        /// What a method wrote, as the text of one JSON object
-        class ResultText {
-        public:
-            ISerializer& Serializer() {
-                return _serializer;
-            }
-
-            String Take() {
-                _serializer.Finish();
-                return _text;
-            }
-
-        private:
-            String _text;
-            JsonWriter _writer{_text};
-            JsonStreamSerializer _serializer{_writer};
-        };
-
     }  // namespace
 
-    class AnimationPlayerLayersTest : public ::testing::Test {
+    class AnimationPlayerLayersTest : public AnimationPlayerFixture {
     protected:
-        static void SetUpTestSuite() {
-            EngineEnvironment::EnsureCoreServices();
-        }
-
-        void SetUp() override {
-            _folder = TestTempDirectory("player_layers");
-            MakeEmptyDirectory(_folder);
-        }
-
-        void TearDown() override {
-            EngineEnvironment::UseSceneManager({});
-            _manager.Reset();
-            CoreManager::GetTweens().Clear();
-            if (_original) {
-                _mine = EngineEnvironment::UseConfigManager(std::move(_original));
-                _mine.reset();
-            }
-            RemoveDirectory(_folder);
-        }
-
-        /// The clip configs of the case, by stem; the game's config manager reads them until the case ends
-        void ProvideClips(const Vector<Pair<String, String>>& clips) {
-            for (const auto& [name, text] : clips) {
-                WriteFile(_folder / Format("{}.xml", name), text);
-            }
-            ASSERT_TRUE(_fileSystem.Mount(MountPoints::config, _folder));
-            _mine = MakeUnique<ConfigManager>(_fileSystem);
-            _mine->Initialize();
-            _original = EngineEnvironment::UseConfigManager(std::move(_mine));
-        }
+        AnimationPlayerLayersTest() : AnimationPlayerFixture("player_layers") {}
 
         /// A node `A` with a probe and a player that does not play on start (`own` is the component's own clip, when given)
         void LoadPlayer(StringView own = {}) {
-            XmlDeserializer reader;
-            ASSERT_TRUE(reader.LoadFromString(Format(R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>{}</nodes></scene></scenes></SceneManager>)", PlayerNode("A", own))));
-            _manager = LoadTestScenes(reader);
-            ASSERT_FALSE(reader.HasErrors());
-            _manager->Initialize();
-            _node = Require(_manager->GetSceneByName("Main"_intern)).GetRootNode().GetChildren().front();
+            ASSERT_NO_FATAL_FAILURE(Load(PlayerNode("A", own)));
+            _node = Main().GetRootNode().GetChildren().front();
         }
 
         AnimationPlayerComponent& Player() {
-            return Require(_node->GetComponent<AnimationPlayerComponent>());
+            return Tests::Player(_node);
         }
 
         ClipProbe& Probe() {
             return Require(_node->GetComponent<ClipProbe>());
         }
 
-        static void Frames(int count) {
-            for (int frame = 0; frame < count; ++frame) {
-                CoreManager::GetTweens().Advance(kFrame);
-            }
-        }
-
         static PoolString Name(StringView name) {
             return PoolString::Intern(name);
         }
 
-        Path _folder;
-        FileSystem _fileSystem;
-        UniquePtr<ConfigManager> _mine;
-        UniquePtr<ConfigManager> _original;
-        IntrusivePtr<SceneManager> _manager;
         IntrusivePtr<SceneNode> _node;
     };
 

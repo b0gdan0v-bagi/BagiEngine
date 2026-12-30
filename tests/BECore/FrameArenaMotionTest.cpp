@@ -48,12 +48,7 @@ namespace BECore::Tests {
             ::testing::Test::RecordProperty(scenario, Format("{}", perFrame).c_str());
         }
 
-        UILayoutContext Output() {
-            UILayoutContext context;
-            context.outputWidth = kOutputWidth;
-            context.outputHeight = kOutputHeight;
-            return context;
-        }
+        const UILayoutContext kOutput = Output(kOutputWidth, kOutputHeight);
 
         IntrusivePtr<UIElement> AddColumn(UIElement& parent, const char* name) {
             auto column = AddBox(parent, name, 0.0f, 0.0f, kChildBaseWidth + kColumnPadding, kChildHeight * kStackChildren);
@@ -103,7 +98,7 @@ namespace BECore::Tests {
         for (size_t i = 0; i < kStackChildren; ++i) {
             children.push_back(AddBox(*inner, "Row", 0.0f, 0.0f, kChildBaseWidth, kChildHeight));
         }
-        const UILayoutContext context = Output();
+        const UILayoutContext context = kOutput;
         ASSERT_TRUE(canvas.Update(context));
 
         const uint64_t allocations = CountMeasuredAllocations([&](int number) {

@@ -6,6 +6,7 @@
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/DockTabsTestSupport.h>
+#include <BECore/DocumentControlFixture.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Input/ImGuiItemIndex.h>
@@ -24,7 +25,6 @@
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
-#include <Common/EngineEnvironment.h>
 #include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -107,10 +107,14 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    class NodeAssetInspectorTest : public ::testing::Test, public ImGuiHarness {
+    class NodeAssetInspectorTest : public DocumentControlFixture, public ImGuiHarness {
     protected:
-        static void SetUpTestSuite() {
-            EngineEnvironment::EnsureCoreServices();
+        ControlService& Service() override {
+            return _service;
+        }
+
+        EditorDocuments& Panels() override {
+            return _panels;
         }
 
         void SetUp() override {
@@ -292,10 +296,6 @@ namespace BECore::Tests {
             Settle();
         }
 
-        ControlReply Call(StringView method, StringView params = {}) {
-            return CallControlText(_service, 1, method, params);
-        }
-
         /// Opens the header of every component of the selected node of the window of @p path
         void OpenHeaders(StringView path, const Vector<StringView>& types) {
             for (const StringView type : types) {
@@ -306,8 +306,7 @@ namespace BECore::Tests {
         /// The raw value of @p property of @p component (of @p node below the root, the root for none) of the document @p id as a client reads it
         String ReadValue(StringView component, StringView property, StringView node = {}, StringView id = kBoxId) {
             const String where = node.empty() ? String() : Format(R"(,"node":"{}")", node);
-            const ControlReply reply = Call("doc_get", Format(R"({{"document":"{}"{},"component":"{}","path":"{}"}})", id, where, component, property));
-            return reply.IsOk() ? RawOf(reply.Result(), "value") : String(reply.ErrorCode());
+            return Value("doc_get", Format(R"({{"document":"{}"{},"component":"{}","path":"{}"}})", id, where, component, property));
         }
 
         /// Presses on @p item, moves @p pixels to the right over a few frames and leaves the button down; Release() lets go
@@ -343,21 +342,9 @@ namespace BECore::Tests {
             Settle(kPauseFrames);
         }
 
-        /// The ids of the rows of `editor_state` that are unsaved
-        Vector<String> DirtyRows() const {
-            Vector<String> ids;
-            for (const EditorDocumentState& row : _panels.Collect()) {
-                if (row.dirty) {
-                    ids.push_back(row.id);
-                }
-            }
-            return ids;
-        }
-
         /// The x of the transform of the document @p id as a client reads it
         String ReadX(StringView id = kBoxId) {
-            const ControlReply reply = Call("doc_get", Format(R"({{"document":"{}","component":"TransformComponent","path":"x"}})", id));
-            return reply.IsOk() ? RawOf(reply.Result(), "value") : String(reply.ErrorCode());
+            return Value("doc_get", Format(R"({{"document":"{}","component":"TransformComponent","path":"x"}})", id));
         }
 
         FunctionRef<void()>* _before = nullptr;

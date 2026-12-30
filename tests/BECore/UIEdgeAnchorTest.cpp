@@ -378,13 +378,6 @@ namespace BECore::Tests {
             return canvas;
         }
 
-        UILayoutContext Output(float width, float height) {
-            UILayoutContext context;
-            context.outputWidth = width;
-            context.outputHeight = height;
-            return context;
-        }
-
         IntrusivePtr<UIElement> AddBottomBar(UICanvasLayout& canvas) {
             auto bar = canvas.root->AddChild("Bar"_intern);
             bar->style.rect.anchor = UIAnchor::Bottom;

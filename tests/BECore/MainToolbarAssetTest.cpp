@@ -10,13 +10,13 @@
 #include <BECore/UndoTargetProbe.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
 #include <Common/AllocCheck.h>
+#include <Common/EditorCommandRecorder.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Events/SubscriptionHolder.h>
 #include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/Find/FindField.h>
@@ -49,31 +49,6 @@ namespace BECore::Tests {
         constexpr float kPixelTolerance = 2.0f;
         /// The element ids of the menus of the shipped menu asset
         constexpr StringView kMenus[] = {"file", "edit", "scene", "assets", "app", "agents", "build", "tools", "view"};
-
-        /// The commands a panel's subscriber would see
-        class CommandRecorder : public SubscriptionHolder {
-        public:
-            CommandRecorder() {
-                Subscribe<EditorCommandEvent, &CommandRecorder::OnCommand>(this);
-            }
-
-            [[nodiscard]] size_t Count(PoolString id) const {
-                size_t count = 0;
-                for (const PoolString seen : ids) {
-                    count += seen == id ? 1 : 0;
-                }
-                return count;
-            }
-
-            Vector<PoolString> ids;
-            String lastArgument;
-
-        private:
-            void OnCommand(const EditorCommandEvent& event) {
-                ids.push_back(event.commandId);
-                lastArgument = event.argument;
-            }
-        };
 
         struct SpeedButton {
             StringView label;
@@ -300,7 +275,7 @@ namespace BECore::Tests {
         IntrusivePtr<AssetPanelWidget> _scenes;
         IntrusivePtr<AssetPanelWidget> _widget;
         IntrusivePtr<AssetPanelWidget> _menu;
-        CommandRecorder _commands;
+        EditorCommandRecorder _commands;
     };
 
     TEST_F(MainToolbarAssetTest, PlayIsShownWhileStoppedAndStopWhileRunningAndBothRunThePlayCommand) {
@@ -369,7 +344,8 @@ namespace BECore::Tests {
         for (const SpeedButton& button : kSpeedButtons) {
             ASSERT_NO_FATAL_FAILURE(ClickSpeed(button.label));
             EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayTimeScale), ++clicks) << String(button.label).c_str();
-            EXPECT_EQ(StringView(_commands.lastArgument), button.argument);
+            ASSERT_FALSE(_commands.recorded.empty());
+            EXPECT_EQ(StringView(_commands.recorded.back().argument), button.argument);
             EXPECT_EQ(FindExact(button.label), nullptr) << "a click closes the dropdown";
         }
     }

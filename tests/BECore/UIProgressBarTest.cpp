@@ -26,14 +26,14 @@ namespace BECore::Tests {
 
     namespace {
 
-        // A Screen canvas in window pixels (output 800 x 600, scale 1):
-        //   Unit      (10, 10, 300 x 24)    bind unit, the defaults 0..1
-        //   Percent   (10, 50, 200 x 20)    bind percent, 0..100
-        //   Signed    (10, 90, 400 x 24)    bind signed, -50..50
-        //   Custom    (10, 130, 200 x 20)   bind custom, explicit colors and an element fill
-        //   Reversed  (10, 170, 200 x 20)   bind reversed, 10..0 (an empty range)
-        //   Blocking  (10, 210, 200 x 20)   bind unit, blocksInput
-        //   Unbound   (10, 250, 200 x 20)   no bind
+        // A Screen canvas in window pixels:
+        //   Unit      bind unit, the defaults 0..1
+        //   Percent   bind percent, 0..100
+        //   Signed    bind signed, -50..50
+        //   Custom    bind custom, explicit colors and an element fill
+        //   Reversed  bind reversed, 10..0 (an empty range)
+        //   Blocking  bind unit, blocksInput
+        //   Unbound   no bind
         constexpr const char* kBarXml = R"(
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>

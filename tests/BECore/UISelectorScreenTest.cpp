@@ -25,10 +25,6 @@ namespace BECore::Tests {
      * **A segment needs an explicit `height` in XML**, also with `flex="1"`: flex shares the main axis (the width) and a segment without a height gets a rect of
      * height 0, so it is not drawn, cannot be hit (`ui_click` answers "hidden") and the validator, which skips an empty rect, does not see it. The same holds for a caption
      * in a row that turns vertical in a variant.
-     *
-     * **The validator is not enough for text.** A label with `overflow="Ellipsis"` (the default) "can shrink", so `TextDoesNotFit` is never reported for it; `Problems()` asks
-     * `CheckContent()` of every control on the text that is shown (a button must also keep kButtonAir between its text and the edge of its fill), once per case of the
-     * matrix and for the narrowest window alone. The font is proportional, so every word is asked, not only the longest string.
      */
 
     namespace {
@@ -134,7 +130,6 @@ namespace BECore::Tests {
     }
 
     TEST_F(UISelectorScreenTest, NoWordOfAnyGroupIsCutOnAnyCaseOfTheMatrix) {
-        // The validator does not see an ellipsis, so every control is asked for the text it shows, and a segment must keep 8 units of air each side
         ASSERT_NO_FATAL_FAILURE(LoadScene());
         const String landscape = ProblemsOnMatrix(*_panel);
         EXPECT_TRUE(landscape.empty()) << landscape.c_str();
@@ -160,28 +155,13 @@ namespace BECore::Tests {
             for (const auto& [name, value] : group.segments) {
                 const UIElement& segment = El(name);
                 ++segments;
+                // Problems() passes a segment that shows nothing
+                EXPECT_TRUE(segment.CheckContent(segment.rect.w - 2.0f * kButtonAir, segment.rect.h, layout.GetResolved().scale).hasContent) << name;
                 EXPECT_GE(segment.rect.h, kScreenControlHeight - 0.01f) << name;
                 EXPECT_GE(std::min(segment.rect.w, segment.rect.h) * layout.GetResolved().scale, minTouch - 0.01f) << name << " is a touch target on the smallest window";
             }
         }
         EXPECT_EQ(segments, 10u) << "two + two + two + four";
-        layout.Invalidate();
-    }
-
-    TEST_F(UISelectorScreenTest, EveryWordIsAskedNotOnlyTheLongestString) {
-        // The same walk as Problems(), written out: each segment of each group, with the width it got on the narrowest window
-        ASSERT_NO_FATAL_FAILURE(LoadScene());
-        UICanvasLayout& layout = _panel->GetLayout();
-        LayOutInTheNarrowestWindow(layout);
-        const float scale = layout.GetResolved().scale;
-        for (const UISelectorGroup& group : SelectorGroups()) {
-            for (const auto& [name, value] : group.segments) {
-                const UIElement& segment = El(name);
-                const UIContentFit fit = segment.CheckContent(segment.rect.w - 2.0f * kButtonAir, segment.rect.h, scale);
-                EXPECT_TRUE(fit.hasContent) << name;
-                EXPECT_TRUE(fit.fits) << name << " '" << ShownText(segment).c_str() << "' in " << segment.rect.w << " units";
-            }
-        }
         layout.Invalidate();
     }
 
