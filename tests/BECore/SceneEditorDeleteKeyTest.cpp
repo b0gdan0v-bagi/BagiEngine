@@ -6,9 +6,8 @@
 #include <Common/ImGuiHarness.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
-#include <Events/SubscriptionHolder.h>
+#include <Common/ToastRecorder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/SceneEditor/SceneEditorWidget.h>
 #include <Widgets/SceneEditor/SceneSelection.h>
 #include <Widgets/Viewport/ViewportEvents.h>
@@ -28,21 +27,6 @@ namespace BECore::Tests {
     <node name="Stone"><components><component type="TransformComponent" x="400"/><component type="RectComponent" width="20" height="20"/><component type="QuadRendererComponent"/></components></node>
   </nodes></scene>
 </scenes></SceneManager>)";
-
-        /// The Info toasts the editor showed
-        class DeleteToasts : public SubscriptionHolder {
-        public:
-            DeleteToasts() {
-                Subscribe<EditorToastEvent, &DeleteToasts::OnToast>(this);
-            }
-
-            int count = 0;
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                count += event.level == ToastLevel::Info ? 1 : 0;
-            }
-        };
 
         class DeleteRequests : public SubscriptionHolder {
         public:
@@ -230,18 +214,18 @@ namespace BECore::Tests {
     }
 
     TEST_F(SceneEditorDeleteKeyTest, TheViewportsRequestDeletesAndTheRootStays) {
-        DeleteToasts toasts;
+        const ToastRecorder toasts;
         FocusEditor();
         ViewportDeleteRequestEvent::Emit();
         Frames(2);
-        EXPECT_EQ(toasts.count, 1) << "nothing is selected";
+        EXPECT_EQ(toasts.Count(ToastLevel::Info), 1u) << "nothing is selected";
 
         SelectSceneNodeRequestEvent::Emit(&ActiveScene(), &ActiveScene().GetRootNode());
         Frames(3);
         ASSERT_TRUE(_editor->GetInspected().hasSelection);
         ViewportDeleteRequestEvent::Emit();
         Frames(2);
-        EXPECT_EQ(toasts.count, 2) << "the root may not be deleted";
+        EXPECT_EQ(toasts.Count(ToastLevel::Info), 2u) << "the root may not be deleted";
         EXPECT_EQ(StepCount(), 0u);
         EXPECT_TRUE(Exists("Board"));
 
@@ -251,7 +235,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(Exists("Board"));
         EXPECT_FALSE(Exists("Stone"));
         EXPECT_EQ(StepCount(), 1u);
-        EXPECT_EQ(toasts.count, 2);
+        EXPECT_EQ(toasts.Count(ToastLevel::Info), 2u);
     }
 
     TEST_F(SceneEditorDeleteKeyTest, TheFocusedHierarchyDeletesTheWholeSelectionAsOneStep) {

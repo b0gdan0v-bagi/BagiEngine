@@ -36,11 +36,11 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/ToastRecorder.h>
 #include <Widgets/AssetBrowser/AssetImport.h>
 #include <Widgets/AssetBrowser/AssetReload.h>
 #include <Widgets/Feedback/ProjectHistoryControl.h>
 #include <Widgets/Feedback/ProjectHistorySession.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -60,22 +60,6 @@ namespace BECore::Tests {
             EXPECT_TRUE(wav.has_value());
             return wav ? String(reinterpret_cast<const char*>(wav->data()), wav->size()) : String();
         }
-
-        class WarningToasts : public SubscriptionHolder {
-        public:
-            WarningToasts() {
-                Subscribe<EditorToastEvent, &WarningToasts::OnToast>(this);
-            }
-
-            Vector<String> texts;
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                if (event.level == ToastLevel::Warning) {
-                    texts.push_back(event.text);
-                }
-            }
-        };
 
         class ProjectHistoryControlTest : public ::testing::Test {
         protected:
@@ -654,7 +638,7 @@ namespace BECore::Tests {
         }
 
         TEST_F(ProjectHistoryControlTest, AnEntryThatCannotBeReadIsToldOnceAndWhileItLasts) {
-            const WarningToasts toasts;
+            const ToastRecorder toasts;
             {
                 // Changed, so that the capture has to read it: a file the newest point already holds is not opened
                 WriteFile(_project / kScript, "return { locked = 1 }");
@@ -671,8 +655,8 @@ namespace BECore::Tests {
                 EXPECT_STREQ(RawOf(list.Result(), "leftOut").c_str(), R"(["assets/scripts/a.luau"])");
                 const ControlReply one = Call("project_history", Format(R"({{"point":{}}})", Newest()));
                 EXPECT_STREQ(RawOf(one.Result(), "leftOut").c_str(), R"(["assets/scripts/a.luau"])");
-                ASSERT_EQ(toasts.texts.size(), 1u);
-                EXPECT_STREQ(toasts.texts.front().c_str(), StringOf(list.Result(), "problem").c_str());
+                ASSERT_EQ(toasts.Count(ToastLevel::Warning), 1u);
+                EXPECT_STREQ(toasts.Texts(ToastLevel::Warning).front().c_str(), StringOf(list.Result(), "problem").c_str());
             }
             AgentWrites("third.txt", "3");
 
@@ -680,11 +664,11 @@ namespace BECore::Tests {
             ASSERT_TRUE(list.IsOk()) << list.ErrorMessage().c_str();
             EXPECT_STREQ(StringOf(list.Result(), "problem").c_str(), "");
             EXPECT_STREQ(RawOf(list.Result(), "leftOut").c_str(), "");
-            EXPECT_EQ(toasts.texts.size(), 1u);
+            EXPECT_EQ(toasts.Count(ToastLevel::Warning), 1u);
         }
 
         TEST_F(ProjectHistoryControlTest, APointThatCannotBeMadeIsTold) {
-            const WarningToasts toasts;
+            const ToastRecorder toasts;
             const Path objects = _project / ".bagi-backup" / "history" / "objects";
             RemoveDirectory(objects);
             WriteFile(objects, "no folder");
@@ -693,7 +677,7 @@ namespace BECore::Tests {
             const ControlReply list = Call("project_history");
             ASSERT_TRUE(list.IsOk()) << list.ErrorMessage().c_str();
             EXPECT_TRUE(StringView(StringOf(list.Result(), "problem")).starts_with("No restore point: ")) << StringOf(list.Result(), "problem").c_str();
-            EXPECT_EQ(toasts.texts.size(), 1u);
+            EXPECT_EQ(toasts.Count(ToastLevel::Warning), 1u);
         }
 
         TEST_F(ProjectHistoryControlTest, ANullCountIsAnAbsentOne) {

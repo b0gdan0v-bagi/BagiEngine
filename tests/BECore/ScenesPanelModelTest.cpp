@@ -26,9 +26,8 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Events/SubscriptionHolder.h>
+#include <Common/ToastRecorder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <Widgets/PanelAssets/PanelBars.h>
 #include <Widgets/RemoteEditor/RemoteSession.h>
@@ -60,21 +59,6 @@ namespace BECore::Tests {
             manager->Initialize();
             return manager;
         }
-
-        /// The warnings the panel showed
-        class WarningRecorder : public SubscriptionHolder {
-        public:
-            WarningRecorder() {
-                Subscribe<EditorToastEvent, &WarningRecorder::OnToast>(this);
-            }
-
-            size_t count = 0;
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                count += event.level == ToastLevel::Warning ? 1 : 0;
-            }
-        };
 
     }  // namespace
 
@@ -469,7 +453,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ScenesPanelModelTest, WhileAPlayRunsNothingIsSwitchedOrMadeAndTheRefusalIsToasted) {
-        const WarningRecorder warnings;
+        const ToastRecorder toasts;
         CoreManager::GetPlaySession().BeginEditing();
         CoreManager::GetPlaySession().Play(true);
         ASSERT_TRUE(CoreManager::GetPlaySession().IsSaveBlocked());
@@ -480,7 +464,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(ActiveName(), "Main");
         EXPECT_EQ(_manager->GetSceneByName("Intro"_intern), nullptr);
-        EXPECT_EQ(warnings.count, 2u);
+        EXPECT_EQ(toasts.Count(ToastLevel::Warning), 2u);
         EXPECT_FALSE(View().error.empty());
     }
 
@@ -603,7 +587,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ScenesPanelModelTest, TheStartSceneOfTheProjectTheOnlySceneAndAnUnknownNameAreNotDeleted) {
-        const WarningRecorder warnings;
+        const ToastRecorder toasts;
         ASSERT_NO_FATAL_FAILURE(StartAt("Menu"));
         EXPECT_FALSE(Require(Row("Menu")).canDelete);
         EXPECT_TRUE(Require(Row("Main")).canDelete);
@@ -621,7 +605,7 @@ namespace BECore::Tests {
         Command(EditorCommandIds::kSceneDelete, "Main");
 
         EXPECT_FALSE(View().deleteOpen);
-        EXPECT_EQ(warnings.count, 3u);
+        EXPECT_EQ(toasts.Count(ToastLevel::Warning), 3u);
         EXPECT_TRUE(IsLoaded("Main"));
     }
 

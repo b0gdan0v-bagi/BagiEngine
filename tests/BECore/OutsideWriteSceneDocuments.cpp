@@ -42,9 +42,9 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] bool Save() override {
-                const size_t before = _toasts.errors.size();
+                const size_t before = _toasts.Count(ToastLevel::Error);
                 Run(EditorCommandIds::kSceneSave);
-                return _toasts.errors.size() == before;
+                return _toasts.Count(ToastLevel::Error) == before;
             }
 
             [[nodiscard]] bool IsUnsaved() override {
@@ -107,7 +107,7 @@ namespace BECore::Tests {
 
         private:
             bool _sameScene;
-            ErrorToastRecorder _toasts;
+            ToastRecorder _toasts;
             Path _file;
         };
 

@@ -14,9 +14,8 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
-#include <Events/SubscriptionHolder.h>
+#include <Common/ToastRecorder.h>
 #include <LuauHost/ScriptComponent.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/Feedback/UIMotion.h>
 #include <Widgets/SceneEditor/ComponentCard.h>
@@ -38,19 +37,6 @@ namespace BECore::Tests {
         constexpr StringView kEnabledField = "enabled";
         constexpr StringView kBodyButton = "Body";
         constexpr StringView kApplyItem = "##card_apply_prefab";
-
-        class ToastRecorder : public SubscriptionHolder {
-        public:
-            ToastRecorder() {
-                Subscribe<EditorToastEvent, &ToastRecorder::OnToast>(this);
-            }
-
-            void OnToast(const EditorToastEvent& event) {
-                levels.push_back(event.level);
-            }
-
-            Vector<ToastLevel> levels;
-        };
 
         class ComponentCardTest : public ::testing::Test, public ImGuiHarness {
         protected:
@@ -187,7 +173,8 @@ namespace BECore::Tests {
         Choose("Copy");
 
         EXPECT_EQ(clipboard->Content(), String(R"(<component type="TransformComponent" x="12" />)"));
-        EXPECT_EQ(toasts.levels, (Vector<ToastLevel>{ToastLevel::Success}));
+        ASSERT_EQ(toasts.recorded.size(), 1u);
+        EXPECT_EQ(toasts.recorded.front().level, ToastLevel::Success);
         EXPECT_FALSE(_changed);
     }
 
@@ -199,7 +186,8 @@ namespace BECore::Tests {
 
         Choose("Copy");
 
-        EXPECT_EQ(toasts.levels, (Vector<ToastLevel>{ToastLevel::Error}));
+        ASSERT_EQ(toasts.recorded.size(), 1u);
+        EXPECT_EQ(toasts.recorded.front().level, ToastLevel::Error);
     }
 
     TEST_F(ComponentCardTest, RemoveIsAnsweredToTheCaller) {

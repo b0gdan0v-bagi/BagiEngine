@@ -14,10 +14,9 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
-#include <Events/SubscriptionHolder.h>
+#include <Common/ToastRecorder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Feedback/ActivityPanelModel.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <gtest/gtest.h>
 
@@ -68,10 +67,10 @@ namespace BECore::Tests {
                 _scene = _manager->GetActiveScene();
                 ASSERT_NE(_scene, nullptr);
                 Subscribe<SelectSceneNodeRequestEvent, &ActivityPanelSelectTest::OnSelectRequest>(this);
-                Subscribe<EditorToastEvent, &ActivityPanelSelectTest::OnToast>(this);
             }
 
             void TearDown() override {
+                EXPECT_EQ(_toasts.Count(ToastLevel::Warning), _toasts.recorded.size()) << "every toast of the panel is a warning";
                 UnsubscribeAll();
                 EngineEnvironment::UseSceneManager({});
                 _manager = {};
@@ -87,11 +86,6 @@ namespace BECore::Tests {
                 EXPECT_TRUE(model.RunCommand(command.ToStringView(), argument));
             }
 
-            void OnToast(const EditorToastEvent& event) {
-                EXPECT_EQ(event.level, ToastLevel::Warning);
-                _toasts.emplace_back(event.text);
-            }
-
             void OnSelectRequest(const SelectSceneNodeRequestEvent& event) {
                 EXPECT_EQ(event.scene, _scene);
                 _requested.push_back(event.node);
@@ -100,7 +94,7 @@ namespace BECore::Tests {
             IntrusivePtr<SceneManager> _manager;
             Scene* _scene = nullptr;
             Vector<const SceneNode*> _requested;
-            Vector<String> _toasts;
+            ToastRecorder _toasts;
         };
 
     }  // namespace
@@ -153,8 +147,8 @@ namespace BECore::Tests {
         Select(id);
 
         EXPECT_TRUE(_requested.empty());
-        ASSERT_EQ(_toasts.size(), 1u);
-        EXPECT_EQ(_toasts.front(), "The node is no longer in the scene");
+        ASSERT_EQ(_toasts.recorded.size(), 1u);
+        EXPECT_EQ(_toasts.recorded.front(), (RecordedToast{ToastLevel::Warning, "The node is no longer in the scene"}));
     }
 
     TEST_F(ActivityPanelModelTest, TheRowsAreTheJournalNewestFirstWithWhoDidWhat) {

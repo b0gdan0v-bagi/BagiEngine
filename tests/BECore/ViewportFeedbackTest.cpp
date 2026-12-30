@@ -6,8 +6,8 @@
 #include <BECore/ViewportWidgetHarness.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/ToastRecorder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/SceneSelection.h>
 #include <Widgets/Viewport/ViewportUIGizmos.h>
@@ -117,21 +117,6 @@ namespace BECore::Tests {
             ViewportUIGizmos _gizmos;
         };
 
-        /// The Info toasts the editor showed
-        class InfoToasts : public SubscriptionHolder {
-        public:
-            InfoToasts() {
-                Subscribe<EditorToastEvent, &InfoToasts::OnToast>(this);
-            }
-
-            int count = 0;
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                count += event.level == ToastLevel::Info ? 1 : 0;
-            }
-        };
-
         constexpr ImVec2 kOtherWindowPos{900.0f, 0.0f};
         constexpr ImVec2 kOtherWindowSize{300.0f, 300.0f};
 
@@ -238,14 +223,14 @@ namespace BECore::Tests {
     }
 
     TEST_F(ViewportKeysTest, FramingNothingSaysSoAndFramingANodeDoesNot) {
-        InfoToasts toasts;
+        const ToastRecorder toasts;
         FrameSelected();
-        EXPECT_EQ(toasts.count, 1);
+        EXPECT_EQ(toasts.Count(ToastLevel::Info), 1u);
 
         SelectBox();
         Frame();
         FrameSelected();
-        EXPECT_EQ(toasts.count, 1);
+        EXPECT_EQ(toasts.Count(ToastLevel::Info), 1u);
         EXPECT_TRUE(_toolbar.moved) << "the camera framed the node";
     }
 

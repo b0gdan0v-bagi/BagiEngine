@@ -13,9 +13,8 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
-#include <Events/SubscriptionHolder.h>
+#include <Common/ToastRecorder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/SceneEditor/SceneDialogEvents.h>
 #include <Widgets/SceneEditor/SceneEditorWidget.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
@@ -39,19 +38,14 @@ namespace BECore::Tests {
         public:
             SelectionRecorder() {
                 Subscribe<SceneNodeSelectedEvent, &SelectionRecorder::OnSelected>(this);
-                Subscribe<EditorToastEvent, &SelectionRecorder::OnToast>(this);
             }
 
             Vector<const SceneNode*> selected;
-            size_t warnings = 0;
+            ToastRecorder toasts;
 
         private:
             void OnSelected(const SceneNodeSelectedEvent& event) {
                 selected.push_back(event.node);
-            }
-
-            void OnToast(const EditorToastEvent& event) {
-                warnings += event.level == ToastLevel::Warning ? 1 : 0;
             }
         };
 
@@ -152,7 +146,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(_editor->IsOpen());
         ASSERT_FALSE(_sent.selected.empty());
         EXPECT_EQ(_sent.selected.back(), SecondCell());
-        EXPECT_EQ(_sent.warnings, 0u);
+        EXPECT_EQ(_sent.toasts.Count(ToastLevel::Warning), 0u);
     }
 
     TEST_F(SceneEditorSelectNodeTest, APathWithNoNodeIsOneWarningAndLeavesTheSelection) {
@@ -162,7 +156,7 @@ namespace BECore::Tests {
         Select("Board/Gem");
 
         EXPECT_EQ(_sent.selected.size(), announced);
-        EXPECT_EQ(_sent.warnings, 1u);
+        EXPECT_EQ(_sent.toasts.Count(ToastLevel::Warning), 1u);
     }
 
     TEST_F(SceneEditorSelectNodeTest, AClickInTheViewportOfANeverDrawnEditorStaysSelected) {

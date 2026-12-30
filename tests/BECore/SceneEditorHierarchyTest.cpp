@@ -15,11 +15,10 @@
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
-#include <Events/SubscriptionHolder.h>
+#include <Common/ToastRecorder.h>
 #include <Physics/Components/BoxColliderComponent.h>
 #include <Physics/Components/RopeComponent.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/SceneDialogEvents.h>
 #include <Widgets/SceneEditor/SceneEditorWidget.h>
@@ -92,23 +91,6 @@ namespace BECore::Tests {
         private:
             void OnRequest(const SceneAddComponentRequestEvent& /*event*/) {
                 ++count;
-            }
-        };
-
-        /// The texts of the Warning toasts
-        class WarningToasts : public SubscriptionHolder {
-        public:
-            WarningToasts() {
-                Subscribe<EditorToastEvent, &WarningToasts::OnToast>(this);
-            }
-
-            Vector<String> texts;
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                if (event.level == ToastLevel::Warning) {
-                    texts.push_back(event.text);
-                }
             }
         };
 
@@ -407,15 +389,15 @@ namespace BECore::Tests {
 
     TEST_F(SceneEditorHierarchyTest, TheSceneRootIsOfferedNoComponent) {
         const AddComponentRequests requests;
-        const WarningToasts toasts;
+        const ToastRecorder toasts;
         SelectRoot();
         EXPECT_TRUE(_editor->GetInspected().structureReadOnly);
 
         EditorCommandEvent::Emit(EditorCommandIds::kSceneEditorAddComponent);
         Frames(1);
         EXPECT_EQ(requests.count, 0);
-        ASSERT_EQ(toasts.texts.size(), 1u);
-        EXPECT_NE(toasts.texts.front().find("not saved"), String::npos);
+        ASSERT_EQ(toasts.Count(ToastLevel::Warning), 1u);
+        EXPECT_NE(toasts.Texts(ToastLevel::Warning).front().find("not saved"), String::npos);
 
         const String root = ActiveScene().GetRootNode().GetName().CStr();
         ClickMenuItem(StringView(root.data(), root.size()), " Add Component");

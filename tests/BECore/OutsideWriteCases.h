@@ -12,7 +12,7 @@
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/ConfigReloadSupport.h>
 // Its editor header is what keeps every file that includes this one out of a build without the editor (tests/CMakeLists.txt)
-#include <Common/ErrorToastRecorder.h>
+#include <Common/ToastRecorder.h>
 #include <cstddef>
 #include <cstdint>
 #include <gtest/gtest.h>

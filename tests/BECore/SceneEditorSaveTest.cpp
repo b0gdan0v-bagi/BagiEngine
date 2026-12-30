@@ -27,13 +27,13 @@
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UINodeFileSave.h>
 #include <Common/EngineEnvironment.h>
-#include <Common/ErrorToastRecorder.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/ToastRecorder.h>
 #include <Events/SceneEvents.h>
 #include <Widgets/SceneEditor/SceneEditorWidget.h>
 #include <Widgets/SceneEditor/UINodeFileSession.h>
@@ -1996,17 +1996,17 @@ namespace BECore::Tests {
         // A folder where the file was: the write cannot replace it
         ASSERT_TRUE(RemoveFile(SavedPath().View()));
         MakeDirectory(SavedPath() / "taken");
-        const ErrorToastRecorder toasts;
+        const ToastRecorder toasts;
 
         EditorCommandEvent::Emit(EditorCommandIds::kSceneSave);
 
-        EXPECT_EQ(toasts.errors, (Vector<String>{"Scene save failed"}));
+        EXPECT_EQ(toasts.Texts(ToastLevel::Error), (Vector<String>{"Scene save failed"}));
         EXPECT_TRUE(editor->GetInspected().dirty);
 
         // The way of the other panels, which ask the editor to save
         EXPECT_FALSE(editor->SaveActiveScene());
 
-        EXPECT_EQ(toasts.errors, (Vector<String>{"Scene save failed", "Scene save failed"}));
+        EXPECT_EQ(toasts.Texts(ToastLevel::Error), (Vector<String>{"Scene save failed", "Scene save failed"}));
         EXPECT_TRUE(editor->GetInspected().dirty);
     }
 

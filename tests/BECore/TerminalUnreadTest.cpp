@@ -6,9 +6,8 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/ToastRecorder.h>
 #include <EASTL/sort.h>
-#include <Events/SubscriptionHolder.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Terminal/TerminalChatsHost.h>
 #include <Widgets/Terminal/TerminalSettings.h>
 #include <gtest/gtest.h>
@@ -39,20 +38,6 @@ namespace BECore::Tests {
             eastl::sort(ids.begin(), ids.end());
             return eastl::adjacent_find(ids.begin(), ids.end()) == ids.end();
         }
-
-        class ToastCounter : public SubscriptionHolder {
-        public:
-            ToastCounter() {
-                Subscribe<EditorToastEvent, &ToastCounter::OnToast>(this);
-            }
-
-            size_t count = 0;
-
-        private:
-            void OnToast(const EditorToastEvent& /*event*/) {
-                ++count;
-            }
-        };
 
     }  // namespace
 
@@ -143,7 +128,7 @@ namespace BECore::Tests {
     TEST_F(TerminalUnreadTest, TheHostTriesARefusedWriteAgainAndTellsOnce) {
         using Clock = UserFileRetry::Clock;
         const Clock::time_point start = Clock::now();
-        const ToastCounter toasts;
+        const ToastRecorder toasts;
         WriteFile(_file, kStored);
         LockedFile lock(_file);
         if (!lock.IsLocked()) {
@@ -154,7 +139,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(host.GetChats().Add(TerminalLauncherKind::Shell));
         host.Update(start);
         host.Update(start + UserFileRetry::kWait);
-        EXPECT_EQ(toasts.count, 1u);
+        EXPECT_EQ(toasts.recorded.size(), 1u);
 
         lock.Unlock();
         EXPECT_EQ(ReadFile(_file), String(kStored));
