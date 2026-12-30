@@ -8,6 +8,8 @@ from pathlib import Path
 
 import bpy
 
+from glb_document import with_document
+
 LEVELS_EXTENSION = "MSFT_lod"
 COVERAGE_EXTRA = "MSFT_screencoverage"
 # An extra of a node, which the importer makes a property of its object
@@ -48,11 +50,7 @@ def _marked(data):
             return None
     except (ValueError, TypeError, AttributeError, KeyError, RecursionError):
         return None
-    chunk = json.dumps(document, separators=(",", ":")).encode()
-    chunk += b" " * (-len(chunk) % 4)
-    rest = data[JSON_AT + length :]
-    header = struct.pack("<4sII", MAGIC, 2, JSON_AT + len(chunk) + len(rest)) + struct.pack("<II", len(chunk), JSON_CHUNK)
-    return header + chunk + rest
+    return with_document(data, document)
 
 
 def _empty_lower_levels(document):

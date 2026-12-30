@@ -5,7 +5,6 @@ The collision parts of a model: an approximate convex decomposition of its drawn
 
 import itertools
 import json
-import struct
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -14,6 +13,7 @@ import numpy
 from mathutils.bvhtree import BVHTree
 
 from collision_names import PART_PREFIX, is_part
+from glb_document import CHUNK, HEADER, with_document
 
 # The most parts a clean may be asked for, and the bounds of the vertex budget of one (Jolt takes at most 256 points)
 MAX_PARTS = 32
@@ -42,8 +42,6 @@ ROUNDING = 1e-12
 # The collection the glTF importer puts its bone shapes into
 HELPER_COLLECTION = "glTF_not_exported"
 
-GLB_HEADER = struct.Struct("<4sII")
-GLB_CHUNK = struct.Struct("<II")
 MODEL_NAME_LIMIT = 32
 
 
@@ -445,15 +443,11 @@ def decompose(vertices, triangles, parts, budget, concavity):
 
 def _without_animations(data):
     """The `.glb` with no animation, so that an import of it shows every node at rest."""
-    size, kind = GLB_CHUNK.unpack_from(data, GLB_HEADER.size)
-    start = GLB_HEADER.size + GLB_CHUNK.size
+    size, _ = CHUNK.unpack_from(data, HEADER.size)
+    start = HEADER.size + CHUNK.size
     document = json.loads(data[start : start + size])
     document.pop("animations", None)
-    text = json.dumps(document, separators=(",", ":")).encode("utf-8")
-    text += b" " * (-len(text) % 4)
-    rest = data[start + size :]
-    header = GLB_HEADER.pack(b"glTF", 2, start + len(text) + len(rest))
-    return header + GLB_CHUNK.pack(len(text), kind) + text + rest
+    return with_document(data, document)
 
 
 def _rest_triangles(exported, folder):
