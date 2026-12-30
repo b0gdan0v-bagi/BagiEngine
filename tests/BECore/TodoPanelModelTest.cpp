@@ -452,6 +452,38 @@ namespace BECore::Tests {
         EXPECT_TRUE(_model->GetOutbox().Items().empty());
     }
 
+    TEST_F(TodoPanelModelTest, ARejectedSignInWithAnEmptyFieldTakesNoCliLoginOfAnotherStore) {
+        Open();
+        _store->SetPostAnswer(401, "");
+        Fill("Waits for its store");
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+        ASSERT_TRUE(View().showSignIn);
+        ASSERT_TRUE(View().loginAddress.empty());
+        _folder.Write("cli/login.json", R"({"url": "https://other.example.org", "token": "a-new-token", "name": "Person"})");
+
+        ASSERT_TRUE(Run(EditorCommandIds::kTodoSignIn));
+        Settle();
+
+        ASSERT_TRUE(View().signInRunning) << View().notice;
+        EXPECT_EQ(_store->GetSeen().back().address, kAddress);
+    }
+
+    TEST_F(TodoPanelModelTest, SignedOutAWaitingEntrySaysItWaitsForASignIn) {
+        TodoNewEntry entry;
+        entry.id = "filed-before";
+        entry.area = "engine";
+        entry.title = "Filed before";
+        TodoOutbox outbox;
+        ASSERT_TRUE(outbox.Add(entry).has_value());
+        ASSERT_TRUE(WriteTodoOutbox(User(), outbox).has_value());
+
+        OpenSignedOut();
+
+        ASSERT_EQ(View().pending.size(), 1U);
+        EXPECT_EQ(View().pending[0].text, "Waiting for a sign-in");
+    }
+
     TEST_F(TodoPanelModelTest, EntriesOfOneStoreAreNotPostedToAnotherUntilSendNow) {
         Open();
         _store->SetOffline(true);
@@ -762,12 +794,11 @@ namespace BECore::Tests {
         EXPECT_TRUE(_model->GetOutbox().Items().empty());
         EXPECT_EQ(Posts(), 0U);
         _model->Update();
-        EXPECT_FALSE(View().formError.empty()) << "the asset shows the sentence by this flag";
+        EXPECT_FALSE(View().formError.empty()) << "the asset shows formError itself, so a frame keeps it";
 
         View().title = "Typed";
         _model->Update();
         EXPECT_TRUE(View().formError.empty()) << "an edit takes the sentence away";
-        EXPECT_TRUE(View().formError.empty());
     }
 
     TEST_F(TodoPanelModelTest, TheDefaultAreaIsChosenOnceAndAChoiceStays) {
@@ -1011,6 +1042,27 @@ namespace BECore::Tests {
         const IntrusivePtr<TodoPanelModel> other = OpenOther();
         _model->RunCommand(PoolString(EditorCommandIds::kTodoDiscard).ToStringView(), "thrown-away");
         File(*other, "Kept");
+        EXPECT_FALSE(Has(FileText(), "thrown-away")) << FileText();
+        EXPECT_TRUE(Has(FileText(), "kept")) << FileText();
+    }
+
+    TEST_F(TodoPanelModelTest, AnEntryDiscardedWhileTheFileCouldNotBeWrittenDoesNotComeBack) {
+        Open();
+        _store->SetOffline(true);
+        File(*_model, "Thrown away");
+        Settle();
+        {
+            const auto held = EditorFileLock::Acquire(User() / kTodoOutboxLockFile, 0);
+            ASSERT_TRUE(held.has_value()) << held.error();
+            ASSERT_TRUE(Run(EditorCommandIds::kTodoDiscard, "thrown-away"));
+            Settle();
+            EXPECT_FALSE(View().notice.empty());
+            EXPECT_TRUE(View().pending.empty());
+            ASSERT_TRUE(Has(FileText(), "thrown-away")) << "the write failed";
+        }
+
+        File(*_model, "Kept");
+
         EXPECT_FALSE(Has(FileText(), "thrown-away")) << FileText();
         EXPECT_TRUE(Has(FileText(), "kept")) << FileText();
     }
