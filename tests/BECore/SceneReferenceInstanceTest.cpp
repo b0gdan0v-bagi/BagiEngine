@@ -8,6 +8,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/PrefabApplyFixture.h>
 #include <BECore/Scene/NodeFileDocumentSource.h>
 #include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
@@ -94,9 +95,7 @@ namespace BECore::Tests {
 
         void TearDown() override {
             // What a test that edits set in the services, also when it failed half way
-            CoreManager::GetPlaySession().Reset();
-            CoreManager::GetSceneEditHistory().Clear();
-            EngineEnvironment::UseSceneManager({});
+            EndEditingServices();
             _manager.Reset();
             RemoveDirectory(_folder);
         }
@@ -222,9 +221,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Load(R"(<node ref="nodes/Pair" name="First"/><node ref="nodes/Pair" name="Second"/>)"));
         EngineEnvironment::UseSceneManager(_manager);
         SceneEditHistory& history = CoreManager::GetSceneEditHistory();
-        history.Clear();
-        CoreManager::GetPlaySession().Reset();
-        CoreManager::GetPlaySession().BeginEditing();
+        BeginEditingServices();
         NodeFileImages images(_fileSystem);
         NodeFileSync sync(images);
         InstanceOverrides overrides(images);
