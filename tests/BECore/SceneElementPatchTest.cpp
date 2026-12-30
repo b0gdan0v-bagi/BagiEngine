@@ -1038,4 +1038,33 @@ namespace BECore::Tests {
         EXPECT_LT(TextsToPatch(128), 3 * TextsToPatch(64));
     }
 
+    TEST(SceneElementPatchTest, AMergeHoldsOnceAChildThatBothWritersAdded) {
+        const char* loaded = R"(<node name="A"/>)";
+        const char* file = R"(<node name="A"/><node name="N" layer="2"/>)";
+
+        EXPECT_EQ(MergedList("children", file, loaded, file), MergedListText("children", file));
+
+        // The one of the file answers for one of the two added here
+        const char* twice = R"(<node name="A"/><node name="N" layer="2"/><node name="N" layer="2"/>)";
+        EXPECT_EQ(MergedList("children", file, loaded, twice), MergedListText("children", twice));
+
+        // One that was read already is not an addition of the other writer
+        EXPECT_EQ(MergedList("children", file, file, twice), MergedListText("children", twice));
+    }
+
+    TEST(SceneElementPatchTest, AMergeAddsNoSecondComponentBesideTheOneTheFileGot) {
+        const char* loaded = R"(<component type="Transform" x="1"/>)";
+
+        // A type a node holds once: the file's element takes what was written here
+        const char* file = R"(<component type="Transform" x="1"/><component type="Quad" blend="Additive"/>)";
+        const char* current = R"(<component type="Transform" x="1"/><component type="Quad" width="4"/>)";
+        EXPECT_EQ(MergedList("components", file, loaded, current), MergedListText("components", R"(<component type="Transform" x="1"/><component type="Quad" blend="Additive" width="4"/>)"));
+
+        // Several of a type: the same one is not added again, and it answers for one addition only
+        const char* scripted = R"(<component type="Transform" x="1"/><component type="ScriptComponent" script="a"/>)";
+        EXPECT_EQ(MergedList("components", scripted, loaded, scripted), MergedListText("components", scripted));
+        const char* twice = R"(<component type="Transform" x="1"/><component type="ScriptComponent" script="a"/><component type="ScriptComponent" script="a"/>)";
+        EXPECT_EQ(MergedList("components", scripted, loaded, twice), MergedListText("components", twice));
+    }
+
 }  // namespace BECore::Tests

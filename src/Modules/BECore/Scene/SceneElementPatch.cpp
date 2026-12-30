@@ -1080,6 +1080,29 @@ namespace BECore {
             return paired == kUnpaired ? pugi::xml_node{} : NthOfType(file, TypeOf(loadsAs[paired]), OrdinalOfType(loadsAs, paired));
         }
 
+        /// Of the @p count elements of a file those that stand for nothing that was read, by @p inFile, the pairs of what was
+        Vector<bool> UnreadInFile(Span<const size_t> inFile, size_t count) {
+            Vector<bool> unread(count, true);
+            for (const size_t j : inFile) {
+                if (j != kUnpaired) {
+                    unread[j] = false;
+                }
+            }
+            return unread;
+        }
+
+        /// True when one of the @p unread elements, of the normal forms @p forms, is @p text: the file has this addition already. That
+        /// element is taken, so it answers for one addition only
+        bool TakeAddition(const NodeList& forms, Vector<bool>& unread, const String& text) {
+            for (size_t j = 0; j < forms.texts.size(); ++j) {
+                if (unread[j] && forms.texts[j] == text) {
+                    unread[j] = false;
+                    return true;
+                }
+            }
+            return false;
+        }
+
         /// PatchComponentList for a file that may differ from @p base: only a component that differs between the normal forms is touched,
         /// and none is removed. @p loadsAs is the `<components>` of what the file loads as
         bool MergeComponentList(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base, pugi::xml_node loadsAs) {
@@ -1090,17 +1113,32 @@ namespace BECore {
 
             const Vector<size_t> inFile = PairForMerge(loaded, forms, kFileComponentMatches);
             const Vector<size_t> pairs = PairForMerge(wanted, loaded, kFormComponentMatches);
+            Vector<bool> unread = UnreadInFile(inFile, forms.nodes.size());
             for (size_t i = 0; i < wanted.nodes.size(); ++i) {
                 if (pairs[i] != kUnpaired && wanted.texts[i] == loaded.texts[pairs[i]]) {
                     continue;
                 }
                 const pugi::xml_node now = wanted.nodes[i];
-                const pugi::xml_node element = pairs[i] == kUnpaired ? pugi::xml_node{} : CounterpartIn(file, forms.nodes, loaded.nodes, pairs[i], inFile[pairs[i]]);
-                if (element) {
-                    XmlFieldDiff::PatchChangedFields(now, loaded.nodes[pairs[i]], element);
-                } else {
-                    target.append_copy(now);
+                const StringView type = TypeOf(now);
+                const bool several = TypeAllowsSeveral(type);
+                pugi::xml_node was = pairs[i] == kUnpaired ? pugi::xml_node{} : loaded.nodes[pairs[i]];
+                pugi::xml_node element = was ? CounterpartIn(file, forms.nodes, loaded.nodes, pairs[i], inFile[pairs[i]]) : pugi::xml_node{};
+                // Another writer added the one component of this type: it takes the fields written here
+                if (!element && !several) {
+                    element = NthOfType(file, type, 0);
                 }
+                if (!element) {
+                    if (!(several && TakeAddition(forms, unread, wanted.texts[i]))) {
+                        target.append_copy(now);
+                    }
+                    continue;
+                }
+                pugi::xml_document blank;
+                if (!was) {
+                    was = blank.append_child(kComponentElementName.data());
+                    was.append_attribute(kComponentTypeAttribute.data()).set_value(now.attribute(kComponentTypeAttribute.data()).value());
+                }
+                XmlFieldDiff::PatchChangedFields(now, was, element);
             }
             return false;
         }
@@ -1113,8 +1151,10 @@ namespace BECore {
             const NodeList wanted = WithTexts(ElementsNamed(current, kNodeElementName));
 
             pugi::xml_document normalForms;
-            const Vector<size_t> inFile = PairForMerge(loaded, WithTexts(NormalForms(file, normalFormOf, normalForms)), kElementMatches);
+            const NodeList forms = WithTexts(NormalForms(file, normalFormOf, normalForms));
+            const Vector<size_t> inFile = PairForMerge(loaded, forms, kElementMatches);
             const Vector<size_t> pairs = PairForMerge(wanted, loaded, kFormMatches);
+            Vector<bool> unread = UnreadInFile(inFile, forms.nodes.size());
             for (size_t i = 0; i < wanted.nodes.size(); ++i) {
                 if (pairs[i] != kUnpaired && wanted.texts[i] == loaded.texts[pairs[i]]) {
                     continue;
@@ -1123,7 +1163,9 @@ namespace BECore {
                 const pugi::xml_node was = pairs[i] == kUnpaired ? pugi::xml_node{} : loaded.nodes[pairs[i]];
                 const pugi::xml_node element = was && inFile[pairs[i]] != kUnpaired ? file[inFile[pairs[i]]] : pugi::xml_node{};
                 if (!element) {
-                    target.append_copy(now);
+                    if (!TakeAddition(forms, unread, wanted.texts[i])) {
+                        target.append_copy(now);
+                    }
                 } else if (SameItemIdentity(now, was, kFileNodeIdentity)) {
                     PatchNodeElement(element, now, was, normalFormOf);
                 } else {
