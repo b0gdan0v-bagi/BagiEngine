@@ -39,7 +39,8 @@ namespace BECore::Tests {
             TestTempFolder folder{"export_streamed"};
             const Path project(folder.PathOf("project"));
             const Path link = project / mount / "streamed";
-            WriteFile(project / mount / "kept.txt", "kept");
+            WriteFile(project / "config" / "kept.txt", "kept");
+            WriteFile(project / "assets" / "kept.txt", "kept");
             CreateSymlink(link, project / "missing");
 
             const auto streamed = ReadExportStreamed(project);
@@ -53,6 +54,7 @@ namespace BECore::Tests {
         TestTempFolder folder{"export_streamed"};
         const Path project(folder.PathOf("project"));
         const Path file = project / "assets" / "streamed";
+        WriteFile(project / "config" / "kept.txt", "kept");
         WriteFile(file, "no folder");
 
         const auto streamed = ReadExportStreamed(project);
