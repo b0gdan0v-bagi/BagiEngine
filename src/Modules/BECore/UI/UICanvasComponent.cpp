@@ -873,7 +873,8 @@ namespace BECore {
             _holds.Remove(event.which);  // a release that never arrived
         }
         if ((event.state & SDL_BUTTON_LMASK) == 0) {
-            // A release that never arrived: until then every other pointer is ignored
+            // A release that never arrived: what the press took would otherwise consume the pointer's motions, and until then every other pointer is ignored
+            _input.ReleaseButton(event.which, SDL_BUTTON_LEFT);
             _scroll.Release(event.which);
             if (event.which == _pressPointer) {
                 LetPressGo();
@@ -929,6 +930,7 @@ namespace BECore {
         _holds.End(which);
         if (IsTouchPointer(which)) {
             // A lifted finger gets its up first, so a press or a scroll it still has lost its release
+            _input.ReleaseButton(which, SDL_BUTTON_LEFT);
             if (which == _pressPointer) {
                 LetPressGo();
             }
