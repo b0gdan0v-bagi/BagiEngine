@@ -651,8 +651,8 @@ namespace BECore::Tests {
                 return ReadFile(ConfigFile()) != before;
             }
 
-            /// Writes only reflected fields no edit of a sequence writes, whole ones (an element's rect lies in `style`, which an edit writes): over a drawn value a
-            /// step holds that value as what was before, and an undo that follows another draw leaves the undone value in the file
+            /// Writes what the edits of a sequence write too, with values none of them gives, so that a drawn value left in a file shows. All positions and rects at
+            /// once, so that edits land on drawn ones between two draws; a scale, or an opacity and a name, of one object
             bool DoDraw(const SequenceStep& step, Scene& scene, const Vector<SceneNode*>& nodes, const Vector<ElementPlace>& elements) {
                 Vector<SceneNode*> drawn = nodes;
                 eastl::erase_if(drawn, [](const SceneNode* one) { return one->GetComponent<TransformComponent>() == nullptr; });
@@ -665,17 +665,31 @@ namespace BECore::Tests {
                 DrawWriteLedger& ledger = CoreManager::GetDrawWriteLedger();
                 bool changed = false;
                 ledger.BeginDraw(scene);
+                for (SceneNode* node : drawn) {
+                    TransformComponent& transform = Require(node->GetComponent<TransformComponent>());
+                    changed = changed || transform.GetPosition2D().x != value || transform.GetPosition2D().y != value;
+                    MoveToX(transform, value);
+                    MoveToY(transform, value);
+                }
+                for (const ElementPlace& place : elements) {
+                    const UILength length = UILength::Px(value);
+                    changed = changed || !(place.element->style.rect.width == length && place.element->style.rect.x == length);
+                    place.element->style.rect.width = length;
+                    place.element->style.rect.x = length;
+                    place.canvas->Invalidate();
+                }
+                // Never a default, so that a drawn value left in a file would show
                 if (at < drawn.size()) {
                     TransformComponent& transform = Require(drawn[at]->GetComponent<TransformComponent>());
-                    changed = transform.GetScale2D().x != value;
+                    changed = changed || transform.GetScale2D().x != value;
                     transform.SetScale2D({value, value});
                 } else {
-                    const ElementPlace& place = elements[at - drawn.size()];
-                    // Never the default, so that a drawn value left in a file would show
+                    UIElement& element = Require(elements[at - drawn.size()].element);
                     const float opacity = static_cast<float>(1 + step.second % 3) / 4.0f;
-                    changed = place.element->opacity != opacity;
-                    place.element->opacity = opacity;
-                    place.canvas->Invalidate();
+                    const PoolString name = step.second % 2 == 0 ? PoolString("Drawn"_intern) : PoolString("Painted"_intern);
+                    changed = changed || element.opacity != opacity || element.name != name;
+                    element.opacity = opacity;
+                    element.name = name;
                 }
                 ledger.EndDraw(scene);
                 return changed;

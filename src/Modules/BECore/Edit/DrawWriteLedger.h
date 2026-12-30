@@ -69,6 +69,9 @@ namespace BECore {
         /// The name @p element of the canvas @p component was authored with, for a reader as of FindAuthoredText()
         [[nodiscard]] PoolString FindAuthoredName(IComponent& component, const UIElement& element);
 
+        /// Whether @p element of the canvas @p component goes by @p name, for whoever finds it by the name a step holds: it carries it, or was authored with it
+        [[nodiscard]] bool IsNamed(IComponent& component, const UIElement& element, PoolString name);
+
         /// Takes into @p notes the records that apply to @p component, ahead of an edit of it. Allocates nothing while @p notes hold them already
         void NoteApplying(IComponent& component, DrawnNotes& notes);
 
@@ -80,6 +83,9 @@ namespace BECore {
          * @param edit What differs in @p component since @p notes were taken, as ComponentEditState::Diff() answers it
          */
         void MakeAuthored(IComponent& component, const DrawnNotes& notes, ComponentEdit& edit);
+
+        /// For an edit of @p component that has taken back what it wrote: a field of @p notes that holds its drawn value again gets its record back
+        void ReviveDrawn(IComponent& component, const DrawnNotes& notes);
 
         /// Moves with the records that apply to the components of @p node and with their authored values; 0 when none applies. For a reader that keeps what it made of them
         [[nodiscard]] uint64_t HashApplying(SceneNode& node);

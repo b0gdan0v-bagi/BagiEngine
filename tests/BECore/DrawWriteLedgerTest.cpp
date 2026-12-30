@@ -72,6 +72,8 @@ namespace BECore::Tests {
         constexpr float kDrawnX = 50.0f;
         constexpr float kPersonX = 70.0f;
         constexpr float kOtherDrawnX = 30.0f;
+        constexpr float kSeatWidth = 10.0f;
+        constexpr float kDraggedWidth = 20.0f;
         constexpr int32_t kSettlingDraws = 3;
 
         PoolString AuthoredSprite() {
@@ -202,6 +204,17 @@ namespace BECore::Tests {
 
             void HideTheSeat() {
                 DrawOnce([this] { EXPECT_TRUE(UICanvasComponent::SetElementVisibleByName(*_scene, "Seat"_intern, false)); });
+            }
+
+            /// A drag of the drawn x and of the partly drawn seat, open with its writes seen by a draw
+            void BeginDragOverDrawnValues() {
+                DrawDriverX(kDrawnX);
+                HideTheSeat();
+                IComponent* const dragged[] = {&DriverTransform(), &Canvas()};
+                CoreManager::GetSceneEditHistory().BeginEdit(*_scene, _capture, dragged);
+                MoveToX(DriverTransform(), kPersonX);
+                Element("Seat"_intern).style.rect.width = UILength::Px(kDraggedWidth);
+                _scene->Draw();
             }
 
             /// The undo of an edit over a drawn value, with a draw of @p secondDraw between the two
@@ -341,6 +354,17 @@ namespace BECore::Tests {
         EXPECT_EQ(CoreManager::GetDrawWriteLedger().FindAuthoredText(Canvas(), &seat, nullptr, style), nullptr);
     }
 
+    TEST_F(DrawWriteLedgerTest, AStepOnAnElementThatADrawRenamedIsStillUndone) {
+        const String authored = Save();
+        EditSeat([](UIElementStyle& style) { style.rect.width = UILength::Px(kDraggedWidth); });
+        UIElement& seat = Element("Seat"_intern);
+        DrawOnce([&seat] { seat.name = "Taken"_intern; });
+
+        ASSERT_EQ(CoreManager::GetSceneEditHistory().Undo(*_scene), EditResult::Applied);
+
+        EXPECT_EQ(Save(), authored);
+    }
+
     TEST_F(DrawWriteLedgerTest, ADrawUnderAnOpenEditPutsNothingOfItIntoTheStep) {
         const String authored = Save();
         SceneEditHistory& history = CoreManager::GetSceneEditHistory();
@@ -353,6 +377,37 @@ namespace BECore::Tests {
         ASSERT_EQ(history.Undo(*_scene), EditResult::Applied);
 
         EXPECT_FLOAT_EQ(DriverTransform().GetPosition2D().x, kDrawnX);
+        EXPECT_EQ(Save(), authored);
+    }
+
+    TEST_F(DrawWriteLedgerTest, AnAbortedDragOverDrawnValuesLeavesTheSaveAsItWas) {
+        const String authored = Save();
+        BeginDragOverDrawnValues();
+
+        MoveToX(DriverTransform(), kDrawnX);
+        Element("Seat"_intern).style.rect.width = UILength::Px(kSeatWidth);
+        CoreManager::GetSceneEditHistory().CancelEdit(*_scene, _capture);
+
+        EXPECT_EQ(Save(), authored);
+    }
+
+    TEST_F(DrawWriteLedgerTest, ADragOverDrawnValuesWithAnUndoUnderItRecordsAuthoredValues) {
+        const String authored = Save();
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        ASSERT_TRUE(history.SetNodeLayer(*_scene, Node("Driver"), 2));
+        BeginDragOverDrawnValues();
+
+        history.SuspendEdit(*_scene, _capture);
+        ASSERT_EQ(history.Undo(*_scene), EditResult::Applied);
+        history.RebaseEdit(*_scene, _capture);
+        ASSERT_TRUE(history.CommitEdit(*_scene, _capture, "Drag"));
+        const String dragged = Save();
+        ASSERT_EQ(history.Undo(*_scene), EditResult::Applied);
+
+        EXPECT_NE(dragged.find(R"(width="20")"), String::npos) << dragged.c_str();
+        EXPECT_EQ(dragged.find(R"(visible="false" width)"), String::npos) << dragged.c_str();
+        EXPECT_FLOAT_EQ(DriverTransform().GetPosition2D().x, kAuthoredX);
+        EXPECT_TRUE(Element("Seat"_intern).style.visible);
         EXPECT_EQ(Save(), authored);
     }
 

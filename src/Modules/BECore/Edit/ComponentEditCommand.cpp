@@ -1,6 +1,8 @@
 #include "ComponentEditCommand.h"
 
+#include <BECore/Edit/DrawWriteLedger.h>
 #include <BECore/Edit/ReflectedEditState.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/IComponent.h>
@@ -86,7 +88,7 @@ namespace BECore {
         for (const EditedElement& edited : _edit.elements) {
             UIElement* const found = canvas != nullptr ? FindElementAt(canvas->GetRoot(), edited.path) : nullptr;
             const PoolString expected = side == EditSide::Before ? edited.nameAfter : edited.nameBefore;
-            elements.push_back(found != nullptr && found->name == expected ? found : nullptr);
+            elements.push_back(found != nullptr && CoreManager::GetDrawWriteLedger().IsNamed(component, *found, expected) ? found : nullptr);
         }
 
         bool applied = true;

@@ -100,7 +100,7 @@ namespace BECore {
             const IntrusivePtr<IComponent> component = node->GetComponent(change.component.type);
             UICanvasComponent* const canvas = component ? component->Cast<UICanvasComponent>() : nullptr;
             UIElement* const element = canvas != nullptr ? FindElementAt(canvas->GetRoot(), *change.path) : nullptr;
-            return element != nullptr && element->name == name ? element : nullptr;
+            return element != nullptr && CoreManager::GetDrawWriteLedger().IsNamed(*component, *element, name) ? element : nullptr;
         }
 
         /**
@@ -768,6 +768,8 @@ namespace BECore {
                 // False only for what is gone, which the difference does not name
                 static_cast<void>(target.suspended->Apply(component, EditSide::Before));
             }
+            // A draw that saw the edit's writes took their records for superseded, and RebaseEdit() would take a drawn value for an authored one
+            CoreManager::GetDrawWriteLedger().ReviveDrawn(component, target.drawn);
         }
     }
 
@@ -822,24 +824,28 @@ namespace BECore {
         for (SceneEditCapture::Target& target : capture._targets) {
             IComponent& component = *target.component;
             const SceneNode* const node = component.TryGetNode();
-            if (!target.begun || node == nullptr || !IsInScene(scene, *node)) {
+            if (node == nullptr || !IsInScene(scene, *node)) {
                 continue;
             }
-            // From what the rebase took to what is there now, and from what the editor began from to the same
-            ComponentEdit edit = target.state.Diff(component);
-            const ComponentEdit sinceBegun = target.begun->Diff(component);
-            for (EditedField& field : edit.fields) {
-                // What the editor put back gives way to the rebase whole; of a field written since then, only what still is as the editor began
-                if (const EditedField* const others = FindSameField(edit, field, sinceBegun); others != nullptr && others->before != field.after) {
-                    field.before = MergeFieldText(others->before, field.after, field.before);
+            // Without a rebase the editor's own write-back is all there is to do to the values
+            if (target.begun) {
+                // From what the rebase took to what is there now, and from what the editor began from to the same
+                ComponentEdit edit = target.state.Diff(component);
+                const ComponentEdit sinceBegun = target.begun->Diff(component);
+                for (EditedField& field : edit.fields) {
+                    // What the editor put back gives way to the rebase whole; of a field written since then, only what still is as the editor began
+                    if (const EditedField* const others = FindSameField(edit, field, sinceBegun); others != nullptr && others->before != field.after) {
+                        field.before = MergeFieldText(others->before, field.after, field.before);
+                    }
                 }
+                DropUnchanged(edit);
+                // The steps of a scene that was left by a switch are dropped, and name nothing
+                if (capture._scene == _scene) {
+                    KeepRecorded(component, capture._stepNumber, edit);
+                }
+                WriteBack(component, eastl::move(edit));
             }
-            DropUnchanged(edit);
-            // The steps of a scene that was left by a switch are dropped, and name nothing
-            if (capture._scene == _scene) {
-                KeepRecorded(component, capture._stepNumber, edit);
-            }
-            WriteBack(component, eastl::move(edit));
+            CoreManager::GetDrawWriteLedger().ReviveDrawn(component, target.drawn);
         }
         capture.Release();
     }
