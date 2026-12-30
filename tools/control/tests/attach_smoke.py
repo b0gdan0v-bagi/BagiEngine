@@ -32,7 +32,7 @@ sys.path.insert(0, str(ENGINE_DIR / "tools" / "qa"))
 
 from bagi_control_client import BagiControlClient, ConnectionClosed, ControlError  # noqa: E402
 import bagi_qa_editor as editor  # noqa: E402
-from bagi_session import AppSession, SessionError  # noqa: E402
+from bagi_session import AppSession, SessionError, editor_directory  # noqa: E402
 from app_process import DEFAULT_SHUTDOWN_TIMEOUT, DEFAULT_STARTUP_TIMEOUT, PORT_TAKEN_MARKER, AppLaunchError, AppProcess, build_app_command, free_port  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  # noqa: E402
 
@@ -251,17 +251,9 @@ def play(exe: Path, app_exe: Path, folders: Overlays) -> None:
 
 @contextlib.contextmanager
 def temporary_folders() -> Iterator[Overlays]:
-    """$BAGI_EDITOR_DIR (preferences, layouts) for the editor started inside, and the folders the two programs' writes of content go into."""
-    previous = os.environ.get("BAGI_EDITOR_DIR")
-    with tempfile.TemporaryDirectory() as user, tempfile.TemporaryDirectory() as editor_overlay, tempfile.TemporaryDirectory() as app_overlay:
-        os.environ["BAGI_EDITOR_DIR"] = user
-        try:
-            yield Overlays(Path(editor_overlay), Path(app_overlay))
-        finally:
-            if previous is None:
-                del os.environ["BAGI_EDITOR_DIR"]
-            else:
-                os.environ["BAGI_EDITOR_DIR"] = previous
+    """A folder of the editor's per-user files for the editor started inside, and the folders the two programs' writes of content go into."""
+    with editor_directory(), tempfile.TemporaryDirectory() as editor_overlay, tempfile.TemporaryDirectory() as app_overlay:
+        yield Overlays(Path(editor_overlay), Path(app_overlay))
 
 
 def main(argv: list[str] | None = None) -> int:

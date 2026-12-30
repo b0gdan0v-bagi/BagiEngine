@@ -2,6 +2,7 @@
 checked by hand and by the benchmark `editor-frame` of the set."""
 
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -12,7 +13,7 @@ PERF_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PERF_DIR))
 
 import editor_frames  # noqa: E402
-from bagi_session import SessionError  # noqa: E402
+from bagi_session import EDITOR_DIR_VARIABLE, SessionError  # noqa: E402
 
 
 def frame(cpu: float, present: float = 0.0, wait: float = 0.0, draw: float = 0.0, allocs: float = 0.0, size: float = 0.0) -> dict:
@@ -161,11 +162,11 @@ def test_a_good_run_prints_one_json_line_and_restores_the_editor_folder(monkeypa
 
     class Recording(EditorSession):
         def launch(self, **keywords):
-            seen["folder"] = editor_frames.os.environ.get(editor_frames.EDITOR_DIR_VARIABLE)
+            seen["folder"] = os.environ.get(EDITOR_DIR_VARIABLE)
             seen.update(keywords)
             return super().launch()
 
-    monkeypatch.delenv(editor_frames.EDITOR_DIR_VARIABLE, raising=False)
+    monkeypatch.delenv(EDITOR_DIR_VARIABLE, raising=False)
     monkeypatch.setattr(editor_frames, "AppSession", lambda: Recording(moves))
     assert editor_frames.run(args_of(exe=str(exe), trace=str(tmp_path / "t.json"))) == 0
     line = capsys.readouterr().out.strip().splitlines()
@@ -173,7 +174,7 @@ def test_a_good_run_prints_one_json_line_and_restores_the_editor_folder(monkeypa
     assert seen["editor"] is True and seen["window"] == "1920x1080"
     assert seen["extra"] == ["--draw-steps", "--stress-scene=sprites", "--stress-count=500", f"--trace={(tmp_path / 't.json').resolve()}"]
     assert seen["folder"] and not Path(seen["folder"]).exists()  # a temporary folder, gone at the end
-    assert editor_frames.EDITOR_DIR_VARIABLE not in editor_frames.os.environ
+    assert EDITOR_DIR_VARIABLE not in os.environ
 
 
 def test_a_game_resets_with_its_own_parameters_and_selects_its_own_node(moves):

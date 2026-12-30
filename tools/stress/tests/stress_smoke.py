@@ -34,7 +34,7 @@ sys.path.insert(0, str(ENGINE_DIR / "tools" / "schema"))
 
 from bagi_control_client import BagiControlClient, ConnectionClosed, ControlError  # noqa: E402
 import bagi_qa_editor as editor  # noqa: E402
-from bagi_session import AppSession, SessionError  # noqa: E402
+from bagi_session import AppSession, SessionError, editor_directory  # noqa: E402
 from app_process import BACKEND_UNAVAILABLE_MARKER, PORT_TAKEN_MARKER, AppLaunchError, AppProcess, build_app_command, free_port, preset_executable  # noqa: E402
 from schema_to_luals import build_stubs  # noqa: E402
 from schema_to_xsd import Binding, check_files, convert_config_dir, find_xmllint  # noqa: E402
@@ -97,7 +97,6 @@ STRESS_SCENE_FILE = ENGINE_DIR / "tools" / "stress" / "config" / "SceneConfig.xm
 EDITOR_SCENE_PATH = "config/SceneConfig.xml"
 INSPECTED_CONFIG = "config/LoggerConfig.xml"
 CONTENT_OVERLAY_FLAG = "--content-overlay="
-EDITOR_DIR_VARIABLE = "BAGI_EDITOR_DIR"  # where the editor keeps its per-user files (widgets-module.md): a temp folder, never the real one
 NO_EDITOR_WARNING = "this build has no editor"  # the one Warning a build without the editor logs for --editor
 APP_PANEL_WINDOW = "App"  # the window of "App Panel" in the App menu: its title is `App###AppPanel`
 ACTION_FILTER = "##appActionFilter"  # the InputText that narrows the action buttons of the App panel
@@ -880,7 +879,7 @@ def scenario_editor_cycle(exe: Path) -> None:
     scene_hash = file_hash(STRESS_SCENE_FILE)
     session = AppSession()
     try:
-        with temporary_editor_directory(), temporary_folder() as overlay:
+        with editor_directory(), temporary_folder() as overlay:
             run_mode = (launch_cycle_editor(session, exe, overlay).get("status") or {}).get("runMode")
             if run_mode == "Play":
                 print("editor cycle: SKIPPED, status.runMode is Play (the build has no editor)", flush=True)
@@ -901,21 +900,6 @@ def scenario_editor_cycle(exe: Path) -> None:
 def temporary_folder() -> Iterator[Path]:
     with tempfile.TemporaryDirectory() as folder:
         yield Path(folder)
-
-
-@contextlib.contextmanager
-def temporary_editor_directory() -> Iterator[None]:
-    """The editor writes preferences and layouts under $BAGI_EDITOR_DIR; the game started inside inherits the variable."""
-    previous = os.environ.get(EDITOR_DIR_VARIABLE)
-    with tempfile.TemporaryDirectory() as folder:
-        os.environ[EDITOR_DIR_VARIABLE] = folder
-        try:
-            yield
-        finally:
-            if previous is None:
-                del os.environ[EDITOR_DIR_VARIABLE]
-            else:
-                os.environ[EDITOR_DIR_VARIABLE] = previous
 
 
 GPU_SPRITES_FLAGS = ["--stress-scene=sprites", f"--stress-count={GPU_SPRITES_COUNT}"]
@@ -1052,7 +1036,7 @@ def main() -> int:
         flags = [*scene_flags, "--hidden-window", f"--backend={backend}"]
         is_editor = scenario is scenario_gpu_editor
         try:
-            with temporary_editor_directory() if is_editor else contextlib.nullcontext():
+            with editor_directory() if is_editor else contextlib.nullcontext():
                 play_with_retry(exe, flags, scenario, args.port, name, (NO_EDITOR_WARNING,) if is_editor else (), headless=False)
             ran += 1
         except BackendUnavailable as error:
@@ -1075,7 +1059,7 @@ def run_headless(exe: Path, port: int) -> bool:
         try:
             with contextlib.ExitStack() as stack:
                 if is_editor:
-                    stack.enter_context(temporary_editor_directory())
+                    stack.enter_context(editor_directory())
                     overlay = stack.enter_context(temporary_folder())
                     flags = [*flags, f"{CONTENT_OVERLAY_FLAG}{overlay}"]
                     scenario = functools.partial(scenario, exe=exe, overlay=overlay)

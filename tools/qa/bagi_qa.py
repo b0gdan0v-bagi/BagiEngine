@@ -24,14 +24,13 @@ import argparse
 import atexit
 import base64
 import contextlib
-import os
 import re
 import shutil
 import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Iterator, Sequence
+from typing import Any, Callable, Sequence
 
 QA_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(QA_DIR.parent / "shots"))
@@ -45,7 +44,7 @@ import png_ops  # noqa: E402
 import scenario  # noqa: E402
 from bagi_control_client import ControlError  # noqa: E402
 from bagi_qa_checks import PERFORM_ACTION_METHOD, QUIT_METHOD, STEP_METHOD, UI_TREE_METHOD, Finding, Invariants  # noqa: E402
-from bagi_session import EDITOR_FLAG, AppSession, SessionError  # noqa: E402
+from bagi_session import EDITOR_FLAG, AppSession, SessionError, editor_directory  # noqa: E402
 from app_process import preset_executable  # noqa: E402
 
 DEFAULT_UI_EVERY = 10  # `ui_tree` is the dearest check: a step runs it every this many steps
@@ -60,7 +59,6 @@ SHOTS_FOLDER = "shots"
 SHOT_LABEL_UNSAFE = re.compile(r"[^A-Za-z0-9_-]+")
 SHOT_NUMBER_DIGITS = 2
 LATE_LOG_NOTE = " (shown only after the app quit: its stdout is block-buffered)"
-EDITOR_DIR_VARIABLE = "BAGI_EDITOR_DIR"  # where the editor keeps its per-user files (preferences, layouts): a folder of the session, never the real one
 EDITOR_DIR_FOLDER = "editor-dir"
 EDITOR_BACKUP_FOLDER = "content-backup"
 EDITOR_OVERLAY_FOLDER = "content-overlay"
@@ -116,21 +114,6 @@ class _CountedApp(AppSession):
     def _report(self, method: str) -> None:
         if method != QUIT_METHOD:
             self._counted()
-
-
-@contextlib.contextmanager
-def _editor_environment(folder: Path) -> Iterator[None]:
-    """`BAGI_EDITOR_DIR` is `folder` while the app starts (it inherits the variable) and what it was before afterwards."""
-    folder.mkdir(parents=True, exist_ok=True)
-    previous = os.environ.get(EDITOR_DIR_VARIABLE)
-    os.environ[EDITOR_DIR_VARIABLE] = str(folder)
-    try:
-        yield
-    finally:
-        if previous is None:
-            os.environ.pop(EDITOR_DIR_VARIABLE, None)
-        else:
-            os.environ[EDITOR_DIR_VARIABLE] = previous
 
 
 def _git_toplevel(folder: Path) -> Path | None:
@@ -242,7 +225,7 @@ class QaSession:
             overlay = Path(content_overlay).expanduser().resolve() if content_overlay is not None else self.out_dir / EDITOR_OVERLAY_FOLDER
             overlay.mkdir(parents=True, exist_ok=True)
         try:
-            with _editor_environment(self.out_dir / EDITOR_DIR_FOLDER) if editor else contextlib.nullcontext():
+            with editor_directory(self.out_dir / EDITOR_DIR_FOLDER) if editor else contextlib.nullcontext():
                 record = None if replay else str(self.scenario_path)
                 description = self._app.launch(exe=exe, preset=preset, app=app, extra=extra, record=record, editor=editor, content_overlay=None if overlay is None else str(overlay))
         except SessionError as error:
