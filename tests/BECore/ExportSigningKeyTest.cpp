@@ -1,6 +1,7 @@
 #include <BECore/ExportSignatureCheck.h>
 #include <BECore/File/File.h>
 #include <BECore/Utils/Base64.h>
+#include <BECore/Utils/ScopeGuard.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -11,8 +12,9 @@
 #include <Widgets/Export/ExportSigningKey.h>
 #include <gtest/gtest.h>
 
-#ifdef PLATFORM_MACOS
+#ifndef PLATFORM_WINDOWS
 #include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 namespace BECore::Tests {
@@ -173,6 +175,39 @@ uWQnSxqeVHNtWxOZg6i1h2Ipc0z2thmBmHl9lQ5JCo5YMfJN4ys5ZqaNycH2RlcF
         ASSERT_FALSE(loaded.has_value());
         EXPECT_NE(loaded.error().find("is not an unencrypted PKCS#8 RSA private key"), String::npos) << loaded.error().c_str();
     }
+
+#ifndef PLATFORM_WINDOWS
+    TEST_F(ExportSigningKeyTest, LinksThatLeadNowhereAreAKey) {
+        MakeDirectory(_keys);
+        const Path disk(_folder.PathOf("unmounted"));
+        CreateSymlink(_keys / kExportKeyName, disk / kExportKeyName);
+        CreateSymlink(_keys / kExportCertificateName, disk / kExportCertificateName);
+
+        const auto has = HasExportSigningKey(_keys);
+        const auto made = MakeExportSigningKey(_keys);
+
+        ASSERT_TRUE(has.has_value()) << has.error().c_str();
+        EXPECT_TRUE(*has);
+        ASSERT_TRUE(made.has_value()) << made.error().c_str();
+        EXPECT_FALSE(*made);
+        EXPECT_TRUE(IsSymbolicLink((_keys / kExportKeyName).View()));
+    }
+
+    TEST_F(ExportSigningKeyTest, AFolderThatCannotBeReadIsNotOneWithNoKey) {
+        if (::geteuid() == 0) {
+            GTEST_SKIP() << "root reads every folder";
+        }
+        MakeDirectory(_keys);
+        WriteKey(kSmallPublicKey);
+        ASSERT_EQ(::chmod(_keys.CStr(), 0), 0);
+        const ScopeGuard restore([this] { (void)::chmod(_keys.CStr(), S_IRWXU); });
+
+        const auto has = HasExportSigningKey(_keys);
+
+        ASSERT_FALSE(has.has_value());
+        EXPECT_NE(has.error().find(Format("cannot look for your signing key in {}: ", _keys.View())), String::npos) << has.error().c_str();
+    }
+#endif
 
     TEST_F(ExportSigningKeyTest, TheCertificateHasToBeThatOfTheKey) {
         MakeDirectory(_keys);
