@@ -131,7 +131,7 @@ namespace BECore {
         /// The allocation sizes per innermost zone, in power-of-two buckets (AllocSiteTable.h), the most allocations first; empty without
         /// ENGINE_PROFILER_ALLOC. Allocates
         [[nodiscard]] static Vector<AllocSizeStats> GetSizeStats();
-        /// Allocations the name table dropped because it was full, since the last ResetZoneStats
+        /// Allocations a full zone, name or pair table could not take, since the last ResetZoneStats
         [[nodiscard]] static uint64_t GetNameOverflow();
 
         /// BE_PROFILE_NO_ALLOC: allocations of the calling thread count as violations until the matching Leave. Returns the violations of this thread so far

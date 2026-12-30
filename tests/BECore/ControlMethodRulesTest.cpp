@@ -44,9 +44,6 @@ namespace BECore::Tests {
         constexpr StringView kContent = "an edit of the project, which no scenario line may make";
         constexpr StringView kEditor = "the editor's own panels and state, which no scenario line may drive";
         constexpr StringView kRefused = "refused while a recording runs, so no line could say it";
-        /// A scenario line may make this call, but the recording does not keep it: the replay differs from the play
-        constexpr StringView kDropped = "DROPPED: changes the app and a scenario may call it, but the recording writes no line";
-
         constexpr StringView kUnsayable = "DROPPED: changes the app and no scenario line may, so the replay differs from the play";
 
         // What a `Read` row changes past an open group
@@ -95,7 +92,7 @@ namespace BECore::Tests {
             Read("describe_type", kReads),
             Read("schema", kReads),
             Read("explain_value", kReads),
-            Read("set_window", kDropped, kEditorState),
+            Read("set_window", {}, kEditorState),
             Read("bindings_state", kReads),
             Read("board_state", kReads),
             Read("asset_stats", kReads),
@@ -127,11 +124,11 @@ namespace BECore::Tests {
             Read("set_time_scale", kTime, kApp),
             Read("list_apps", kReads),
             Read("switch_app", kUnsayable, kApp),
-            Read("reset", kDropped, kApp),
+            Read("reset", {}, kApp),
             Read("get_state", kReads),
             Read("list_actions", kReads),
-            Read("perform_action", kDropped, kApp),
-            Read("set_state", kDropped, kApp),
+            Read("perform_action", {}, kApp),
+            Read("set_state", {}, kApp),
             Read("run_until", kTime, kApp),
             Read("record_start", kEditor, kEditorState),
             Read("record_stop", kEditor, kFiles),

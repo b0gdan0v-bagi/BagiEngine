@@ -19,7 +19,7 @@ All are optional.
 - `start()`: at the first update of a playing scene. Nothing runs when a script is attached, so editing runs no script.
 - `fixedUpdate(dt)`, then `update(dt)`: every frame after that, `dt` in seconds. Not while the component is disabled or its scene inactive. Which of the two the class has is asked once, after `start`.
 - `stop()`: when a started instance leaves (the component is detached, `script` is written). It must not add, remove or move nodes: `spawn`, `clone` and `remove` are refused in it (`not_callable`). Quitting calls no `stop`.
-- `save()` and `restore(state)`: keep state when the file is changed while it runs, and over `state_dump` / `state_load`. The old instance's `save` gives a table, the new one gets it in `restore` after its `start`. Without both, or when `save` gives `nil`, it just starts. A dump takes plain data only, and its `save` may not spawn or remove. To outlive the program use `bagi.store` (recipe "Save a best score and settings").
+- `save()` and `restore(state)`: keep state over a file change, and over `state_dump` / `state_load`. What the old `save` gives, a table, goes to the new `restore` after `start`; with neither, or on `nil`, it just starts. A dump takes plain data; its `save` may not spawn or remove. A load runs `restore` once every node stands and removes what it spawns. To outlive the program use `bagi.store` (recipe "Save a best score and settings").
 
 ## Its own node and others
 <!-- keywords: script node, self, self:find, other node, component field, parent, children, world position -->
@@ -464,7 +464,7 @@ local name = bagi.vars.get("name", "")     -- the default when nobody set it, el
 bagi.vars.set("volume", 7.5)               -- a text, a number or a boolean; nil removes
 ```
 
-A value is a text: `get` gives `"true"` or `"7.5"`, so compare with a text or use `tonumber`. A text field writes its variable itself; a toggle and a slider only show it, so answer their `ActionEvent` with `bagi.vars.set(..., event.value)`. A variable lasts until Play stops.
+A value is a text: `get` gives `"true"` or `"7.5"`, so compare with a text or use `tonumber`. A text field writes its variable itself; a toggle and a slider only show it, so answer their `ActionEvent` with `bagi.vars.set(..., event.value)`. A variable lasts until Play stops. At most 4096 variables: past it a new name is `limit_exceeded` until one is removed with nil.
 
 ## Hide, disable and choose in a script
 <!-- keywords: hide element, disable button, script ui state, UISegmented, choice, key on a button -->
@@ -614,7 +614,7 @@ return Ball
 - `GetLinearVelocity()` is what the body has now, a push included after the next step; the field `linearVelocity` is what was written last.
 - In 3D the same calls take `z` too, and y grows upwards.
 
-## 3D rays, sweeps and overlaps
+## 3D rays, sweeps and overlaps from a script
 <!-- keywords: raycast, shape cast, overlap, line of sight, PhysicsWorld3D, collision query -->
 
 The physics world of a 3D scene says what is solid where, so a script needs no collision maths:
@@ -701,7 +701,7 @@ return GoToShop
 
 Give it to a node of its own: `script_write(path="assets/scripts/go_to_shop.luau", text=...)`, then `scene_add_node(name="GoToShop", components=[{"type": "ScriptComponent", "script": "assets/scripts/go_to_shop.luau"}])`.
 
-- `WalkTo` answers false before the first step of the physics and when there is no path. `GetWalkState()` is `"Idle"`, `"Walking"`, `"Arrived"` or `"Stuck"`; `StopWalk()` ends a walk.
+- `WalkTo` answers false before the first step of the physics and when there is no path. `GetWalkState()` is `"Idle"`, `"Walking"`, `"Arrived"` or `"Stuck"`; `StopWalk()` ends a walk. A point with no path costs a full search at each try, so do not call it again every frame after `false`.
 - `FindPath(from, to)` answers the points of a way at foot height, none when there is no way. It searches at each call: ask when you need it, not every frame.
 - `WalkTo(point, { speed = 2, reach = 1 })`: units a second and how near ends the walk.
 
@@ -890,7 +890,7 @@ return Best
 ```
 
 - `bagi.store.set(name, nil)` removes one value, `bagi.store.clear()` all of them.
-- The values are in the person's folder, one set per project (per program where there is none), never in the project's files. A recorded or replayed session keeps them in memory only.
+- The values are in the person's folder, one set per project (per program where there is none), never in the project's files. A program started with `--record` or `--replay` keeps them in memory only; a recording or a replay started in a running program (over the control API) uses the stored file, so it can start from other values than its record did.
 - A Play you start (`play`, the editor command `play.play`) has values of its own, empty at first and kept between your runs: the person's are never read or changed. A program that your own tools launched keeps to them for its whole run, the Play run mode too.
 - At most 256 values, a name of 64 bytes, a text of 1024 bytes: past a limit the error is `limit_exceeded`. A table is not a value: one name for each.
 - To test a first start: `stop`, run the editor command `play.clearSaves` (App > Clear Saved Data; the tool `editor_command` where there is one), then `play`.
@@ -932,7 +932,7 @@ The block shows the form only. `script_guide` with `type` gives a stub of each m
 - A struct is a table by field name: a field left out keeps its default, an unknown one refuses the call. A list is a table from 1. An enum is its name, a math value as in "Values" (a `Quat` is the table here, never degrees).
 - A node is a node value, a component the object that `self:component` gives. A removed node or a component of another type is `bad_arguments`, and the method does not run.
 - A struct or a list given back is a new table, so read it directly: `hits[1].node`. Where the C++ method fills a list of its caller (the hits of a ray), that list is its result.
-- A node or component that is none, or of another scene, is `nil` in a result, and a list keeps no holes. In a result table an integer beyond 2^53 is rounded and what is nested past 16 levels is left out.
+- A node or component that is none, or of another scene, is `nil` in a result, and a list keeps no holes; a `NodeId` of another scene is a removed node instead. In a result table an integer beyond 2^53 is rounded and what is nested past 16 levels is left out.
 - `rope:SetPin("End", { node = "Hook" }, 0.5)` moves an end (`Start` or `End`) of a `RopeComponent` to the node `Hook` over that many seconds, 0 being at once; the pin takes the fields of `start` and `end`. Pinning a free end, or freeing one with an empty `node`, lays the rope anew.
 - `board:FindItemNode(7)` is the node an `ItemBoardComponent` shows for the item of that key, `nil` for a key it does not show.
 

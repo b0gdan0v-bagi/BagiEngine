@@ -5,7 +5,6 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/ClassMeta.h>
-#include <BECore/Scene/SceneManager.h>
 #include <BECore/Tutorial/TutorialControlAnswers.h>
 #include <BECore/Tutorial/TutorialHub.h>
 #include <BECore/Tutorial/TutorialRunner.h>
@@ -75,8 +74,7 @@ namespace BECore {
 
         /// Where @p target is on the screen of the active scene; empty with no scene to look in
         Optional<Rect> FindShownTarget(const TutorialRunner& runner, const TutorialTarget& target) {
-            const SceneManager* scenes = CoreManager::FindSceneManager();
-            Scene* scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+            Scene* scene = CoreManager::FindActiveScene();
             if (scene == nullptr) {
                 return {};
             }

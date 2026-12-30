@@ -214,6 +214,10 @@ namespace BECore {
         /// empty path. Main thread
         void ReportFileTouch(StringView path, ControlFileChange change = ControlFileChange::Edited);
 
+        /// ReportFileTouch() for a change made after its call: it keeps GetCurrentClient() in an IntrusivePtr and names it here. Nothing for a null
+        /// @p client or an empty path. Main thread
+        void ReportFileTouch(ControlClient* client, StringView path, ControlFileChange change = ControlFileChange::Edited);
+
         /// Says what @p method does and which parameters it reads (for list_methods and the completion of a console). Kept apart from the handler: registering the
         /// method again keeps it, and a description of a name that has no handler is kept but not listed. Main thread
         void DescribeMethod(StringView method, ControlMethodInfo info);

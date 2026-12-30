@@ -242,6 +242,46 @@ namespace BECore::Tests {
         EXPECT_TRUE(view.rows[0].canRun);
     }
 
+    TEST_F(ScenariosPanelTest, ARecordingThatThePlaysEndEndedShowsAsRecorded) {
+        Run(EditorCommandIds::kScenarioRecord, "walk");
+        PlayFrames();
+        host.playing = false;
+        service.EndFrame();
+
+        const ScenariosPanelView& view = Updated();
+        EXPECT_TRUE(view.error.empty()) << view.error.c_str();
+        EXPECT_FALSE(view.recording);
+        EXPECT_EQ(view.status, "Recorded walk");
+    }
+
+    TEST_F(ScenariosPanelTest, AWriteThatFailedAtThePlaysEndShowsItsError) {
+        // A folder where the file goes, so it cannot be written
+        ASSERT_TRUE(CreateDirectories(project.Root() / "scenarios" / "walk.jsonl"));
+        Run(EditorCommandIds::kScenarioRecord, "walk");
+        PlayFrames();
+        host.playing = false;
+        service.EndFrame();
+
+        const ScenariosPanelView& view = Updated();
+        EXPECT_FALSE(view.error.empty());
+        EXPECT_FALSE(view.recording);
+        EXPECT_NE(view.status, "Recorded walk");
+    }
+
+    TEST_F(ScenariosPanelTest, ARecordedScenarioShowsUntilARunStarts) {
+        Put("count", kPassing);
+        Run(EditorCommandIds::kScenarioRecord, "walk");
+        PlayFrames();
+        host.playing = false;
+        service.EndFrame();
+
+        // The panel has not seen the end when the run starts
+        ASSERT_TRUE(scenarios->Run(StringView("count")).has_value());
+        Finish();
+
+        EXPECT_EQ(Updated().status, "1 passed, 0 failed");
+    }
+
     TEST_F(ScenariosPanelTest, ARefusedRecordingSaysWhy) {
         Run(EditorCommandIds::kScenarioRecord, "no spaces");
         EXPECT_FALSE(model->GetView().error.empty());

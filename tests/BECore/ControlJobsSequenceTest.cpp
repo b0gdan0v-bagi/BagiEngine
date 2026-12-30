@@ -201,8 +201,15 @@ namespace BECore::Tests {
                 const bool full = CountFinished() == kMaxFinishedJobs;
                 const Slot& slot = _slots[seen.slot];
                 const bool replaced = running && slot.registration == seen.registration && slot.kinds[slot.current].GetOperation() != seen.operation;
+                const Vector<uint64_t>& heard = slot.kinds[slot.current].cancelledOperations;
+                const size_t heardBefore = heard.size();
                 const Optional<ControlJobState> state = _jobs.Cancel(id);
                 EXPECT_EQ(state.has_value(), job != nullptr);
+                // A run that has no job, one the person started, is seen only here
+                EXPECT_LE(heard.size(), heardBefore + (replaced ? 0 : 1)) << _trace.c_str();
+                if (heard.size() > heardBefore) {
+                    EXPECT_EQ(heard.back(), seen.operation) << "the cancel reached another run: " << _trace.c_str();
+                }
                 if (replaced) {
                     _tally.cancelledAReplacedJob = true;
                 }

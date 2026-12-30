@@ -72,8 +72,8 @@ namespace BECore {
         /// Removes every file this cache holds; for a test
         void Clear();
 
-        /// A name that no other process, thread or call uses (`<process tag>.<n>`), for a file or a folder that lies beside the entries
-        [[nodiscard]] static String UniqueName();
+        /// The free function of `File/TempName.h` under its old name
+        [[deprecated("use BECore::UniqueName")]] [[nodiscard]] static String UniqueName();
 
         /// The folder given at construction, empty for a cache that keeps nothing
         [[nodiscard]] const Path& Folder() const {

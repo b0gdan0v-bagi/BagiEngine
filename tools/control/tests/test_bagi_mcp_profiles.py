@@ -6,6 +6,7 @@ import base64
 import contextvars
 import json
 import threading
+from types import SimpleNamespace
 
 import pytest
 from fake_control_server import FakeControlServer, FakeError
@@ -384,3 +385,13 @@ def test_the_guide_answers_with_no_editor_and_serves_no_topic_of_a_server_that_s
     assert "## Topics" in start and "## Built on this machine" not in start
     assert "scene_put" in content
     assert "content, bindings" in testing
+
+
+def test_the_money_cap_of_an_art_order_reaches_the_method_only_when_given():
+    pytest.importorskip("mcp")
+    sent = []
+    link = SimpleNamespace(session=SimpleNamespace(call=lambda method, params: sent.append(params) or {}))
+    generate = bagi_mcp_profiles.make_art_tools(lambda: link)["artgen_generate"]
+    generate("sprite_gemini", "a ring", maxCost=0.5)
+    generate("sprite", "a ring")
+    assert sent == [{"preset": "sprite_gemini", "subject": "a ring", "maxCost": 0.5}, {"preset": "sprite", "subject": "a ring"}]

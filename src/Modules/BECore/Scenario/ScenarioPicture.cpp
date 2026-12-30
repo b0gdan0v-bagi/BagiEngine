@@ -3,8 +3,8 @@
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/File/File.h>
 #include <BECore/File/Path.h>
+#include <BECore/File/TempName.h>
 #include <BECore/Logger/LogEvent.h>
-#include <BECore/Renderer/Shader/ShaderCache.h>
 #include <EASTL/sort.h>
 #include <cmath>
 
@@ -142,13 +142,15 @@ namespace BECore {
     const String& ScenarioPictureStore::RunFolder(StringView base) {
         if (_folder.empty() && !base.empty()) {
             PruneRunFolders(base);
-            _folder = "{}/{}"_format(base, ShaderCache::UniqueName());
+            _folder = "{}/{}"_format(base, UniqueName());
         }
         return _folder;
     }
 
     bool ScenarioPictureStore::Write(const String& path, Span<const uint8_t> bytes) {
-        if (bytes.size() > _bytesLeft) {
+        const Optional<FileInfo> old = GetFileInfo(path);
+        const uint64_t room = _bytesLeft + (old ? old->size : 0);
+        if (bytes.size() > room) {
             if (!_warned) {
                 _warned = true;
                 LOG_WARNING("[Scenario] The pictures of this run are at their limit of {} bytes: what follows is compared and not written", _byteCap);
@@ -158,7 +160,7 @@ namespace BECore {
         if (!WriteFileAtomically(path, bytes, WriteDurability::Flushed)) {
             return false;
         }
-        _bytesLeft -= bytes.size();
+        _bytesLeft = room - bytes.size();
         return true;
     }
 

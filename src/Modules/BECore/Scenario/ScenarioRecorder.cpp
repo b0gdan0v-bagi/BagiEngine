@@ -12,7 +12,7 @@
 #include <BECore/Scenario/ScenarioExpect.h>
 #include <BECore/Scenario/ScenarioHost.h>
 #include <BECore/Scenario/ScenarioRunner.h>  // ScenarioErrors
-#include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Time/FrameWake.h>
 #include <BECore/Time/PlayPause.h>
@@ -33,9 +33,9 @@ namespace BECore {
         constexpr StringView kClientName = "scenario recorder";
         constexpr StringView kFrameHook = "scenario recorder";
 
-        /// The calls a client's input is written down as: what a scenario may call that acts as a person does
-        constexpr StringView kInputMethods[] = {"click_at",   "drag_at",  "wheel_at", "key_down", "key_up",      "mouse_move", "input_action",
-                                                "input_play", "ui_click", "ui_type",  "ui_back",  "scene_click", "walk_to"};
+        /// The calls of a client that are written down: what a scenario may call that changes the app
+        constexpr StringView kRecordedCalls[] = {"click_at", "drag_at", "wheel_at",    "key_down", "key_up",         "mouse_move", "input_action", "input_play", "ui_click",
+                                                 "ui_type",  "ui_back", "scene_click", "walk_to",  "perform_action", "set_state",  "reset",        "set_window"};
         /// The calls that run frames of their own, which their replay runs again: the recording writes no `step` for them
         constexpr StringView kSteppingMethods[] = {"input_play", "walk_to"};
 
@@ -50,8 +50,8 @@ namespace BECore {
         constexpr size_t kClosingSteps = 8;
         constexpr size_t kMaxCandidates = 16;
 
-        bool IsInputMethod(StringView method) {
-            return eastl::find(eastl::begin(kInputMethods), eastl::end(kInputMethods), method) != eastl::end(kInputMethods);
+        bool IsRecordedCall(StringView method) {
+            return eastl::find(eastl::begin(kRecordedCalls), eastl::end(kRecordedCalls), method) != eastl::end(kRecordedCalls);
         }
 
         /// The `button` of a click, empty for the left one; nothing for a button the methods do not take
@@ -213,11 +213,18 @@ namespace BECore {
         } else {
             LOG_WARNING("[Scenario] The recording '{}' was not written: {}", _name, result.error().message);
         }
+        NoteOutcome(result ? StringView() : StringView(result.error().message));
         Detach();
         if (stopsPlay) {
             Post("stop", "", &ScenarioRecorder::OnStopReply);
         }
         return result;
+    }
+
+    void ScenarioRecorder::NoteOutcome(StringView error) {
+        ++_outcome.serial;
+        _outcome.name = _name;
+        _outcome.error.assign(error.begin(), error.end());
     }
 
     void ScenarioRecorder::Detach() {
@@ -265,6 +272,7 @@ namespace BECore {
         String message;
         response.Find("error").value_or(JsonView{}).Find("message").value_or(JsonView{}).ReadText(message);
         LOG_WARNING("[Scenario] The recording '{}' did not start: {}", _name, message);
+        NoteOutcome(message);
         Detach();
     }
 
@@ -306,6 +314,10 @@ namespace BECore {
     void ScenarioRecorder::FlushGap() {
         auto frames = static_cast<uint64_t>(std::max(0.0, std::round(_pendingSeconds / kDefaultStepSeconds)));
         _pendingSeconds -= static_cast<double>(frames) * kDefaultStepSeconds;
+        if (frames > 0) {
+            // A call under way has this time written now, so its answer must not bring it back
+            _secondsAtCall = 0.0;
+        }
         while (frames > 0 && _steps.size() + 1 < ScenarioLimits::kMaxSteps) {
             const uint64_t taken = std::min<uint64_t>(frames, kMaxStepFrames);
             ScenarioStep& step = _steps.emplace_back();
@@ -336,7 +348,7 @@ namespace BECore {
     }
 
     void ScenarioRecorder::OnCallStarted(const ControlCall& call) {
-        if (IsInputMethod(call.GetMethod())) {
+        if (IsRecordedCall(call.GetMethod())) {
             _secondsAtCall = _pendingSeconds;
         }
     }
@@ -347,7 +359,7 @@ namespace BECore {
             static_cast<void>(Finish(false));
             return;
         }
-        if (!error.empty() || !IsInputMethod(call.GetMethod())) {
+        if (!error.empty() || !IsRecordedCall(call.GetMethod())) {
             return;
         }
         if (eastl::find(eastl::begin(kSteppingMethods), eastl::end(kSteppingMethods), StringView(call.GetMethod())) != eastl::end(kSteppingMethods)) {
@@ -367,8 +379,7 @@ namespace BECore {
 
     void ScenarioRecorder::CollectCandidates(float outputX, float outputY) {
         _candidates.clear();
-        const SceneManager* const scenes = CoreManager::FindSceneManager();
-        Scene* const scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+        Scene* const scene = CoreManager::FindActiveScene();
         if (scene == nullptr) {
             return;
         }
@@ -413,8 +424,7 @@ namespace BECore {
         _pressing.offOutput = event.x <= kOffTheOutput / 2.0f;
         _pressing.output = {event.x, event.y};
         _pressing.at = _pressing.output;
-        const SceneManager* const scenes = CoreManager::FindSceneManager();
-        const Scene* const scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+        const Scene* const scene = CoreManager::FindActiveScene();
         if (scene != nullptr && !_pressing.offOutput) {
             _pressing.inScene = true;
             _pressing.at = {scene->ScreenToSceneX(event.x), scene->ScreenToSceneY(event.y)};
@@ -472,7 +482,7 @@ namespace BECore {
             }
         };
         if (moved && !press.offOutput) {
-            const Scene* const scene = press.inScene && CoreManager::FindSceneManager() != nullptr ? CoreManager::FindSceneManager()->GetActiveScene() : nullptr;
+            const Scene* const scene = press.inScene ? CoreManager::FindActiveScene() : nullptr;
             const Vec2 to = scene != nullptr ? Vec2{scene->ScreenToSceneX(event.x), scene->ScreenToSceneY(event.y)} : Vec2{event.x, event.y};
             AddLine("drag_at", ParamsOf([&](JsonWriter& writer) {
                         writeButton(writer);
@@ -572,6 +582,11 @@ namespace BECore {
     void ScenarioRecorder::OnMouseMovement(float dx, float dy) {
         // A look area of the screen adds its movement while its own drag is dispatched, and that drag is written
         if (!IsPersonInput() || _uiInput->GetDispatchSerial() || (dx == 0.0f && dy == 0.0f)) {
+            return;
+        }
+        // With no axis on the mouse the app reads nothing of it
+        const auto& axes = _keys->GetAxes();
+        if (eastl::none_of(axes.begin(), axes.end(), [this](PoolString axis) { return _keys->IsMouseAxis(axis); })) {
             return;
         }
         const bool grows = IsLastLine(_lookLine) && _pendingSeconds < kLookWindowSeconds;

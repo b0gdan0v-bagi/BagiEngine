@@ -8,7 +8,6 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
-#include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodePath.h>
 #include <EASTL/algorithm.h>
@@ -93,8 +92,7 @@ namespace BECore {
 
         void HandleState(ControlCall& call) {
             BoardStateAnswer answer;
-            const SceneManager* const scenes = CoreManager::FindSceneManager();
-            if (Scene* const scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr) {
+            if (Scene* const scene = CoreManager::FindActiveScene()) {
                 CollectBoards(scene->GetRootNode(), answer);
             }
             call.ReplyObject(answer);

@@ -10,7 +10,6 @@
 #include <BECore/Renderer/Render3D/RenderQuality.h>
 #include <BECore/Scene/Origin/OriginShift.h>
 #include <BECore/Scene/Scene.h>
-#include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/Spatial/Camera3DComponent.h>
 #include <BECore/Scene/Spatial/DecalComponent.h>
@@ -771,8 +770,7 @@ namespace BECore {
             _windClock.Reset();
             return;
         }
-        const auto sways = [](const InstanceSet& set) { return std::any_of(set.groups.begin(), set.groups.end(), [](const InstanceGroup& group) { return group.sway > 0.0f; }); };
-        const bool moves = component->_strength > 0.0f && std::any_of(_scene3D.instanceSets.begin(), _scene3D.instanceSets.end(), sways);
+        const bool moves = component->_strength > 0.0f && std::any_of(_scene3D.instanceSets.begin(), _scene3D.instanceSets.end(), HasSway);
         const double now = CoreManager::GetTime().GetTotalTime();
         // The app's time goes on while the scenes are edited, and an edited scene stands
         const bool editing = CoreManager::GetPlaySession().IsEditing();
@@ -991,8 +989,7 @@ namespace BECore {
 
     Optional<String> FindUndrawn3DNote() {
         const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer();
-        const SceneManager* const scenes = CoreManager::FindSceneManager();
-        const Scene* const scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+        const Scene* const scene = CoreManager::FindActiveScene();
         return renderer && scene != nullptr ? MakeUndrawn3DNote(*renderer, *scene) : Optional<String>();
     }
 

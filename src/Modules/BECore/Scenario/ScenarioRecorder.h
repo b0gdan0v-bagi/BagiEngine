@@ -25,6 +25,19 @@ namespace BECore {
         inline constexpr StringView kNotStarted = "not_started";
     }  // namespace ScenarioRecorderErrors
 
+    /// How the last recording ended, however it did: by Stop(), by the end of its Play or by a Play that did not start
+    struct ScenarioRecordingOutcome {
+        uint64_t serial = 0;  ///< grows with every recording that ended
+        String name;          ///< empty before the first end and after Forget()
+        String error;         ///< why nothing was written; empty for a written file
+
+        /// Takes the outcome away once it is stale; the serial stays
+        void Forget() {
+            name.clear();
+            error.clear();
+        }
+    };
+
     /**
      * @brief Turns a play session into a scenario the runner plays: it starts a Play, writes down what a person and the clients do in it as calls, and ends it.
      *
@@ -65,6 +78,14 @@ namespace BECore {
         /// Of the recording under way, empty when there is none
         [[nodiscard]] const String& GetName() const {
             return _name;
+        }
+
+        [[nodiscard]] const ScenarioRecordingOutcome& GetOutcome() const {
+            return _outcome;
+        }
+
+        void ForgetOutcome() {
+            _outcome.Forget();
         }
 
     private:
@@ -125,6 +146,8 @@ namespace BECore {
         [[nodiscard]] bool IsLastLine(const Optional<size_t>& index) const;
 
         std::expected<void, ControlError> Finish(bool stopsPlay);
+        /// Sets the outcome of the recording under way, so it comes before Detach()
+        void NoteOutcome(StringView error);
         void Detach();
 
         ControlService& _service;
@@ -141,6 +164,7 @@ namespace BECore {
         bool _started = false;        ///< the frame that starts the app is past
         bool _full = false;
         String _name;
+        ScenarioRecordingOutcome _outcome;
         String _scene;
         String _app;
         Vector<ScenarioStep> _steps;

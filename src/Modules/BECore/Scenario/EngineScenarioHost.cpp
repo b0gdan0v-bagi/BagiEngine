@@ -2,9 +2,9 @@
 
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/File/Path.h>
+#include <BECore/File/TempName.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
-#include <BECore/Renderer/Shader/ShaderWorkFolder.h>
 #include <BECore/Save/ScriptStore.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Time/Time.h>
@@ -42,8 +42,7 @@ namespace BECore {
     }
 
     String EngineScenarioHost::GetOpenScene() const {
-        const SceneManager* const scenes = CoreManager::FindSceneManager();
-        const Scene* const scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+        const Scene* const scene = CoreManager::FindActiveScene();
         if (scene == nullptr) {
             return {};
         }

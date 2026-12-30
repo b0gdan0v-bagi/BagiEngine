@@ -2,7 +2,7 @@
 
 #include <BECore/File/File.h>
 #include <BECore/File/Path.h>
-#include <BECore/Renderer/Shader/ShaderCache.h>
+#include <BECore/File/TempName.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 
 namespace BECore {
@@ -69,7 +69,7 @@ namespace BECore {
         const String sourceName(PathFilename(_original.sourcePath));
         files[sourceName] = _original.sourcePath;
 
-        const Path view = Path(StringView(_original.workFolder)) / Format("{}{}", kViewFolderPrefix, ShaderCache::UniqueName());
+        const Path view = Path(StringView(_original.workFolder)) / Format("{}{}", kViewFolderPrefix, UniqueName());
         if (const auto made = CreateDirectories(view.View()); !made) {
             return std::unexpected(Format("cannot make '{}': {}", view.View(), made.error()));
         }

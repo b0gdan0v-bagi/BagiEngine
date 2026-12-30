@@ -224,6 +224,7 @@ namespace BECore::Tests {
             {R"({"method":"step","expect":{"reference":{"png":"a.png"}}})", "expect.reference belongs to"},
             {R"({"method":"screenshot","expect":{"reference":{"png":"../a.png"}}})", "inside the scenario's folder"},
             {R"({"method":"screenshot","expect":{"reference":{"png":"/a.png"}}})", "inside the scenario's folder"},
+            {R"({"method":"screenshot","expect":{"reference":{"png":"other.jsonl"}}})", "has to end in .png"},
             {R"({"method":"screenshot","expect":{"reference":{"png":"a.png","threshold":256}}})", "expect.reference.threshold"},
             {R"({"method":"screenshot","expect":{"reference":{"png":"a.png","maxShare":2}}})", "expect.reference.maxShare"},
             {R"({"method":"screenshot","expect":{"reference":{"png":"a.png","region":[0,0,1]}}})", "expect.reference.region"},

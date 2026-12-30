@@ -1,6 +1,7 @@
 #include "ShaderCache.h"
 
 #include <BECore/File/File.h>
+#include <BECore/File/TempName.h>
 #include <BECore/Renderer/Shader/ShaderBinary.h>
 #include <BECore/Renderer/Shader/ShaderSourceView.h>
 #include <BECore/Renderer/Shader/ShaderToolRun.h>
@@ -9,7 +10,6 @@
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_platform_defines.h>
 #include <SDL3/SDL_stdinc.h>
-#include <SDL3/SDL_timer.h>
 
 namespace BECore {
 
@@ -165,9 +165,7 @@ namespace BECore {
     }
 
     String ShaderCache::UniqueName() {
-        static const String processTag = Format("{:x}{:x}{:x}", SDL_GetPerformanceCounter(), SDL_GetTicksNS(), SDL_rand_bits());
-        static std::atomic<uint32_t> counter{0};
-        return Format("{}.{}", processTag, counter.fetch_add(1));
+        return BECore::UniqueName();
     }
 
     String ShaderCache::PathOf(StringView name, StringView key) const {
@@ -198,7 +196,7 @@ namespace BECore {
 
     void ShaderCache::Store(const String& finalPath, const CompiledShader& shader) {
         const Vector<uint8_t> bytes = WriteShaderBinary(shader);
-        const String partPath = String((_folder / Format("{}{}", UniqueName(), kPartExtension)).View());
+        const String partPath = String((_folder / Format("{}{}", BECore::UniqueName(), kPartExtension)).View());
         const auto written = WriteFileAtomically(partPath, Span<const uint8_t>(bytes.data(), bytes.size()), WriteDurability::Flushed);
         if (!written) {
             if (!_writeFailed.exchange(true)) {

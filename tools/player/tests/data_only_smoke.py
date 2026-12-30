@@ -50,7 +50,7 @@ FOLLOWED = (
     ("scripts", "mouse-look"),
     ("scene3d", "ground-from-nothing-height-map-and-weight-map"),
     ("scene3d", "ground-from-nothing-material-node-walker"),
-    ("scripts", "3d-rays-sweeps-and-overlaps"),
+    ("scripts", "3d-rays-sweeps-and-overlaps-from-a-script"),
     ("commands", "long-rows"),
     ("content", "check-and-save"),
     ("format", "export-an-android-app"),
@@ -367,7 +367,7 @@ def add_ground(server: Server, recipes: dict[str, Recipe], made: Made) -> dict[s
     shape.follow_all(fill)
     scene.follow_all(fill)
 
-    source = PROBE.format(block=recipes["3d-rays-sweeps-and-overlaps"].block("lua"), hero=HERO_NODE, jump=made.touch_action)
+    source = PROBE.format(block=recipes["3d-rays-sweeps-and-overlaps-from-a-script"].block("lua"), hero=HERO_NODE, jump=made.touch_action)
     server.ask("script_write", {"path": PROBE_SCRIPT, "text": source})
     server.ask("scene_add_node", {"name": PROBE_NODE, "components": [{"type": "ScriptComponent", "script": PROBE_SCRIPT}]})
     # No check of the editor reports a texture of a material that is not there
@@ -697,7 +697,7 @@ def play(server: Server, recipes: dict[str, Recipe], made: Made) -> None:
         check(shown == LABEL_SHOWN, f"after {press} the element {made.label!r} shows {shown!r}, not {LABEL_SHOWN!r}")
 
     start()
-    check_ground(server, playing, recipes["3d-rays-sweeps-and-overlaps"])
+    check_ground(server, playing, recipes["3d-rays-sweeps-and-overlaps-from-a-script"])
     playing.run("ui_click", {"name": made.button})
     step_and_read(f"a click of {made.button!r}")
     playing.run("stop")

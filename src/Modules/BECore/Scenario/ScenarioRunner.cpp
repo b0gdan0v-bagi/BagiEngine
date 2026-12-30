@@ -81,7 +81,7 @@ namespace BECore {
         _link->runner = nullptr;
     }
 
-    std::expected<void, ControlError> ScenarioRunner::Start(Vector<ScenarioRunEntry> entries, bool updateReferences) {
+    std::expected<void, ControlError> ScenarioRunner::Start(Vector<ScenarioRunEntry> entries, bool updateReferences, IntrusivePtr<ControlClient> asker) {
         if (!_host.IsEditorRunMode()) {
             return std::unexpected(MakeControlError(EditorControlErrors::kNotEditor, "scenarios are played in the Editor run mode"));
         }
@@ -96,6 +96,7 @@ namespace BECore {
         _index = 0;
         _cancel = false;
         _updateReferences = updateReferences;
+        _asker = std::move(asker);
         _pictures.Reset();
         _phase = _entries.empty() ? ScenarioPhase::Idle : ScenarioPhase::Begin;
         WakeMainLoop();  // a loop that waits for events would not come to BeforeDrain()
@@ -575,6 +576,7 @@ namespace BECore {
         ScenarioReferenceResult result = CheckScenarioReference(_codec, reference, files, {png.data(), png.size()}, _updateReferences);
         if (result.updated) {
             Result().updatedReferences.push_back(files.updatedPath);
+            _service.ReportFileTouch(_asker.Get(), "{}/{}"_format(kScenarioFolder, reference.png), ControlFileChange::PastUndo);
         }
         return std::move(result.check);
     }
@@ -602,6 +604,7 @@ namespace BECore {
 
     void ScenarioRunner::EndRun() {
         _phase = ScenarioPhase::Idle;
+        _asker = nullptr;
         // The service polls jobs at the end of a frame, and the manual clock runs none after the last `stop`
         _service.Jobs().Poll();
     }

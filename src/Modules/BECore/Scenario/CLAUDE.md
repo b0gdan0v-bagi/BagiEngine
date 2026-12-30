@@ -29,11 +29,11 @@ For the members both have, a line must pass or fail alike in both players: a cas
 
 `find` looks at every object of the answer, at any depth: the ones that have every member of `where` with that value. `equal` is judged on the first of them in document order, so an element of a UI tree or a value of a script's state is named by what it is, not by where it sits. `count` is how many there are (0: it is gone, and takes no `equal`); without it at least one has to be there.
 
-`reference` belongs to a `screenshot` or a `viewport_screenshot` line: in the editor the game's picture is the viewport's.
+`reference` belongs to a `screenshot` or a `viewport_screenshot` line: in the editor the game's picture is the viewport's. Its `png` ends in `.png`, so an `update` overwrites no file of another kind.
 
 ## Pictures and frame time
 
-Every picture a line takes is written under the temp folder of the OS, a new folder per run, and the report lists the files; a failed comparison puts its difference map beside the picture. `ScenarioPictureStore` bounds both: the first picture of a run removes all but the newest run folders, and a run past its byte cap still compares but writes nothing more. BECore links no decoder, so the module that registers `screenshot` hands the runner a `ScenarioPictureCodec`. The comparison is that of `tools/shots`, and another size fails rather than being scaled. A run with `update` writes a missing or differing reference (under the write folder of the scenarios, so an overlay is respected) and fails no picture.
+Every picture a line takes is written under the temp folder of the OS, a new folder per run, and the report lists the files; a failed comparison puts its difference map beside the picture. `ScenarioPictureStore` bounds both: the first picture of a run removes all but the newest run folders, and a run past its byte cap (a file counts once, however often it is written) still compares but writes nothing more. BECore links no decoder, so the module that registers `screenshot` hands the runner a `ScenarioPictureCodec`. The comparison is that of `tools/shots`, and another size fails rather than being scaled. A run with `update` writes a missing or differing reference (under the write folder of the scenarios, so an overlay is respected) and fails no picture.
 
 `maxFrameMs` is judged after the lines, over the game frames that ended while a line ran (not the frame that starts the app, nor held frames). The time is the frame's own work (`cpuMs`), not the gap since the previous one, which on the manual clock is the wait for the next request. It is the whole program's frame, the editor included, and a stepped frame of a headless run may skip painting.
 
@@ -54,8 +54,8 @@ A failure does not stop the next scenario. A run is refused while a Play runs, a
 
 A person's input and a client's come through different doors, so neither is written twice:
 
-- **A person's** is seen by `IInputObserver` (`Input/CLAUDE.md`, "Watching the input") outside a control call. A left press that a canvas takes on an element is `ui_click {name, canvas}` when one element alone has the name and the middle of it does what the press did (not a slider, a text field or a control that is held); every other click is `click_at`, a moved press `drag_at`, in scene units. Text is `ui_type`, merged while nothing else happens; a key that edits a field is `ui_type {keys}`; other keys are `key_down` / `key_up`; the movement of the mouse is summed into `mouse_move` over a few frames.
-- **A client's** is the call itself, the input and `ui_*` methods that succeeded, seen whole through `IControlCallObserver` (the journal cuts the params). Its `step` is not copied.
+- **A person's** is seen by `IInputObserver` (`Input/CLAUDE.md`, "Watching the input") outside a control call. A left press that a canvas takes on an element is `ui_click {name, canvas}` when one element alone has the name and the middle of it does what the press did (not a slider, a text field or a control that is held); every other click is `click_at`, a moved press `drag_at`, in scene units. Text is `ui_type`, merged while nothing else happens; a key that edits a field is `ui_type {keys}`; other keys are `key_down` / `key_up`; the movement of the mouse, when the bindings give an axis to it, is summed into `mouse_move` over a few frames.
+- **A client's** is the call itself, the input and `ui_*` methods, `perform_action`, `set_state`, `reset` and `set_window` that succeeded, seen whole through `IControlCallObserver` (the journal cuts the params). Its `step` is not copied.
 
 The time between lines is the game time that passed, written as `step` at 1/60, whatever the frame rate was. A client's `input_play` and `walk_to` run frames of their own, which their replay runs again, so those are left out. A person who walks by the keys is recorded as keys.
 

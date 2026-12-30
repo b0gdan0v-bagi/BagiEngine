@@ -273,6 +273,10 @@ GOLDEN_QUERIES = (
     ("roll a ball", "scripts", "roll-a-ball"),
     ("copy an enemy", "scripts", "many-objects-of-one-kind"),
     ("missing link", "scripts", "a-component-that-knows-no-names"),
+    ("third person hero", "scripts", "third-person-hero-the-walk"),
+    ("camera stops at walls", "scripts", "third-person-hero-the-camera"),
+    ("line of sight", "scripts", "3d-rays-sweeps-and-overlaps-from-a-script"),
+    ("raycast from script", "scripts", "3d-rays-sweeps-and-overlaps-from-a-script"),
 )
 
 

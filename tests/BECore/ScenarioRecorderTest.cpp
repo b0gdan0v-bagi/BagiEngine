@@ -7,6 +7,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/InputActions.h>
 #include <BECore/Input/InputControl.h>
 #include <BECore/Input/InputMap.h>
 #include <BECore/Input/InputMapControl.h>
@@ -313,16 +314,20 @@ namespace BECore::Tests {
         const String longText(300, 'x');
         ASSERT_TRUE(Call("batch", R"({"calls":[{"method":"key_down","params":{"key":"Space"}},{"method":"key_up","params":{"key":"Space"}}]})").IsOk());
         ASSERT_TRUE(Call("input_play", R"({"steps":[{"key":"Space","hold":20}]})").IsOk());
+        ASSERT_TRUE(Call("ui_click", R"({"name":"Field"})").IsOk());
+        // Longer than what the journal keeps of the params of a call
+        ASSERT_TRUE(Call("ui_type", R"({{"text":"{}"}})"_format(longText)).IsOk());
 
         const Vector<String> lines = StopAndRead();
         // The frames of `input_play` are its own, which its replay runs; the step and the frames of the calls are the client's time
-        ASSERT_EQ(lines.size(), 7u);
+        ASSERT_EQ(lines.size(), 11u);
         EXPECT_EQ(StringView(lines[1]), R"(ui_click {"name":"Ok"})");
         EXPECT_TRUE(StringView(lines[2]).starts_with("step ")) << lines[2].c_str();
         EXPECT_EQ(StringView(lines[3]), R"(key_down {"key":"Space"})");
         EXPECT_EQ(StringView(lines[4]), R"(key_up {"key":"Space"})");
         EXPECT_TRUE(StringView(lines[5]).starts_with("step ")) << lines[5].c_str();
         EXPECT_EQ(StringView(lines[6]), R"(input_play {"steps":[{"key":"Space","hold":20}]})");
+        EXPECT_EQ(StringView(lines[9]), StringView(R"(ui_type {{"text":"{}"}})"_format(longText)));
     }
 
     TEST_F(ScenarioRecorderTest, AWalkToIsOneLineWithoutTheFramesItRan) {
@@ -331,6 +336,32 @@ namespace BECore::Tests {
         ASSERT_TRUE(Call("walk_to", R"({"node":"Hero","target":"Shop"})").IsOk());
 
         ExpectLines(StopAndRead(), {R"(step {"frames":1})", R"(walk_to {"node":"Hero","target":"Shop"})"});
+    }
+
+    TEST_F(ScenarioRecorderTest, MouseMovementIsNoLineWhereNoAxisReadsTheMouse) {
+        CoreManager::GetInputMap().SetBindings(InputActions{});
+        Begin();
+        CoreManager::GetInputMap().AddMouseMovement(3.0f, -1.0f);
+        const Vector<String> lines = StopAndRead();
+        CoreManager::GetInputMap().Reload();
+
+        ExpectLines(lines, {R"(step {"frames":1})"});
+    }
+
+    TEST_F(ScenarioRecorderTest, APersonsKeyDuringAWalkToKeepsEachFrameOnce) {
+        service.RegisterHandler("walk_to", [](ControlCall& call) { call.DeferFrames(40, [](ControlCall& done) { done.ReplyEmpty(); }); });
+        Begin();
+        Frames(20);
+        bool answered = false;
+        service.Post(MakeRequestText(++lastId, "walk_to", R"({"node":"Hero","target":"Shop"})"), [&answered](const String&) { answered = true; }, agent);
+        Frames(10);
+        Key(SDL_SCANCODE_SPACE, SDLK_SPACE, true);
+        for (int i = 0; i < kMaxCycles && !answered; ++i) {
+            Cycle();
+        }
+        ASSERT_TRUE(answered);
+
+        ExpectLines(StopAndRead(), {R"(step {"frames":31})", R"(key_down {"key":"Space"})", R"(walk_to {"node":"Hero","target":"Shop"})"});
     }
 
     TEST_F(ScenarioRecorderTest, ARecordingPlaysBackAndPasses) {

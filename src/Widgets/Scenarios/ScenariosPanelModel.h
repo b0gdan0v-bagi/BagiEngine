@@ -69,6 +69,7 @@ namespace BECore {
         struct State {
             uint64_t runSerial = 0;
             uint64_t writeSerial = 0;
+            uint64_t recordingSerial = 0;
             size_t scenario = 0;
             size_t step = 0;
             size_t ended = 0;
