@@ -794,7 +794,7 @@ namespace BECore {
         const String file = path.empty() && _sceneFile ? _sceneFile() : path;
         for (size_t i = 0; i < _touches->Size(); ++i) {
             const ControlFileTouch& touch = _touches->At(i);
-            // A file that was made or deleted has a row of its own to keep
+            // A file that was made, rewritten or deleted has a row of its own to keep
             if (touch.path == file && !touch.settled && !touch.pastUndo) {
                 _touches->Settle(touch.sequence);
                 return;

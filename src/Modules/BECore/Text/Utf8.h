@@ -10,6 +10,9 @@ namespace BECore::Utf8 {
     /// The last code point of Unicode
     constexpr char32_t kMaxCodePoint = 0x10FFFF;
 
+    /// True for a byte that continues a UTF-8 sequence, so no character starts at it
+    [[nodiscard]] bool IsContinuation(uint8_t byte);
+
     /// Decodes the code point that starts at @p pos and moves @p pos past it. A malformed sequence (a stray continuation
     /// byte, a truncated or overlong sequence, a surrogate, a value past U+10FFFF) gives kReplacement and consumes one byte,
     /// so a loop over any bytes always ends. Returns 0 and leaves @p pos alone when @p pos is at or past the end.

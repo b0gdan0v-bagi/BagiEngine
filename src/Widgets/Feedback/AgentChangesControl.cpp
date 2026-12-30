@@ -149,7 +149,7 @@ namespace BECore {
                 return false;
             }
             if (revert) {
-                call.Fail(AgentChangesControlErrors::kRevertBlocked, "A file that was made or deleted can only be kept.");
+                call.Fail(AgentChangesControlErrors::kRevertBlocked, "A file that was made, rewritten or deleted can only be kept.");
             } else {
                 changes.KeepFile(file->id);
                 ReplySettled(call, id, kKeep);
@@ -237,7 +237,7 @@ namespace BECore {
         service.RegisterHandler(kListMethod, [&changes](ControlCall& call) { HandleList(call, changes); });
         service.RegisterHandler(kSettleMethod, [&changes](ControlCall& call) { HandleSettle(call, changes); });
         service.DescribeMethod(kListMethod, {"What agents changed and nobody has kept or reverted yet: a card per run of one author's steps of the scene or of a document, newest first, "
-                                             "and the files an agent made or deleted; with autoKeep the person keeps them without asking, and they say kept",
+                                             "and the files an agent made, rewritten or deleted; with autoKeep the person keeps them without asking, and they say kept",
                                              {},
                                              /*quiet=*/true});
         service.DescribeMethod(kSettleMethod,

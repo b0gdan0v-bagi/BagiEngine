@@ -90,7 +90,7 @@ namespace BECore {
         size_t stepCount = 0;
     };
 
-    /// A content file an agent made or deleted past every undo history: it can only be kept
+    /// A content file an agent made, rewritten or deleted past every undo history: it can only be kept
     struct AgentFileChange {
         uint64_t id = 0;  ///< `ControlFileTouch::sequence`: a file changed again is another row
         String path;
@@ -119,7 +119,7 @@ namespace BECore {
 
     /**
      * @brief What agents changed and the person has not decided on yet, read off the edit histories of the scene and of the documents, and the files an
-     * agent made or deleted. No ImGui.
+     * agent made, rewritten or deleted. No ImGui.
      *
      * With the preference to keep without asking on, Update() keeps every card and file as it appears, except while an edit group is open or a Play
      * runs, and holds what it kept in a list of its own until ClearKept().

@@ -36,10 +36,6 @@ namespace BECore::Utf8 {
         constexpr SequenceForm kThreeBytes{0xF0, 0xE0, 0x800};
         constexpr SequenceForm kFourBytes{0xF8, 0xF0, 0x10000};
 
-        bool IsContinuation(uint8_t byte) {
-            return (byte & kContinuationMask) == kContinuationTag;
-        }
-
         bool IsScalarValue(char32_t codePoint) {
             return codePoint <= kMaxCodePoint && !(codePoint >= kSurrogateFirst && codePoint <= kSurrogateLast);
         }
@@ -50,6 +46,10 @@ namespace BECore::Utf8 {
         }
 
     }  // namespace
+
+    bool IsContinuation(uint8_t byte) {
+        return (byte & kContinuationMask) == kContinuationTag;
+    }
 
     char32_t DecodeNext(StringView text, size_t& pos) {
         if (pos >= text.size()) {
@@ -158,7 +158,7 @@ namespace BECore::Utf8 {
         uint8_t previous = 0;
         for (const char symbol : text) {
             const auto byte = static_cast<uint8_t>(symbol);
-            if (AsciiText::IsControl(symbol) || (previous == kC1Lead && byte <= kC1Last)) {
+            if (AsciiText::IsControl(symbol) || (previous == kC1Lead && IsContinuation(byte) && byte <= kC1Last)) {
                 return true;
             }
             previous = byte;

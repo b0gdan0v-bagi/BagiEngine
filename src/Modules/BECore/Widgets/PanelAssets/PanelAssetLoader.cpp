@@ -5,6 +5,7 @@
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Reflection/TypedRef.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLimits.h>
 #include <BECore/Widgets/PanelAssets/PanelBinding.h>
 #include <BECore/Widgets/PanelAssets/PanelCondition.h>
@@ -17,8 +18,6 @@ namespace BECore {
 
         constexpr uint8_t kFirstPrintable = 0x20;
         constexpr uint8_t kDelete = 0x7F;
-        constexpr uint8_t kUtf8ContinuationMask = 0xC0;
-        constexpr uint8_t kUtf8ContinuationBits = 0x80;
         constexpr char kReplacementChar = '?';
         constexpr StringView kFileWhere = "file";
         constexpr StringView kBaseElementType = "PanelElement";
@@ -27,11 +26,7 @@ namespace BECore {
 
         /// An issue quotes the file and reaches the panel and the log: at most @p maxBytes, no UTF-8 sequence split, no control character
         String Clean(StringView text, size_t maxBytes) {
-            size_t length = std::min(text.size(), maxBytes);
-            while (length > 0 && length < text.size() && (static_cast<uint8_t>(text[length]) & kUtf8ContinuationMask) == kUtf8ContinuationBits) {
-                --length;
-            }
-            String cleaned(text.data(), length);
+            String cleaned(Utf8::CutToBytes(text, maxBytes));
             for (char& c : cleaned) {
                 const auto byte = static_cast<uint8_t>(c);
                 if (byte < kFirstPrintable || byte == kDelete) {
