@@ -94,6 +94,9 @@ namespace BECore::Tests {
         /// What a frame draws, between `ImGui::NewFrame` and `ImGui::Render`
         virtual void OnDraw() {}
 
+        /// Runs after `ImGui::Render`
+        virtual void OnAfterRender() {}
+
         /// One frame; with @p text what the frame wrote goes there
         void Frame(String* text = nullptr) {
             ImGui::GetIO().DeltaTime = _frameSeconds;
@@ -108,6 +111,7 @@ namespace BECore::Tests {
                 ImGui::LogFinish();
             }
             ImGui::Render();
+            OnAfterRender();
         }
 
         /// At least @p frames frames, and more while input events are still queued; fails when the queue does not empty

@@ -66,9 +66,7 @@ namespace BECore::Tests {
 
             void SetUp() override {
                 StartImGui({.displaySize = kDisplaySize, .fonts = ImGuiHarnessFonts::Default, .itemIndex = false, .frameSeconds = kFrameSeconds});
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    Frame();
-                }
+                Settle(kSettleFrames);
             }
 
             void TearDown() override {

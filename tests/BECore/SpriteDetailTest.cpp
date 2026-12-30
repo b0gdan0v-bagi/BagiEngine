@@ -16,7 +16,7 @@ namespace BECore::Tests {
 
     TEST_F(SpriteDetailTest, AChosenPictureShowsItsSpritesAndARectDragIsOneStepThatUndoTakesBack) {
         ASSERT_NO_FATAL_FAILURE(Choose(kBoard));
-        ASSERT_NO_FATAL_FAILURE(ClickItem("##row"));
+        ASSERT_NO_FATAL_FAILURE(ClickFirstRow());
         ASSERT_NE(Find("##name"), nullptr);
 
         ASSERT_NO_FATAL_FAILURE(DragOnThePreview(ImVec2(20.0f, 30.0f), ImVec2(60.0f, 90.0f)));
@@ -38,10 +38,10 @@ namespace BECore::Tests {
 
     TEST_F(SpriteDetailTest, NoTwoControlsUnderAPictureShareAnId) {
         ASSERT_NO_FATAL_FAILURE(Choose(kBoard));
-        ASSERT_NO_FATAL_FAILURE(ClickItem("##row"));
+        ASSERT_NO_FATAL_FAILURE(ClickFirstRow());
         // From the bottom up, so an opened section moves none that is still to be opened
         ASSERT_NO_FATAL_FAILURE(ClickItem("###atlasPreview"));
-        ASSERT_NO_FATAL_FAILURE(ClickItem("###atlas"));
+        ASSERT_NO_FATAL_FAILURE(ClickItem("Atlas###atlas"));
         ASSERT_NO_FATAL_FAILURE(ClickItem("###slice"));
 
         Vector<uint32_t> seen;
@@ -71,7 +71,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(LoadScene());
         ASSERT_NO_FATAL_FAILURE(Choose(kBoard));
         ASSERT_NE(Find(" Marker##sceneUser"), nullptr);
-        ASSERT_NO_FATAL_FAILURE(ClickItem("##row"));
+        ASSERT_NO_FATAL_FAILURE(ClickFirstRow());
         ASSERT_NE(Find("##tex_preview_drag"), nullptr);
 
         // The pointer rests on a row: what a resting pointer opens has to stand before frames are counted
@@ -88,7 +88,7 @@ namespace BECore::Tests {
 
     TEST_F(SpriteDetailTest, ThePictureReplacedByAnotherFileGivesTheUndoTargetBack) {
         ASSERT_NO_FATAL_FAILURE(Choose(kBoard));
-        ASSERT_NO_FATAL_FAILURE(ClickItem("##row"));
+        ASSERT_NO_FATAL_FAILURE(ClickFirstRow());
         ASSERT_TRUE(EditorUndoRegistry::GetInstance().IsTarget(*SpriteLibraryTestModel::instance));
 
         ASSERT_NO_FATAL_FAILURE(Choose(kClick));

@@ -9,14 +9,13 @@
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Generated/StringTablePanelTestModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/PageLeaveGuard.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -26,8 +25,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 4;
         constexpr int kSteadyFrames = 8;
         constexpr StringView kPanelConfigName = "StringTablePanel";
         constexpr StringView kShippedModel = "model=\"StringTablePanelModel\"";
@@ -58,7 +55,7 @@ namespace BECore::Tests {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "StringTablePanel.xml";
         }
 
-        class StringTableAssetTest : public ::testing::Test {
+        class StringTableAssetTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
@@ -83,22 +80,12 @@ namespace BECore::Tests {
                 StringTablePanelTestModel::files = &_files;
                 StringTablePanelTestModel::table = &_table;
 
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                _fonts = LoadImGuiFonts(io, _buffers);
-                SetActiveImGuiFonts(_fonts);
-                ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-                _index.Arm(*ImGui::GetCurrentContext());
+                StartImGui({.displaySize = kDisplaySize});
             }
 
             void TearDown() override {
                 _widget.Reset();
-                _index.Disarm();
-                ImGui::DestroyContext();
-                SetActiveImGuiFonts({});
+                StopImGui();
                 StringTablePanelTestModel::configs = nullptr;
                 StringTablePanelTestModel::files = nullptr;
                 StringTablePanelTestModel::table = nullptr;
@@ -134,59 +121,14 @@ namespace BECore::Tests {
                 return row ? Model().GetDocument().GetText(*row, kRu) : std::nullopt;
             }
 
-            void Frame() {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
+            void OnDraw() override {
                 _widget->Update();
-                ImGui::Render();
-            }
-
-            void Settle() {
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    Frame();
-                }
-            }
-
-            const ImGuiItemRecord* Find(StringView part) {
-                for (const ImGuiItemRecord& item : _index.Items()) {
-                    if (item.visible && StringView(item.label).find(part) != StringView::npos) {
-                        return &item;
-                    }
-                }
-                return nullptr;
-            }
-
-            void Click(StringView part) {
-                const ImGuiItemRecord* const item = Find(part);
-                ASSERT_NE(item, nullptr) << String(part).c_str();
-                ImGuiIO& io = ImGui::GetIO();
-                io.AddMousePosEvent(item->CenterX(), item->CenterY());
-                Frame();
-                io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
-                Frame();
-                io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
-                Settle();
-            }
-
-            void TypeText(const char* text) {
-                ImGui::GetIO().AddInputCharactersUTF8(text);
-                Settle();
-            }
-
-            void PressKey(ImGuiKey key) {
-                ImGui::GetIO().AddKeyEvent(key, true);
-                Frame();
-                ImGui::GetIO().AddKeyEvent(key, false);
-                Settle();
             }
 
             Path _root = TestTempDirectory("string_table_asset_panel");
             FileSystem _files;
             ConfigManager _manager{_files};
             UIStrings _table;
-            ImGuiFontBuffers _buffers;
-            ImGuiFonts _fonts;
-            ImGuiItemIndex _index;
             IntrusivePtr<AssetPanelWidget> _widget;
         };
 
@@ -196,7 +138,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Start());
 
         ASSERT_NO_FATAL_FAILURE(Click(kQuitRu));
-        TypeText("Выход");
+        Type("Выход");
         EXPECT_FALSE(RuText("menu.quit")) << "not before the field is left";
         PressKey(ImGuiKey_Enter);
         EXPECT_EQ(RuText("menu.quit"), StringView{"Выход"});
@@ -211,7 +153,7 @@ namespace BECore::Tests {
     TEST_F(StringTableAssetTest, AFileThatTurnsUnreadableKeepsTheCellThatIsStillEdited) {
         ASSERT_NO_FATAL_FAILURE(Start());
         ASSERT_NO_FATAL_FAILURE(Click(kQuitRu));
-        TypeText("Выход");
+        Type("Выход");
 
         WriteFile(TableFile(), "<Strings/>\n");
         ASSERT_TRUE(_manager.ReloadConfig("UIStrings"_intern));
@@ -226,7 +168,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Start());
 
         ASSERT_NO_FATAL_FAILURE(Click(kQuitRu));
-        TypeText("Выход");
+        Type("Выход");
         ASSERT_NO_FATAL_FAILURE(Click(kStartRu));
 
         EXPECT_EQ(RuText("menu.quit"), StringView{"Выход"});
@@ -249,7 +191,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Start());
 
         ASSERT_NO_FATAL_FAILURE(Click(kQuitRu));
-        TypeText("Выход");
+        Type("Выход");
         ASSERT_NO_FATAL_FAILURE(Click(kSaveButton));
 
         EXPECT_NE(ReadFile(TableFile()).find("text=\"Выход\""), String::npos);
@@ -262,7 +204,7 @@ namespace BECore::Tests {
 
         ASSERT_NO_FATAL_FAILURE(Click(kQuitRu));
         EXPECT_FALSE(HasUnsavedEdits(documents, false)) << "a visit is no edit";
-        TypeText("Выход");
+        Type("Выход");
         ASSERT_FALSE(Model().GetDocument().IsDirty());
         EXPECT_TRUE(HasUnsavedEdits(documents, false));
 
@@ -290,10 +232,10 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click(kStartKey));
         ASSERT_NO_FATAL_FAILURE(Click(kMakePluralButton));
         ASSERT_NO_FATAL_FAILURE(Click("##menu.start:ru:few"));
-        TypeText("Начала");
+        Type("Начала");
         PressKey(ImGuiKey_Enter);
         ASSERT_NO_FATAL_FAILURE(Click("##menu.start:en:few"));
-        TypeText("x");
+        Type("x");
         PressKey(ImGuiKey_Enter);
 
         const Optional<size_t> row = Model().GetDocument().FindRow("menu.start");
@@ -315,7 +257,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Start());
         ASSERT_NO_FATAL_FAILURE(Click(kStartKey));
         ASSERT_NO_FATAL_FAILURE(Click(kQuitRu));
-        TypeText("a");
+        Type("a");
         _index.Disarm();
         for (int i = 0; i < kSteadyFrames; ++i) {
             Frame();

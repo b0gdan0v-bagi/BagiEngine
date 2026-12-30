@@ -7,6 +7,7 @@
 #include <BECore/TestAppDocument.h>
 #include <BECore/WorkspaceEntries.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
@@ -21,8 +22,6 @@
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/EditorLayout/PanelShell/PanelDock.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -32,8 +31,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 720.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 4;
         constexpr const char* kPanelName = "Number###NumberPanel";
         constexpr const char* kOtherName = "Other";
         constexpr const char* kSecondName = "Second###SecondPanel";
@@ -90,7 +87,7 @@ namespace BECore::Tests {
             const PanelDock& _dock;
         };
 
-        class AppDocumentPanelsTest : public ::testing::Test {
+        class AppDocumentPanelsTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
@@ -105,16 +102,7 @@ namespace BECore::Tests {
                 ASSERT_TRUE(_fileSystem.Mount(MountPoints::config, _dir));
                 _configs.Initialize();
 
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                _fonts = LoadImGuiFonts(io, _buffers);
-                SetActiveImGuiFonts(_fonts);
-                ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-                _index.Arm(*ImGui::GetCurrentContext());
+                StartImGui({.displaySize = kDisplaySize, .configFlags = ImGuiConfigFlags_DockingEnable});
 
                 IntrusivePtr<TestAppDocument> document = New<TestAppDocument>("number"_intern);
                 _document = document.Get();
@@ -139,9 +127,7 @@ namespace BECore::Tests {
                 _widget.Reset();
                 _commands.reset();
                 AppDocuments::DestroyInstance();
-                _index.Disarm();
-                ImGui::DestroyContext();
-                SetActiveImGuiFonts({});
+                StopImGui();
                 RemoveDirectory(_dir);
             }
 
@@ -224,12 +210,13 @@ namespace BECore::Tests {
             }
 
             /// The order of the editor's frame: the dock of the layout widget, then this one
-            void Frame() {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
+            void OnBeforeNewFrame() override {
                 if (_dock) {
                     _dock->ApplyPending();
                 }
-                ImGui::NewFrame();
+            }
+
+            void OnDraw() override {
                 if (_dock) {
                     ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
                     ImGui::SetNextWindowSize(kDisplaySize);
@@ -242,31 +229,6 @@ namespace BECore::Tests {
                 ImGui::Begin(kOtherName);
                 ImGui::End();
                 _widget->Update();
-                ImGui::Render();
-            }
-
-            void Settle() {
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    Frame();
-                }
-            }
-
-            void Click(StringView text) {
-                const ImGuiItemRecord* found = nullptr;
-                for (const ImGuiItemRecord& item : _index.Items()) {
-                    if (item.visible && StringView(item.label.data(), item.label.size()).find(text) != StringView::npos) {
-                        found = &item;
-                    }
-                }
-                ASSERT_NE(found, nullptr) << String(text).c_str();
-                ImGuiIO& io = ImGui::GetIO();
-                io.AddMousePosEvent(found->CenterX(), found->CenterY());
-                Frame();
-                io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
-                Frame();
-                io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
-                Frame();
-                Settle();
             }
 
             static bool IsShown() {
@@ -281,9 +243,6 @@ namespace BECore::Tests {
             Path _dir;
             FileSystem _fileSystem;
             ConfigManager _configs{_fileSystem};
-            ImGuiFontBuffers _buffers;
-            ImGuiFonts _fonts;
-            ImGuiItemIndex _index;
             TestAppDocument* _document = nullptr;
             UniquePtr<DocumentCommands> _commands;
             IntrusivePtr<AppDocumentPanelsWidget> _widget;

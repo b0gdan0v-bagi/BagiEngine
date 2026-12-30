@@ -9,6 +9,7 @@
 #include <BECore/RefCounted/New.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/ImGuiLocate.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -167,7 +168,7 @@ namespace BECore::Tests {
     }  // namespace
 
     /// The widget in an ImGui context of its own with no backend, reading a config folder of its own through a `ConfigManager` of its own
-    class PanelAssetHotReloadTest : public ::testing::Test {
+    class PanelAssetHotReloadTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -179,20 +180,12 @@ namespace BECore::Tests {
             ReloadingPanelModel::Reset();
             _dir = TestTempDirectory("panel_hot");
             MakeEmptyDirectory(_dir);
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
+            StartImGui({.displaySize = kDisplaySize, .itemIndex = false});
         }
 
         void TearDown() override {
             _widget.Reset();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             RemoveDirectory(_dir);
         }
 
@@ -217,14 +210,12 @@ namespace BECore::Tests {
             Settle();
         }
 
+        /// Two frames: the cases about what a model is told count the frames after a change
         void Settle() {
-            Frame();
-            Frame();
+            ImGuiHarness::Settle(2);
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             _widget->Update();
             if (_hostBar) {
                 // What a C++ window does: its own window, the bar drawn into it
@@ -235,7 +226,9 @@ namespace BECore::Tests {
                 }
                 ImGui::End();
             }
-            ImGui::Render();
+        }
+
+        void OnAfterRender() override {
             // `NewFrame` asserts that the frame before it did this
             if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {
                 ImGui::UpdatePlatformWindows();
@@ -274,16 +267,6 @@ namespace BECore::Tests {
             return LocateImGuiItem(id, from, to, kSearchStep, frame);
         }
 
-        void ClickAt(ImVec2 point) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(point.x, point.y);
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Frame();
-        }
-
         static void Command(PoolString id) {
             EditorCommandEvent::Emit(id);
         }
@@ -294,8 +277,6 @@ namespace BECore::Tests {
         Path _dir;
         FileSystem _fileSystem;
         ConfigManager _manager{_fileSystem};
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
         IntrusivePtr<AssetPanelWidget> _widget;
     };
 

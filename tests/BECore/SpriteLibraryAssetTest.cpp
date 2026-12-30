@@ -10,6 +10,7 @@
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/TempPath.h>
@@ -20,8 +21,6 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/FieldDrawers/AssetPicker.h>
 #include <Widgets/Icons/IconsLucide.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <Widgets/TextureEditor/SpriteAtlasPacker.h>
 #include <Widgets/TextureEditor/SpriteAtlasPanel.h>
@@ -52,8 +51,6 @@ namespace BECore::Tests {
         constexpr ImVec2 kDisplaySize{1280.0f, 2400.0f};
         /// The default left column of the editor in a window 1280 wide
         constexpr float kColumnWidth = 280.0f;
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
         constexpr int kSteadyFrames = 8;
         /// The window of the test, which draws the sprites as the detail of a file does
         constexpr const char* kWindowName = "files";
@@ -149,7 +146,7 @@ namespace BECore::Tests {
     /// The shipped `SpriteLibraryPanel.xml` hosted by a real `AssetPanelWidget` in an ImGui context with no backend, drawn into a window of the test's own
     /// through the sprite detail, over a library of its own, driven by the labels of `ImGuiItemIndex`. No texture loads here, so the slice section is given the sheet the preview would have noted
     /// (`UseSheet`)
-    class SpriteLibraryAssetTest : public ::testing::Test {
+    class SpriteLibraryAssetTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -174,15 +171,7 @@ namespace BECore::Tests {
             _library.AddOrUpdate(EntryOf("rook", "assets/rook.png"));
             SpriteLibraryTestModel::library = &_library;
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui({.displaySize = kDisplaySize});
 
             _widget = New<AssetPanelWidget>();
             _widget->SetConfigManager(_manager);
@@ -202,9 +191,7 @@ namespace BECore::Tests {
             }
             SheetTextureLoader::oneObject = false;
             SheetTextureLoader::object.Reset();
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             SpriteLibraryTestModel::library = nullptr;
             RemoveDirectory(_dir);
         }
@@ -218,9 +205,7 @@ namespace BECore::Tests {
         }
 
         /// The window fills the display, so no control of the form is clipped away
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             if (!_sheet.Empty()) {
                 Model().NoteSheet(_sheet, kSheetWidth, kSheetHeight);
             }
@@ -231,13 +216,6 @@ namespace BECore::Tests {
                 EXPECT_TRUE(DrawSpriteDetail(_picture));
             }
             ImGui::End();
-            ImGui::Render();
-        }
-
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
         }
 
         void Select(StringView name) {
@@ -250,16 +228,6 @@ namespace BECore::Tests {
             Select(name);
             _sheet = Model().GetSelected() != nullptr ? Model().GetSelected()->texturePath : PoolString{};
             Settle();
-        }
-
-        /// The first visible item whose label holds @p part
-        const ImGuiItemRecord* Find(StringView part) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && Contains(item.label, part)) {
-                    return &item;
-                }
-            }
-            return nullptr;
         }
 
         /// The first visible item labelled exactly @p label after the item whose label holds @p after: a button inside a control
@@ -282,33 +250,9 @@ namespace BECore::Tests {
             return count;
         }
 
-        void ClickAt(ImVec2 point) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(point.x, point.y);
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Frame();
-            Settle();
-        }
-
-        void ClickItem(const ImGuiItemRecord* item, StringView what) {
+        void ClickFound(const ImGuiItemRecord* item, StringView what) {
             ASSERT_NE(item, nullptr) << String(what).c_str();
-            ClickAt(ImVec2(item->CenterX(), item->CenterY()));
-        }
-
-        /// A click on the centre of the item, which must be there
-        void Click(StringView part) {
-            ClickItem(Find(part), part);
-        }
-
-        void Press(ImGuiKey key) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddKeyEvent(key, true);
-            Frame();
-            io.AddKeyEvent(key, false);
-            Settle();
+            ImGuiHarness::ClickItem(*item);
         }
 
         /// Clicks into the input, types @p text after what it holds and confirms with Enter
@@ -316,7 +260,7 @@ namespace BECore::Tests {
             ASSERT_NO_FATAL_FAILURE(Click(part));
             ImGui::GetIO().AddInputCharactersUTF8(text);
             Settle();
-            Press(ImGuiKey_Enter);
+            PressKey(ImGuiKey_Enter);
         }
 
         void SetPacked(StringView name, bool packed) {
@@ -366,7 +310,7 @@ namespace BECore::Tests {
             ASSERT_NO_FATAL_FAILURE(SetPacked("queen", false));
             ASSERT_NO_FATAL_FAILURE(SetPacked("rook", false));
             Select("rook");
-            ASSERT_NO_FATAL_FAILURE(Click("###atlas"));
+            ASSERT_NO_FATAL_FAILURE(Click("Atlas###atlas"));
             ASSERT_NO_FATAL_FAILURE(Click("###atlasPreview"));
 
             const ImGuiItemRecord* const picture = Find("##atlas_preview_picture");
@@ -389,9 +333,6 @@ namespace BECore::Tests {
         FileSystem _fileSystem;
         ConfigManager _manager{_fileSystem};
         TextureLibrary _library;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
         IntrusivePtr<AssetPanelWidget> _widget;
         PoolString _sheet;
         PoolString _picture;  // empty: the whole library
@@ -400,11 +341,11 @@ namespace BECore::Tests {
 
     TEST_F(SpriteLibraryAssetTest, WithNoSelectionTheWindowHoldsTheListAndAddOnly) {
         EXPECT_NE(ImGui::FindWindowByName(kWindowName), nullptr);
-        EXPECT_NE(Find(ICON_LC_CIRCLE_PLUS " Add"), nullptr);
-        EXPECT_NE(Find(ICON_LC_SAVE " Save"), nullptr);
-        EXPECT_EQ(Find("##name"), nullptr);
-        EXPECT_EQ(Find("##rescan"), nullptr);
-        EXPECT_EQ(Find(ICON_LC_TRASH_2 " Delete Entry"), nullptr);
+        EXPECT_TRUE(Shows(ICON_LC_CIRCLE_PLUS " Add"));
+        EXPECT_TRUE(Shows(ICON_LC_SAVE " Save"));
+        EXPECT_FALSE(Shows("##name"));
+        EXPECT_FALSE(Shows("##rescan"));
+        EXPECT_FALSE(Shows(ICON_LC_TRASH_2 " Delete Entry"));
     }
 
     TEST_F(SpriteLibraryAssetTest, InAColumnOfTheDefaultWidthNoControlOfTheFormReachesPastIt) {
@@ -412,7 +353,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(SetPacked("rook", false));
         UseSheet("rook");
         ASSERT_NO_FATAL_FAILURE(Click("###slice"));
-        ASSERT_NO_FATAL_FAILURE(Click("###atlas"));
+        ASSERT_NO_FATAL_FAILURE(Click("Atlas###atlas"));
         ASSERT_NO_FATAL_FAILURE(Click("###atlasPreview"));
 
         for (const StringView mode : {"###grid", "###islands"}) {
@@ -424,7 +365,8 @@ namespace BECore::Tests {
     }
 
     TEST_F(SpriteLibraryAssetTest, InAPictureTheListHoldsItsSpritesAloneWithNoAtlasFilterAboveThem) {
-        const ImGuiItemRecord* first = Find("##row");
+        // The rows of the list have one label: the top one is measured
+        const ImGuiItemRecord* first = FindNth("##row", 0);
         ASSERT_NE(first, nullptr);
         const float underTheFilter = first->minY;
         ASSERT_EQ(Count("##row"), 2u);
@@ -433,7 +375,7 @@ namespace BECore::Tests {
         Settle();
 
         EXPECT_EQ(Count("##row"), 1u);
-        first = Find("##row");
+        first = FindNth("##row", 0);
         ASSERT_NE(first, nullptr);
         EXPECT_LT(first->minY, underTheFilter);
     }
@@ -444,8 +386,8 @@ namespace BECore::Tests {
         EXPECT_NE(_library.GetSprite("new_sprite"_intern), nullptr);
         EXPECT_EQ(View().name, "new_sprite");
         EXPECT_TRUE(View().dirty);
-        EXPECT_NE(Find("##name"), nullptr);
-        EXPECT_NE(Find(ICON_LC_TRASH_2 " Delete Entry"), nullptr);
+        EXPECT_TRUE(Shows("##name"));
+        EXPECT_TRUE(Shows(ICON_LC_TRASH_2 " Delete Entry"));
     }
 
     TEST_F(SpriteLibraryAssetTest, TheNameFieldRenamesTheSpriteWhenTheEditIsConfirmed) {
@@ -480,33 +422,33 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(SetPacked("rook", true));
         Select("rook");
         ASSERT_NO_FATAL_FAILURE(Click("##sprite_library_texture_pick"));
-        EXPECT_EQ(Find("##picker_none"), nullptr) << "a packed entry's texture waits for Unpack";
+        EXPECT_FALSE(Shows("##picker_none")) << "a packed entry's texture waits for Unpack";
 
         ASSERT_NO_FATAL_FAILURE(SetPacked("rook", false));
         ASSERT_NO_FATAL_FAILURE(Click("##sprite_library_texture_pick"));
-        EXPECT_NE(Find("##picker_none"), nullptr);
+        EXPECT_TRUE(Shows("##picker_none"));
     }
 
     TEST_F(SpriteLibraryAssetTest, TheSliceSectionReportsItsStateAndItsControlsDriveTheSummary) {
         UseSheet("rook");
         EXPECT_FALSE(View().slice.open);
-        EXPECT_EQ(Find("##columns"), nullptr) << "the section starts closed";
+        EXPECT_FALSE(Shows("##columns")) << "the section starts closed";
 
         ASSERT_NO_FATAL_FAILURE(Click("###slice"));
         EXPECT_TRUE(View().slice.open);
-        ASSERT_NE(Find("##columns"), nullptr);
-        EXPECT_EQ(Find("##alphaThreshold"), nullptr);
+        ASSERT_TRUE(Shows("##columns"));
+        EXPECT_FALSE(Shows("##alphaThreshold"));
         const String gridSummary = View().slice.summary;
 
-        ASSERT_NO_FATAL_FAILURE(ClickItem(FindAfter("##columns", "+"), "the + of Columns"));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindAfter("##columns", "+"), "the + of Columns"));
         EXPECT_EQ(View().slice.columns, 7);
         EXPECT_NE(View().slice.summary, gridSummary);
 
         ASSERT_NO_FATAL_FAILURE(Click("###islands"));
         EXPECT_EQ(View().slice.mode, SheetSliceMode::Islands);
-        EXPECT_EQ(Find("##columns"), nullptr);
-        EXPECT_NE(Find("##alphaThreshold"), nullptr);
-        EXPECT_NE(Find(ICON_LC_SCAN_SEARCH " Find islands"), nullptr);
+        EXPECT_FALSE(Shows("##columns"));
+        EXPECT_TRUE(Shows("##alphaThreshold"));
+        EXPECT_TRUE(Shows(ICON_LC_SCAN_SEARCH " Find islands"));
     }
 
     TEST_F(SpriteLibraryAssetTest, APictureThatWasMissingShowsInThePreviewAfterARescan) {
@@ -571,7 +513,7 @@ namespace BECore::Tests {
 
     TEST_F(SpriteLibraryAssetTest, TheAtlasRadiosWriteTheSizeMode) {
         Select("rook");
-        ASSERT_NO_FATAL_FAILURE(Click("###atlas"));
+        ASSERT_NO_FATAL_FAILURE(Click("Atlas###atlas"));
         EXPECT_EQ(View().atlas.sizeMode, AtlasSizeMode::PowerOfTwo);
 
         ASSERT_NO_FATAL_FAILURE(Click("###tight"));
@@ -618,9 +560,9 @@ namespace BECore::Tests {
         ImVec2 queen;
         ASSERT_NO_FATAL_FAILURE(ShowPlanOfTwo(queen));
         ASSERT_NO_FATAL_FAILURE(Click("##group"));
-        Press(ImGuiKey_Home);
+        PressKey(ImGuiKey_Home);
         for (size_t i = 0; i < StringView("pieces").size(); ++i) {
-            Press(ImGuiKey_Delete);
+            PressKey(ImGuiKey_Delete);
         }
         ASSERT_EQ(View().atlas.name, "");
 
@@ -654,7 +596,7 @@ namespace BECore::Tests {
         Model().NoteDrop(drop);
         Settle();
         ASSERT_TRUE(View().dropOpen);
-        ASSERT_NE(Find("##dropName"), nullptr);
+        ASSERT_TRUE(Shows("##dropName"));
 
         // The focused field holds the suggested name selected, so typing replaces it
         ImGui::GetIO().AddInputCharactersUTF8("bad name");
@@ -667,17 +609,17 @@ namespace BECore::Tests {
 
         ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_X " Cancel"));
         EXPECT_FALSE(View().dropOpen);
-        EXPECT_EQ(Find("##dropName"), nullptr);
+        EXPECT_FALSE(Shows("##dropName"));
     }
 
     TEST_F(SpriteLibraryAssetTest, ASteadyFrameWithTheSectionsOpenAllocatesNothing) {
         ASSERT_NO_FATAL_FAILURE(SetPacked("rook", false));
         UseSheet("rook");
         ASSERT_NO_FATAL_FAILURE(Click("###slice"));
-        ASSERT_NO_FATAL_FAILURE(Click("###atlas"));
+        ASSERT_NO_FATAL_FAILURE(Click("Atlas###atlas"));
         ASSERT_NO_FATAL_FAILURE(Click("###atlasPreview"));
-        ASSERT_NE(Find("##columns"), nullptr);
-        ASSERT_NE(Find("##atlasPadding"), nullptr);
+        ASSERT_TRUE(Shows("##columns"));
+        ASSERT_TRUE(Shows("##atlasPadding"));
 
         ExpectNoAllocations([&] {
             for (int i = 0; i < kSteadyFrames; ++i) {

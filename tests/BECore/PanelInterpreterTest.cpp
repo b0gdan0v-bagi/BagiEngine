@@ -6,6 +6,7 @@
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/ImGuiLocate.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -700,21 +701,15 @@ namespace BECore::Tests {
     }  // namespace
 
     /// The interpreter in an ImGui context of its own with no backend, driven by the mouse like a person; the host window is `##Host`
-    class PanelInterpreterTest : public ::testing::Test {
+    class PanelInterpreterTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
         }
 
         void SetUp() override {
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            fonts = LoadImGuiFonts(io, buffers);
-            SetActiveImGuiFonts(fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
+            // A context has one item index, and the cases arm their own
+            StartImGui({.displaySize = kDisplaySize, .itemIndex = false});
             handle = sources.Register("probe", [this] { return TypedRef::Of(probe); });
             probe.options = {"alpha", "beta", "gamma"};
             probe.rows = {MakeRow("alpha", PanelTextStyle::Normal), MakeRow("beta", PanelTextStyle::Error), MakeRow("gamma", PanelTextStyle::Success)};
@@ -723,8 +718,7 @@ namespace BECore::Tests {
         void TearDown() override {
             handle.Reset();
             interpreter.Prepare(IntrusivePtr<PanelAsset>{});
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
         }
 
         void Load(StringView xml) {
@@ -744,15 +738,7 @@ namespace BECore::Tests {
             Settle();
         }
 
-        /// ImGui sizes a window's content from the frame before, so a height is read after two frames
-        void Settle() {
-            Frame();
-            Frame();
-        }
-
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
             ImGui::SetNextWindowSize(ImVec2(hostWidth, kHostSize.y));
             constexpr ImGuiWindowFlags hostFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground;
@@ -764,7 +750,9 @@ namespace BECore::Tests {
                 ImGui::EndMenuBar();
             }
             ImGui::End();
-            ImGui::Render();
+        }
+
+        void OnAfterRender() override {
             if (result.clicked) {
                 lastCommand = result.command;
                 lastArgument = result.argument;
@@ -800,7 +788,11 @@ namespace BECore::Tests {
 
         /// A point of the rectangle @p from to @p to where the mouse is over the control @p id, found by moving it over a grid; none when no point is
         Optional<ImVec2> TryLocateIn(ImGuiID id, ImVec2 from, ImVec2 to) {
-            const auto frame = [this] { Settle(); };
+            // Two frames per point of the grid: the harness's settle would double the time of a search
+            const auto frame = [this] {
+                Frame();
+                Frame();
+            };
             return LocateImGuiItem(id, from, to, kSearchStep, frame);
         }
 
@@ -822,16 +814,10 @@ namespace BECore::Tests {
             return point.value_or(ImVec2(0.0f, 0.0f));
         }
 
-        /// A press and a release at @p point, one frame each; the click of a button is seen in the frame of the release
+        /// Counts the clicks of this press alone
         void ClickAt(ImVec2 point) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(point.x, point.y);
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
             clicks = 0;
-            Frame();
+            ImGuiHarness::ClickAt(point);
         }
 
         /// A press at @p from, the mouse moved by @p dx in steps and released: a drag of the control under it
@@ -853,14 +839,6 @@ namespace BECore::Tests {
             }
             io.AddMouseButtonEvent(0, false);
             Settle();
-        }
-
-        void PressEscape() {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddKeyEvent(ImGuiKey_Escape, true);
-            Frame();
-            io.AddKeyEvent(ImGuiKey_Escape, false);
-            Frame();
         }
 
         /// The popup of the combo that is open: ImGui names it `##Combo_<depth>`
@@ -889,12 +867,6 @@ namespace BECore::Tests {
         /// How many vertices the host has drawn so far
         static int HostVertices() {
             return ImGui::FindWindowByName(kHostName)->DrawList->VtxBuffer.Size;
-        }
-
-        /// Characters typed into the text field that is active
-        void Type(const char* text) {
-            ImGui::GetIO().AddInputCharactersUTF8(text);
-            Settle();
         }
 
         /// The child window of the element @p elementId inside the host: ImGui names it `<parent>/##<label>_<hash>`, and a control in it is
@@ -1086,8 +1058,6 @@ namespace BECore::Tests {
 
         bool menuBar = false;
         float hostWidth = kHostSize.x;
-        ImGuiFontBuffers buffers;
-        ImGuiFonts fonts;
         InterpreterProbe probe;
         PanelDataSources sources;
         PanelSourceHandle handle;
@@ -1938,7 +1908,7 @@ namespace BECore::Tests {
         Settle();
         ASSERT_TRUE(AnyPopupOpen());
 
-        PressEscape();
+        PressKey(ImGuiKey_Escape);
         EXPECT_FALSE(AnyPopupOpen());
         EXPECT_EQ(lastCommand, "probe.close");
         EXPECT_EQ(clicks, 1);
@@ -1977,7 +1947,7 @@ namespace BECore::Tests {
         Settle();
         ASSERT_TRUE(AnyPopupOpen());
 
-        PressEscape();
+        PressKey(ImGuiKey_Escape);
         Settle();
         EXPECT_TRUE(AnyPopupOpen());
         EXPECT_FALSE(result.clicked);
@@ -2743,7 +2713,7 @@ namespace BECore::Tests {
 
         // ImGui closes it itself, on Esc with keyboard navigation (which the editor turns on) and on a click outside
         ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-        PressEscape();
+        PressKey(ImGuiKey_Escape);
         EXPECT_EQ(DropdownPopup("bar", "overlays"), nullptr);
         ClickAt(Locate(DropdownButtonId("bar", "overlays", ICON_LC_CHECK " Overlays##overlays")));
         ASSERT_NE(DropdownPopup("bar", "overlays"), nullptr);

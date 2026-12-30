@@ -168,7 +168,7 @@ namespace BECore::Tests {
                 }
                 _document.Register(CoreManager::GetContentDocuments(), CoreManager::GetEditorDocuments(), "library:sprites"_intern);
                 ASSERT_NO_FATAL_FAILURE(Choose(kBoard));
-                ASSERT_NO_FATAL_FAILURE(ClickItem("##row"));
+                ASSERT_NO_FATAL_FAILURE(ClickFirstRow());
             }
 
             void PlaceWindows() override {
