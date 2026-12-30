@@ -4,8 +4,11 @@
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/SceneNodeInstance.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <EASTL/algorithm.h>
+#include <EASTL/iterator.h>
 
 namespace BECore {
 
@@ -13,6 +16,173 @@ namespace BECore {
 
         constexpr StringView kNodeContext = "NodeSnapshot";
         constexpr StringView kComponentContext = "ComponentSnapshot";
+
+        // NodeSnapshot::WithChanges(): a three-way merge of inline node texts, `ours` with what `theirs` holds differently from `base`
+
+        /// Marks the nodes of a text being merged with their runtime ids, which tell them apart; no kept text holds it
+        constexpr const char* kIdAttribute = "snapshotId";
+        /// What tells the other elements of a list apart
+        constexpr const char* kKeyAttributes[] = {kNodeTypeAttribute.data(), "name", kSeveralIdentityAttribute.data()};
+
+        /// The `<node>` element and those in its `<children>`, to any depth, in the order NodeSnapshot notes its nodes
+        void ForEachNodeElement(pugi::xml_node node, FunctionRef<void(pugi::xml_node)> callback) {
+            callback(node);
+            for (pugi::xml_node child : node.child(kChildrenElementName.data()).children(kNodeElementName.data())) {
+                ForEachNodeElement(child, callback);
+            }
+        }
+
+        bool SameText(pugi::xml_node left, pugi::xml_node right) {
+            return XmlFieldDiff::CompactText(left) == XmlFieldDiff::CompactText(right);
+        }
+
+        bool SameKey(pugi::xml_node left, pugi::xml_node right) {
+            const auto sameAttribute = [left, right](const char* name) { return StringView(left.attribute(name).value()) == right.attribute(name).value(); };
+            if (StringView(left.name()) != right.name()) {
+                return false;
+            }
+            return left.name() == kNodeElementName ? sameAttribute(kIdAttribute) : eastl::all_of(eastl::begin(kKeyAttributes), eastl::end(kKeyAttributes), sameAttribute);
+        }
+
+        Vector<pugi::xml_node> ElementsOf(pugi::xml_node list) {
+            Vector<pugi::xml_node> elements;
+            for (pugi::xml_node element : list.children()) {
+                elements.push_back(element);
+            }
+            return elements;
+        }
+
+        bool Contains(const Vector<pugi::xml_node>& elements, pugi::xml_node element) {
+            return eastl::find(elements.begin(), elements.end(), element) != elements.end();
+        }
+
+        /// For each element of @p from the one of @p to with its key, null when there is none: those of equal text first, then in order
+        Vector<pugi::xml_node> Partners(const Vector<pugi::xml_node>& from, const Vector<pugi::xml_node>& to) {
+            Vector<pugi::xml_node> partners(from.size());
+            for (const bool sameText : {true, false}) {
+                for (size_t i = 0; i < from.size(); ++i) {
+                    if (partners[i]) {
+                        continue;
+                    }
+                    const auto found =
+                        eastl::find_if(to.begin(), to.end(), [&](pugi::xml_node other) { return !Contains(partners, other) && SameKey(from[i], other) && (!sameText || SameText(from[i], other)); });
+                    if (found != to.end()) {
+                        partners[i] = *found;
+                    }
+                }
+            }
+            return partners;
+        }
+
+        /// Whether the field @p name of @p holder is a list whose elements can be told apart, or is not there: an empty one
+        bool IsKeyedList(pugi::xml_node holder, const char* name) {
+            const pugi::xml_node list = holder.child(name);
+            if (holder.attribute(name) || list.next_sibling(name) || list.first_attribute()) {
+                return false;
+            }
+            return eastl::all_of(list.children().begin(), list.children().end(),
+                                 [](pugi::xml_node element) { return element.name() == kNodeElementName || element.attribute(kNodeTypeAttribute.data()); });
+        }
+
+        void AppendMerged(pugi::xml_node parent, pugi::xml_node ours, pugi::xml_node base, pugi::xml_node theirs);
+
+        /// Appends to @p out the elements of the merged list: what `theirs` added or removed is, and so is its order when it changed that of `base`
+        void MergeList(pugi::xml_node out, pugi::xml_node oursList, pugi::xml_node baseList, pugi::xml_node theirsList) {
+            struct Item {
+                pugi::xml_node ours;
+                pugi::xml_node base;
+                pugi::xml_node theirs;
+            };
+            const Vector<pugi::xml_node> ours = ElementsOf(oursList);
+            const Vector<pugi::xml_node> base = ElementsOf(baseList);
+            const Vector<pugi::xml_node> theirs = ElementsOf(theirsList);
+            const Vector<pugi::xml_node> inOurs = Partners(base, ours);
+            const Vector<pugi::xml_node> inTheirs = Partners(base, theirs);
+
+            Vector<Item> items;
+            for (size_t i = 0; i < base.size(); ++i) {
+                items.push_back({inOurs[i], base[i], inTheirs[i]});
+            }
+            Vector<pugi::xml_node> oursOnly;
+            Vector<pugi::xml_node> theirsOnly;
+            eastl::copy_if(ours.begin(), ours.end(), eastl::back_inserter(oursOnly), [&inOurs](pugi::xml_node element) { return !Contains(inOurs, element); });
+            eastl::copy_if(theirs.begin(), theirs.end(), eastl::back_inserter(theirsOnly), [&inTheirs](pugi::xml_node element) { return !Contains(inTheirs, element); });
+            const Vector<pugi::xml_node> added = Partners(oursOnly, theirsOnly);
+            for (size_t i = 0; i < oursOnly.size(); ++i) {
+                items.push_back({oursOnly[i], {}, added[i]});
+            }
+            for (const pugi::xml_node element : theirsOnly) {
+                if (!Contains(added, element)) {
+                    items.push_back({{}, {}, element});
+                }
+            }
+
+            const auto stays = [](const Item& item) { return !item.base || (item.theirs && (item.ours || !SameText(item.base, item.theirs))); };
+            const auto positionIn = [](const Vector<pugi::xml_node>& list, pugi::xml_node element) { return eastl::find(list.begin(), list.end(), element) - list.begin(); };
+            bool reordered = false;
+            ptrdiff_t last = 0;
+            for (const pugi::xml_node element : inTheirs) {
+                if (element) {
+                    const ptrdiff_t position = positionIn(theirs, element);
+                    reordered = reordered || position < last;
+                    last = position;
+                }
+            }
+            // The order of one side, with what only the other has behind the element it follows there
+            Vector<const Item*> order;
+            size_t at = 0;
+            for (const bool isFirst : {true, false}) {
+                const bool fromTheirs = isFirst == reordered;
+                for (const pugi::xml_node element : fromTheirs ? theirs : ours) {
+                    const auto item = eastl::find_if(items.begin(), items.end(), [&](const Item& other) { return (fromTheirs ? other.theirs : other.ours) == element; });
+                    if (item == items.end() || !stays(*item)) {
+                        continue;
+                    }
+                    const auto placed = eastl::find(order.begin(), order.end(), &*item);
+                    if (placed != order.end()) {
+                        at = static_cast<size_t>(placed - order.begin()) + 1;
+                    } else {
+                        order.insert(order.begin() + static_cast<ptrdiff_t>(isFirst ? order.size() : at++), &*item);
+                    }
+                }
+                at = 0;
+            }
+            for (const Item* item : order) {
+                if (item->ours && item->base && item->theirs) {
+                    AppendMerged(out, item->ours, item->base, item->theirs);
+                } else {
+                    out.append_copy(item->theirs ? item->theirs : item->ours);
+                }
+            }
+        }
+
+        /// Appends to @p parent the merge of three writings of one element: field by field, and a list of keyed elements element by element
+        void AppendMerged(pugi::xml_node parent, pugi::xml_node ours, pugi::xml_node base, pugi::xml_node theirs) {
+            if (SameText(base, theirs)) {
+                parent.append_copy(ours);
+                return;
+            }
+            if (SameText(ours, base)) {
+                parent.append_copy(theirs);
+                return;
+            }
+            pugi::xml_node out = parent.append_child(ours.name());
+            for (const String& field : XmlFieldDiff::FieldNames(ours, theirs)) {
+                const char* const name = field.c_str();
+                const bool hasElements = ours.child(name).first_child() || theirs.child(name).first_child();
+                if (hasElements && IsKeyedList(ours, name) && IsKeyedList(base, name) && IsKeyedList(theirs, name)) {
+                    MergeList(out.append_child(name), ours.child(name), base.child(name), theirs.child(name));
+                    continue;
+                }
+                const pugi::xml_node source = XmlFieldDiff::ReadField(theirs, name) == XmlFieldDiff::ReadField(base, name) ? ours : theirs;
+                if (const pugi::xml_attribute attribute = source.attribute(name)) {
+                    out.append_attribute(name).set_value(attribute.value());
+                }
+                for (const pugi::xml_node element : source.children(name)) {
+                    out.append_copy(element);
+                }
+            }
+        }
 
     }  // namespace
 
@@ -158,6 +328,38 @@ namespace BECore {
             }
         }
         return copy;
+    }
+
+    NodeSnapshot NodeSnapshot::WithChanges(const NodeSnapshot& from, const NodeSnapshot& to) const {
+        const auto read = [](const NodeSnapshot& snapshot, pugi::xml_document& document) {
+            if (!document.load_buffer(snapshot._xml.data(), snapshot._xml.size())) {
+                return false;
+            }
+            size_t next = 0;
+            ForEachNodeElement(document.document_element(), [&](pugi::xml_node node) { node.append_attribute(kIdAttribute).set_value(snapshot._nodes[next++].id); });
+            return true;
+        };
+        pugi::xml_document ours;
+        pugi::xml_document base;
+        pugi::xml_document theirs;
+        if (!read(*this, ours) || !read(from, base) || !read(to, theirs)) {
+            return *this;
+        }
+        pugi::xml_document merged;
+        AppendMerged(merged, ours.document_element(), base.document_element(), theirs.document_element());
+
+        NodeSnapshot result = *this;
+        result._nodes.clear();
+        ForEachNodeElement(merged.document_element(), [&](pugi::xml_node node) {
+            const pugi::xml_attribute mark = node.attribute(kIdAttribute);
+            const uint64_t id = mark.as_ullong();
+            const auto isIt = [id](const Kept& kept) { return kept.id == id; };
+            const auto later = eastl::find_if(to._nodes.begin(), to._nodes.end(), isIt);
+            result._nodes.push_back(later != to._nodes.end() ? *later : *eastl::find_if(_nodes.begin(), _nodes.end(), isIt));
+            node.remove_attribute(mark);
+        });
+        result._xml = XmlFieldDiff::CompactText(merged.document_element());
+        return result;
     }
 
     void NodeSnapshot::HandOver(const SceneNode& old, SceneNode& fresh) {

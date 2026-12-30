@@ -22,6 +22,8 @@
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIElement.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -152,6 +154,28 @@ namespace BECore::Tests {
                 EXPECT_TRUE(History().CommitEdit(*_scene, capture, "Move"));
             }
 
+            /// A second instance of the node file @p ref, added as a person adds one
+            void AddInstance(const char* ref, const char* name) {
+                pugi::xml_document reference;
+                pugi::xml_node element = reference.append_child("node");
+                element.append_attribute("ref").set_value(ref);
+                element.append_attribute("name").set_value(name);
+                const NodeFileLoader loader = _images.MakeLoader();
+                SceneNode& added = Require(_scene->InstantiateNode(element, loader, nullptr));
+                added.SetGenerated(false);
+                ASSERT_TRUE(History().RecordAddedNode(*_scene, added));
+            }
+
+            /// An edit of the canvas of the node @p name, as a step of the history
+            void EditCanvas(StringView name, FunctionRef<void(UICanvasComponent&)> edit) {
+                UICanvasComponent& canvas = Require(Node(name).GetComponent<UICanvasComponent>());
+                SceneEditCapture capture;
+                IComponent* const components[] = {&canvas};
+                History().BeginEdit(*_scene, capture, components);
+                edit(canvas);
+                EXPECT_TRUE(History().CommitEdit(*_scene, capture, "Edit"));
+            }
+
             /// The scene document as a save writes it now
             String Written() {
                 XmlDocument document;
@@ -174,8 +198,12 @@ namespace BECore::Tests {
 
             /// An element added to the canvas of the node @p name as the inspector adds one
             void AddElement(StringView node, StringView name) {
+                InsertElement(node, Format(R"(<element type="UIElement" name="{}" width="5" height="5"/>)", name));
+            }
+
+            void InsertElement(StringView node, StringView xml) {
                 XmlDocument data;
-                ASSERT_TRUE(data.LoadFromString(Format(R"(<element type="UIElement" name="{}" width="5" height="5"/>)", name)));
+                ASSERT_TRUE(data.LoadFromString(xml));
                 XmlDeserializer reader;
                 ASSERT_TRUE(reader.LoadFromXmlNode(data.GetRoot()));
                 UICanvasComponent& canvas = Require(Node(node).GetComponent<UICanvasComponent>());
@@ -272,6 +300,79 @@ namespace BECore::Tests {
             EXPECT_TRUE(Mentions(undone.notes, "'Two' was changed after the apply"));
             EXPECT_EQ(XOf(Node("Two")), kAppliedX);
             EXPECT_EQ(YOf(Node("Two")), kLaterX);
+        }
+
+        // Two keeps its x by itself and follows the y of the same apply
+        TEST_F(PrefabUndoLossTest, AnUndoOfAnApplyKeepsAnOverrideOfAnInstanceThatFollowedAndWasChangedSince) {
+            Move(Node("One"), kAppliedX, kLaterX);
+            Move(Node("Two"), kAppliedX);
+            PrefabApplyResult applied = Apply(Node("One"));
+            const uint64_t two = Node("Two").GetRuntimeId();
+            ASSERT_TRUE(History().RemoveNode(*_scene, Require(FindNodeBelow(Node("Two"), "Dot"))));
+
+            const PrefabUndoResult undone = Undo(applied);
+
+            EXPECT_TRUE(undone.error.empty()) << undone.error.c_str();
+            EXPECT_EQ(XOf(Node("Two")), kAppliedX);
+            EXPECT_EQ(YOf(Node("Two")), 0.0f);
+            EXPECT_EQ(FindNodeBelow(Node("Two"), "Dot"), nullptr);
+            EXPECT_EQ(Node("Two").GetRuntimeId(), two);
+        }
+
+        TEST_F(PrefabUndoLossTest, AnUndoOfAnApplyTakesBackWhatItAddedToAnInstanceChangedSince) {
+            Move(Node("One"), kAppliedX);
+            ASSERT_TRUE(History().AddNode(*_scene, "Star"_intern, &Node("One")));
+            Move(Node("Two"), kAppliedX);
+            PrefabApplyResult applied = Apply(Node("One"));
+            ASSERT_NE(FindNodeBelow(Node("Two"), "Star"), nullptr);
+            ASSERT_TRUE(History().AddNode(*_scene, "Flag"_intern, &Node("Two")));
+
+            EXPECT_TRUE(Undo(applied).error.empty());
+
+            EXPECT_EQ(FindNodeBelow(Node("Two"), "Star"), nullptr);
+            EXPECT_NE(FindNodeBelow(Node("Two"), "Flag"), nullptr);
+            EXPECT_NE(FindNodeBelow(Node("Two"), "Dot"), nullptr);
+            EXPECT_EQ(XOf(Node("Two")), kAppliedX);
+        }
+
+        TEST_F(PrefabUndoLossTest, AnUndoOfAnApplyKeepsAnOverrideOnAChildOfAnInstanceChangedSince) {
+            AddInstance("nodes/Panel", "Copy");
+            const auto inner = [this](StringView panel) -> SceneNode& { return Require(FindNodeBelow(Node(panel), "Inner")); };
+            Move(inner("Panel"), kAppliedX, kLaterX);
+            Move(inner("Copy"), kAppliedX);
+            PrefabApplyResult applied = Apply(Node("Panel"));
+            ASSERT_TRUE(History().RemoveComponent(*_scene, inner("Copy"), "QuadRendererComponent"));
+
+            EXPECT_TRUE(Undo(applied).error.empty());
+
+            EXPECT_EQ(XOf(inner("Copy")), kAppliedX);
+            EXPECT_EQ(YOf(inner("Copy")), 0.0f);
+            EXPECT_EQ(inner("Copy").GetComponent<QuadRendererComponent>(), nullptr);
+        }
+
+        TEST_F(PrefabUndoLossTest, AnUndoOfAnApplyKeepsAnOverrideOfACanvasElementOfAnInstanceChangedSince) {
+            AddInstance("nodes/Screen", "Copy");
+            const auto seat = [](UICanvasComponent& canvas) -> UIElement& { return *At(canvas.GetRoot().children, 1); };
+            EditCanvas("Hud", [&](UICanvasComponent& canvas) {
+                At(canvas.GetRoot().children, 0)->opacity = 0.5f;
+                seat(canvas).opacity = 0.5f;
+            });
+            EditCanvas("Copy", [](UICanvasComponent& canvas) { At(canvas.GetRoot().children, 0)->opacity = 0.5f; });
+            PrefabApplyResult applied = Apply(Node("Hud"));
+            ASSERT_EQ(applied.applied, 2u);
+            EditCanvas("Copy", [&](UICanvasComponent& canvas) { seat(canvas).blocksInput = true; });
+            // Plate goes behind Seat, as a person moves one: out and in again
+            ASSERT_TRUE(History().RemoveListElement(*_scene, Require(Node("Copy").GetComponent<UICanvasComponent>()), "elements", 0).has_value());
+            InsertElement("Copy", R"(<element type="UIElement" name="Plate" width="200" height="100" opacity="0.5"/>)");
+
+            EXPECT_TRUE(Undo(applied).error.empty());
+
+            UICanvasComponent& copy = Require(Node("Copy").GetComponent<UICanvasComponent>());
+            const UIElement& first = *At(copy.GetRoot().children, 0);
+            EXPECT_EQ(first.name, "Seat"_intern);
+            EXPECT_EQ(first.opacity, 1.0f);
+            EXPECT_TRUE(first.blocksInput);
+            EXPECT_EQ(At(copy.GetRoot().children, 1)->opacity, 0.5f);
         }
 
         // An instance added below another one: the apply writes its file, and writes into the outer file a reference to it
