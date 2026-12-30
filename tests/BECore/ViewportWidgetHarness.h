@@ -10,6 +10,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/SceneTestSupport.h>
 #include <Events/SDLEvents.h>
@@ -88,11 +89,16 @@ namespace BECore::Tests {
         return event;
     }
 
-    class ViewportWidgetHarness : public ::testing::Test {
+    class ViewportWidgetHarness : public ::testing::Test, public ImGuiHarness {
     protected:
         /// The scenes of the fixture, "Main" the active one
         [[nodiscard]] virtual const char* ScenesXml() const {
             return kScenesXml;
+        }
+
+        /// Whether the harness arms its item index, for a fixture that looks for items by their labels
+        [[nodiscard]] virtual bool UsesItemIndex() const {
+            return false;
         }
 
         /// Widgets that share the frames of the viewport, after it as WidgetsConfig.xml has them
@@ -120,12 +126,7 @@ namespace BECore::Tests {
             EngineEnvironment::UseSceneManager(_scenes);
             CoreManager::GetPlaySession().BeginEditing();
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            io.Fonts->AddFontDefault();
+            StartImGui({.displaySize = kDisplaySize, .fonts = ImGuiHarnessFonts::Default, .itemIndex = UsesItemIndex()});
 
             _toolbarHandle = ViewportToolbarRegistry::GetInstance().Register(_toolbar);
             _viewport = New<ViewportWidget>();
@@ -141,22 +142,18 @@ namespace BECore::Tests {
         void TearDown() override {
             _viewport.Reset();
             _toolbarHandle.Reset();
-            ImGui::DestroyContext();
+            StopImGui();
             CoreManager::GetPlaySession().Reset();
             EngineEnvironment::UseSceneManager({});
             _scenes.Reset();
             CoreManager::GetRendererManager().SetRenderer({});
         }
 
-        void Frame() {
-            ImGuiIO& io = ImGui::GetIO();
-            io.DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
-            _touch.Update(io);
+        void OnDraw() override {
+            _touch.Update(ImGui::GetIO());
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), WindowPlacement());
             _viewport->Update();
             UpdateOtherWidgets();
-            ImGui::Render();
         }
 
         void Frames(int count) {

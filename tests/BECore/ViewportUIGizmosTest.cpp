@@ -6,6 +6,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/SceneTestSupport.h>
@@ -36,7 +37,7 @@ namespace BECore::Tests {
   </nodes></scene>
 </scenes></SceneManager>)";
 
-        SceneNode* Find(SceneNode& from, const char* name) {
+        SceneNode* FindChild(SceneNode& from, const char* name) {
             const PoolString wanted = PoolString::Intern(name);
             for (const auto& child : from.GetChildren()) {
                 if (child->GetName() == wanted) {
@@ -80,7 +81,7 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    class ViewportUIGizmosTest : public ::testing::Test {
+    class ViewportUIGizmosTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -96,7 +97,7 @@ namespace BECore::Tests {
             ASSERT_FALSE(deserializer.HasErrors());
             _manager->Initialize();
 
-            _hud = Find(GetScene("Main").GetRootNode(), "Hud");
+            _hud = FindChild(GetScene("Main").GetRootNode(), "Hud");
             _canvas = _hud->GetComponent<UICanvasComponent>();
             ASSERT_TRUE(_canvas);
             // A panel with a child inside it, a percent element, a limited one and a bottom right one
@@ -113,7 +114,18 @@ namespace BECore::Tests {
             Draw();
         }
 
+        /// The window of the Viewport with @p _gizmos on the canvas, for a case that started a context
+        void OnDraw() override {
+            ImGui::SetNextWindowPos({0.0f, 0.0f});
+            ImGui::SetNextWindowSize(kContextSize);
+            ImGui::Begin("Viewport");
+            const ViewportFrame frame = MakeViewportFrame(ViewportCamera{}, {0.0f, 0.0f}, kContextSize, kContextSize, 1.0f);
+            _gizmos.Update({&Main(), _hud, &frame, true, true, true, false});
+            ImGui::End();
+        }
+
         void TearDown() override {
+            StopImGui();
             CoreManager::GetPlaySession().Reset();
             _recorder.entries.clear();
             _manager.Reset();
@@ -154,6 +166,8 @@ namespace BECore::Tests {
         IntrusivePtr<UIElement> _limited;
         UIElementEditSession _session;
         DragRecorder _recorder;
+        static constexpr ImVec2 kContextSize{800.0f, 600.0f};
+        ViewportUIGizmos _gizmos;
     };
 
     TEST_F(ViewportUIGizmosTest, AMoveWritesTheRectAndTellsBeginChangeAndCommit) {
@@ -306,32 +320,18 @@ namespace BECore::Tests {
         EXPECT_FALSE(BeginMove(*_child, UIDragHandle::Body, {150.0f, 80.0f}));
         EXPECT_TRUE(_recorder.entries.empty());
 
-        ImGui::CreateContext();
-        ImGuiIO& io = ImGui::GetIO();
-        const ImVec2 size{800.0f, 600.0f};
-        io.DisplaySize = size;
-        io.IniFilename = nullptr;
-        io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-        ViewportUIGizmos gizmos;
-        gizmos.OnSelected(UIElementSelectedEvent(&Main(), _hud, _child.Get()));
+        StartImGui({.displaySize = kContextSize, .fonts = ImGuiHarnessFonts::None, .itemIndex = false});
+        _gizmos.OnSelected(UIElementSelectedEvent(&Main(), _hud, _child.Get()));
         // The pointer on the right edge of the child, which is at x = 220
         const auto overHandle = [&] {
-            io.AddMousePosEvent(220.0f, 90.0f);
-            ImGui::NewFrame();
-            ImGui::SetNextWindowPos({0.0f, 0.0f});
-            ImGui::SetNextWindowSize(size);
-            ImGui::Begin("Viewport");
-            const ViewportFrame frame = MakeViewportFrame(ViewportCamera{}, {0.0f, 0.0f}, size, size, 1.0f);
-            gizmos.Update({&Main(), _hud, &frame, true, true, true, false});
-            ImGui::End();
-            ImGui::Render();
-            return gizmos.IsOverHandle();
+            ImGui::GetIO().AddMousePosEvent(220.0f, 90.0f);
+            Frame();
+            return _gizmos.IsOverHandle();
         };
 
         EXPECT_FALSE(overHandle());
         _hud->SetGenerated(false);
         EXPECT_TRUE(overHandle()) << "the control: the same spot of an authored node is a handle";
-        ImGui::DestroyContext();
     }
 
     TEST_F(ViewportUIGizmosTest, ADragDoesNotBeginForALockedNodeNoHandleOrAnElementUnderAVariantOverride) {

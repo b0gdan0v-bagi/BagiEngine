@@ -4,7 +4,6 @@
 #include <BECore/Control/ControlCall.h>
 #include <BECore/DockTabsTestSupport.h>
 #include <BECore/Edit/PlaySession.h>
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlGroup.h>
 #include <BECore/Scene/SceneControlPut.h>
@@ -167,6 +166,10 @@ namespace BECore::Tests {
                 return ImGuiCond_Once;
             }
 
+            [[nodiscard]] bool UsesItemIndex() const override {
+                return true;
+            }
+
             void SetUp() override {
                 ViewportEditorHarness::SetUp();
                 _main = _scenes->GetActiveScene();
@@ -193,13 +196,11 @@ namespace BECore::Tests {
                 ASSERT_NE(window, nullptr);
                 ASSERT_TRUE(window->DockTabIsVisible);
                 _imageMin = window->ContentRegionRect.Min;
-                _index.Arm(*ImGui::GetCurrentContext());
             }
 
             void TearDown() override {
                 // While the scenes and the widgets are there: a Stop puts the scenes back
                 CoreManager::GetPlaySession().Stop();
-                _index.Disarm();
                 // The undo control gave the program's history a source that reads this case's service
                 CoreManager::GetSceneEditHistory().SetAuthorSource({});
                 ViewportEditorHarness::TearDown();
@@ -252,22 +253,15 @@ namespace BECore::Tests {
             /// The visible item of the last frame with @p label as its label, as the part before `##`, or as the name a field has on its left
             void FindItem(StringView label, ImVec2& center) const {
                 const String named = "##{}##"_format(label);
-                for (const ImGuiItemRecord& item : _index.Items()) {
-                    const StringView text = item.label;
-                    // A card's header has its icon ahead of the label
-                    if (item.visible && (item.MatchesLabel(label) || text.starts_with(named) || (label.find("##") != StringView::npos && text.find(label) != StringView::npos))) {
-                        center = {item.CenterX(), item.CenterY()};
-                        return;
-                    }
-                }
-                FAIL() << "no item " << String(label.data(), label.size()).c_str();
-            }
-
-            void ClickAt(ImVec2 point) {
-                MouseMoveTo(point);
-                MouseButton(true);
-                MouseButton(false);
-                Frames(2);
+                const ImGuiItemRecord* const found = Only(
+                    [&](const ImGuiItemRecord& item) {
+                        const StringView text = item.label;
+                        // A card's header has its icon ahead of the label
+                        return item.MatchesLabel(label) || text.starts_with(named) || (label.find("##") != StringView::npos && text.find(label) != StringView::npos);
+                    },
+                    label);
+                ASSERT_NE(found, nullptr) << "no item " << String(label.data(), label.size()).c_str();
+                center = {found->CenterX(), found->CenterY()};
             }
 
             /// Selects what the gesture is made on and chooses the tool
@@ -293,7 +287,7 @@ namespace BECore::Tests {
                         ASSERT_EQ(Selected(), "Box");
                         ImVec2 card;
                         ASSERT_NO_FATAL_FAILURE(FindItem("TransformComponent##card", card));
-                        ClickAt(card);
+                        Click(card);
                         break;
                     }
                     case GestureKind::RopePin:
@@ -375,7 +369,7 @@ namespace BECore::Tests {
             /// What a person does next: the hand goes on and lets the button go, or leaves the field
             void Finish(GestureKind gesture) {
                 if (gesture == GestureKind::TypedValue) {
-                    ClickAt({kAsidePosition.x + kAsideSize.x * 0.5f, kAsidePosition.y + kAsideSize.y * 0.5f});
+                    Click({kAsidePosition.x + kAsideSize.x * 0.5f, kAsidePosition.y + kAsideSize.y * 0.5f});
                 } else {
                     _pointerAt = {_pointerAt.x + kMoveOnBy.x, _pointerAt.y + kMoveOnBy.y};
                     MouseMoveTo(_pointerAt);
@@ -514,7 +508,6 @@ namespace BECore::Tests {
                 ASSERT_NE(SceneText(), held) << "an empty step";
             }
 
-            ImGuiItemIndex _index;
             Scene* _main = nullptr;
             String _baseline;
             size_t _steps = 0;

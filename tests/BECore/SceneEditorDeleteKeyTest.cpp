@@ -161,23 +161,29 @@ namespace BECore::Tests {
 
         class ViewportDeleteKeyTest : public ViewportWidgetHarness {
         protected:
-            /// A frame with the focus given to @p window, which may be one beside the Viewport; with @p typing a text field of it is active
-            void FrameFocused(const char* window, bool focus, bool typing) {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
-                ImGui::SetNextWindowPos({0.0f, 0.0f});
-                _viewport->Update();
+            void UpdateOtherWidgets() override {
+                if (_beside == nullptr) {
+                    return;
+                }
                 ImGui::SetNextWindowPos({900.0f, 0.0f}, ImGuiCond_Once);
-                ImGui::Begin(window);
-                if (typing) {
+                ImGui::Begin(_beside);
+                if (_typing) {
                     ImGui::SetKeyboardFocusHere();
                     ImGui::InputText("##field", _text.data(), _text.size());
                 }
                 ImGui::End();
-                if (focus) {
-                    ImGui::SetWindowFocus(window);
+                if (_focusBeside) {
+                    ImGui::SetWindowFocus(_beside);
                 }
-                ImGui::Render();
+            }
+
+            /// A frame with the focus given to @p window, which may be one beside the Viewport; with @p typing a text field of it is active
+            void FrameFocused(const char* window, bool focus, bool typing) {
+                _beside = window;
+                _focusBeside = focus;
+                _typing = typing;
+                Frame();
+                _beside = nullptr;
             }
 
             /// The requests one press of @p key sends while @p window holds the focus
@@ -195,6 +201,9 @@ namespace BECore::Tests {
 
             DeleteRequests _requests;
             Array<char, 16> _text{};
+            const char* _beside = nullptr;
+            bool _focusBeside = false;
+            bool _typing = false;
         };
 
     }  // namespace

@@ -14,6 +14,7 @@
 #include <BECore/ScopedEditorVariable.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
@@ -38,8 +39,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 720.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
         constexpr const char* kViewport = "Viewport";
 
         struct Toast {
@@ -255,7 +254,7 @@ namespace BECore::Tests {
         EXPECT_EQ(GetLastViewportCapture().serial, before.serial);
     }
 
-    class ViewportCaptureWidgetTest : public ViewportCaptureTest {
+    class ViewportCaptureWidgetTest : public ViewportCaptureTest, public ImGuiHarness {
     protected:
         void SetUp() override {
             ViewportCaptureTest::SetUp();
@@ -266,22 +265,18 @@ namespace BECore::Tests {
             _scenes = New<SceneManager>();
             EngineEnvironment::UseSceneManager(_scenes);
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+            StartImGui({.displaySize = kDisplaySize, .fonts = ImGuiHarnessFonts::None, .itemIndex = false});
 
             _viewport = New<ViewportWidget>();
             _viewport->SetControlService(_service);
             XmlDeserializer widgetConfig;
             ASSERT_TRUE(_viewport->Initialize(widgetConfig));
-            Frames();
+            Settle();
         }
 
         void TearDown() override {
             _viewport.Reset();
-            ImGui::DestroyContext();
+            StopImGui();
             EngineEnvironment::UseSceneManager({});
             _scenes.Reset();
             CoreManager::GetRendererManager().SetRenderer({});
@@ -289,22 +284,13 @@ namespace BECore::Tests {
             ViewportCaptureTest::TearDown();
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             _viewport->Update();
-            ImGui::Render();
-        }
-
-        void Frames() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
         }
 
         void Capture() {
             EditorCommandEvent::Emit(EditorCommandIds::kViewportCapture);
-            Frames();
+            Settle();
         }
 
         /// The request was dropped for good: nothing is asked of the renderer, now or when the viewport draws again
@@ -392,12 +378,12 @@ namespace BECore::Tests {
         _viewport->SetOpen(true);
 
         ImGui::SetWindowCollapsed(kViewport, true);
-        Frames();
+        Settle();
         Post();
         RunFrame();
         EXPECT_EQ(_reply.ErrorCode(), "viewport_not_shown");
         ImGui::SetWindowCollapsed(kViewport, false);
-        Frames();
+        Settle();
 
         EXPECT_EQ(_renderer->requests, 0);
         EXPECT_TRUE(_recorder.toasts.empty());
@@ -407,7 +393,7 @@ namespace BECore::Tests {
         EditorCommandEvent::Emit(EditorCommandIds::kViewportCapture);
         Post();
         EXPECT_EQ(_reply.ErrorCode(), "capture_busy");
-        Frames();
+        Settle();
         EXPECT_EQ(_renderer->requests, 1);
 
         Post();
@@ -431,17 +417,17 @@ namespace BECore::Tests {
         _viewport->SetOpen(false);
         Capture();
         _viewport->SetOpen(true);
-        Frames();
+        Settle();
 
         ExpectRefused();
     }
 
     TEST_F(ViewportCaptureWidgetTest, ACollapsedViewportCapturesNothing) {
         ImGui::SetWindowCollapsed(kViewport, true);
-        Frames();
+        Settle();
         Capture();
         ImGui::SetWindowCollapsed(kViewport, false);
-        Frames();
+        Settle();
 
         ExpectRefused();
     }
