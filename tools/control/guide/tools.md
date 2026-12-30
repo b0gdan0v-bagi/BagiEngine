@@ -676,7 +676,7 @@ Runs `frames` (1 to 36000) of `dt` seconds (0 to 0.25) and answers the clock aft
 
 Walks a character of the playing app to a node or a point, on foot around what is solid and static, and answers when the walk ends: `{arrived: true, frames, seconds, distance, position}` and the clock of `step`. Recipe: topic `playtest`, "Walk a character to a node".
 
-- `node` is the walker, a node with a `CharacterControllerComponent` that a step has made a character of. Give either `target`, a node, or `to`, a point `{x, y, z}`; a target that moves is followed.
+- `node` is the walker, a node with a `CharacterControllerComponent` that a step has made a character of. Give either `target`, a node, or `to`, a point `{x, y, z}`; a target that moves is followed. It has to be about the height of the ground, whatever `reach` is (from a step under it to the walker's height above): for a node whose pivot is higher give `to` at ground level.
 - The walk replaces the field `moveVelocity`, which a game's script writes, until it ends. It turns nothing.
 - `{arrived: false, reason: "interrupted"}`: the game took over (the walker or the target removed, another scene, the walk stopped by a script).
 - `timeout` is game seconds. A client gives up on a call after about 60 seconds: after `walk_timeout` call again, and the walker goes on from where it is.

@@ -63,7 +63,7 @@ HINTS: dict[str, str] = {
     "bad_scenario": f"Nothing was written: the message names the line. The guide topic playtest has the format ({NATIVE_ONLY}).",
     # Walking a character
     "not_walker": f"walk_to ({NATIVE_ONLY}) moves a node with a CharacterControllerComponent and a CapsuleColliderComponent only, once the app has run a frame and made the character: add them, or run one first.",
-    "no_path": f"Nothing walks there: raise `reach` of walk_to ({NATIVE_ONLY}) when the target stands inside something solid, else look for what closes the way (walls and floor are static bodies).",
+    "no_path": f"Nothing walks there: the target has to be about the height of the ground (give `to` at ground level, not a pivot above it). Raise `reach` of walk_to ({NATIVE_ONLY}) when the target stands inside something solid, else look for what closes the way (walls and floor are static bodies).",
     "walk_stuck": "Something the path did not see holds the walker, such as a moving body: look at viewport_screenshot (only in the editor's own server), move the obstacle or walk to another point first.",
     "walk_timeout": f"The way is long or the walk slow: call walk_to ({NATIVE_ONLY}) again to go on from where the walker is, or raise `speed`.",
     # Art generation

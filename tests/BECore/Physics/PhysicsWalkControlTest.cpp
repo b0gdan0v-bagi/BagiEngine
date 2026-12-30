@@ -230,6 +230,13 @@ namespace BECore::Tests {
         expectError(R"({"node":"Hero","target":"Shop"})", "no_active_app");
     }
 
+    TEST_P(PhysicsWalkControlTest, ATargetAboveTheWalkerIsRefusedWithTheHeightNamed) {
+        ASSERT_NO_FATAL_FAILURE(LoadOnFloor());
+        Call(R"({"node":"Hero","to":{"x":2,"y":2.5,"z":0},"reach":2})");
+        EXPECT_EQ(reply.ErrorCode(), "no_path") << reply.Text().data();
+        EXPECT_NE(reply.ErrorMessage().find("height of the ground"), String::npos) << reply.ErrorMessage().c_str();
+    }
+
     TEST_P(PhysicsWalkControlTest, ACharacterTheStepHasNotMadeYetIsNoWalker) {
         ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld3D, ContactFloor3D(), HeroNode())));
         EngineEnvironment::UseSceneManager(_manager);

@@ -151,10 +151,10 @@ namespace BECore {
             if (!refusal.nearest) {
                 return MakeControlError(WalkErrors::kNoPath, "there is no path: there is no ground under the walker, or the target is too far away");
             }
-            return MakeControlError(
-                WalkErrors::kNoPath,
-                Format("there is no path: the search came within {:.2f} of the target; raise 'reach' when it stands inside something, or give a point that can be walked to as 'to'",
-                       *refusal.nearest));
+            return MakeControlError(WalkErrors::kNoPath,
+                                    Format("there is no path: the search came within {:.2f} of the target, which has to be about the height of the ground (give 'to' at ground level); "
+                                           "raise 'reach' when it stands inside something, or give a point that can be walked to as 'to'",
+                                           *refusal.nearest));
         }
 
         /// Walks to where the target is now
