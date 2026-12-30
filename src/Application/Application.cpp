@@ -515,7 +515,7 @@ namespace BECore {
             // No GPU work in the background (a phone may have taken the surface); the events still come, and with them the return
             BE_PROFILE_SCOPE("Background");
             CoreManager::GetInstance().RunIdleCycle();
-            LogEvent::Flush();
+            Logger::FlushOnMainThread();
             return _isRunning;
         }
         if (control.IsManualClock() && !pause.IsStepDue()) {
@@ -523,7 +523,7 @@ namespace BECore {
             BE_PROFILE_SCOPE("Idle");
             CoreManager::GetInstance().RunIdleCycle();
             PublishControlStatus();
-            LogEvent::Flush();
+            Logger::FlushOnMainThread();
             return _isRunning;
         }
         CoreManager& core = CoreManager::GetInstance();
@@ -538,7 +538,7 @@ namespace BECore {
             core.RunSleepCycle(plan, [] { return std::chrono::steady_clock::now(); });
             UpdateTelemetry(std::chrono::steady_clock::now());
             PublishControlStatus();
-            LogEvent::Flush();
+            Logger::FlushOnMainThread();
             return _isRunning;
         }
         core.BeginDemandedFrame(now);
@@ -592,7 +592,7 @@ namespace BECore {
 #endif
         UpdateWindowTitle();  // after ApplyPendingMode: the mode and an app switch both show here
         PublishControlStatus();
-        LogEvent::Flush();
+        Logger::FlushOnMainThread();
         control.EndFrame();
         core.EndDemandedFrame();  // after the frame end hooks and the deferred calls, which may still change what is shown
         // After everything that may still take frame memory: the frame-end hooks, and frameStats.EndFrame, which reads the use of the whole frame

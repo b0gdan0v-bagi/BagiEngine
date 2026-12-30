@@ -10,8 +10,7 @@ folder in the temp folder. A start without flags opens a window, logs the Play r
 shows it, closes on WM_CLOSE (no control API: the release game has none) and exits with 0; its engine.log lies in the user folder and the
 package folder is byte for byte as unpacked. `--control` and `--mcp` end non-zero with a line in the log and listen on nothing. A second
 start with the Vulkan driver hidden draws with the SDL renderer and logs that its 3D start scene cannot be drawn. Every line is read from
-the game's stderr, not engine.log: it has each as the game delivers it, engine.log holds the last ones back in a buffer. The executable has
-the engine's version and an icon.
+the game's stderr, which has each as the game delivers it. The executable has the engine's version and an icon.
 Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (not Windows, no desktop, no slangc or Vulkan loader, no zip).
 """
 
