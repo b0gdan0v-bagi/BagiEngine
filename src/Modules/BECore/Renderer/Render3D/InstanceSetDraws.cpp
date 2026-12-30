@@ -13,7 +13,7 @@ namespace BECore {
         }
 
         bool Sways(const InstanceSet& set, float windFactor) {
-            return windFactor > 0.0f && !HasOwnShader(set) && std::any_of(set.groups.begin(), set.groups.end(), [](const InstanceGroup& group) { return group.sway > 0.0f; });
+            return windFactor > 0.0f && !HasOwnShader(set) && HasSway(set);
         }
 
         /// The borders @p set fades by, none for a set whose every copy is drawn

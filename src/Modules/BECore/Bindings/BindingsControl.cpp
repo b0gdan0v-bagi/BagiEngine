@@ -6,7 +6,6 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Scene.h>
-#include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodePath.h>
 #include <Generated/BindingsControlAnswers.gen.hpp>
@@ -66,8 +65,7 @@ namespace BECore {
 
         void HandleState(ControlCall& call) {
             BindingsStateAnswer answer;
-            const SceneManager* scenes = CoreManager::FindSceneManager();
-            if (Scene* scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr) {
+            if (Scene* scene = CoreManager::FindActiveScene()) {
                 CollectSets(scene->GetRootNode(), answer);
             }
             call.ReplyObject(answer);

@@ -599,10 +599,7 @@ namespace BECore {
 
     void RegisterScriptControl(ControlService& service) {
         RegisterScriptControl(service, CoreManager::GetFileSystem());
-        RegisterScriptStateControl(service, [] {
-            const SceneManager* const scenes = CoreManager::FindSceneManager();
-            return scenes != nullptr ? scenes->GetActiveScene() : nullptr;
-        });
+        RegisterScriptStateControl(service, &CoreManager::FindActiveScene);
     }
 
 }  // namespace BECore

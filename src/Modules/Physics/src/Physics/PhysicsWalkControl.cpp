@@ -300,8 +300,7 @@ namespace BECore {
             if (CoreManager::GetPlaySession().IsEditing()) {
                 return std::unexpected(MakeControlError(ControlErrors::kNoActiveApp, "no app runs while the scenes are edited, so nothing walks: call 'play' first"));
             }
-            SceneManager* const scenes = CoreManager::FindSceneManager();
-            Scene* const scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+            Scene* const scene = CoreManager::FindActiveScene();
             if (scene == nullptr) {
                 return std::unexpected(MakeControlError(SceneControlErrors::kNoScene, "there is no active scene"));
             }

@@ -6,6 +6,7 @@
 #include <BECore/Renderer/Render3D/Material.h>
 #include <BECore/Renderer/Render3D/Mesh.h>
 #include <BECore/Types/Types.h>
+#include <algorithm>
 #include <cstdint>
 
 namespace BECore {
@@ -61,5 +62,10 @@ namespace BECore {
         /// False: RenderQualityLimits::_instanceDensity leaves `density` as it is
         bool thinByQuality = true;
     };
+
+    /// Whether a group of @p set bends in a wind that blows
+    inline bool HasSway(const InstanceSet& set) {
+        return std::any_of(set.groups.begin(), set.groups.end(), [](const InstanceGroup& group) { return group.sway > 0.0f; });
+    }
 
 }  // namespace BECore

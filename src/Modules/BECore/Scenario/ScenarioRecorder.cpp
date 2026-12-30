@@ -12,7 +12,7 @@
 #include <BECore/Scenario/ScenarioExpect.h>
 #include <BECore/Scenario/ScenarioHost.h>
 #include <BECore/Scenario/ScenarioRunner.h>  // ScenarioErrors
-#include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Time/FrameWake.h>
 #include <BECore/Time/PlayPause.h>
@@ -379,8 +379,7 @@ namespace BECore {
 
     void ScenarioRecorder::CollectCandidates(float outputX, float outputY) {
         _candidates.clear();
-        const SceneManager* const scenes = CoreManager::FindSceneManager();
-        Scene* const scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+        Scene* const scene = CoreManager::FindActiveScene();
         if (scene == nullptr) {
             return;
         }
@@ -425,8 +424,7 @@ namespace BECore {
         _pressing.offOutput = event.x <= kOffTheOutput / 2.0f;
         _pressing.output = {event.x, event.y};
         _pressing.at = _pressing.output;
-        const SceneManager* const scenes = CoreManager::FindSceneManager();
-        const Scene* const scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+        const Scene* const scene = CoreManager::FindActiveScene();
         if (scene != nullptr && !_pressing.offOutput) {
             _pressing.inScene = true;
             _pressing.at = {scene->ScreenToSceneX(event.x), scene->ScreenToSceneY(event.y)};
@@ -484,7 +482,7 @@ namespace BECore {
             }
         };
         if (moved && !press.offOutput) {
-            const Scene* const scene = press.inScene && CoreManager::FindSceneManager() != nullptr ? CoreManager::FindSceneManager()->GetActiveScene() : nullptr;
+            const Scene* const scene = press.inScene ? CoreManager::FindActiveScene() : nullptr;
             const Vec2 to = scene != nullptr ? Vec2{scene->ScreenToSceneX(event.x), scene->ScreenToSceneY(event.y)} : Vec2{event.x, event.y};
             AddLine("drag_at", ParamsOf([&](JsonWriter& writer) {
                         writeButton(writer);

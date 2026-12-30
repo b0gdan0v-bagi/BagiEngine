@@ -42,8 +42,7 @@ namespace BECore {
     }
 
     String EngineScenarioHost::GetOpenScene() const {
-        const SceneManager* const scenes = CoreManager::FindSceneManager();
-        const Scene* const scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+        const Scene* const scene = CoreManager::FindActiveScene();
         if (scene == nullptr) {
             return {};
         }
