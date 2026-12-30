@@ -12,6 +12,7 @@
 #include <Common/Printers.h>
 #include <Common/SceneTestSupport.h>
 #include <Generated/ComponentDefaultsTest.gen.hpp>
+#include <Widgets/SceneEditor/ComponentBaseline.h>
 #include <Widgets/SceneEditor/ComponentDefaults.h>
 #include <gtest/gtest.h>
 
@@ -192,6 +193,13 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(canvas->_modal);
         EXPECT_EQ(canvas->_elements.size(), 1u);
+    }
+
+    TEST(DescribeSavedValueTest, ALongValueIsCutBeforeTheCharacterAcrossTheLimit) {
+        const String start(95, 'a');
+        pugi::xml_document saved;
+        saved.append_child("component").append_attribute("text").set_value("{}\xD0\x96 and the rest"_format(start).c_str());
+        EXPECT_EQ(DescribeSavedValue(TypeDesc{}, "text", saved.document_element()), "{}..."_format(start));
     }
 
     TEST_F(ComponentDefaultsTest, ASecondComparisonAllocatesNothing) {

@@ -25,6 +25,9 @@
 #include <Widgets/Projects/SendProjectPanelModel.h>
 #include <Widgets/RemoteEditor/AttachPanelModel.h>
 #include <Widgets/Scenarios/ScenariosPanelModel.h>
+#include <Widgets/SceneEditor/FieldHelpPanelModel.h>
+#include <Widgets/SceneEditor/SceneEditorPanelModel.h>
+#include <Widgets/SceneEditor/ScenesPanelModel.h>
 #include <Widgets/Shaders/ShadersPanelModel.h>
 #include <Widgets/StringTable/StringTablePanelModel.h>
 #include <Widgets/Terminal/TerminalChatModel.h>
@@ -198,6 +201,11 @@ namespace BECore::Tests {
         ExpectAlias("hasSaveError", &SpriteLibraryPanelView::saveError);
         ExpectAlias("hasDropMessage", &SpriteLibraryPanelView::dropMessage);
         ExpectAlias("hasStatus", &SpriteAtlasView::status);
+        ExpectAlias("hasRows", &ScenesView::rows);
+        ExpectAlias("hasTemplateError", &ScenesView::templateError);
+        ExpectAlias("hasError", &ScenesView::error);
+        ExpectAlias("hasRows", &FieldHelpPanelView::rows);
+        ExpectAlias("hasRefusal", &SceneEditorPanelView::refusalText);
         ExpectAlias("hasPairs", &ThemeEditorPanelView::pairs);
     }
 

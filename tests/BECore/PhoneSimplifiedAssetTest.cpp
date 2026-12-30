@@ -180,7 +180,6 @@ namespace BECore::Tests {
     }
 
     TEST_F(PhoneSimplifiedAssetTest, ThePhoneFieldHelpDrawsTheTwoColumnTableAndTheDesktopOneTheSixColumnTable) {
-        _help.hasRows = true;
         _help.rows.resize(2);
         _help.rows[0].name = "alpha";
         _help.rows[0].description = "First";
