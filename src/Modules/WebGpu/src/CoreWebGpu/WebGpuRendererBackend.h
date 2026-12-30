@@ -99,10 +99,10 @@ namespace BECore {
         float GetOutputHeight() const override {
             return static_cast<float>(_output.GetTarget() ? _output.GetTarget()->GetHeight() : _height);
         }
-        /// Null before a start and after Destroy()
         [[nodiscard]] bool MeasuresGpuTime() const override {
             return _frameTimer.IsAvailable();
         }
+        /// Null before a start and after Destroy()
         [[nodiscard]] IGpuDevice* GetGpuDevice() override {
             return _gpuDevice.Get();
         }
@@ -176,6 +176,7 @@ namespace BECore {
         void OnImGuiInit();
         void OnImGuiNewFrame();
         void OnImGuiRender();
+        void OnImGuiShutdown();
         void ShutdownImGui();
         [[nodiscard]] std::expected<WebGpuColorTarget, StringView> FindColorTarget(const PassDesc& desc) const;
         [[nodiscard]] WebGpuRenderTarget* GetBoundTarget() const {

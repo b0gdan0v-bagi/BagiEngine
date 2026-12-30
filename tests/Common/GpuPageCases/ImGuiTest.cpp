@@ -151,4 +151,21 @@ namespace BECore::Tests {
         });
     }
 
+    // The widget that showed the target is gone with the UI, so its request is answered instead of waiting for good
+    TEST(BE_GPU_SUITE(ImGuiTest), APendingTargetCaptureIsAnsweredWithAnErrorWhenImGuiShutsDown) {
+        GpuBackend::WithWindowBackend(kWindowWidth, kWindowHeight, [](IRenderer& renderer) {
+            const IntrusivePtr<IRenderTarget> target = renderer.CreateRenderTarget(kTargetSide, kTargetSide);
+            ASSERT_TRUE(target);
+            Optional<CaptureResult> answer;
+            {
+                const ScopedImGui imgui;
+                renderer.RequestTargetCapture(target, [&answer](CaptureResult result) { answer = std::move(result); });
+                EXPECT_FALSE(answer.has_value());
+            }
+            EXPECT_TRUE(answer.has_value() && !answer->has_value());
+            // The callback must not outlive `answer`
+            renderer.RequestCapture({});
+        });
+    }
+
 }  // namespace BECore::Tests

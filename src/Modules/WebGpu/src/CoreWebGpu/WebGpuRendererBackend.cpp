@@ -94,7 +94,7 @@ namespace BECore {
         Subscribe<RenderEvents::RenderPresentEvent, &WebGpuRendererBackend::Present>(this);
         Subscribe<ApplicationEvents::ApplicationCleanUpEvent, &WebGpuRendererBackend::Destroy>(this);
         Subscribe<RenderEvents::ImGuiInitEvent, &WebGpuRendererBackend::OnImGuiInit>(this);
-        Subscribe<RenderEvents::ImGuiShutdownEvent, &WebGpuRendererBackend::ShutdownImGui>(this);
+        Subscribe<RenderEvents::ImGuiShutdownEvent, &WebGpuRendererBackend::OnImGuiShutdown>(this);
         Subscribe<RenderEvents::ImGuiNewFrameEvent, &WebGpuRendererBackend::OnImGuiNewFrame>(this);
         Subscribe<RenderEvents::ImGuiRenderEvent, &WebGpuRendererBackend::OnImGuiRender>(this);
 
