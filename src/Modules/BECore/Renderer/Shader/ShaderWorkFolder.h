@@ -1,12 +1,10 @@
 #pragma once
 
 #include <BECore/File/Path.h>
+#include <BECore/File/TempName.h>  // SystemTempFolder(), which this header declared before
 #include <BECore/Types/Types.h>
 
 namespace BECore {
-
-    /// The temp folder of the OS from its environment (the file layer knows none), empty when there is none
-    [[nodiscard]] Path SystemTempFolder();
 
     /// A folder `work-<unique>` for the tools of one compile, removed with the object. The process never destroys its library, so a folder
     /// owned by the library would be left behind by every run; a compile owns one and gives it up when it is done

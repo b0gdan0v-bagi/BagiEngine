@@ -3,8 +3,8 @@
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/File/File.h>
 #include <BECore/File/Path.h>
+#include <BECore/File/TempName.h>
 #include <BECore/Logger/LogEvent.h>
-#include <BECore/Renderer/Shader/ShaderCache.h>
 #include <EASTL/sort.h>
 #include <cmath>
 
@@ -142,7 +142,7 @@ namespace BECore {
     const String& ScenarioPictureStore::RunFolder(StringView base) {
         if (_folder.empty() && !base.empty()) {
             PruneRunFolders(base);
-            _folder = "{}/{}"_format(base, ShaderCache::UniqueName());
+            _folder = "{}/{}"_format(base, UniqueName());
         }
         return _folder;
     }

@@ -1,9 +1,6 @@
 #include "ShaderWorkFolder.h"
 
 #include <BECore/File/File.h>
-#include <BECore/Renderer/Shader/ShaderCache.h>
-#include <BECore/Utils/Environment.h>
-#include <SDL3/SDL_platform_defines.h>
 
 namespace BECore {
 
@@ -13,19 +10,6 @@ namespace BECore {
         constexpr StringView kTempWorkFolder = "BagiEngineShaderWork";
 
     }  // namespace
-
-    Path SystemTempFolder() {
-        for (const char* name : {"TMPDIR", "TEMP", "TMP"}) {
-            if (const Optional<String> value = ReadEnvironmentVariable(name)) {
-                return Path(*value);
-            }
-        }
-#if defined(SDL_PLATFORM_WINDOWS)
-        return {};
-#else
-        return Path(StringView("/tmp"));
-#endif
-    }
 
     ShaderWorkFolder::ShaderWorkFolder(const Path& parent) {
         if (!parent.Empty()) {
@@ -53,7 +37,7 @@ namespace BECore {
     }
 
     void ShaderWorkFolder::Make(const Path& parent) {
-        const String folder = String((parent / Format("{}{}", kWorkFolderPrefix, ShaderCache::UniqueName())).View());
+        const String folder = String((parent / Format("{}{}", kWorkFolderPrefix, UniqueName())).View());
         if (CreateDirectories(folder)) {
             _folder = folder;
         }
