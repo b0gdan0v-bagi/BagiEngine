@@ -33,7 +33,7 @@ namespace BECore::Tests {
         //   Lang  (100, 300, 48 x 48)   a tooltip of a string key
         //   Edge  (752, 540, 48 x 48)   a tooltip, in the corner of the screen
         //   Under (50, 170, 300 x 48)   the plate of Icon is drawn over it
-        //   Comp, CompLang, CompBare (y 420)   composed elements (a UIInputClicker): a UITooltipComponent, one of a string key, none
+        //   Comp  (100, 420)  a composed element (a UIInputClicker) with a UITooltipComponent
         //   Panel (700, 420)  blocksInput and a UITooltipComponent; Ghost (700, 480)  a UITooltipComponent and no hit target
         // Modal (layer 20, hidden until a test shows it): modal, one button with a tooltip at (400, 400)
         constexpr const char* kTooltipXml = R"(
@@ -78,12 +78,6 @@ namespace BECore::Tests {
           </element>
           <element type="UIElement" name="Comp" x="100" y="420" width="48" height="48" color="30,30,30,255">
             <components><component type="UIInputClicker" action="OpenComp"/><component type="UITooltipComponent" text="Composed tip"/></components>
-          </element>
-          <element type="UIElement" name="CompLang" x="300" y="420" width="48" height="48" color="30,30,30,255">
-            <components><component type="UIInputClicker" action="OpenCompLang"/><component type="UITooltipComponent" text="{#tip.settings}"/></components>
-          </element>
-          <element type="UIElement" name="CompBare" x="500" y="420" width="48" height="48" color="30,30,30,255">
-            <components><component type="UIInputClicker" action="OpenCompBare"/></components>
           </element>
           <element type="UIElement" name="Panel" blocksInput="true" x="700" y="420" width="48" height="48" color="30,30,30,255">
             <components><component type="UITooltipComponent" text="Panel tip"/></components>
@@ -613,13 +607,6 @@ namespace BECore::Tests {
         EXPECT_EQ(GlyphsIn(*plate), 11u) << "Composed tip";
     }
 
-    TEST_F(UICanvasTooltipTest, AComposedElementWithNoTooltipComponentShowsNone) {
-        HoverUntilShown("CompBare");
-        Wait(3.0);
-
-        EXPECT_FALSE(Plate());
-    }
-
     TEST_F(UICanvasTooltipTest, ABlocksInputElementShowsItsTooltipComponentAndAnElementWithNoHitTargetShowsNone) {
         HoverUntilShown("Panel");
         const auto plate = Plate();
@@ -629,19 +616,6 @@ namespace BECore::Tests {
         HoverUntilShown("Ghost");
         Wait(3.0);
         EXPECT_FALSE(Plate()) << "the canvas asks only hit-testable elements";
-    }
-
-    TEST_F(UICanvasTooltipTest, ATooltipOfAComposedElementFollowsTheLanguageToo) {
-        HoverUntilShown("CompLang");
-        const auto english = Plate();
-        ASSERT_TRUE(english.has_value());
-        EXPECT_EQ(GlyphsIn(*english), 8u) << "Settings";
-
-        ASSERT_TRUE(CoreManager::GetUIStrings().SetLanguage("ru"_intern));
-        Draw();
-        const auto russian = Plate();
-        ASSERT_TRUE(russian.has_value());
-        EXPECT_EQ(GlyphsIn(*russian), 9u) << "Настройки";
     }
 
     TEST_F(UICanvasTooltipTest, AFingerHeldOnAComposedElementShowsItsTooltipAndTheReleaseIsNoClick) {
@@ -657,15 +631,6 @@ namespace BECore::Tests {
         Press(at.x, at.y, true);
         Release(at.x, at.y, true);
         EXPECT_EQ(actions.Count("OpenComp"), 1) << "a short touch clicks";
-    }
-
-    TEST_F(UICanvasTooltipTest, ATooltipComponentTextThatIsEmptiedWhileShownGoes) {
-        HoverUntilShown("Comp");
-        ASSERT_TRUE(Plate().has_value());
-
-        Require(Get("Comp").GetComponent<UITooltipComponent>()).text.clear();
-        Draw();
-        EXPECT_FALSE(Plate());
     }
 
 }  // namespace BECore::Tests

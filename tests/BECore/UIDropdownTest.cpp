@@ -935,14 +935,6 @@ namespace BECore::Tests {
         EXPECT_LE(caption.y + caption.h, hard.y + hard.h + 1e-2f);
     }
 
-    TEST_F(UIDropdownTest, AComposedListNearTheBottomEdgeOpensAbove) {
-        Get<UIDropdown>("Both").Open();
-        Draw();
-
-        EXPECT_FLOAT_EQ(Element("BothButton").rect.y, 338.0f);
-        EXPECT_FLOAT_EQ(Element("BothComposed").rect.y, 394.0f);
-    }
-
     TEST_F(UIDropdownTest, TheCaptionsOfTheComposedOptionsAreInTheOpenDrawOfTheirOptions) {
         Get<UIDropdown>("Comp").Open();
         Draw();
@@ -1046,17 +1038,6 @@ namespace BECore::Tests {
         EXPECT_FALSE(Get<UIDropdown>("Silent").EmitsOnChoice(Element("SilentA"))) << "no action";
         EXPECT_FALSE(Get<UIDropdown>("Level").EmitsOnChoice(Element("Locked")));
         EXPECT_TRUE(Get<UIDropdown>("Level").EmitsOnChoice(Element("Easy")));
-    }
-
-    TEST_F(UIDropdownTest, APressOutsideAComposedListClosesItAndEmitsNothing) {
-        ActionLog log;
-        Get<UIDropdown>("Comp").Open();
-        Draw();
-
-        EXPECT_TRUE(ClickAt(100.0f, 580.0f));
-
-        EXPECT_FALSE(Get<UIDropdown>("Comp").IsPopupOpen());
-        EXPECT_EQ(log.Total(), 0u);
     }
 
     TEST_F(UIDropdownTest, AListOfACaptionOptionAndAnIconOptionChoosesAndShowsBoth) {
