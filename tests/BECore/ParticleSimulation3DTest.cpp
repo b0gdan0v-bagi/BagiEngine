@@ -1,5 +1,6 @@
 #include <BECore/Particles/ParticleSimulation.h>
 #include <Common/AllocCheck.h>
+#include <Common/MathTestSupport.h>
 #include <Common/ParticleGeometry.h>
 #include <Common/Printers.h>
 #include <cstring>
@@ -66,12 +67,6 @@ namespace BECore::Tests {
             return {particle.originX, particle.originY, particle.originZ};
         }
 
-        void ExpectNear(const Vec3& actual, const Vec3& expected) {
-            EXPECT_NEAR(actual.x, expected.x, kTolerance);
-            EXPECT_NEAR(actual.y, expected.y, kTolerance);
-            EXPECT_NEAR(actual.z, expected.z, kTolerance);
-        }
-
         void ExpectBytesEqual(const Vector<Billboard>& expected, const Vector<Billboard>& actual) {
             ASSERT_EQ(expected.size(), actual.size());
             EXPECT_EQ(std::memcmp(expected.data(), actual.data(), expected.size() * sizeof(Billboard)), 0);
@@ -130,8 +125,8 @@ namespace BECore::Tests {
         point.Burst(effect, TurnedEmitter(), 8);
         ASSERT_EQ(point.GetLiveCount(), 8u);
         for (const Particle& particle : point.GetParticles()) {
-            ExpectNear(OriginOf(particle), kPlace);
-            ExpectNear(VelocityOf(particle), {2.0f, 0.0f, 0.0f});  // the speed is not scaled
+            ExpectVecNear(OriginOf(particle), kPlace, kTolerance);
+            ExpectVecNear(VelocityOf(particle), {2.0f, 0.0f, 0.0f}, kTolerance);  // the speed is not scaled
         }
 
         effect.shape = ParticleShape::Rect;
@@ -178,10 +173,10 @@ namespace BECore::Tests {
 
         // origin + (2, 0, 0) * 2 + gravity * 2
         const Vec3 expected{7.0f, -6.0f, 9.0f};
-        ExpectNear(sim.Position3DOf(sim.GetParticles()[0], effect), expected);
+        ExpectVecNear(sim.Position3DOf(sim.GetParticles()[0], effect), expected, kTolerance);
         const Vector<Billboard> billboards = Build(sim, effect);
         ASSERT_EQ(billboards.size(), 1u);
-        ExpectNear(billboards[0].position, expected);
+        ExpectVecNear(billboards[0].position, expected, kTolerance);
 
         effect.gravityZ = std::numeric_limits<float>::infinity();
         EXPECT_NEAR(sim.Position3DOf(sim.GetParticles()[0], effect).z, 3.0f, kTolerance);
@@ -244,7 +239,7 @@ namespace BECore::Tests {
         ASSERT_EQ(shifted.GetLiveCount(), still.GetLiveCount());
         ASSERT_GT(still.GetLiveCount(), 0u);
         for (size_t i = 0; i < still.GetLiveCount(); ++i) {
-            ExpectNear(shifted.Position3DOf(shifted.GetParticles()[i], effect), still.Position3DOf(still.GetParticles()[i], effect) - offset);
+            ExpectVecNear(shifted.Position3DOf(shifted.GetParticles()[i], effect), still.Position3DOf(still.GetParticles()[i], effect) - offset, kTolerance);
         }
     }
 
@@ -302,8 +297,8 @@ namespace BECore::Tests {
             sim.Burst(effect, emitter, 4);
             ASSERT_EQ(sim.GetLiveCount(), 4u);
             for (const Particle& particle : sim.GetParticles()) {
-                ExpectNear(OriginOf(particle), {});
-                ExpectNear(VelocityOf(particle), {0.0f, 2.0f, 0.0f});
+                ExpectVecNear(OriginOf(particle), {}, kTolerance);
+                ExpectVecNear(VelocityOf(particle), {0.0f, 2.0f, 0.0f}, kTolerance);
             }
         }
     }

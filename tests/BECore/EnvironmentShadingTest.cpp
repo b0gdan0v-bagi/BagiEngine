@@ -1,5 +1,6 @@
 #include <BECore/Renderer/Render3D/EnvironmentShading.h>
 #include <BECore/Utils/FunctionRef.h>
+#include <Common/MathTestSupport.h>
 #include <cmath>
 #include <gtest/gtest.h>
 #include <limits>
@@ -59,12 +60,6 @@ namespace BECore::Tests {
                 coefficients[i] = {static_cast<float>(sums[i * 3 + 0] * scale), static_cast<float>(sums[i * 3 + 1] * scale), static_cast<float>(sums[i * 3 + 2] * scale)};
             }
             return coefficients;
-        }
-
-        void ExpectNear(const Vec3& actual, const Vec3& expected, float tolerance) {
-            EXPECT_NEAR(actual.x, expected.x, tolerance);
-            EXPECT_NEAR(actual.y, expected.y, tolerance);
-            EXPECT_NEAR(actual.z, expected.z, tolerance);
         }
 
         PbrSurface Surface(float metallic, float roughness) {
@@ -145,7 +140,7 @@ namespace BECore::Tests {
         const Vec3 diagonal = Vec3{0.3f, 0.5f, 0.6f}.Normalized();
         const Vec3 directions[] = {{0.0f, 1.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, -1.0f}, {-1.0f, 0.0f, 0.0f}, diagonal, Vec3{-0.7f, -0.2f, 0.4f}.Normalized()};
         for (const Vec3& direction : directions) {
-            ExpectNear(EquirectDirection(EquirectUv(direction)), direction, kNear);
+            ExpectVecNear(EquirectDirection(EquirectUv(direction)), direction, kNear);
         }
 
         for (float u = 0.05f; u < 1.0f; u += 0.1f) {
@@ -161,9 +156,9 @@ namespace BECore::Tests {
 
     TEST(EnvironmentShadingTest, RotateAboutYIsTheRightHandedTurn) {
         // A quarter turn takes +X to -Z (the right-handed turn about +Y) and +Z to +X; the height stays
-        ExpectNear(RotateAboutY({1.0f, 0.0f, 0.0f}, 0.0f, 1.0f), {0.0f, 0.0f, -1.0f}, kNear);
-        ExpectNear(RotateAboutY({0.0f, 0.0f, 1.0f}, 0.0f, 1.0f), {1.0f, 0.0f, 0.0f}, kNear);
-        ExpectNear(RotateAboutY({0.2f, 0.7f, -0.1f}, 1.0f, 0.0f), {0.2f, 0.7f, -0.1f}, kNear);
+        ExpectVecNear(RotateAboutY({1.0f, 0.0f, 0.0f}, 0.0f, 1.0f), {0.0f, 0.0f, -1.0f}, kNear);
+        ExpectVecNear(RotateAboutY({0.0f, 0.0f, 1.0f}, 0.0f, 1.0f), {1.0f, 0.0f, 0.0f}, kNear);
+        ExpectVecNear(RotateAboutY({0.2f, 0.7f, -0.1f}, 1.0f, 0.0f), {0.2f, 0.7f, -0.1f}, kNear);
         const Vec3 original{0.2f, 0.7f, -0.1f};
         const Vec3 turned = RotateAboutY(original, 0.6f, 0.8f);
         EXPECT_NEAR(turned.y, 0.7f, kNear);
@@ -175,13 +170,13 @@ namespace BECore::Tests {
         const Vec3 right{2.0f, 0.0f, 0.0f};
         const Vec3 up{0.0f, 1.0f, 0.0f};
         const Vec3 forward{0.0f, 0.0f, -1.0f};
-        ExpectNear(SkyDirection(0.0f, 0.0f, right, up, forward), forward, kNear);
+        ExpectVecNear(SkyDirection(0.0f, 0.0f, right, up, forward), forward, kNear);
 
         const float diagonal = std::sqrt(0.5f);
-        ExpectNear(SkyDirection(0.0f, 1.0f, right, up, forward), Vec3{0.0f, diagonal, -diagonal}, kNear);
-        ExpectNear(SkyDirection(0.0f, -1.0f, right, up, forward), Vec3{0.0f, -diagonal, -diagonal}, kNear);
-        ExpectNear(SkyDirection(1.0f, 0.0f, right, up, forward), Vec3{2.0f, 0.0f, -1.0f}.Normalized(), kNear);
-        ExpectNear(SkyDirection(-1.0f, 0.0f, right, up, forward), Vec3{-2.0f, 0.0f, -1.0f}.Normalized(), kNear);
+        ExpectVecNear(SkyDirection(0.0f, 1.0f, right, up, forward), Vec3{0.0f, diagonal, -diagonal}, kNear);
+        ExpectVecNear(SkyDirection(0.0f, -1.0f, right, up, forward), Vec3{0.0f, -diagonal, -diagonal}, kNear);
+        ExpectVecNear(SkyDirection(1.0f, 0.0f, right, up, forward), Vec3{2.0f, 0.0f, -1.0f}.Normalized(), kNear);
+        ExpectVecNear(SkyDirection(-1.0f, 0.0f, right, up, forward), Vec3{-2.0f, 0.0f, -1.0f}.Normalized(), kNear);
         EXPECT_NEAR(SkyDirection(0.7f, -0.3f, right, up, forward).Length(), 1.0f, kNear);
     }
 
@@ -197,7 +192,7 @@ namespace BECore::Tests {
     TEST(EnvironmentShadingTest, ASkyTurnedByAQuarterShowsItsPlusXAlongMinusZ) {
         // The lit shaders look up `RotateAboutY(direction, cos(yaw), -sin(yaw))`: the sky itself turns by the yaw, its +X toward -Z
         const float quarter = std::numbers::pi_v<float> / 2.0f;
-        ExpectNear(RotateAboutY(Vec3{0.0f, 0.0f, -1.0f}, std::cos(quarter), -std::sin(quarter)), Vec3{1.0f, 0.0f, 0.0f}, kNear);
+        ExpectVecNear(RotateAboutY(Vec3{0.0f, 0.0f, -1.0f}, std::cos(quarter), -std::sin(quarter)), Vec3{1.0f, 0.0f, 0.0f}, kNear);
     }
 
     TEST(EnvironmentShadingTest, ShBasisIsOrthonormalOverTheSphere) {
@@ -222,7 +217,7 @@ namespace BECore::Tests {
         const Array<Vec3, kShCoefficients> coefficients = ProjectSky([&](const Vec3&) { return sky; });
         const Vec3 normals[] = {{0.0f, 1.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, -1.0f}, Vec3{1.0f, 1.0f, 1.0f}.Normalized()};
         for (const Vec3& normal : normals) {
-            ExpectNear(EnvironmentIrradiance(coefficients, normal), sky, 2e-3f);
+            ExpectVecNear(EnvironmentIrradiance(coefficients, normal), sky, 2e-3f);
         }
     }
 
@@ -270,8 +265,8 @@ namespace BECore::Tests {
     TEST(EnvironmentShadingTest, ReflectionMirrorsTheViewAboutTheNormal) {
         const Vec3 up{0.0f, 1.0f, 0.0f};
         const Vec3 toViewer = Vec3{1.0f, 1.0f, 0.0f}.Normalized();
-        ExpectNear(ReflectionVector(up, toViewer), Vec3{-1.0f, 1.0f, 0.0f}.Normalized(), kNear);
-        ExpectNear(ReflectionVector(up, up), up, kNear);
+        ExpectVecNear(ReflectionVector(up, toViewer), Vec3{-1.0f, 1.0f, 0.0f}.Normalized(), kNear);
+        ExpectVecNear(ReflectionVector(up, up), up, kNear);
         const Vec3 slanted = Vec3{0.3f, 0.8f, -0.2f}.Normalized();
         EXPECT_NEAR(ReflectionVector(slanted, toViewer).Length(), 1.0f, kNear);
         EXPECT_NEAR(Dot(ReflectionVector(slanted, toViewer), slanted), Dot(toViewer, slanted), kNear);
@@ -285,7 +280,7 @@ namespace BECore::Tests {
             for (const float roughness : {0.1f, 0.6f, 1.0f}) {
                 const PbrSurface surface = Surface(metallic, roughness);
                 const Vec3 flat = PbrAmbientResponse(surface, normal, toViewer);
-                ExpectNear(PbrEnvironmentResponse(surface, normal, toViewer, colour, colour, 1.0f), {flat.x * colour.x, flat.y * colour.y, flat.z * colour.z}, kNear);
+                ExpectVecNear(PbrEnvironmentResponse(surface, normal, toViewer, colour, colour, 1.0f), {flat.x * colour.x, flat.y * colour.y, flat.z * colour.z}, kNear);
             }
         }
     }
@@ -303,8 +298,8 @@ namespace BECore::Tests {
         EXPECT_NEAR(full.x, diffuse.x * 2.0f + specular.x * 10.0f, kNear);
         EXPECT_NEAR(full.y, diffuse.y * 2.0f, kNear) << "the prefiltered radiance has no green";
 
-        ExpectNear(PbrEnvironmentResponse(surface, normal, toViewer, irradiance, prefiltered, 0.5f), full * 0.5f, kNear);
-        ExpectNear(PbrEnvironmentResponse(surface, normal, toViewer, irradiance, prefiltered, 0.0f), {}, kNear);
+        ExpectVecNear(PbrEnvironmentResponse(surface, normal, toViewer, irradiance, prefiltered, 0.5f), full * 0.5f, kNear);
+        ExpectVecNear(PbrEnvironmentResponse(surface, normal, toViewer, irradiance, prefiltered, 0.0f), {}, kNear);
     }
 
     TEST(EnvironmentShadingTest, OpticalDepthMatchesSteppedIntegrationOnVerticalHorizontalAndSlantedRays) {
@@ -361,12 +356,12 @@ namespace BECore::Tests {
     TEST(EnvironmentShadingTest, FogApplyKeepsTheColourAtDepthZeroAndTheFogColourFarOff) {
         const Vec3 colour{0.2f, 0.5f, 0.9f};
         const Vec3 fog{0.7f, 0.7f, 0.8f};
-        ExpectNear(FogApply(colour, fog, 0.0f), colour, kNear);
-        ExpectNear(FogApply(colour, fog, 50.0f), fog, kNear);
-        ExpectNear(FogApply(colour, fog, std::numeric_limits<float>::infinity()), fog, kNear);
+        ExpectVecNear(FogApply(colour, fog, 0.0f), colour, kNear);
+        ExpectVecNear(FogApply(colour, fog, 50.0f), fog, kNear);
+        ExpectVecNear(FogApply(colour, fog, std::numeric_limits<float>::infinity()), fog, kNear);
         // One unit of depth keeps 1/e of the colour's difference from the fog
         const float keep = std::exp(-1.0f);
-        ExpectNear(FogApply(colour, fog, 1.0f), fog + (colour - fog) * keep, kNear);
+        ExpectVecNear(FogApply(colour, fog, 1.0f), fog + (colour - fog) * keep, kNear);
     }
 
 }  // namespace BECore::Tests

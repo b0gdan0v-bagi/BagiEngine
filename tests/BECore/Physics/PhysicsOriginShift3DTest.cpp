@@ -5,6 +5,7 @@
 #include <BECore/Physics/PhysicsSceneTestSupport3D.h>
 #include <BECore/Scene/Origin/OriginShiftComponent.h>
 #include <Common/LogRecorder.h>
+#include <Common/MathTestSupport.h>
 #include <Events/SceneEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <Physics/Components/CharacterControllerComponent.h>
@@ -118,22 +119,10 @@ namespace BECore::Tests {
                 return count;
             }
 
-            static void ExpectNear(const Vec3d& actual, const Vec3d& expected, double tolerance = kSame) {
-                EXPECT_NEAR(actual.x, expected.x, tolerance);
-                EXPECT_NEAR(actual.y, expected.y, tolerance);
-                EXPECT_NEAR(actual.z, expected.z, tolerance);
-            }
-
-            static void ExpectNear(const Vec3& actual, const Vec3& expected, float tolerance = static_cast<float>(kSame)) {
-                EXPECT_NEAR(actual.x, expected.x, tolerance);
-                EXPECT_NEAR(actual.y, expected.y, tolerance);
-                EXPECT_NEAR(actual.z, expected.z, tolerance);
-            }
-
             static void ExpectSame(const BodyState& actual, const BodyState& expected) {
-                ExpectNear(actual.place, expected.place);
-                ExpectNear(actual.linear, expected.linear);
-                ExpectNear(actual.angular, expected.angular);
+                ExpectVecNear(actual.place, expected.place, kSame);
+                ExpectVecNear(actual.linear, expected.linear, static_cast<float>(kSame));
+                ExpectVecNear(actual.angular, expected.angular, static_cast<float>(kSame));
                 EXPECT_NEAR(actual.rotation.x, expected.rotation.x, kSame);
                 EXPECT_NEAR(actual.rotation.y, expected.rotation.y, kSame);
                 EXPECT_NEAR(actual.rotation.z, expected.rotation.z, kSame);
@@ -200,11 +189,11 @@ namespace BECore::Tests {
         for (size_t i = 0; i < kStack.size(); ++i) {
             EXPECT_FALSE(Component<RigidBodyComponent>(kStack[i]).IsAwake()) << kStack[i].data();
             EXPECT_EQ(PlaceOf(kStack[i]), places[i]) << kStack[i].data() << ": nothing wrote its transform";
-            ExpectNear(JoltPositionOf(kStack[i]), Component<TransformComponent>(kStack[i]).GetPosition(), 0.001f);
+            ExpectVecNear(JoltPositionOf(kStack[i]), Component<TransformComponent>(kStack[i]).GetPosition(), 0.001f);
         }
 
         Component<RigidBodyComponent>("Off").SetEnabled(true);
-        ExpectNear(JoltPositionOf("Off"), Component<TransformComponent>("Off").GetPosition(), 0.001f);
+        ExpectVecNear(JoltPositionOf("Off"), Component<TransformComponent>("Off").GetPosition(), 0.001f);
     }
 
     TEST_F(PhysicsOriginShift3DTest, ARestingContactGivesNoEndAndNoBegin) {
@@ -219,7 +208,7 @@ namespace BECore::Tests {
         }
 
         EXPECT_EQ(Physics3D().GetState().touching.size(), 1u);
-        ExpectNear(PlaceOf("Ball"), place, 0.001);
+        ExpectVecNear(PlaceOf("Ball"), place, 0.001);
         EXPECT_NEAR(Physics3D().GetState().touching.front().point.x, 0.0f, 0.1f);
     }
 
@@ -321,8 +310,8 @@ namespace BECore::Tests {
 
         ASSERT_EQ(Main().GetOrigin().x, static_cast<double>(kFar));
         ASSERT_GT(without.velocity.x, 1.0f);
-        ExpectNear(with.place, without.place);
-        ExpectNear(with.velocity, without.velocity);
+        ExpectVecNear(with.place, without.place, kSame);
+        ExpectVecNear(with.velocity, without.velocity, static_cast<float>(kSame));
     }
 
     TEST_F(PhysicsOriginShift3DTest, ASwingingRopeGoesOnAsWithoutTheShift) {
@@ -363,7 +352,7 @@ namespace BECore::Tests {
         ASSERT_EQ(with.size(), without.size());
         ASSERT_FALSE(with.empty());
         for (size_t i = 0; i < with.size(); ++i) {
-            ExpectNear(with[i], without[i]);
+            ExpectVecNear(with[i], without[i], kSame);
             ASSERT_FALSE(HasFailure()) << "particle record " << i;
         }
     }
@@ -380,9 +369,9 @@ namespace BECore::Tests {
 
         EXPECT_EQ(Component<RigidBodyComponent>("Plate").GetLinearVelocity(), Vec3{});
         EXPECT_EQ(Component<TransformComponent>("Plate").GetPosition().x, 2.0f);
-        ExpectNear(JoltPositionOf("Plate"), {2.0f, 0.0f, 0.0f}, 0.001f);
+        ExpectVecNear(JoltPositionOf("Plate"), {2.0f, 0.0f, 0.0f}, 0.001f);
         Step(kStepsPerSecond);
-        ExpectNear(PlaceOf("Rider"), rider, 0.001);
+        ExpectVecNear(PlaceOf("Rider"), rider, 0.001);
     }
 
     TEST_F(PhysicsOriginShift3DTest, AWriteOfTheFrameOfTheShiftLandsWhereItWasWritten) {
@@ -405,9 +394,9 @@ namespace BECore::Tests {
         EXPECT_EQ(PlaceOf("Crate").x, kFar + 5.0);
         EXPECT_EQ(PlaceOf("Ball").x, kFar + 6.0);
         EXPECT_EQ(PlaceOf("Hero").x, kFar + 7.0);
-        ExpectNear(JoltPositionOf("Crate"), {5.0f, 0.0f, 0.0f}, 0.001f);
-        ExpectNear(JoltPositionOf("Ball"), {6.0f, 5.0f, 0.0f}, 0.001f);
-        ExpectNear(JoltPositionOf("Plate"), {0.25f, 20.0f, 0.0f}, 0.001f);
+        ExpectVecNear(JoltPositionOf("Crate"), {5.0f, 0.0f, 0.0f}, 0.001f);
+        ExpectVecNear(JoltPositionOf("Ball"), {6.0f, 5.0f, 0.0f}, 0.001f);
+        ExpectVecNear(JoltPositionOf("Plate"), {0.25f, 20.0f, 0.0f}, 0.001f);
         EXPECT_EQ(Component<RigidBodyComponent>("Ball").GetLinearVelocity(), Vec3{}) << "a teleport";
     }
 
@@ -427,7 +416,7 @@ namespace BECore::Tests {
         Step();
 
         ASSERT_FALSE(BodyOf("Far").IsInvalid());
-        ExpectNear(JoltPositionOf("Far"), {100500.0f - kShift, 0.0f, 0.0f}, 0.001f);
+        ExpectVecNear(JoltPositionOf("Far"), {100500.0f - kShift, 0.0f, 0.0f}, 0.001f);
     }
 
 }  // namespace BECore::Tests
