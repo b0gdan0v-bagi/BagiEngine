@@ -11,8 +11,8 @@
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
+#include <Common/ResourceDrain.h>
 #include <Common/SceneTestSupport.h>
-#include <Common/Wait.h>
 
 namespace BECore::Tests {
 
@@ -99,11 +99,7 @@ namespace BECore::Tests {
         }
 
         [[nodiscard]] static bool Deliver() {
-            return WaitUntil([] {
-                ResourceManager& resources = CoreManager::GetResourceManager();
-                resources.Update();
-                return resources.GetPendingCount() == 0;
-            });
+            return Drain(CoreManager::GetResourceManager());
         }
 
         const Vector<DrawCall>& Draw() {

@@ -10,10 +10,10 @@
 #include <BECore/MainWindow/MainWindowManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/SceneManager.h>
-#include <BECore/Threading/Thread.h>
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/FrameWake.h>
 #include <BECore/Time/PlayPause.h>
+#include <Common/FakeMainWindow.h>
 #include <Common/Printers.h>
 #include <Common/RecordingTextHandler.h>
 #include <Common/SceneTestSupport.h>
@@ -221,42 +221,15 @@ namespace BECore::Tests {
         constexpr SDL_WindowID kWindowId = 1;  // DensityWindow
 
         /// A window that only has a pixel density (2 is a Retina display)
-        class DensityWindow : public IMainWindow {
+        class DensityWindow : public FakeMainWindow {
         public:
-            explicit DensityWindow(float density) : _density(density) {}
-
-            bool Initialize(StringView /*configPath*/) override {
-                return true;
-            }
-
-            void Destroy() override {}
-
-            bool IsValid() const override {
-                return true;
-            }
-
-            int GetWidth() const override {
-                return 800;
-            }
-
-            int GetHeight() const override {
-                return 600;
+            explicit DensityWindow(float initialDensity) {
+                density = initialDensity;
             }
 
             uint32_t GetWindowId() const override {
                 return kWindowId;
             }
-
-            float GetPixelDensity() const override {
-                return _density;
-            }
-
-            void SetDensity(float density) {
-                _density = density;
-            }
-
-        private:
-            float _density;
         };
 
 #if defined(__APPLE__)
@@ -654,7 +627,7 @@ namespace BECore::Tests {
 
         ASSERT_NO_FATAL_FAILURE(PushMouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, 10.0f, 10.0f));
         _provider.ProcessEvents();
-        _window->SetDensity(1.5f);  // the window moved to another display
+        _window->density = 1.5f;  // the window moved to another display
         ASSERT_NO_FATAL_FAILURE(PushMouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, 10.0f, 10.0f));
         _provider.ProcessEvents();
 

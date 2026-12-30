@@ -5,8 +5,7 @@
 #include <BECore/MainWindow/MainWindowManager.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UITextFieldComponent.h>
-#include <BECore/Utils/FunctionRef.h>
-#include <BECore/Utils/MoveOnlyFunction.h>
+#include <Common/FakeMainWindow.h>
 #include <Common/Printers.h>
 #include <Common/UIInputEvents.h>
 #include <Common/UITestSupport.h>
@@ -67,21 +66,8 @@ namespace BECore::Tests {
         constexpr float kLeftEdge = 1.0f;
 
         /// A window that keeps what it was asked of its text input
-        class AskedWindow : public IMainWindow {
+        class AskedWindow : public FakeMainWindow {
         public:
-            bool Initialize(StringView /*configPath*/) override {
-                return true;
-            }
-            void Destroy() override {}
-            bool IsValid() const override {
-                return true;
-            }
-            int GetWidth() const override {
-                return 800;
-            }
-            int GetHeight() const override {
-                return 600;
-            }
             void StartTextInput(const TextInputRequest& request) override {
                 last = request;
                 active = true;

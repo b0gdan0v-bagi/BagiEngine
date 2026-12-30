@@ -1,6 +1,6 @@
 #include <Common/Printers.h>
+#include <Common/Wait.h>
 #include <SDL3/SDL_platform_defines.h>
-#include <SDL3/SDL_timer.h>
 #include <Widgets/Projects/Builds/BagiCi.h>
 #include <Widgets/Projects/Builds/BagiCiRunner.h>
 #include <gtest/gtest.h>
@@ -111,15 +111,15 @@ namespace BECore::Tests {
 #if !defined(SDL_PLATFORM_WINDOWS) && !defined(SDL_PLATFORM_EMSCRIPTEN)
         Optional<BagiCiAnswer> WaitFor(IBagiCiRunner& runner) {
             // A limit of minutes: it only stops a run that never ends
-            constexpr uint64_t kLimitMs = 60 * 1000;
-            const uint64_t start = SDL_GetTicks();
-            while (SDL_GetTicks() - start < kLimitMs) {
-                if (Optional<BagiCiAnswer> answer = runner.Poll()) {
-                    return answer;
-                }
-                SDL_Delay(2);
-            }
-            return std::nullopt;
+            constexpr std::chrono::seconds kRunLimit{60};
+            Optional<BagiCiAnswer> answer;
+            WaitUntil(
+                [&] {
+                    answer = runner.Poll();
+                    return answer.has_value();
+                },
+                kRunLimit);
+            return answer;
         }
 
         TEST(BagiCiTest, RunnerAnswersTheReportAndTheErrorTailOnce) {

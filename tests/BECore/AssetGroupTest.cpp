@@ -7,7 +7,7 @@
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
-#include <Common/Wait.h>
+#include <Common/ResourceDrain.h>
 
 namespace BECore::Tests {
 
@@ -31,15 +31,8 @@ namespace BECore::Tests {
 
         // The pool tasks of a case refer to its loaders, so none may be left behind
         void TearDown() override {
-            EXPECT_TRUE(Drain());
+            EXPECT_TRUE(Drain(_manager));
             CoreManager::GetRendererManager().SetRenderer({});
-        }
-
-        [[nodiscard]] bool Drain() {
-            return WaitUntil([this] {
-                _manager.Update();
-                return _manager.GetPendingCount() == 0;
-            });
         }
 
         [[nodiscard]] bool Cached(StringView path) const {
@@ -68,7 +61,7 @@ namespace BECore::Tests {
         EXPECT_EQ(group.GetTotalCount(), 3u);
         EXPECT_EQ(group.GetProgress(), 0.0f);
         EXPECT_FALSE(group.IsDone());
-        ASSERT_TRUE(Drain());
+        ASSERT_TRUE(Drain(_manager));
 
         EXPECT_EQ(group.GetProgress(), 1.0f);
         EXPECT_TRUE(group.IsDone());
@@ -81,7 +74,7 @@ namespace BECore::Tests {
         AssetGroup& group = _manager.GetGroup("level"_intern);
         group.Add("group/a.jobprobe");
         group.Add("group/b.jobprobe");
-        ASSERT_TRUE(Drain());
+        ASSERT_TRUE(Drain(_manager));
         const ResourceHandle<ProbeResource> other = _manager.Load<ProbeResource>("group/outside.jobprobe");
         static_cast<void>(_manager.Load<ProbeResource>("group/idle.jobprobe"));
         _deaths.at.clear();
@@ -108,7 +101,7 @@ namespace BECore::Tests {
         group.Add("group/a.jobprobe");
         group.Add("group/b.jobprobe");
         group.Add("group/c.jobprobe");
-        ASSERT_TRUE(Drain());
+        ASSERT_TRUE(Drain(_manager));
         Vector<PoolString> order;
         group.ForEachLoaded([&order](PoolString path, const IResource&) { order.push_back(path); });
         ASSERT_EQ(order.size(), 3u);
@@ -134,7 +127,7 @@ namespace BECore::Tests {
         level.Add("group/own.jobprobe");
         _manager.GetGroup("common"_intern).Add("group/shared.jobprobe");
         const AsyncHandle<ProbeResource> held = _manager.Request<ProbeResource>("group/held.jobprobe");
-        ASSERT_TRUE(Drain());
+        ASSERT_TRUE(Drain(_manager));
 
         _manager.ReleaseGroup("level"_intern);
         _manager.ReleaseGroup("nosuchgroup"_intern);
@@ -160,7 +153,7 @@ namespace BECore::Tests {
 
         _manager.ReleaseGroup("level"_intern);
         EXPECT_EQ(_manager.GetPendingCount(), kInFlight + 1) << "the queued load nobody else asked for is gone at once";
-        ASSERT_TRUE(Drain());
+        ASSERT_TRUE(Drain(_manager));
 
         EXPECT_EQ(_jobs->finishes, 1u) << "what was already decoding is dropped, not uploaded";
         EXPECT_TRUE(asked.IsReady());
@@ -171,7 +164,7 @@ namespace BECore::Tests {
         _manager.GetGroup("level"_intern).Add("group/a.jobprobe");
         _manager.ReleaseGroup("level"_intern);
         _manager.GetGroup("next"_intern).Add("group/a.jobprobe");
-        ASSERT_TRUE(Drain());
+        ASSERT_TRUE(Drain(_manager));
 
         EXPECT_EQ(_manager.GetGroup("next"_intern).GetLoadedCount(), 1u);
         EXPECT_EQ(_jobs->GetDecoded().size(), 1u);

@@ -6,6 +6,7 @@
 #include <Common/EvictProbe.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
+#include <Common/ResourceDrain.h>
 #include <Physics/PhysicsWorld3D.h>
 #include <gtest/gtest.h>
 
@@ -43,10 +44,7 @@ namespace BECore::Tests {
                 }
                 WorldStreamingFixture::TearDown();
                 ResourceManager& resources = CoreManager::GetResourceManager();
-                EXPECT_TRUE(WaitUntil([&resources] {
-                    resources.Update();
-                    return resources.GetPendingCount() == 0;
-                }));
+                EXPECT_TRUE(Drain(resources));
                 resources.ClearCache();
             }
 

@@ -9,6 +9,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
+#include <Common/ResourceDrain.h>
 #include <Common/Wait.h>
 #include <chrono>
 
@@ -34,14 +35,7 @@ namespace BECore::Tests {
 
         // The pool tasks of a case refer to its loaders, so none may be left behind
         void TearDown() override {
-            EXPECT_TRUE(Drain());
-        }
-
-        [[nodiscard]] bool Drain() {
-            return WaitUntil([this] {
-                _manager.Update();
-                return _manager.GetPendingCount() == 0;
-            });
+            EXPECT_TRUE(Drain(_manager));
         }
 
         /// The `result` of `asset_stats`, valid until the next call
@@ -64,7 +58,7 @@ namespace BECore::Tests {
         group.Add("stats/b.jobprobe");
         group.Add("stats/null.plainprobe");
         _manager.GetGroup("empty"_intern);
-        ASSERT_TRUE(Drain());
+        ASSERT_TRUE(Drain(_manager));
 
         const JsonView stats = Stats();
         ASSERT_TRUE(stats.IsObject()) << _reply.ErrorCode().c_str();
@@ -110,7 +104,7 @@ namespace BECore::Tests {
         _jobs->pause = kPause;
         ASSERT_TRUE(_manager.Load<IResource>("stats/blocking.jobprobe"));
         const AsyncHandle<IResource> background = _manager.Request<IResource>("stats/background.jobprobe");
-        ASSERT_TRUE(Drain());
+        ASSERT_TRUE(Drain(_manager));
         ASSERT_TRUE(background.IsReady());
 
         const JsonView recent = MemberOf(Stats(), "recent");

@@ -8,6 +8,7 @@
 #include <Common/HeldWorkers.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
+#include <Common/ResourceDrain.h>
 #include <TaskSystem/TaskManager.h>
 #include <gtest/gtest.h>
 
@@ -82,10 +83,7 @@ namespace BECore::Tests {
                 }
                 WorldStreamingFixture::TearDown();  // the scene and its holds go first
                 ResourceManager& resources = CoreManager::GetResourceManager();
-                EXPECT_TRUE(WaitUntil([&resources] {
-                    resources.Update();
-                    return resources.GetPendingCount() == 0;
-                }));
+                EXPECT_TRUE(Drain(resources));
                 CoreManager::GetFileSystem().Unmount("assets"_intern);
                 for (const Path& layer : _assetLayers) {
                     CoreManager::GetFileSystem().Mount("assets"_intern, layer);

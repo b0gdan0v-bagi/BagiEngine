@@ -6,7 +6,7 @@
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
-#include <Common/Wait.h>
+#include <Common/ResourceDrain.h>
 
 namespace BECore::Tests {
 
@@ -32,7 +32,7 @@ namespace BECore::Tests {
 
         // The pool tasks of a case refer to its loader, so none may be left behind
         void TearDown() override {
-            EXPECT_TRUE(Drain());
+            EXPECT_TRUE(Drain(_manager));
             CoreManager::GetRendererManager().SetRenderer({});
         }
 
@@ -45,13 +45,6 @@ namespace BECore::Tests {
         /// Loads and lets go, so the cache alone holds it
         void Use(StringView path) {
             EXPECT_TRUE(_manager.Load<ProbeResource>(path));
-        }
-
-        [[nodiscard]] bool Drain() {
-            return WaitUntil([this] {
-                _manager.Update();
-                return _manager.GetPendingCount() == 0;
-            });
         }
 
         [[nodiscard]] bool Cached(StringView path) const {
@@ -95,7 +88,7 @@ namespace BECore::Tests {
         AssetGroup& group = _manager.GetGroup("level"_intern);
         group.Add("budget/grouped.jobprobe");
         const AsyncHandle<ProbeResource> requested = _manager.Request<ProbeResource>("budget/requested.jobprobe");
-        ASSERT_TRUE(Drain());
+        ASSERT_TRUE(Drain(_manager));
         const ResourceHandle<ProbeResource> held = _manager.Load<ProbeResource>("budget/held.jobprobe");
         _manager.Update();
         Use("budget/idle.jobprobe");
@@ -126,7 +119,7 @@ namespace BECore::Tests {
 
         const AsyncHandle<ProbeResource> again = _manager.Request<ProbeResource>("budget/a.jobprobe");
         EXPECT_TRUE(again.IsLoading());
-        ASSERT_TRUE(Drain());
+        ASSERT_TRUE(Drain(_manager));
         EXPECT_TRUE(again.IsReady());
         EXPECT_TRUE(Cached("budget/a.jobprobe"));
         EXPECT_FALSE(Cached("budget/b.jobprobe")) << "a delivery is weighed like a blocking load";

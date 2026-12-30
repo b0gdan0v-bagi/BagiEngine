@@ -15,6 +15,7 @@
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/ResourceDrain.h>
 #include <Common/Wait.h>
 #include <EASTL/algorithm.h>
 #include <Generated/WorldStreamingTraversalTest.gen.hpp>
@@ -59,10 +60,7 @@ namespace BECore::Tests {
                 }
                 WorldStreamingFixture::TearDown();
                 ResourceManager& resources = CoreManager::GetResourceManager();
-                EXPECT_TRUE(WaitUntil([&resources] {
-                    resources.Update();
-                    return resources.GetPendingCount() == 0;
-                }));
+                EXPECT_TRUE(Drain(resources));
                 resources.ClearCache();
             }
 

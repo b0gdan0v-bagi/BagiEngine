@@ -10,6 +10,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/FrameCapture.h>
 #include <Common/MachineProbes.h>
+#include <Common/ResourceDrain.h>
 #include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -100,10 +101,7 @@ namespace BECore::Tests {
 
         /// Updates the manager until no request is on the way
         [[nodiscard]] bool FinishRequests() {
-            return WaitUntil([this] {
-                _manager.Update();
-                return _manager.GetPendingCount() == 0;
-            });
+            return Drain(_manager);
         }
 
         /// Draws @p texture and expects @p color in the middle of it

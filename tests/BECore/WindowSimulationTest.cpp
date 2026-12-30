@@ -1,8 +1,7 @@
-#include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/MainWindow/WindowSimulation.h>
+#include <Common/FakeMainWindow.h>
 #include <Common/Printers.h>
 #include <gtest/gtest.h>
-#include <limits>
 
 namespace BECore::Tests {
 
@@ -33,28 +32,6 @@ namespace BECore::Tests {
         bool Mentions(const String& message, const char* field) {
             return message.find(field) != String::npos;
         }
-
-        /// The least an IMainWindow has to say: everything else is the default
-        class PlainWindow : public IMainWindow {
-        public:
-            bool Initialize(StringView /*configPath*/) override {
-                return true;
-            }
-
-            void Destroy() override {}
-
-            bool IsValid() const override {
-                return true;
-            }
-
-            int GetWidth() const override {
-                return 320;
-            }
-
-            int GetHeight() const override {
-                return 200;
-            }
-        };
 
     }  // namespace
 
@@ -154,7 +131,7 @@ namespace BECore::Tests {
     }
 
     TEST(WindowSimulationTest, AWindowIsNotHeadlessAndRefusesASimulationByDefault) {
-        PlainWindow window;
+        FakeMainWindow window(320, 200);
         EXPECT_FALSE(window.IsHeadless());
 
         const auto result = window.Simulate(Make(200, 200));

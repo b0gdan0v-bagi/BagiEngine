@@ -8,6 +8,7 @@
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/UI/UIEnvironment.h>
 #include <Common/ControlTestSupport.h>
+#include <Common/FakeMainWindow.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <gtest/gtest.h>
@@ -17,41 +18,11 @@ namespace BECore::Tests {
     namespace {
 
         /// A window that keeps what it was told, like a headless SDL window would, and records every Simulate() it got
-        class FakeWindow : public IMainWindow {
+        class FakeWindow : public FakeMainWindow {
         public:
             explicit FakeWindow(bool headless) : _headless(headless) {
-                _current.width = 800;
-                _current.height = 600;
-            }
-
-            bool Initialize(StringView /*configPath*/) override {
-                return true;
-            }
-
-            void Destroy() override {}
-
-            bool IsValid() const override {
-                return true;
-            }
-
-            int GetWidth() const override {
-                return _current.width;
-            }
-
-            int GetHeight() const override {
-                return _current.height;
-            }
-
-            float GetPixelDensity() const override {
-                return _current.density;
-            }
-
-            float GetDisplayScale() const override {
-                return 1.0f;
-            }
-
-            Rect GetSafeArea() const override {
-                return SimulatedSafeRect(_current);
+                displayScale = 1.0f;
+                SetCurrent(WindowSimulation{.width = width, .height = height});
             }
 
             bool IsHeadless() const override {
@@ -66,12 +37,15 @@ namespace BECore::Tests {
                     return std::unexpected(_refusal);
                 }
                 _simulations.push_back(simulation);
-                _current = simulation;
+                SetCurrent(simulation);
                 return {};
             }
 
             void SetCurrent(const WindowSimulation& simulation) {
-                _current = simulation;
+                width = simulation.width;
+                height = simulation.height;
+                density = simulation.density;
+                safeArea = SimulatedSafeRect(simulation);
             }
 
             void RefuseWith(String message) {
@@ -84,7 +58,6 @@ namespace BECore::Tests {
 
         private:
             bool _headless = false;
-            WindowSimulation _current;
             String _refusal;
             Vector<WindowSimulation> _simulations;
         };

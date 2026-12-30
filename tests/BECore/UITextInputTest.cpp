@@ -2,6 +2,7 @@
 #include <BECore/Input/UIInput.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/MainWindow/MainWindowManager.h>
+#include <Common/FakeMainWindow.h>
 #include <Common/Printers.h>
 #include <Common/RecordingTextHandler.h>
 #include <Common/RecordingTextWindow.h>
@@ -11,28 +12,6 @@
 namespace BECore::Tests {
 
     namespace {
-
-        /// A window that takes no text: the defaults of IMainWindow
-        class PlainWindow : public IMainWindow {
-        public:
-            bool Initialize(StringView /*configPath*/) override {
-                return true;
-            }
-
-            void Destroy() override {}
-
-            bool IsValid() const override {
-                return true;
-            }
-
-            int GetWidth() const override {
-                return 800;
-            }
-
-            int GetHeight() const override {
-                return 600;
-            }
-        };
 
         /// Takes every press and, when told to, gives the text focus to a field or claims the press for it, as a canvas does
         class PressedPlace : public IUIInputHandler {
@@ -287,7 +266,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(UITextInputTest, AWindowThatTakesNoTextDoesNotEndTheFocus) {
-        CoreManager::GetMainWindowManager().SetMainWindow(New<PlainWindow>());
+        CoreManager::GetMainWindowManager().SetMainWindow(New<FakeMainWindow>());  // takes no text: the defaults of IMainWindow
         _text.Focus(_name);
 
         _text.Update();

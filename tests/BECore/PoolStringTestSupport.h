@@ -5,6 +5,7 @@
 #include <BECore/Profiler/Alloc/AllocTracker.h>
 #include <BECore/Types/Types.h>
 #include <Common/FreshText.h>
+#include <Common/Wait.h>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -117,11 +118,7 @@ namespace BECore::Tests {
                 finished.fetch_add(1);
             });
         }
-        const auto deadline = std::chrono::steady_clock::now() + limit;
-        while (finished.load() < count && std::chrono::steady_clock::now() < deadline) {
-            std::this_thread::yield();
-        }
-        const bool inTime = finished.load() == count;
+        const bool inTime = WaitUntil([&] { return finished.load() == count; }, limit);
         for (std::thread& thread : threads) {
             thread.join();
         }
