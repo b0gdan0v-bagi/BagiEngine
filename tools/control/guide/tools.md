@@ -65,6 +65,7 @@ Adds a node named `name` below `parent` at `index`, with `layer` and `components
 
 - `parent` is a path or id (none: the scene root); `index` counts among all its children (none: the last).
 - `components` are entries as `scene_snapshot` writes them (`[{"type": "TransformComponent", "x": 10}]`, a field left out has its default), read as `scene_put` reads a new node: all of it or nothing.
+- The `values` of a script are a list, every value a text: `{"type": "ScriptComponent", "script": "assets/scripts/patrol.luau", "values": [{"name": "speed", "value": "80"}]}`.
 - One step of the scene edit history; `undo` takes it back with the same ids. A name the pool lacks goes in only while the program runs the editor.
 - Errors: `no_scene`, `node_not_found`, `generated_node`, `interning`, `invalid_params`, `bad_snapshot`, `unknown_type`, `component_exists`, `read_only`, `hidden`.
 
@@ -461,6 +462,7 @@ A picture of the Viewport: what the app draws in the scene being edited, without
 - `ui=false`: screen canvases are left out.
 - `frames` (2 to 16): a strip for judging an animation: one picture with the frames left to right and top to bottom, at most 4 a row, `every` frames of the app apart (6 by default, at most 120; `(frames - 1) * every` at most 600). Press `play` first (`not_playing` while the scenes are edited); a paused app is stepped and stays paused. The answer adds `frames`, `columns` and `every`; `max_size` bounds the whole sheet. It composes with the camera and `ui`.
 - A shot of any of these is not shown in the Viewport and changes nothing in the scene.
+- A text note follows the picture when it lacks something (3D).
 - Refused with `viewport_not_shown` when the Viewport is closed or off the screen, `invalid_params` for a node with nothing to frame or a 3D camera in a scene with nothing 3D.
 
 ## editor_commands
@@ -748,6 +750,7 @@ What the running script of `node` keeps in `self`, read and set while the app pl
 A picture of the whole editor window as it is presented, panels included. The Viewport's own picture is `viewport_screenshot`.
 
 - `max_size`: the longer side is shrunk to at most this many pixels, 16 to 4096, default 1024.
+- A text note follows the picture when it lacks something (3D).
 - Refused with `capture_failed` when the renderer cannot read the frame back.
 
 ## device_screenshot
@@ -832,7 +835,7 @@ Moves the pointer to a point of the playing app, presses and releases, and answe
 - `space` "output" (default): `x` and `y` are the output pixels of the Viewport, as the `outputRect` of `ui_tree()`: not those of `screenshot()` (the whole window) or `viewport_screenshot()` (shrunk to 1024 pixels unless `max_size` says more).
 - `space` "scene": scene units of the active scene, as the `x` and `y` of a node, with no `outputRect` needed. `step` first: the fit of the last drawn frame maps them (`no_scene` without one).
 - `button`: "left" (default), "right" or "middle". `consumed` says whether a canvas or a pointer target took the press.
-- Errors: `invalid_params`, `no_active_app` while the scenes are edited.
+- Errors: `invalid_params`, `no_active_app` while the scenes are edited, `no_scene` for `space` "scene" with no scene.
 - New script errors come as `scriptErrors` (`step`).
 
 ## drag_at
@@ -840,7 +843,7 @@ Moves the pointer to a point of the playing app, presses and releases, and answe
 
 Presses at (`x`, `y`) of the playing app, moves with the button held to (`to_x`, `to_y`) and releases there, as a person drags: `{x, y, toX, toY, outputX, outputY, outputToX, outputToY, consumed}`.
 
-- The points and `space` are those of `click_at`. A slider takes the values along the way and ends at that of the end point (its `outputRect` of `ui_tree()` gives the two points); a scene target gets the press, drags and release; app code gets the raw mouse events of a press nobody took.
+- The points and `space` are those of `click_at`. A slider emits its action with each value along the way, the last one that of the end point, and moves only when the app sets its variable (its `outputRect` of `ui_tree()` gives the two points); a scene target gets the press, drags and release; app code gets the raw mouse events of a press nobody took.
 - The whole drag is one call with no frame between the moves: `step()` afterwards, then look.
 - `consumed` says whether a canvas or a pointer target took the press.
 - Errors: `invalid_params` (nothing is pressed), `no_active_app` while the scenes are edited, `no_scene` for `space` "scene" with no scene.

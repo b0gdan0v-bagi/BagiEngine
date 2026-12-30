@@ -292,7 +292,7 @@ namespace BECore {
         service.DescribeMethod("profiler_dump", {"Writes the Chrome trace of the run (the app has to record one)",
                                                  {{"path", "string", false, Format("A relative file name without '..' (default {})", kDefaultTracePath)}}});
         service.DescribeMethod("zone_allocs", {"Allocations per profiler zone, per zone and allocation name (names), per zone and size bucket (sizes), the totals, and namesDropped: the "
-                                               "allocations since the last reset that a full name or zone table could not take, so above 0 means names is cut",
+                                               "allocations since the last reset that a full zone, name or pair table could not take, so above 0 means names is cut",
                                                {{"top", "integer", false, Format("How many zones, names and size histograms, 1 to {} (default {})", kMaxTopZones, kDefaultTopZones)},
                                                 {"reset", "boolean", false, "Clear the per-zone, per-name, per-size and call tree counts after answering"}},
                                                /*quiet=*/true});

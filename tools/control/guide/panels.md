@@ -10,7 +10,7 @@ A panel holds fields a person types into, and buttons. `editor_commands(id=...)`
 
 1. `editor_panels()` lists the panels you may use: `id`, `open`, `title`. A panel for the person alone (the chats, which run any program) is not listed, nor is one that names no field.
    `places` beside it is every panel of the layout: what the rail and the list of all panels show. `editor_command(id="view.movePanelLeft", argument=<id>)` (`movePanelBottom`, `movePanelRight`, `movePanelWindow`) opens a panel there and `view.pinPanel` / `view.unpinPanel` keep or drop its tab; read `places` again to check.
-2. `editor_panels(id="StringTablePanel")` reads one: `controls` (`bind`, `kind`: text, bool, number or choice, `value`, `enabled`, `shown`, `help`, `min`, `max`, `values`), `readouts` (what it shows), `state` (the flags its buttons depend on, such as `strings.canSave`), `tables` and a `version`. `editor_panels(id=..., bind="strings.dirty")` reads one binding, a table's first rows too.
+2. `editor_panels(id="StringTablePanel")` reads one: `controls` (`bind`, `kind`: text, bool, number or choice, `value`, `enabled`, `shown`, `help`, `min`, `max`, `values`), `readouts` (what it shows), `state` (what its buttons depend on, such as `strings.canSave`: a bool is a boolean, a text its text, a list `true` while it holds rows), `tables` and a `version`. `editor_panels(id=..., bind="strings.dirty")` reads one binding, a table's first rows too.
 ## Setting a field and pressing a button
 <!-- keywords: editor_panel_set, set a field, press a button, bind, value, panel_closed -->
 
@@ -20,7 +20,7 @@ A panel holds fields a person types into, and buttons. `editor_commands(id=...)`
 ## Keyboard shortcuts
 <!-- keywords: rebind, hotkey, shortcut, key binding, preferences, chord -->
 
-With the Preferences window open (`editor_command(id="view.preferences")` shows and hides it), `editor_command(id="preferences.rebind", argument="scene.save Ctrl+Alt+S")` gives a command a chord; `preferences.clear` and `preferences.reset` with a command id remove it or bring the default back. A chord that is taken or reserved changes nothing.
+With the Preferences window open (`editor_command(id="view.preferences")` shows and hides it), `editor_command(id="preferences.rebind", argument="scene.save Ctrl+Alt+S")` gives a command a chord; `preferences.clear` and `preferences.reset` with a command id remove it or bring the default back. A reserved chord changes nothing. A taken one leaves the Rebind popup open in its Conflict stage until `editor_command(id="preferences.swap")` gives it over or `preferences.cancelRebind` drops it. A refusal is read in `prefs.hotkeysMessage`.
 
 ## Refused fields and waiting
 <!-- keywords: control_disabled, control_hidden, enabled, since, version, wait, panel field refused -->
