@@ -166,6 +166,8 @@ namespace BECore {
         // The pass of the 2D draws into the current output, opened by the first of them; false when none can be drawn
         [[nodiscard]] bool EnsureDrawPass();
         void EndDrawPass();
+        // Gives @p target, empty when none could be made, its first content
+        [[nodiscard]] IntrusivePtr<IRenderTarget> ClearNewTarget(IntrusivePtr<WebGpuRenderTarget> target);
         // True once the browser has taken the device; the first call that finds it answers the captures and tells the page
         bool NoteDeviceLoss();
         // The callbacks of the captures a frame took, which the browser now answers into nothing

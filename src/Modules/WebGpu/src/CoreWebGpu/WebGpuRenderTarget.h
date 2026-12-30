@@ -7,8 +7,8 @@
 
 namespace BECore {
 
-    /// A colour texture that is drawn into: sRGB for ColorFormat::Output, RGBA16Float for ColorFormat::Rgba16Float. Its content is undefined
-    /// until something has written it, which IsWritten() says. It may be held past the backend, which takes its GPU texture
+    /// A colour texture that is drawn into: sRGB for ColorFormat::Output, RGBA16Float for ColorFormat::Rgba16Float. It is opaque black from
+    /// the backend that made it until something writes it, which IsWritten() says. It may be held past the backend, which takes its GPU texture
     class WebGpuRenderTarget final : public GpuRenderTargetBase {
     public:
         WebGpuRenderTarget(uint32_t width, uint32_t height, ColorFormat format, WebGpuResources& resources, WebGpuImage image)

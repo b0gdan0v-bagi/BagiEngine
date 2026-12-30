@@ -123,11 +123,27 @@ namespace BECore::Tests {
         });
     }
 
+    // A widget may make its target at its first draw, in the middle of a frame: what is drawn after it keeps the clip
+    TEST(BE_GPU_SUITE(2DPixelTest), ATargetMadeBetweenClippedDrawsLeavesTheirClip) {
+        ForEach2DBackend([](IRenderer& backend) {
+            IntrusivePtr<IRenderTarget> target;
+            const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
+                backend.PushClipRect(Rect{16.0f, 8.0f, 16.0f, 16.0f});
+                backend.DrawFilledRect(0.0f, 0.0f, kWidth, kHeight, kOrange);
+                backend.Flush();
+                target = backend.CreateRenderTarget(kTargetWidth, kTargetHeight);
+                backend.DrawFilledRect(0.0f, 0.0f, kWidth, kHeight, kGreen);
+                backend.PopClipRect();
+            });
+            ASSERT_TRUE(target);
+            ExpectPixel(image, 24, 16, kGreen);
+            ExpectPixel(image, 4, 4, kBackground);
+            ExpectPixel(image, 40, 16, kBackground);
+        });
+    }
+
     // What a floating ImGui window samples before a frame has drawn into the target
     TEST(BE_GPU_SUITE(2DPixelTest), ATargetNothingWroteIsOpaqueBlack) {
-        if (!GpuBackend::StartsTargetsOpaqueBlack()) {
-            GTEST_SKIP() << "This backend leaves a new target transparent until something writes it";
-        }
         ForEach2DBackend([](IRenderer& backend) {
             const IntrusivePtr<IRenderTarget> target = backend.CreateRenderTarget(kTargetWidth, kTargetHeight);
             ASSERT_TRUE(target);

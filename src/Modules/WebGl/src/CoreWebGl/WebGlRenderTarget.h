@@ -7,8 +7,8 @@
 
 namespace BECore {
 
-    /// A colour texture with a framebuffer of its own: sRGB for ColorFormat::Output, GL_RGBA16F for ColorFormat::Rgba16Float. Its content is undefined until something has written it, which
-    /// IsWritten() says. It may be held past the backend, which takes its GL objects
+    /// A colour texture with a framebuffer of its own: sRGB for ColorFormat::Output, GL_RGBA16F for ColorFormat::Rgba16Float. It is made
+    /// opaque black and stays so until something writes it, which IsWritten() says. It may be held past the backend, which takes its GL objects
     class WebGlRenderTarget final : public GpuRenderTargetBase {
     public:
         WebGlRenderTarget(uint32_t width, uint32_t height, ColorFormat format, WebGlObjects& objects, const WebGlHandles& handles)
@@ -26,8 +26,8 @@ namespace BECore {
         /// context makes none; the caller has asked the device whether the context draws into @p format
         [[nodiscard]] static IntrusivePtr<WebGlRenderTarget> Create(WebGlObjects& objects, uint32_t maxSide, uint32_t width, uint32_t height, ColorFormat format = ColorFormat::Output);
 
-        /// Storage of its size in the context of now, for a target a lost context emptied (WebGlObjects::Lose()); its content is undefined
-        /// again. False (logged) when the context makes none
+        /// Storage of its size in the context of now, for a target a lost context emptied (WebGlObjects::Lose()); it is opaque black and not
+        /// written again. False (logged) when the context makes none
         bool Remake();
 
         /// The GL name of the texture; null once the owner is destroyed, and for a float target, which the other backends' ImGui does not show

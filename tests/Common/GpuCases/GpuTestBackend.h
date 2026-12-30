@@ -57,10 +57,6 @@ namespace BECore::Tests::GpuBackend {
     /// Where the executable finds tests/BECore/ModelData/sample_rig.glb
     Path SampleModelFile();
 
-    /// Whether a target of CreateRenderTarget() is opaque black before anything writes it. The pages give a transparent one, against the
-    /// contract of the targets (SdlGpu/CLAUDE.md, "Targets")
-    bool StartsTargetsOpaqueBlack();
-
     /// Whether an off-screen target of CreateRenderTarget() has an ImGui id
     bool ShowsOffscreenTargetsToImGui();
 
