@@ -11,6 +11,7 @@
 #include <BECore/Resource/ResourceHandle.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
+#include <BECore/Widgets/EditorDocuments.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/ArtGen/ArtGenJobKinds.h>
@@ -213,7 +214,9 @@ namespace BECore {
         void RunPreset(StringView argument);
         /// The Save-as dropdown opened: its name starts as the form's
         void OpenSaveAs();
-        void SaveForm(StringView name);
+        /// @p personAsked: a Save of the panel, whose second click may replace another preset; a save of everything never does
+        void SaveForm(StringView name, bool personAsked);
+        void AppendDocuments(Vector<EditorDocumentState>& out) const;
         /// Numbers the form's name (`_2`, `_3`, ...) until no preset has it, so that a new or copied preset is saved over none
         void TakeFreeName();
         void SetFormMessage(String message, bool isError);
@@ -312,6 +315,7 @@ namespace BECore {
         uint64_t _replaceRevision = 0;
         ArtGenPanelSlots _slots{*this};
         EditorProgressHandle _progressSource;
+        EditorDocumentsHandle _documents;
         ArtGenRunJobKind _runJobKind{*this};
         ArtGenSetupJobKind _setupJobKind{*this};
         // After the kinds: a registration ends before the kind it names

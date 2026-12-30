@@ -1,4 +1,5 @@
 #include <BECore/Text/Utf8.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenPanelModel.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
@@ -50,10 +51,14 @@ namespace BECore {
         _presetStale = true;
     }
 
-    void ArtGenPanelModel::SaveForm(StringView name) {
+    void ArtGenPanelModel::SaveForm(StringView name, bool personAsked) {
         const bool own = StringView(_form.GetBaseSource()) == kAppSource && name == StringView(_form.GetBaseName());
         const bool confirmed = name == StringView(_replaceName) && _form.GetRevision() == _replaceRevision;
-        if (!own && !confirmed && GetSession().HasAppPreset(name)) {
+        if (!own && !(personAsked && confirmed) && GetSession().HasAppPreset(name)) {
+            if (!personAsked) {
+                SetFormMessage(Format("The preset '{}' already exists and a save of everything does not replace it", name), true);
+                return;
+            }
             _replaceName.assign(name.data(), name.size());
             _replaceRevision = _form.GetRevision();
             SetFormMessage(Format("The preset '{}' already exists. Save again to replace it", name), true);
@@ -68,6 +73,17 @@ namespace BECore {
         Utf8::CopyToBuffer(_form.name, name);
         _form.MarkSaved();
         SetFormMessage(Format("Saved {}", *saved), false);
+    }
+
+    void ArtGenPanelModel::AppendDocuments(Vector<EditorDocumentState>& out) const {
+        if (!_form.HasUnsavedEdits()) {
+            return;
+        }
+        const StringView name(_form.name);
+        EditorDocumentState state = MakeDocumentRow(EditorDocumentKind::Config, Format("artgen/presets/{}", name), true);
+        state.path = Format("artgen/presets/{}.json", name);
+        state.file = String(GetSession().PresetFile(name).View());
+        out.push_back(std::move(state));
     }
 
     void ArtGenPanelModel::TakeFreeName() {
@@ -97,6 +113,7 @@ namespace BECore {
         if (!status.workflows.empty()) {
             _form.New(StringView(status.workflows.front().name));
             TakeFreeName();
+            _form.MarkUntouched();
         }
     }
 
@@ -107,6 +124,7 @@ namespace BECore {
             if (!workflows.empty()) {
                 _form.New(StringView(workflows.front().name));
                 TakeFreeName();
+                _form.MarkUntouched();
                 SetFormMessage(String(), false);
             }
             return;
@@ -117,12 +135,13 @@ namespace BECore {
         if (argument == ArtGenPanelArgs::kDuplicate) {
             _form.Duplicate();
             TakeFreeName();
+            _form.MarkUntouched();
             SetFormMessage(String(), false);
         } else if (argument == ArtGenPanelArgs::kSave) {
-            SaveForm(StringView(_form.name));
+            SaveForm(StringView(_form.name), true);
         } else if (argument == ArtGenPanelArgs::kSaveAs) {
             if (IsValidSpriteName(StringView(_view.preset.saveAsName))) {
-                SaveForm(StringView(_view.preset.saveAsName));
+                SaveForm(StringView(_view.preset.saveAsName), true);
             }
         } else if (argument == ArtGenPanelArgs::kRevert) {
             if (_form.HasBase() && _form.IsDirty()) {

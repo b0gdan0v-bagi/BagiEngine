@@ -93,6 +93,11 @@ namespace BECore {
         void Revert();
         /// The content now written to `<app>/artgen/presets/<name>.json`: it is the saved state, of the app
         void MarkSaved();
+        /// Called once New() or Duplicate() has its name: what the form holds now is no edit of the person, unless a duplicate was made from unsaved edits
+        void MarkUntouched();
+
+        /// Whether leaving would lose work of the person. IsDirty() is also true for a form no file holds, which the panel makes by itself
+        [[nodiscard]] bool HasUnsavedEdits() const;
 
         /// The preset file's document as compact text with the keys in byte order: the keys of the form on top of `_extra`, the keys of the file that
         /// the form does not know and keeps as they were
@@ -213,6 +218,9 @@ namespace BECore {
         String _base;                                // the saved content as ToJsonText() wrote it; empty for a new one
         String _baseName;
         String _baseSource;
+        String _untouched;  // what MarkUntouched() saw, as ToJsonText() wrote it; empty: no such state
+        String _untouchedName;
+        bool _copyOfEdits = false;
         uint64_t _revision = 0;
         mutable uint64_t _dirtyRevision = UINT64_MAX;
         mutable bool _dirty = false;

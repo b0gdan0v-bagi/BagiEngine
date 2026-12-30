@@ -22,6 +22,7 @@
 #include <Widgets/ArtGen/ArtGenSession.h>
 #include <Widgets/AssetInspector/ModelPreview.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/PageLeaveGuard.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -2052,6 +2053,73 @@ namespace BECore::Tests {
         EXPECT_FALSE(other.Jobs().GetOperation("artgen.run").has_value()) << "the kind went with the model";
         other.Jobs().Poll();
         EXPECT_EQ(Require(other.Jobs().Find(id)).GetState(), ControlJobState::Cancelled);
+    }
+
+    TEST_F(ArtGenPanelModelTest, AnEditedPresetIsAnUnsavedDocumentThatASaveOfEverythingWrites) {
+        EditorDocuments& documents = CoreManager::GetEditorDocuments();
+        Catalog();
+        EXPECT_FALSE(HasUnsavedEdits(documents, false));
+        Edit().prompt = "burnt {subject}";
+        Preset();
+
+        const Vector<EditorDocumentState> rows = documents.Collect();
+        const auto row = std::find_if(rows.begin(), rows.end(), [](const EditorDocumentState& state) { return state.id == "config:artgen/presets/wood"; });
+        ASSERT_NE(row, rows.end());
+        EXPECT_EQ(row->path, "artgen/presets/wood.json");
+        EXPECT_NE(row->file.find("artgen/presets/wood.json"), String::npos) << row->file.c_str();
+        EXPECT_TRUE(HasUnsavedEdits(documents, false));
+
+        // The catalog's `wood` is the app's own, so no second Save is asked for
+        documents.SaveAll();
+        EXPECT_NE(ReadFile(appRoot.Root() / "artgen" / "presets" / "wood.json").find("burnt"), String::npos);
+        EXPECT_FALSE(HasUnsavedEdits(documents, false));
+    }
+
+    TEST_F(ArtGenPanelModelTest, APresetWithNoEditOfThePersonIsNoUnsavedDocument) {
+        const EditorDocuments& documents = CoreManager::GetEditorDocuments();
+        Call("artgen_poll", R"({"generator":"fake","presets":[],"state":"ready","workflows":[{"inputs":{},"name":"sdxl_basic","source":"engine"}]})");
+        EXPECT_TRUE(Preset().dirty) << "the panel made a preset that no file holds";
+        EXPECT_FALSE(HasUnsavedEdits(documents, false));
+
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kNew);
+        Preset();
+        EXPECT_FALSE(HasUnsavedEdits(documents, false));
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kDuplicate);
+        Preset();
+        EXPECT_FALSE(HasUnsavedEdits(documents, false));
+
+        Edit().prompt = "burnt {subject}";
+        Preset();
+        EXPECT_TRUE(HasUnsavedEdits(documents, false));
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kDuplicate);
+        Preset();
+        EXPECT_TRUE(HasUnsavedEdits(documents, false)) << "a copy of unsaved edits still holds them";
+
+        Call("artgen_poll", kCatalogPoll);
+        Edit().index = 1;
+        EXPECT_TRUE(Preset().engineStarter);
+        EXPECT_FALSE(HasUnsavedEdits(documents, false));
+    }
+
+    TEST_F(ArtGenPanelModelTest, ASaveOfEverythingNeverReplacesAnotherPreset) {
+        EditorDocuments& documents = CoreManager::GetEditorDocuments();
+        const Path wood = appRoot.Root() / "artgen" / "presets" / "wood.json";
+        MakeDirectory(wood.Parent());
+        WriteFile(wood, "old");
+        Catalog();
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kNew);
+        Preset();
+        Edit().name = "wood";
+        Preset();
+
+        documents.SaveAll();
+        documents.SaveAll();
+        EXPECT_EQ(ReadFile(wood), "old");
+        EXPECT_TRUE(HasUnsavedEdits(documents, false));
+        EXPECT_EQ(Preset().messageStyle, PanelTextStyle::Error);
+
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kSave);
+        EXPECT_EQ(ReadFile(wood), "old") << "the person's first Save still asks";
     }
 
 }  // namespace BECore::Tests

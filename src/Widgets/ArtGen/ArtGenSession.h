@@ -272,6 +272,8 @@ namespace BECore {
         void SetReferenceSlot(ArtGenReference reference);
         void ClearReferenceSlot();
 
+        /// `<app root>/artgen/presets/<name>.json`; empty without an app root
+        [[nodiscard]] Path PresetFile(StringView name) const;
         /// Writes @p preset as `<game root>/artgen/presets/<name>.json` (an engine starter saved under its name becomes the game's own) and
         /// shows it at once; the service checks it at its next look (asked for in the next poll). The path, or why not: a bad name, a shape
         /// that is not a preset (CheckArtGenPresetShape: @p presetText is not a JSON object too), no game root, a write that failed. @p presetText
@@ -544,8 +546,6 @@ namespace BECore {
         std::expected<ArtGenAcceptAnswer, ControlError> HandleAccept(JsonView params);
         std::expected<ArtInboxAnswer, ControlError> HandleInbox(JsonView params);
         std::expected<ArtGenStaleAnswer, ControlError> HandleSetupReport(JsonView params);
-        /// `<app root>/artgen/presets/<name>.json`; empty without an app root
-        [[nodiscard]] Path PresetFile(StringView name) const;
         /// The app preset that is @p name in other letters; none when one is named exactly @p name
         [[nodiscard]] Optional<String> FindAppPresetOfOtherCase(StringView name) const;
         std::expected<ArtGenEnqueueAnswer, ControlError> HandleEnqueue(JsonView params);
