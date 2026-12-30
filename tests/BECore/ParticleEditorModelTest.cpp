@@ -23,6 +23,7 @@
 #include <Common/TestFiles.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/ParticleEditor/ParticleEditorModel.h>
+#include <Widgets/SceneEditor/HierarchyModel.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <gtest/gtest.h>
 
@@ -658,6 +659,8 @@ namespace BECore::Tests {
 
         EXPECT_EQ(EffectText(Emitter("Fx")._effect), before);
         EXPECT_EQ(Steps(), 0u);
+        EXPECT_EQ(StringView(_model->GetView().presetStatus), HierarchyModel::EditRefusal(Node("Fx")));
+        EXPECT_EQ(StringView(_model->GetView().lockedText), HierarchyModel::EditRefusal(Node("Fx")));
     }
 
     TEST_F(ParticleEditorModelTest, ASavedPresetIsListedAndASecondSaveOfTheNameReplacesIt) {
