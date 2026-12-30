@@ -16,11 +16,14 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/PanelAssets/ViewText.h>
+#include <Widgets/SceneEditor/HierarchyModel.h>
 #include <chrono>
 
 namespace BECore {
 
     namespace {
+
+        constexpr StringView kUseOnSelectedTip = "Put it on the node selected in the Scene Editor too";
 
         /// The line of a done accept: what was written
         String AcceptedText(const ArtGenAcceptAnswer& answer, StringView name) {
@@ -145,7 +148,16 @@ namespace BECore {
         }
         _modelView.Show(model);
         view.playing = _playingSeed.has_value();
-        view.haveNode = GetSession().GetSelectedNodeIfAlive() != nullptr;
+        const SceneNode* node = GetSession().GetSelectedNodeIfAlive();
+        const StringView refusal = node != nullptr ? HierarchyModel::UnsavedComponentRefusal(*node) : StringView();
+        view.haveNode = node != nullptr && refusal.empty();
+        if (!view.haveNode) {
+            view.useOnSelected = false;
+        }
+        const StringView tip = refusal.empty() ? kUseOnSelectedTip : refusal;
+        if (StringView(view.useOnSelectedTip) != tip) {
+            view.useOnSelectedTip = String(tip);
+        }
         view.canAccept = view.has && _seed && IsValidSpriteName(StringView(view.name));
     }
 

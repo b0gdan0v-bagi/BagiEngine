@@ -7,6 +7,7 @@
 #include <Widgets/ArtGen/ArtGenPanelModel.h>
 #include <Widgets/ArtGen/Gpu/ArtGenGpuStage.h>
 #include <Widgets/ArtGen/Sets/ArtGenSet.h>
+#include <Widgets/SceneEditor/HierarchyModel.h>
 
 namespace BECore {
 
@@ -274,14 +275,17 @@ namespace BECore {
         ArtGenSession& session = GetSession();
         ArtGenAcceptView& view = _view.accept;
         const ArtGenVariant* variant = _selectedSeed ? session.FindVariant(*_selectedSeed) : nullptr;
-        const bool haveNode = session.GetSelectedNodeIfAlive() != nullptr;
+        const SceneNode* node = session.GetSelectedNodeIfAlive();
+        // Every frame: Play and Stop change the answer and move nothing the views are keyed by
+        _nodeRefusal = node != nullptr ? HierarchyModel::UnsavedComponentRefusal(*node) : StringView();
+        const bool haveNode = node != nullptr && _nodeRefusal.empty();
         view.haveNode = haveNode;
         // A set's job run is not of this tab, so its subject names nothing here
         if (const ArtGenRun& run = session.GetRun(); run.setName.empty() && run.id != _nameRunId) {
             _nameRunId = run.id;
             FollowSubject();
         }
-        const StringView nodeTip = !haveNode ? kSelectANodeTip : (variant != nullptr && variant->IsModel() ? kModelUseOnSelectedTip : kUseOnSelectedTip);
+        const StringView nodeTip = !haveNode ? (_nodeRefusal.empty() ? kSelectANodeTip : _nodeRefusal) : (variant != nullptr && variant->IsModel() ? kModelUseOnSelectedTip : kUseOnSelectedTip);
         if (StringView(view.useOnSelectedTip) != nodeTip) {
             view.useOnSelectedTip = String(nodeTip);
         }

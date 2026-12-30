@@ -263,6 +263,7 @@ namespace BECore {
         const bool sessionMoved = _runVersion != session.Version();
         _runVersion = session.Version();
         UpdateRun(sessionMoved);
+        _view.run.modelFromPicture = _view.preset.isModel && _view.ref.has;
         UpdateAccept();
         RefreshPlaying();
         ApplySoundEdits();

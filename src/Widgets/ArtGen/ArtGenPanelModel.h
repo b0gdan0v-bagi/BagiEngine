@@ -389,6 +389,7 @@ namespace BECore {
         bool _acceptFailed = false;
         String _acceptedSprite;  // the sprite the last successful Accept wrote: Use as reference takes it
         bool _acceptStale = true;
+        StringView _nodeRefusal;  // why the selected node takes no component; a literal of HierarchyModel
         Optional<int64_t> _acceptShownSeed;
         String _autoName;         // what the panel last put into the name field itself
         uint32_t _nameRunId = 0;  // the run the field last followed

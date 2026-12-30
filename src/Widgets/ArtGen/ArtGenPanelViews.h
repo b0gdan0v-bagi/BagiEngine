@@ -268,6 +268,8 @@ namespace BECore {
         BE_REFLECT_FIELD bool images = true;
         /// The preset makes images or models: the Reference section is shown
         BE_REFLECT_FIELD bool takesReference = true;
+        /// A model preset with a picture in the slot: the model is made from it and no subject is needed
+        BE_REFLECT_FIELD bool modelFromPicture = false;
         BE_REFLECT_FIELD bool canGenerate = false;
         /// A run of this tab is in work: Cancel is shown
         BE_REFLECT_FIELD bool singleRunInWork = false;

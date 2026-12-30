@@ -30,6 +30,7 @@ namespace BECore {
         constexpr StringView kStartGenerator = "start it in the Generate panel";
         constexpr StringView kSetUpGenerator = "set it up in the Generate panel";
         constexpr StringView kInGenerate = "in the Generate panel";
+        constexpr StringView kSignInInGenerate = "sign in to My GPU machine in the Generate panel";
         constexpr StringView kNoUserFolder = "this editor has no folder to keep a sign-in in";
         constexpr StringView kNoConnection = "no connection to the server";
         constexpr StringView kCiReason = "ordered on the CI's page, the editor does not ask the CI";
@@ -153,7 +154,8 @@ namespace BECore {
 
         if (_gpu->url.empty() || link == ArtGenGpuLink::SignIn) {
             SetState(source, kArtGenGpuSignedOut);
-            source.reason = Format("{} {}", _gpu->row.reason, kInGenerate);
+            // Why the sign-in of this computer was not read is no instruction by itself
+            source.reason = _gpu->url.empty() && !_gpu->loginNotice.empty() ? WithHint(StringView(_gpu->row.reason), kSignInInGenerate) : Format("{} {}", _gpu->row.reason, kInGenerate);
             return source;
         }
         if (link == ArtGenGpuLink::Offline) {

@@ -2,12 +2,16 @@
 #include <BECore/Audio/AudioDecode.h>
 #include <BECore/Control/ControlJobs.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNode.h>
 #include <Common/AllocCheck.h>
 #include <Common/ArtGenTestSupport.h>
 #include <Common/ControlTestSupport.h>
@@ -15,6 +19,7 @@
 #include <Common/EvictProbe.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Widgets/ArtGen/ArtGenDrag.h>
@@ -2120,6 +2125,46 @@ namespace BECore::Tests {
 
         Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kSave);
         EXPECT_EQ(ReadFile(wood), "old") << "the person's first Save still asks";
+    }
+
+    TEST_F(ArtGenPanelModelTest, UseOnSelectedIsOffForANodeAnAcceptRefuses) {
+        const IntrusivePtr<SceneManager> scenes = LoadTestScenes(StringView(SceneConfigText(R"(<node name="Hero"/>)")));
+        scenes->Initialize();
+        EngineEnvironment::UseSceneManager(scenes);
+        SceneNode& root = Require(scenes->GetActiveScene()).GetRootNode();
+        session.SetSelectedNode(IntrusivePtr<SceneNode>(&root));
+
+        Accept();
+        Edit();
+        model.GetMutableView().accept.useOnSelected = true;
+        EXPECT_TRUE(Accept().haveNode) << "outside an edit of the scenes the root keeps a component";
+
+        // Nothing but the play state moved
+        CoreManager::GetPlaySession().BeginEditing();
+        EXPECT_FALSE(Accept().haveNode);
+        EXPECT_FALSE(Accept().useOnSelected);
+        const String refusal = Accept().useOnSelectedTip;
+        EXPECT_NE(refusal.find("root"), String::npos) << refusal.c_str();
+        EXPECT_EQ(SoundAccept().useOnSelectedTip, refusal);
+
+        CoreManager::GetPlaySession().Reset();
+        EXPECT_TRUE(Accept().haveNode);
+
+        session.SetSelectedNode({});
+        EngineEnvironment::UseSceneManager({});
+    }
+
+    TEST_F(ArtGenPanelModelTest, AModelPresetWithAPictureNeedsNoSubject) {
+        Call("artgen_poll", R"({"generator":"fake","state":"ready","presets":[{"name":"statue","preset":{"preset":1,"prompt":"{subject}","workflow":"shape"},"source":"app","title":"Statue"}],)"
+                            R"("workflows":[{"inputs":{},"kind":"model","name":"shape","source":"engine"}]})");
+        EXPECT_TRUE(Preset().isModel);
+        EXPECT_FALSE(RunView().modelFromPicture);
+
+        session.SetReferenceSlot(ArtGenReference{.mode = "structure", .image = "knight.png"});
+        EXPECT_TRUE(RunView().modelFromPicture);
+
+        session.ClearReferenceSlot();
+        EXPECT_FALSE(RunView().modelFromPicture);
     }
 
 }  // namespace BECore::Tests

@@ -153,7 +153,7 @@
             <element type="PanelInput" id="referenceFile" bind="art.ref.typedPath" hint="sketch.png" text="File" visible="art.run.takesReference" tooltip="A picture or a sketch of any size: a path inside the app folder is kept relative to it, a pasted path may carry quotes"/>
             <element type="PanelRow" id="useFileRow" visible="art.run.takesReference">
               <elements>
-                <element type="PanelButton" id="useFile" icon="file-image" text="Use file" command="artgen.reference" argument="useFile" tooltip="Put this file into the slot: with the slot's mode, or as the shape (structure) when the slot is empty. It must exist"/>
+                <element type="PanelButton" id="useFile" icon="file-image" text="Use file" command="artgen.reference" argument="useFile" tooltip="Put this file into the slot: with the slot's mode, or as the shape (structure) when the slot is empty. A model preset makes its model from the picture, whatever the mode. It must exist"/>
                 <element type="PanelText" id="fileMissing" text="No such file." style="Warning" visible="art.ref.fileMissing"/>
               </elements>
             </element>
@@ -198,7 +198,8 @@
             <element type="PanelText" id="draftNote" text="The variants are drafts in artgen/out/ (git ignores that folder). Accept below copies one into the app." style="Disabled" wrap="true"/>
 
             <element type="PanelText" id="setJob" bind="art.run.setJobText" style="Disabled" visible="art.run.isSetJob"/>
-            <element type="PanelEmptyState" id="idle" icon="image" text="Pick a preset, write a subject and press Generate" visible="!art.run.isSetJob and art.run.state == Idle"/>
+            <element type="PanelEmptyState" id="idle" icon="image" text="Pick a preset, write a subject and press Generate" visible="!art.run.isSetJob and art.run.state == Idle and !art.run.modelFromPicture"/>
+            <element type="PanelEmptyState" id="idleModel" icon="image" text="Press Generate to make the model from the picture" visible="!art.run.isSetJob and art.run.state == Idle and art.run.modelFromPicture"/>
             <element type="PanelText" id="queued" bind="art.run.queuedText" style="Disabled" visible="!art.run.isSetJob and art.run.state == Queued"/>
             <element type="PanelProgress" id="runProgress" bind="art.run.progress" textBind="art.run.progressText" visible="!art.run.isSetJob and art.run.state == Running"/>
             <element type="PanelText" id="cancelling" text="Cancelling..." style="Disabled" visible="art.run.singleRunInWork and art.run.cancelRequested"/>

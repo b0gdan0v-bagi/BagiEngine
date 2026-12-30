@@ -1,6 +1,7 @@
 #include <BECore/ArtInboxPanelTestModel.h>
 #include <BECore/Audio/AudioManager.h>
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
@@ -8,6 +9,9 @@
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/RefCounted/New.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNode.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <Common/AllocCheck.h>
 #include <Common/ArtGenGpuAnswers.h>
@@ -16,6 +20,8 @@
 #include <Common/EvictProbe.h>
 #include <Common/FakeArtGenGpuServer.h>
 #include <Common/Printers.h>
+#include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -334,6 +340,27 @@ namespace BECore::Tests {
         EXPECT_EQ(gAccepted[0], "image red_pawn 1");
         EXPECT_FALSE(View().picked.failed);
         EXPECT_EQ(View().picked.message, "Accepted as 'red_pawn' (assets/artgen/red_pawn.png)");
+    }
+
+    TEST_F(ArtInboxPanelTest, UseOnSelectedIsOffForANodeAnAcceptRefuses) {
+        const IntrusivePtr<SceneManager> scenes = LoadTestScenes(StringView(SceneConfigText(R"(<node name="Hero"/>)")));
+        scenes->Initialize();
+        EngineEnvironment::UseSceneManager(scenes);
+        _session.SetSelectedNode(IntrusivePtr<SceneNode>(&Require(scenes->GetActiveScene()).GetRootNode()));
+        CoreManager::GetPlaySession().BeginEditing();
+        Put("x/a.png", R"({"seed":1,"subject":"red pawn","preset":"wood","app":"Another"})");
+        Open();
+        ASSERT_NO_FATAL_FAILURE(Click("red pawn"));
+
+        EXPECT_FALSE(View().picked.haveNode);
+        EXPECT_NE(View().picked.useOnSelectedTip.find("root"), String::npos) << View().picked.useOnSelectedTip.c_str();
+
+        CoreManager::GetPlaySession().Reset();
+        Settle();
+        EXPECT_TRUE(View().picked.haveNode);
+
+        _session.SetSelectedNode({});
+        EngineEnvironment::UseSceneManager({});
     }
 
     TEST_F(ArtInboxPanelTest, ASoundPlaysStopsAndIsAccepted) {

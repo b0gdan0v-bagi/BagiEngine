@@ -60,6 +60,7 @@ namespace BECore {
         BE_REFLECT_FIELD String name;  // what Accept writes the variant as; typed by the person
         BE_REFLECT_FIELD bool useOnSelected = false;
         BE_REFLECT_FIELD bool haveNode = false;
+        BE_REFLECT_FIELD String useOnSelectedTip;
         BE_REFLECT_FIELD bool canAccept = false;
         BE_REFLECT_FIELD String madeFor;
         BE_REFLECT_FIELD String message;
