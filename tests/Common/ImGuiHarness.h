@@ -17,6 +17,8 @@ namespace BECore::Tests {
     CORE_ENUM(ImGuiHarnessFonts, uint8_t, Editor, Default, None)
 
     struct ImGuiHarnessOptions {
+        static constexpr int kDefaultSettleFrames = 4;
+
         ImVec2 displaySize{1280.0f, 900.0f};
         /// Added to what ImGui sets
         ImGuiConfigFlags configFlags = 0;
@@ -26,6 +28,8 @@ namespace BECore::Tests {
         /// ImGuiIO::ConfigInputTrickleEventQueue
         bool trickle = true;
         float frameSeconds = 1.0f / 60.0f;
+        /// The frames a click settles for; past ImGui's double click time, two clicks on one place are not a double click
+        int clickSettleFrames = kDefaultSettleFrames;
         /// Null: nothing is read from or written to disk
         const char* iniFile = nullptr;
     };
@@ -38,7 +42,7 @@ namespace BECore::Tests {
      */
     class ImGuiHarness {
     public:
-        static constexpr int kDefaultSettleFrames = 4;
+        static constexpr int kDefaultSettleFrames = ImGuiHarnessOptions::kDefaultSettleFrames;
         /// How many frames past the asked ones `Settle` gives the input queue to empty
         static constexpr int kMaxQueueFrames = 30;
 
@@ -51,6 +55,7 @@ namespace BECore::Tests {
         /// `ImGuiHarnessFonts::Editor` reads the font files, so it needs the engine services
         void StartImGui(const ImGuiHarnessOptions& options = {}) {
             _frameSeconds = options.frameSeconds;
+            _clickSettleFrames = options.clickSettleFrames;
             _context = ImGui::CreateContext();
             // CreateContext leaves a context that is current already in place
             ImGui::SetCurrentContext(_context);
@@ -167,7 +172,7 @@ namespace BECore::Tests {
             return FindNth(part, 0) != nullptr;
         }
 
-        /// A press and a release at @p point, then `Settle()`
+        /// A press and a release at @p point, then `Settle()` over `ImGuiHarnessOptions::clickSettleFrames`
         void ClickAt(ImVec2 point, ImGuiMouseButton button = ImGuiMouseButton_Left) {
             ImGuiIO& io = ImGui::GetIO();
             io.AddMousePosEvent(point.x, point.y);
@@ -175,7 +180,7 @@ namespace BECore::Tests {
             io.AddMouseButtonEvent(button, true);
             Frame();
             io.AddMouseButtonEvent(button, false);
-            Settle();
+            Settle(_clickSettleFrames);
         }
 
         /// A click on the middle of @p item
@@ -210,6 +215,7 @@ namespace BECore::Tests {
     private:
         ImGuiContext* _context = nullptr;
         float _frameSeconds = 0.0f;
+        int _clickSettleFrames = kDefaultSettleFrames;
     };
 
 }  // namespace BECore::Tests

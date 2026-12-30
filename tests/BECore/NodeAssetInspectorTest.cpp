@@ -25,6 +25,7 @@
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
@@ -37,8 +38,6 @@
 #include <Widgets/ConfigEditor/ConfigEditorPanelModel.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/ComponentInspectors.h>
 #include <Widgets/SceneEditor/InspectorNumbers.h>
 #include <gtest/gtest.h>
@@ -77,8 +76,6 @@ namespace BECore::Tests {
         constexpr const char* kTwins = R"(<node name="Twins" contentVersion="{}"><children><node name="Dot"/><node name="Dot"/></children></node>)";
 
         constexpr ImVec2 kDisplaySize{1600.0f, 900.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 4;
         constexpr int kPauseFrames = 30;  // longer than ImGui's double click time
         constexpr int kSteadyFrames = 8;
         constexpr float kRowTolerance = 4.0f;  // how far the middles of a field and its name may be apart on one row
@@ -119,7 +116,7 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    class NodeAssetInspectorTest : public ::testing::Test {
+    class NodeAssetInspectorTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -135,13 +132,7 @@ namespace BECore::Tests {
         void TearDown() override {
             _widget.Reset();
             _model.Reset();
-            if (_index.IsArmed()) {
-                _index.Disarm();
-            }
-            if (ImGui::GetCurrentContext() != nullptr) {
-                ImGui::DestroyContext();
-                SetActiveImGuiFonts({});
-            }
+            StopImGui();
             EditorUndoRegistry::GetInstance().FocusScene();
             RemoveDirectory(_folder);
         }
@@ -202,15 +193,7 @@ namespace BECore::Tests {
             RegisterDocumentControl(_service, _documents, _panels, [] { return true; });
             RegisterSceneUndoControl(_service, []() -> Scene* { return nullptr; }, _history, {&_documents, &_panels, [] { return true; }});
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui({.displaySize = kDisplaySize, .clickSettleFrames = kPauseFrames});
 
             _widget = New<AssetInspectorWidget>();
             _widget->GetHost().SetFileSystem(_fileSystem);
@@ -223,22 +206,18 @@ namespace BECore::Tests {
         }
 
         /// A frame of the editor as far as the asset windows see it
-        void Frame(FunctionRef<void()> before) {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
-            before();
-            _widget->Update();
-            ImGui::Render();
-        }
-
-        void Frame() {
-            Frame([] {});
-        }
-
-        void Settle(int frames = kSettleFrames) {
-            for (int i = 0; i < frames; ++i) {
-                Frame();
+        void OnDraw() override {
+            if (_before != nullptr) {
+                (*_before)();
             }
+            _widget->Update();
+        }
+
+        /// A frame that runs @p before first
+        void FrameWith(FunctionRef<void()> before) {
+            _before = &before;
+            Frame();
+            _before = nullptr;
         }
 
         /// Opens the asset and draws until its window stands
@@ -259,23 +238,21 @@ namespace BECore::Tests {
             return *static_cast<NodeAssetInspector*>(window.inspector.get());
         }
 
-        /// The first visible item of the window of the asset @p path whose label holds @p part
-        const ImGuiItemRecord* Find(StringView path, StringView part) {
+        /// The one visible item of the window of the asset @p path, or of a child of it, whose label holds @p part
+        const ImGuiItemRecord* Find(StringView path, StringView part) const {
             const AssetInspectorWindow* const window = Window(path);
             if (window == nullptr) {
                 return nullptr;
             }
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && StringView(item.window).starts_with(StringView(window->title)) && item.label.find(part.data(), 0, part.size()) != String::npos) {
-                    return &item;
-                }
-            }
-            return nullptr;
+            return Only([window, part](const ImGuiItemRecord& item) { return StringView(item.window).starts_with(StringView(window->title)) && LabelHolds(item, part); },
+                        "labelled '{}' in the window of {}"_format(part, path));
         }
 
-        void ClickItem(const ImGuiItemRecord* item) {
-            ASSERT_NE(item, nullptr);
-            ClickAt(ImVec2(item->CenterX(), item->CenterY()));
+        /// Whether the window of @p path shows an item whose label holds @p part, however many do
+        bool Shows(StringView path, StringView part) const {
+            const AssetInspectorWindow* const window = Window(path);
+            return window != nullptr &&
+                   !Matching([window, part](const ImGuiItemRecord& item) { return StringView(item.window).starts_with(StringView(window->title)) && LabelHolds(item, part); }).empty();
         }
 
         /// Double-clicks the number field left of the name @p name, which opens it for typing with its number selected
@@ -302,19 +279,11 @@ namespace BECore::Tests {
             }
         }
 
-        void ClickAt(ImVec2 point) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(point.x, point.y);
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Settle(kPauseFrames);
-        }
-
         void Click(StringView path, StringView part) {
             SCOPED_TRACE(String(part).c_str());
-            ClickItem(Find(path, part));
+            const ImGuiItemRecord* const item = Find(path, part);
+            ASSERT_NE(item, nullptr);
+            ClickItem(*item);
         }
 
         void Run(PoolString command) {
@@ -325,7 +294,7 @@ namespace BECore::Tests {
         /// Makes the window as large as the display, so no item of it is out of view
         void Enlarge(StringView path) {
             const String title = Require(Window(path)).title;
-            Frame([&title] {
+            FrameWith([&title] {
                 ImGui::SetWindowPos(title.c_str(), ImVec2(0.0f, 0.0f));
                 ImGui::SetWindowSize(title.c_str(), kDisplaySize);
             });
@@ -400,14 +369,12 @@ namespace BECore::Tests {
             return reply.IsOk() ? RawOf(reply.Result(), "value") : String(reply.ErrorCode());
         }
 
+        FunctionRef<void()>* _before = nullptr;
         Path _folder;
         FileSystem _fileSystem;
         UniquePtr<NodeFileDocument> _document;
         NodeFileView _view;
         ConfigManager _manager{_fileSystem};
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
         AssetInspectorRegistry _registry;
         ContentDocuments _documents;
         UniquePtr<NodeFileDocumentSource> _nodes;
@@ -689,7 +656,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(window.inspectorId.ToStringView(), "nodeInspector");
         ASSERT_NE(Inspector(kBoxFile).GetDocument(), nullptr);
-        EXPECT_NE(Find(kBoxFile, "Save"), nullptr);
+        EXPECT_TRUE(Shows(kBoxFile, "Save"));
         const ControlReply listed = Call("asset_inspectors");
         ASSERT_TRUE(listed.IsOk()) << listed.ErrorMessage().c_str();
         EXPECT_NE(String(listed.Result().Raw()).find(R"("inspector":"nodeInspector")"), String::npos) << listed.Text().data();
@@ -757,12 +724,12 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kConfigSave);
         EXPECT_NE(ReadFile(NodePath("Box")).find(R"(x="77")"), String::npos);
 
-        Frame([&window] { ImGui::SetWindowCollapsed(window.title.c_str(), true); });
+        FrameWith([&window] { ImGui::SetWindowCollapsed(window.title.c_str(), true); });
         Settle();
         EXPECT_TRUE(registry.IsSceneTarget());
         Run(EditorCommandIds::kEditUndo);
         EXPECT_FALSE(inspector.HasUnsavedEdits()) << "nothing to undo: it was saved, and a hidden window takes no step";
-        Frame([&window] { ImGui::SetWindowCollapsed(window.title.c_str(), false); });
+        FrameWith([&window] { ImGui::SetWindowCollapsed(window.title.c_str(), false); });
         Settle();
         EXPECT_TRUE(registry.IsTarget(inspector));
         EXPECT_EQ(ReadX(), "77.0");
@@ -793,7 +760,7 @@ namespace BECore::Tests {
         WriteFile(NodePath("Box"), Format(R"(<node ref="nodes/Crate" contentVersion="{}"/>)", kContentVersion));
         registry.FocusScene();
         Open(kBoxFile);
-        Frame([] { ImGui::SetWindowFocus(static_cast<const char*>(nullptr)); });
+        FrameWith([] { ImGui::SetWindowFocus(static_cast<const char*>(nullptr)); });
         Settle();
 
         WriteFile(NodePath("Box"), Format(kNode, kContentVersion));
@@ -814,7 +781,7 @@ namespace BECore::Tests {
         _model->Initialize();
         _model->UseConfigManager(&_manager);
         const auto frame = [this] {
-            Frame([this] {
+            FrameWith([this] {
                 ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
                 ImGui::SetNextWindowSize(kDisplaySize);
                 if (ImGui::Begin("files")) {
@@ -824,7 +791,7 @@ namespace BECore::Tests {
             });
         };
         const auto settle = [&frame] {
-            for (int i = 0; i < kSettleFrames; ++i) {
+            for (int i = 0; i < kDefaultSettleFrames; ++i) {
                 frame();
             }
         };
@@ -869,7 +836,8 @@ namespace BECore::Tests {
             }
         }
 
-        ClickItem(close);
+        ASSERT_NE(close, nullptr);
+        ClickItem(*close);
 
         ASSERT_EQ(Window(kBoxFile), nullptr);
         EXPECT_TRUE(EditorUndoRegistry::GetInstance().IsSceneTarget());
@@ -978,7 +946,7 @@ namespace BECore::Tests {
         EXPECT_NE(Inspector(kCrateFile).GetRefusal().find("itself"), StringView::npos) << Inspector(kCrateFile).GetRefusal().data();
         EXPECT_NE(Inspector("config/nodes/Twin.xml").GetRefusal().find("both"), StringView::npos) << Inspector("config/nodes/Twin.xml").GetRefusal().data();
         for (const char* path : {kCrateFile, "config/nodes/Twin.xml"}) {
-            EXPECT_EQ(Find(path, "Save"), nullptr) << path;
+            EXPECT_FALSE(Shows(path, "Save")) << path;
             EXPECT_EQ(Inspector(path).GetDocument(), nullptr) << path;
             EXPECT_FALSE(Inspector(path).HasUnsavedEdits()) << path;
             EXPECT_FALSE(Inspector(path).TakesSteps()) << path;
@@ -990,7 +958,7 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(Inspector(kCrateFile).GetRefusal().empty());
         EXPECT_NE(Inspector(kCrateFile).GetDocument(), nullptr);
-        EXPECT_NE(Find(kCrateFile, "Save"), nullptr);
+        EXPECT_TRUE(Shows(kCrateFile, "Save"));
     }
 
     TEST_F(NodeAssetInspectorTest, TwoNodeFileWindowsEditTheirOwnDocuments) {
@@ -1005,7 +973,7 @@ namespace BECore::Tests {
         EXPECT_NE(Inspector(kBoxFile).GetDocument(), Inspector(kCrateFile).GetDocument());
         EXPECT_TRUE(Inspector(kBoxFile).HasUnsavedEdits());
         EXPECT_FALSE(Inspector(kCrateFile).HasUnsavedEdits());
-        EXPECT_NE(Find(kCrateFile, "Save"), nullptr);
+        EXPECT_TRUE(Shows(kCrateFile, "Save"));
         Click(kBoxFile, "Save");
         EXPECT_NE(ReadFile(NodePath("Box")).find(R"(x="77")"), String::npos);
         EXPECT_EQ(ReadFile(NodePath("Crate")), Format(kNode, kContentVersion));
@@ -1018,14 +986,14 @@ namespace BECore::Tests {
         const NodeAssetInspector& inspector = Inspector(kBoxFile);
         ASSERT_NE(inspector.GetView().GetSelected(), nullptr);
         EXPECT_EQ(inspector.GetView().GetSelected(), inspector.GetView().GetRoot());
-        EXPECT_NE(Find(kBoxFile, "TransformComponent"), nullptr);
-        EXPECT_NE(Find(kBoxFile, "Lid"), nullptr) << "the root is open, so the nodes of the file show";
+        EXPECT_TRUE(Shows(kBoxFile, "TransformComponent"));
+        EXPECT_TRUE(Shows(kBoxFile, "Lid")) << "the root is open, so the nodes of the file show";
 
         Click(kBoxFile, "Tag");
 
         ASSERT_NE(inspector.GetView().GetSelected(), nullptr);
         EXPECT_EQ(inspector.GetView().GetSelected()->GetName(), "Tag"_intern);
-        EXPECT_EQ(Find(kBoxFile, "TransformComponent"), nullptr) << "Tag has no components";
+        EXPECT_FALSE(Shows(kBoxFile, "TransformComponent")) << "Tag has no components";
         EXPECT_FALSE(inspector.HasUnsavedEdits());
     }
 
@@ -1199,10 +1167,10 @@ namespace BECore::Tests {
         const String before = ReadValue(kProbe, "number");
         ASSERT_NO_FATAL_FAILURE(Press(Find(kBoxFile, "number##label_"), 40.0f));
 
-        Frame([&window] { ImGui::SetWindowCollapsed(window.title.c_str(), true); });
+        FrameWith([&window] { ImGui::SetWindowCollapsed(window.title.c_str(), true); });
         Settle();
         Release();
-        Frame([&window] { ImGui::SetWindowCollapsed(window.title.c_str(), false); });
+        FrameWith([&window] { ImGui::SetWindowCollapsed(window.title.c_str(), false); });
         Settle();
 
         EXPECT_EQ(Inspector(kBoxFile).GetHistory().GetStepCount(), 0u);
@@ -1275,8 +1243,8 @@ namespace BECore::Tests {
         Open(kCrateFile);
         Enlarge(kCrateFile);
         ASSERT_NO_FATAL_FAILURE(OpenHeaders(kCrateFile, {kTransform}));
-        ASSERT_NE(Find(kCrateFile, "z##label_"), nullptr) << "the depth is shown";
-        ASSERT_NE(Find(kCrateFile, "rotationX##label_"), nullptr) << "and the three angles";
+        ASSERT_TRUE(Shows(kCrateFile, "z##label_")) << "the depth is shown";
+        ASSERT_TRUE(Shows(kCrateFile, "rotationX##label_")) << "and the three angles";
 
         ASSERT_NO_FATAL_FAILURE(Press(Find(kCrateFile, "z##label_"), 30.0f));
         Release();
@@ -1360,8 +1328,8 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(OpenHeaders(kBoxFile, {kTransform, kProbe, "QuadRendererComponent"}));
         Settle(kPauseFrames);
 
-        EXPECT_NE(Find(kBoxFile, "x##label_"), nullptr);
-        EXPECT_NE(Find(kBoxFile, "title##"), nullptr);
+        EXPECT_TRUE(Shows(kBoxFile, "x##label_"));
+        EXPECT_TRUE(Shows(kBoxFile, "title##"));
         size_t enabledBoxes = 0;
         for (const ImGuiItemRecord& item : _index.Items()) {
             enabledBoxes += item.visible && item.label == "Enabled" ? 1u : 0u;
@@ -1401,7 +1369,7 @@ namespace BECore::Tests {
             // The component of a node file's view has no node and no scene: its inspector must not need them
             const IntrusivePtr<SceneNode> view = document.MakeView();
             ASSERT_TRUE(view && view->GetComponents().size() == 1u);
-            Frame([&view] {
+            FrameWith([&view] {
                 ImGui::SetNextWindowSize(kDisplaySize);
                 ImGui::Begin("component");
                 EXPECT_FALSE(RenderComponentInspector(view->GetComponents()[0].Get())) << "a draw with no input changes nothing";

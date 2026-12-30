@@ -8,9 +8,8 @@
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/ImGuiPropertyVisitor.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -21,8 +20,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 4;
         /// Longer than ImGui waits before a tooltip
         constexpr int kTooltipFrames = 60;
 
@@ -47,7 +44,7 @@ namespace BECore::Tests {
     }  // namespace
 
     /// One field marked `drawer(node)` of the inspector in an ImGui context with no backend, over a scene of its own
-    class NodePickerTest : public ::testing::Test {
+    class NodePickerTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -61,22 +58,12 @@ namespace BECore::Tests {
             ASSERT_NE(_manager->GetActiveScene(), nullptr);
             EngineEnvironment::UseSceneManager(_manager);
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui({.displaySize = kDisplaySize});
             _attributes.drawer = "node";
         }
 
         void TearDown() override {
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             RemoveScene();
         }
 
@@ -89,69 +76,30 @@ namespace BECore::Tests {
             return _manager->GetActiveScene()->GetRootNode();
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
             ImGui::SetNextWindowSize(ImVec2(500.0f, 200.0f));
             ImGui::Begin("Inspector");
-            if (_captureText) {
-                ImGui::LogBegin(ImGuiLogFlags_OutputBuffer, 0);
-            }
             ImGuiPropertyVisitor visitor;
             visitor.BeginField(_attributes);
             _changed |= _useString ? visitor.Visit("target", _text) : visitor.Visit("target", _name);
             visitor.EndField();
-            if (_captureText) {
-                _shown = ImGui::GetCurrentContext()->LogBuffer.c_str();
-                ImGui::LogFinish();
-            }
             ImGui::End();
-            ImGui::Render();
-        }
-
-        void Settle(int frames = kSettleFrames) {
-            for (int i = 0; i < frames; ++i) {
-                Frame();
-            }
         }
 
         /// Everything one frame writes, the tooltip and the open list included
         const String& ShownText() {
-            _captureText = true;
-            Frame();
-            _captureText = false;
+            Frame(&_shown);
             return _shown;
         }
 
-        bool Shows(StringView text) {
+        /// Unlike `ImGuiHarness::Shows`: the text of the frame holds @p text, in an item or not
+        bool Writes(StringView text) {
             return StringView(ShownText()).find(text) != StringView::npos;
         }
 
-        /// The first visible item whose label holds @p part
-        const ImGuiItemRecord* Find(StringView part) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && StringView(item.label).find(part) != StringView::npos) {
-                    return &item;
-                }
-            }
-            return nullptr;
-        }
-
-        void Click(StringView part) {
-            const ImGuiItemRecord* item = Find(part);
-            ASSERT_NE(item, nullptr) << "no item " << String(part).c_str();
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(item->CenterX(), item->CenterY());
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Settle();
-        }
-
         bool IsOpen() {
-            return Find(kSearchBox) != nullptr;
+            return Shows(kSearchBox);
         }
 
         Vector<String> Rows() {
@@ -166,15 +114,11 @@ namespace BECore::Tests {
         }
 
         IntrusivePtr<SceneManager> _manager;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
         FieldAttributes _attributes;
         PoolString _name;
         String _text;
         String _shown;
         bool _useString = false;
-        bool _captureText = false;
         bool _changed = false;
     };
 
@@ -227,29 +171,29 @@ namespace BECore::Tests {
         Settle();
 
         EXPECT_EQ(Rows(), Vector<String>{"Spark"});
-        EXPECT_NE(Find(kNoneRow), nullptr);
+        EXPECT_TRUE(Shows(kNoneRow));
 
         ASSERT_NO_FATAL_FAILURE(Click(kSparkRow));
         ASSERT_NO_FATAL_FAILURE(Click(kPickButton));
-        EXPECT_NE(Find(kBoardRow), nullptr);
+        EXPECT_TRUE(Shows(kBoardRow));
     }
 
     TEST_F(NodePickerTest, AMissingAndAnAmbiguousNameAreFlaggedInTheList) {
         _name = "Gone"_intern;
         Settle();
-        EXPECT_FALSE(Shows(kMissing)) << "a closed picker says nothing";
+        EXPECT_FALSE(Writes(kMissing)) << "a closed picker says nothing";
         ASSERT_NO_FATAL_FAILURE(Click(kPickButton));
-        EXPECT_TRUE(Shows(kMissing));
+        EXPECT_TRUE(Writes(kMissing));
 
         _name = "Twin"_intern;
         Settle();
-        EXPECT_TRUE(Shows(kAmbiguous));
-        EXPECT_FALSE(Shows(kMissing));
+        EXPECT_TRUE(Writes(kAmbiguous));
+        EXPECT_FALSE(Writes(kMissing));
 
         _name = "Spark"_intern;
         Settle();
-        EXPECT_FALSE(Shows(kAmbiguous));
-        EXPECT_FALSE(Shows(kMissing));
+        EXPECT_FALSE(Writes(kAmbiguous));
+        EXPECT_FALSE(Writes(kMissing));
     }
 
     TEST_F(NodePickerTest, TheButtonsTooltipFlagsTheNameBesideTheTooltipOfTheField) {
@@ -271,19 +215,19 @@ namespace BECore::Tests {
         _name = "Spark"_intern;
         Settle();
         ASSERT_NO_FATAL_FAILURE(Click(kPickButton));
-        ASSERT_NE(Find(kSparkRow), nullptr);
+        ASSERT_TRUE(Shows(kSparkRow));
 
         ASSERT_FALSE(Root().GetChildren().empty());
         Root().RemoveChild(Root().GetChildren().front().Get());
         Settle();
-        EXPECT_EQ(Find(kSparkRow), nullptr);
-        EXPECT_TRUE(Shows(kMissing));
+        EXPECT_FALSE(Shows(kSparkRow));
+        EXPECT_TRUE(Writes(kMissing));
 
         RemoveScene();
         Settle();
         EXPECT_FALSE(IsOpen());
-        EXPECT_EQ(Find(kPickButton), nullptr);
-        EXPECT_NE(Find(kTextField), nullptr);
+        EXPECT_FALSE(Shows(kPickButton));
+        EXPECT_TRUE(Shows(kTextField));
         EXPECT_EQ(_name.ToStringView(), "Spark");
         EXPECT_FALSE(_changed);
     }
@@ -306,8 +250,8 @@ namespace BECore::Tests {
     TEST_F(NodePickerTest, AReadOnlyFieldHasNoPicker) {
         _attributes.readOnly = true;
         Settle();
-        EXPECT_EQ(Find(kPickButton), nullptr);
-        EXPECT_NE(Find(kTextField), nullptr);
+        EXPECT_FALSE(Shows(kPickButton));
+        EXPECT_TRUE(Shows(kTextField));
     }
 
     TEST_F(NodePickerTest, ASettledFrameWithAClosedPickerAllocatesNothing) {
