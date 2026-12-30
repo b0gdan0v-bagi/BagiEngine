@@ -1,6 +1,9 @@
+#include <BECore/Utils/ToolProcess.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/Wait.h>
+#include <SDL3/SDL_stdinc.h>
 #include <Widgets/Console/EditorLauncher.h>
 #if defined(_WIN32)
 #ifndef NOMINMAX
@@ -13,6 +16,10 @@
 namespace BECore::Tests {
 
     namespace {
+
+#if !defined(_WIN32)
+        constexpr const char* kNoCurrentDirectoryVariable = "NoDefaultCurrentDirectoryInExePath";
+#endif
 
         // The arguments joined with '|', or "<none>" when there is no launch
         String Build(StringView launchTemplate, StringView file, uint32_t line = 42) {
@@ -126,6 +133,21 @@ namespace BECore::Tests {
         EXPECT_FALSE(cache.IsOpenable(missing.c_str()));
         RemoveDirectory(folder.Parent());
     }
+
+#if !defined(_WIN32)
+    TEST(EditorLauncherTest, TheStartedProgramDoesNotSearchItsWorkingFolderForPrograms) {
+        const Path written = TestTempPath("BagiEditorLauncherEnvironment");
+        String error;
+        // This process may have the variable already, and the program would inherit it
+        const Optional<String> inherited = TakeEnvironmentVariable(kNoCurrentDirectoryVariable);
+        ASSERT_TRUE(LaunchEditor("/bin/sh -c \"printenv NoDefaultCurrentDirectoryInExePath >$0\" {file}", written.CStr(), 1, error)) << error.c_str();
+        EXPECT_TRUE(WaitUntil([&] { return PathExists(written) && ReadFile(written) == "1\n"; }));
+        RemoveFileIfPresent(written);
+        if (inherited) {
+            SDL_setenv_unsafe(kNoCurrentDirectoryVariable, inherited->c_str(), 1);
+        }
+    }
+#endif
 
 #if defined(_WIN32)
     // An editor started from the desktop has no standard handles to hand over
