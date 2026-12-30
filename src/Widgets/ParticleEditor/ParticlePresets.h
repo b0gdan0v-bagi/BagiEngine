@@ -1,6 +1,5 @@
 #pragma once
 
-#include <BECore/File/Path.h>
 #include <BECore/Particles/ParticleEffect.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
@@ -100,8 +99,6 @@ namespace BECore {
             return _tables[static_cast<size_t>(origin)];
         }
         [[nodiscard]] const ParticlePresetEntry* FindEntry(ParticlePresetOrigin origin, StringView name) const;
-        /// Where the file of @p origin is read from, or for the app's one where a save makes it; empty when `config` has no folder
-        [[nodiscard]] Path SourcePath(ParticlePresetOrigin origin) const;
         void RebuildListing();
 
         Array<Table, 2> _tables;

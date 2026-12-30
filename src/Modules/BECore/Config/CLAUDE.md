@@ -79,6 +79,8 @@ A list of factory objects (widgets, log sinks, assert handlers) is a reflected h
 
 `config/FieldHelpConfig.xml` holds the engine's descriptions of component fields, `config/AppFieldHelpConfig.xml` an app's (another stem, because a file of the same name would replace the engine's whole). They merge entry by entry: the component's own class over a parent, for one class the app over the engine, the field's `tooltip` attribute last. Editor data, read through the file system (`FieldHelp.h`); the cook copies it.
 
+Such a pair of files that the program reads and saves itself (this one and the particle presets) goes through `LayeredConfigFile.h`: the topmost layer's file is read and saved, a file in no layer is made in the top one for an app's and the bottom one for the engine's, a file that was not read is never saved over, and a write goes through `FileSystem::WriteTarget` and is noted to the open project. What a save merges, and what it does about a deleted file, is each owner's rule.
+
 ## Content version
 
 A **content file** is a `config/` file whose root is `SceneManager` or `node` (`IsContentRoot`, `ContentVersion.h`). Its root carries `contentVersion="N"`; no attribute is version 1. The engine reads exactly one number, `kContentVersion`: a format change old files cannot satisfy adds a step to `Migrate/Steps/` and bumps it (`Migrate/CLAUDE.md`). Other files carry no version; a step that rewrites some takes them as documents (`Migrate/CLAUDE.md`, "Steps").

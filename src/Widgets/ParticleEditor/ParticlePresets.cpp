@@ -1,9 +1,9 @@
 #include "ParticlePresets.h"
 
+#include <BECore/Config/LayeredConfigFile.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
-#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
@@ -38,9 +38,8 @@ namespace BECore {
 
         /// The presets of a file in the order it holds them, whatever their names
         std::expected<Vector<ParticlePresetEntry>, String> ReadPresetFile(const Path& path) {
-            XmlDeserializer reader;
             Vector<ParticlePresetEntry> read;
-            if (reader.LoadFromFile(path)) {
+            const std::expected<void, String> loaded = ReadConfigFile(path, [&read](XmlDeserializer& reader) {
                 size_t count = 0;
                 if (reader.BeginArray("presets", "preset", count)) {
                     read.reserve(count);
@@ -52,10 +51,9 @@ namespace BECore {
                     }
                     reader.EndArray();
                 }
-            }
-            if (reader.HasErrors()) {
-                const DeserializeError& first = reader.GetErrors().front();
-                return std::unexpected<String>(Format("'{}': {} {}", path.View(), StringView(first.path), StringView(first.errorMessage)));
+            });
+            if (!loaded) {
+                return std::unexpected<String>(loaded.error());
             }
             return read;
         }
@@ -94,27 +92,11 @@ namespace BECore {
         return _fileSystem != nullptr ? *_fileSystem : CoreManager::GetFileSystem();
     }
 
-    Path ParticlePresets::SourcePath(ParticlePresetOrigin origin) const {
-        const StringView fileName = kFileNames[static_cast<size_t>(origin)];
-        if (Path found = Files().FindInTopLayer(MountPoints::config.ToPoolString(), fileName); !found.Empty()) {
-            return found;
-        }
-        const Vector<Path> layers = Files().GetMountLayers(MountPoints::config);
-        if (layers.empty()) {
-            return {};
-        }
-        return (origin == ParticlePresetOrigin::App ? layers.back() : layers.front()) / fileName;
-    }
-
     void ParticlePresets::Reload() {
         for (const ParticlePresetOrigin origin : EnumUtils<ParticlePresetOrigin>::Values()) {
             Table& table = TableOf(origin);
             table = {};
-            const Path path = Files().FindInTopLayer(MountPoints::config.ToPoolString(), kFileNames[static_cast<size_t>(origin)]);
-            if (path.Empty()) {
-                continue;
-            }
-            std::expected<Vector<ParticlePresetEntry>, String> read = ReadPresetFile(path);
+            std::expected<Vector<ParticlePresetEntry>, String> read = ReadPresetFile(Files().FindInTopLayer(MountPoints::config.ToPoolString(), kFileNames[static_cast<size_t>(origin)]));
             if (!read) {
                 table.unreadable = true;
                 LOG_WARNING("ParticlePresets: {} (the file gives no presets and is not saved over)", read.error());
@@ -175,13 +157,11 @@ namespace BECore {
         const ParticlePresetOrigin origin = ParticlePresetOrigin::App;
         const StringView fileName = kFileNames[static_cast<size_t>(origin)];
         Table& table = TableOf(origin);
-        if (table.unreadable) {
-            return std::unexpected<String>(Format("'{}' was not read and is not saved over", fileName));
+        const std::expected<Path, String> found = LayeredConfigPathToSave(Files(), fileName, NewConfigLayer::Top, table.unreadable);
+        if (!found) {
+            return std::unexpected<String>(found.error());
         }
-        const Path source = SourcePath(origin);
-        if (source.Empty()) {
-            return std::unexpected<String>(Format("no 'config' folder to make '{}' in", fileName));
-        }
+        const Path& source = *found;
         // The file and not the table: another writer may have changed it since the last `Reload`
         Vector<ParticlePresetEntry> entries;
         if (GetFileInfo(source)) {
@@ -209,23 +189,21 @@ namespace BECore {
             entries.insert(place, eastl::move(entry));
         }
 
-        const Path target = Files().WriteTarget(source);
-        // The serializer's document has its root element already
-        XmlSerializer writer;
-        size_t count = entries.size();
-        if (writer.BeginArray("presets", "preset", count)) {
-            for (const ParticlePresetEntry& entry : entries) {
-                if (writer.BeginArrayElement()) {
-                    entry.Serialize(writer);
-                    writer.EndArrayElement();
+        const std::expected<void, String> written = WriteConfigFile(Files(), source, [&entries](XmlSerializer& writer) {
+            size_t count = entries.size();
+            if (writer.BeginArray("presets", "preset", count)) {
+                for (const ParticlePresetEntry& entry : entries) {
+                    if (writer.BeginArrayElement()) {
+                        entry.Serialize(writer);
+                        writer.EndArrayElement();
+                    }
                 }
+                writer.EndArray();
             }
-            writer.EndArray();
+        });
+        if (!written) {
+            return std::unexpected<String>(written.error());
         }
-        if (!writer.SaveToFile(target)) {
-            return std::unexpected<String>(Format("cannot write '{}'", target.View()));
-        }
-        NoteProjectFileWritten(Files(), target);
         table.entries = eastl::move(entries);
         table.deletionTold = false;
         RebuildListing();
