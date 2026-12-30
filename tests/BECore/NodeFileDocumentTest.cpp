@@ -2,7 +2,6 @@
 
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
-#include <BECore/Config/XmlNode.h>
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/FileSystem/FileSystem.h>
