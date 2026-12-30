@@ -21,48 +21,39 @@ namespace BECore {
     }  // namespace
 
     MaterialDocumentSource::MaterialDocumentSource(const FileSystem& fileSystem, ShaderLibrary& shaders, ResourceManager& resources)
-        : _fileSystem(fileSystem), _shaders(shaders), _resources(resources) {}
+        : _fileSystem(fileSystem), _shaders(shaders), _resources(resources), _documents([](const MaterialDocument& document) { return document.GetPath().ToStringView(); }) {}
 
     MaterialDocumentSource::~MaterialDocumentSource() = default;
 
     void MaterialDocumentSource::AppendFiles(Vector<EditorDocumentState>& out) {
         Vector<const MaterialDocument*> listed;
         for (const PoolString path : ListFiles()) {
-            if (const MaterialDocument* const open = FindOpen(path.ToStringView())) {
+            if (const MaterialDocument* const open = _documents.Find(path.ToStringView())) {
                 out.push_back(open->GetInfo());
                 listed.push_back(open);
             } else {
                 out.push_back(MakeMaterialDocument(_fileSystem, path, false));
             }
         }
-        // One whose file is gone since it was opened
-        for (const auto& document : _documents) {
-            if (eastl::find(listed.begin(), listed.end(), document.get()) == listed.end()) {
-                out.push_back(document->GetInfo());
-            }
-        }
+        _documents.AppendUnlisted(listed, out);
     }
 
     std::expected<ContentDocument*, ControlError> MaterialDocumentSource::Open(StringView path) {
         if (!path.ends_with(kMaterialFileSuffix)) {
             return nullptr;
         }
-        if (MaterialDocument* const open = FindOpen(path)) {
+        if (MaterialDocument* const open = _documents.Find(path)) {
             return open;
         }
-        // A client's spelling is compared with the disk's: a file system that ignores case would take another one
-        const Vector<PoolString> files = ListFiles();
-        const auto file = eastl::find_if(files.begin(), files.end(), [path](PoolString listed) { return listed.ToStringView() == path; });
-        if (file == files.end()) {
+        const Optional<PoolString> file = FindListedFile(ListFiles(), path);
+        if (!file) {
             return nullptr;
         }
-        auto document = MakeUnique<MaterialDocument>(_fileSystem, _shaders, *file);
-        if (auto read = document->Refresh(); !read) {
-            return std::unexpected(std::move(read.error()));
+        const auto added = _documents.Add(MakeUnique<MaterialDocument>(_fileSystem, _shaders, *file));
+        if (added) {
+            (*added)->Follow(_resources.Load<MaterialResource>(file->ToStringView()));
         }
-        document->Follow(_resources.Load<MaterialResource>(file->ToStringView()));
-        _documents.push_back(std::move(document));
-        return _documents.back().get();
+        return added;
     }
 
     void MaterialDocumentSource::AppendNewKinds(Vector<NewContentKind>& out) {
@@ -95,7 +86,7 @@ namespace BECore {
             root.append_attribute("shader").set_value(shader->ToStringView().data());
         }
         // An open document outlives its file, with the edits a new one would drop
-        if (FindOpen(path) != nullptr || _fileSystem.Exists(path)) {
+        if (_documents.Find(path) != nullptr || _fileSystem.Exists(path)) {
             return RefuseTakenPath(path);
         }
         XmlDocument text;
@@ -105,25 +96,16 @@ namespace BECore {
 
     ContentDocument* MaterialDocumentSource::Find(StringView id) {
         const Optional<StringView> path = DocumentIdName(EditorDocumentKind::Material, id);
-        return path ? FindOpen(*path) : nullptr;
+        return path ? _documents.Find(*path) : nullptr;
     }
 
     bool MaterialDocumentSource::Close(StringView id) {
         const Optional<StringView> path = DocumentIdName(EditorDocumentKind::Material, id);
-        const MaterialDocument* const open = path ? FindOpen(*path) : nullptr;
-        if (open == nullptr || open->HasUnsavedEdits()) {
-            return false;
-        }
-        _documents.erase(eastl::find_if(_documents.begin(), _documents.end(), [open](const auto& document) { return document.get() == open; }));
-        return true;
+        return path && _documents.Close(*path);
     }
 
     void MaterialDocumentSource::AppendUnsaved(Vector<EditorDocumentState>& out) const {
-        for (const auto& document : _documents) {
-            if (document->HasUnsavedEdits()) {
-                out.push_back(document->GetInfo());
-            }
-        }
+        _documents.AppendUnsaved(out);
     }
 
     void MaterialDocumentSource::StartWatching(FileWatcher& watcher) {
@@ -147,7 +129,7 @@ namespace BECore {
             change.ok = false;
             change.error = String(reason);
         };
-        if (MaterialDocument* const open = FindOpen(path)) {
+        if (MaterialDocument* const open = _documents.Find(path)) {
             if (const auto read = open->Refresh(); !read) {
                 keep(read.error().message);
             }
@@ -176,11 +158,6 @@ namespace BECore {
             }
         }
         return files;
-    }
-
-    MaterialDocument* MaterialDocumentSource::FindOpen(StringView path) const {
-        const auto found = eastl::find_if(_documents.begin(), _documents.end(), [path](const auto& document) { return document->GetPath().ToStringView() == path; });
-        return found != _documents.end() ? found->get() : nullptr;
     }
 
 }  // namespace BECore

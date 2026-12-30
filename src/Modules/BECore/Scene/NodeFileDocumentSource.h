@@ -4,6 +4,7 @@
 #include <BECore/Scene/SceneSaveControl.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Widgets/ContentDocuments.h>
+#include <BECore/Widgets/OpenDocumentList.h>
 
 namespace BECore {
 
@@ -39,13 +40,10 @@ namespace BECore {
         void AppendUnsaved(Vector<EditorDocumentState>& out) const;
 
     private:
-        /// The open document of the reference @p ref, or null
-        [[nodiscard]] NodeFileDocument* FindOpen(StringView ref) const;
-
         const FileSystem& _fileSystem;
         ConfigManagerProvider _configs;
         SceneProvider _activeScene;
-        Vector<UniquePtr<NodeFileDocument>> _documents;  // in the order they were opened
+        OpenDocumentList<NodeFileDocument> _documents;
     };
 
 }  // namespace BECore

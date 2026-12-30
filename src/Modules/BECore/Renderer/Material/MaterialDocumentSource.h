@@ -3,6 +3,7 @@
 #include <BECore/FileSystem/FileWatcher.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Widgets/ContentDocuments.h>
+#include <BECore/Widgets/OpenDocumentList.h>
 
 namespace BECore {
 
@@ -52,8 +53,6 @@ namespace BECore {
     private:
         /// The material files of both mount points, as the disk spells them
         [[nodiscard]] Vector<PoolString> ListFiles() const;
-        /// The open document of the virtual path @p path, or null
-        [[nodiscard]] MaterialDocument* FindOpen(StringView path) const;
         void TakeInFile(FileChange& change);
 
         const FileSystem& _fileSystem;
@@ -61,7 +60,7 @@ namespace BECore {
         ResourceManager& _resources;
         FileWatchHandle _assetsWatch;
         FileWatchHandle _configWatch;
-        Vector<UniquePtr<MaterialDocument>> _documents;  // in the order they were opened
+        OpenDocumentList<MaterialDocument> _documents;
     };
 
 }  // namespace BECore

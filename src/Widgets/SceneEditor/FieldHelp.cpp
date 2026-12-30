@@ -1,9 +1,9 @@
 #include "FieldHelp.h"
 
+#include <BECore/Config/LayeredConfigFile.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
-#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Reflection/XmlDeserializer.h>
@@ -44,18 +44,6 @@ namespace BECore {
         template <typename TEntries>
         auto PlaceOf(TEntries& entries, const EntryKey& key) {
             return eastl::lower_bound(entries.begin(), entries.end(), key, [](const FieldHelpEntry& entry, const EntryKey& wanted) { return IsBefore(KeyOf(entry), wanted); });
-        }
-
-        /// The file of the topmost `config` layer that has one; empty when none does. No lookup outside the layers: a file of the working directory is not content
-        Path FindInLayers(const FileSystem& files, StringView fileName) {
-            const Vector<Path> layers = files.GetMountLayers(MountPoints::config);
-            for (size_t i = layers.size(); i > 0; --i) {
-                Path candidate = layers[i - 1] / fileName;
-                if (const Optional<FileInfo> info = GetFileInfo(candidate); info && info->kind == FileKind::File) {
-                    return candidate;
-                }
-            }
-            return {};
         }
 
         bool SameEntries(const Vector<FieldHelpEntry>& left, const Vector<FieldHelpEntry>& right) {
@@ -130,15 +118,14 @@ namespace BECore {
             return merged;
         }
 
+        NewConfigLayer NewLayerOf(FieldHelpFile file) {
+            return file == FieldHelpFile::App ? NewConfigLayer::Top : NewConfigLayer::Bottom;
+        }
+
         std::expected<FieldHelpConfig, String> ReadHelpFile(const Path& path) {
-            XmlDeserializer reader;
             FieldHelpConfig config;
-            if (reader.LoadFromFile(path)) {
-                config.Deserialize(reader);
-            }
-            if (reader.HasErrors()) {
-                const DeserializeError& first = reader.GetErrors().front();
-                return std::unexpected<String>(Format("'{}': {} {}", path.View(), StringView(first.path), StringView(first.errorMessage)));
+            if (const std::expected<void, String> read = ReadConfigFile(path, [&config](XmlDeserializer& reader) { config.Deserialize(reader); }); !read) {
+                return std::unexpected<String>(read.error());
             }
             return config;
         }
@@ -170,26 +157,14 @@ namespace BECore {
     }
 
     Path FieldHelp::SourcePath(FieldHelpFile file) const {
-        const StringView fileName = kFileNames[static_cast<size_t>(file)];
-        if (Path found = FindInLayers(Files(), fileName); !found.Empty()) {
-            return found;
-        }
-        const Vector<Path> layers = Files().GetMountLayers(MountPoints::config);
-        if (layers.empty()) {
-            return {};
-        }
-        return (file == FieldHelpFile::App ? layers.back() : layers.front()) / fileName;
+        return LayeredConfigPath(Files(), kFileNames[static_cast<size_t>(file)], NewLayerOf(file));
     }
 
     void FieldHelp::Reload() {
         for (const FieldHelpFile file : EnumUtils<FieldHelpFile>::Values()) {
             Table& table = TableOf(file);
             table = {};
-            const Path path = FindInLayers(Files(), kFileNames[static_cast<size_t>(file)]);
-            if (path.Empty()) {
-                continue;
-            }
-            std::expected<FieldHelpConfig, String> read = ReadHelpFile(path);
+            std::expected<FieldHelpConfig, String> read = ReadHelpFile(Files().FindInTopLayer(MountPoints::config.ToPoolString(), kFileNames[static_cast<size_t>(file)]));
             if (!read) {
                 table.unreadable = true;
                 LOG_WARNING("FieldHelp: {} (the file gives no descriptions and is not saved over)", read.error());
@@ -280,13 +255,11 @@ namespace BECore {
         const FileSystem& files = Files();
         const StringView fileName = kFileNames[static_cast<size_t>(file)];
         Table& table = TableOf(file);
-        if (table.unreadable) {
-            return std::unexpected<String>(Format("'{}' was not read and is not saved over", fileName));
+        const std::expected<Path, String> found = LayeredConfigPathToSave(files, fileName, NewLayerOf(file), table.unreadable);
+        if (!found) {
+            return std::unexpected<String>(found.error());
         }
-        const Path source = SourcePath(file);
-        if (source.Empty()) {
-            return std::unexpected<String>(Format("no 'config' folder to make '{}' in", fileName));
-        }
+        const Path& source = *found;
         Vector<FieldHelpEntry> theirs;
         if (GetFileInfo(source)) {
             std::expected<FieldHelpConfig, String> read = ReadHelpFile(source);
@@ -309,16 +282,11 @@ namespace BECore {
                                                   merged.conflict->field.ToStringView(), fileName));
         }
 
-        const Path target = files.WriteTarget(source);
         FieldHelpConfig config;
         config.entries = merged.entries;
-        // The serializer's document has its root element already
-        XmlSerializer writer;
-        config.Serialize(writer);
-        if (!writer.SaveToFile(target)) {
-            return std::unexpected<String>(Format("cannot write '{}'", target.View()));
+        if (const std::expected<void, String> written = WriteConfigFile(files, source, [&config](XmlSerializer& writer) { config.Serialize(writer); }); !written) {
+            return std::unexpected<String>(written.error());
         }
-        NoteProjectFileWritten(files, target);
         table.entries = eastl::move(merged.entries);
         table.stored = table.entries;
         ++_version;
