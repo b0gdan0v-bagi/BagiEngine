@@ -303,15 +303,4 @@ namespace BECore::Tests {
         EXPECT_EQ(Compile(html, css)->IssuesMentioning("too large for this document"), 1u);
     }
 
-    TEST_F(UIWebReportTest, AVariantThatNeedsOtherEdgeAnchorsKeepsThePlacement) {
-        const auto compiled = Compile(R"(<div id="e"></div>)", "#e { inset: 0; background: #333 } @media (orientation: portrait) { #e { width: 50% } }");
-        EXPECT_EQ(compiled->IssuesMentioning("'anchorMin'"), 1u);
-        EXPECT_EQ(compiled->xml.find("anchor=\"TopLeft\""), String::npos) << compiled->xml.c_str();
-
-        // The same edges on both sides: the offset is applied
-        const auto moved = Compile(R"(<div id="e"></div>)", "#e { left: 0; right: 0; height: 40px } @media (orientation: portrait) { #e { top: 10px } }");
-        EXPECT_FALSE(moved->report.HasIssues()) << moved->report.issues[0].message.c_str();
-        EXPECT_NE(moved->xml.find("y=\"10\""), String::npos) << moved->xml.c_str();
-    }
-
 }  // namespace BECore::Tests

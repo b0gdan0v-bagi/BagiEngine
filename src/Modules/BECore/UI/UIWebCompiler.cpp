@@ -3,6 +3,7 @@
 #include <BECore/UI/UIChartComponent.h>
 #include <BECore/UI/UICssParser.h>
 #include <BECore/UI/UIHtmlParser.h>
+#include <BECore/UI/UILayout.h>
 #include <BECore/UI/UITextEdit.h>
 #include <BECore/UI/UIValueText.h>
 #include <BECore/UI/UIWebAttributes.h>
@@ -138,6 +139,10 @@ namespace BECore {
                                                        {"anchor", "TopLeft"},
                                                        {"x", "0"},
                                                        {"y", "0"},
+                                                       {"anchorMin", ""},  // the three edge fields are spelled out on both sides before they are compared
+                                                       {"anchorMax", ""},
+                                                       {"pivot", ""},
+                                                       {"margin", "0"},
                                                        {"width", "0"},
                                                        {"height", "0"},
                                                        {"direction", "Vertical"},
@@ -158,9 +163,31 @@ namespace BECore {
                                                        {"tint", kWhiteText}};
         constexpr StringView kPseudoColorKeys[] = {"hoverColor", "pressedColor", "disabledColor", "selectedColor"};  // what the `:hover`... rules become
         constexpr StringView kBackgroundPrefix = "background";                                                       // the properties that give a fill
-        constexpr StringView kEdgeKeys[] = {"anchorMin", "anchorMax", "pivot"};                                      // the placement no variant writes
-        constexpr StringView kPlacementKeys[] = {"anchor", "x", "y"};                                                // what only means something with the edges it was made for
-        constexpr StringView kVariantCan = "a variant can change only visibility, anchor, offset, size, direction, font size, colors, the border, shadows and opacity";
+        constexpr StringView kEdgeKeys[] = {"anchorMin", "anchorMax", "pivot"};                                      // the fields of a rect that replace parts of its `anchor`
+        constexpr StringView kVariantCan = "a variant can change only visibility, anchor, edge anchors, pivot, offset, margin, size, direction, font size, colors, the border, shadows and opacity";
+
+        /// The edge anchors and the pivot that lay an element with @p attrs out: each explicit field, else what its `anchor` stands for
+        UIEffectiveAnchors EdgesOf(const Attrs& attrs) {
+            const auto fraction = [&attrs](StringView key) {
+                const String* text = attrs.Find(key);
+                return text != nullptr ? UIText::ParseFraction2(*text) : Optional<Vec2>{};
+            };
+            UIRectSpec spec;
+            if (const String* anchor = attrs.Find("anchor")) {
+                spec.anchor = EnumUtils<UIAnchor>::Cast(StringView(*anchor)).value_or(spec.anchor);
+            }
+            spec.anchorMin = fraction("anchorMin");
+            spec.anchorMax = fraction("anchorMax");
+            spec.pivot = fraction("pivot");
+            return UILayout::EffectiveAnchors(spec);
+        }
+
+        void SpellOutEdges(Attrs& attrs) {
+            const UIEffectiveAnchors edges = EdgesOf(attrs);
+            attrs.Set("anchorMin", UIText::FormatFraction2(edges.min));
+            attrs.Set("anchorMax", UIText::FormatFraction2(edges.max));
+            attrs.Set("pivot", UIText::FormatFraction2(edges.pivot));
+        }
 
         const OverridableKey* FindOverridable(StringView key) {
             for (const OverridableKey& candidate : kOverridableKeys) {
@@ -1744,7 +1771,7 @@ namespace BECore {
                 VariantOutput variant{media, states, {}};
                 const VariantInput input{media, states, base, styles};
                 for (size_t i = 0; i < _nodes.size(); ++i) {
-                    Override entry = DiffForVariant(static_cast<int>(i), before[i], std::move(actual[i]), input);
+                    Override entry = DiffForVariant(static_cast<int>(i), std::move(before[i]), std::move(actual[i]), input);
                     if (!entry.values.empty()) {
                         variant.overrides.push_back(std::move(entry));
                     }
@@ -1779,8 +1806,14 @@ namespace BECore {
                 });
             }
 
-            /// Spells out in @p after what an absent attribute cannot say in a variant: a gradient made flat and a state color taken away are the fill itself
-            static void CompleteForVariant(const Attrs& before, Attrs& after) {
+            /// Spells out what an absent attribute cannot say in a variant: a gradient made flat and a state color taken away are the fill itself, and an edge field
+            /// taken away is what the `anchor` of that side stands for
+            static void CompleteForVariant(Attrs& before, Attrs& after) {
+                const bool explicitEdges = std::any_of(std::begin(kEdgeKeys), std::end(kEdgeKeys), [&](StringView key) { return before.Find(key) != nullptr || after.Find(key) != nullptr; });
+                if (explicitEdges) {
+                    SpellOutEdges(before);
+                    SpellOutEdges(after);
+                }
                 const String* color = after.Find("color");
                 const String fill = color != nullptr ? *color : String(kNoColor);
                 if (const String* direction = before.Find("gradientDirection"); direction != nullptr && after.Find("gradientDirection") == nullptr) {
@@ -1796,8 +1829,17 @@ namespace BECore {
                 }
             }
 
-            [[nodiscard]] Override DiffForVariant(int index, const Attrs& before, Attrs after, const VariantInput& input) {
+            /// Whether the parent of node @p index lays it out itself under @p styles, so its edges say nothing of its size
+            [[nodiscard]] bool IsInStack(int index, const Vector<DeclarationList>& styles) const {
+                const int parent = _nodes[index].parent;
+                return parent >= 0 && Resolve(styles[_nodes[parent].html]).flex;
+            }
+
+            [[nodiscard]] Override DiffForVariant(int index, Attrs before, Attrs after, const VariantInput& input) {
                 CompleteForVariant(before, after);
+                const UIEffectiveAnchors edges = EdgesOf(after);
+                const bool sizeUnreadX = edges.min.x < edges.max.x && !IsInStack(index, input.styles);
+                const bool sizeUnreadY = edges.min.y < edges.max.y && !IsInStack(index, input.styles);
                 Override entry;
                 entry.node = index;
                 auto consider = [&](StringView key) {
@@ -1813,6 +1855,10 @@ namespace BECore {
                     if (wasText == isText) {
                         return;
                     }
+                    // A stretched axis takes its size from the parent, and a size of 0 there reads as an element that is gone
+                    if (is == nullptr && ((sizeUnreadX && key == "width") || (sizeUnreadY && key == "height"))) {
+                        return;
+                    }
                     if (overridable != nullptr) {
                         entry.values.emplace_back(String(key), String(isText));
                     } else if (!IsAccountedFor(index, key, after, input) && IsFirstChange(index, key, isText, input)) {
@@ -1826,15 +1872,6 @@ namespace BECore {
                     if (before.Find(key) == nullptr) {
                         consider(key);
                     }
-                }
-                // A new anchor or offset over the edges of the base would move the element by half (a filled one collapses), so its placement stays the base's
-                const bool otherEdges = std::any_of(std::begin(kEdgeKeys), std::end(kEdgeKeys), [&](StringView key) {
-                    const String* was = before.Find(key);
-                    const String* is = after.Find(key);
-                    return was == nullptr || is == nullptr ? was != is : *was != *is;
-                });
-                if (otherEdges) {
-                    eastl::erase_if(entry.values, [](const Pair<String, String>& value) { return IsKeyOf(kPlacementKeys, value.first); });
                 }
                 const bool fades = std::any_of(entry.values.begin(), entry.values.end(), [](const Pair<String, String>& value) { return value.first == "opacity"; });
                 if (fades && input.states != nullptr && input.media == -1 && _baseAttrs[index].Find("stateDuration") == nullptr && _stateDurations[index].empty()) {
