@@ -22,7 +22,7 @@ python tools/artgen/artgen_server.py token revoke ID            # holds from the
 python tools/artgen/artgen_server.py serve                      # --help: the port, --url, --blender, --generator, --keep-days, --origin
 ```
 
-The data folder (`--data`, taken by every command; default `~/.bagi-artgen-server`) holds `tokens.json` and `orders/<id>/`: the record, the order's text and a folder `run-<k>/` per attempt with its log and files. One service per data folder: a second one is refused.
+The data folder (`--data`, taken by every command; default `~/.bagi-artgen-server`) holds `tokens.json` and `orders/<id>/`: the record, the order's text and a folder `run-<k>/` per attempt with its log and files. One service per data folder: a second one is refused. On POSIX only its owner opens the folder: the service sets that at every start, also on a folder it did not make.
 
 **Loopback only.** There is no `--host`. Another computer reaches the service through an https front of your own private network on this machine, for example `tailscale serve --bg 8791` (the port of `serve`): the editor takes `https`, or `http` to its own machine only.
 

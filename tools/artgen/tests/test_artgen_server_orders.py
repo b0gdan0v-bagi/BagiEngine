@@ -175,6 +175,26 @@ def test_a_change_the_disk_refuses_is_not_made_but_the_end_of_a_run_is_kept(stor
     assert store.view(order_id)["state"] == "done" and store.view(order_id)["files"] == [{"n": 0}]
 
 
+@pytest.mark.parametrize("damage", [
+    lambda record: record.pop("runs"), lambda record: record.pop("owner"), lambda record: record.update(seq="1"),
+    lambda record: record.update(files=[{"n": 0}]), lambda record: record.update(state=orders.DONE, finished=None),
+    lambda record: record.update(state=orders.DONE, finished="2026-01-01T00:00:00"),
+], ids=["no runs", "no owner", "a text seq", "a file without path", "ended without a time", "a time without a zone"])
+def test_a_damaged_record_is_left_out_and_stops_nothing(tmp_path, capsys, damage):
+    store = orders.OrderStore(tmp_path / "data")
+    damaged, sound = (store.submit("mac", submission(key=key)) for key in ("a", "b"))
+    path = store.folder_of(damaged) / orders.RECORD_FILE
+    record = json.loads(path.read_text(encoding="utf-8"))
+    damage(record)
+    path.write_text(json.dumps(record), encoding="utf-8")
+
+    again = orders.OrderStore(tmp_path / "data")
+    assert "is left out" in capsys.readouterr().err
+    again.purge()
+    assert [row["id"] for row in again.rows("mac")] == [sound]
+    assert again.take_next()["id"] == sound and again.take_next() is None
+
+
 def lay_out(run_folder, relative, content=b"bytes", record=True):
     path = run_folder / relative
     path.parent.mkdir(parents=True, exist_ok=True)

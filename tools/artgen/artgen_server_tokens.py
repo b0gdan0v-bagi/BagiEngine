@@ -125,7 +125,7 @@ class TokenStore:
     def _change(self, change):
         """Writes what `change` makes of the records, one command at a time: two that read the same file would lose a token or bring
         a revoked one back. False when it changed nothing."""
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         lock = artgen_gpu_lock.FileLock(self.path.with_name(self.path.name + ".lock"))
         lock.acquire()
         try:

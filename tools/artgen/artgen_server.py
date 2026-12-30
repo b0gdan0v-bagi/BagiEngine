@@ -100,6 +100,8 @@ def _interrupt(*_signal):
 def serve(args):
     data = Path(args.data)
     data.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name != "nt":
+        data.chmod(0o700)  # `mkdir` leaves the mode of a folder that is already there
     # Two queues over one folder would run each other's orders
     lock = artgen_gpu_lock.FileLock(data / SERVICE_LOCK)
     if not lock.try_acquire():
