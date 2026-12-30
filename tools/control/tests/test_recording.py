@@ -10,6 +10,8 @@ from bagi_session import EVENT_BUFFER_SIZE, AppSession, SessionError
 from fake_control_server import FakeControlServer, FakeError, QuitServer
 from app_process import log_problems
 
+HANG_SECONDS = 60.0  # for an event that has to come: ctest runs several tests at a time, so only a hang may fail
+
 
 class Game:
     """A small fake game: a state version that grows by `stride` with every action, and pushes when asked."""
@@ -288,14 +290,14 @@ def test_pushes_before_and_after_the_answer_are_kept(session, game):
     assert session.take_event(state_changed(100)) is None  # taken once
 
     session.call("push_after")  # it arrives behind the answer, so the call has returned without it
-    assert session.take_event(state_changed(101), timeout=3) is not None
+    assert session.take_event(state_changed(101), timeout=HANG_SECONDS) is not None
 
 
 def test_take_event_waits_and_then_gives_up(session, game):
     session.connect(port=game.port)
     assert session.take_event(state_changed(5), timeout=0.2) is None
     game.server.push("state_changed", {"version": 5})
-    assert session.take_event(state_changed(5), timeout=3) is not None
+    assert session.take_event(state_changed(5), timeout=HANG_SECONDS) is not None
     assert session.call("get_state")["version"] == 3  # the connection works after a wait that timed out
 
 
@@ -303,7 +305,7 @@ def test_events_that_do_not_match_are_kept_for_later(session, game):
     session.connect(port=game.port)
     game.server.push("state_changed", {"version": 1})
     game.server.push("state_changed", {"version": 2})
-    assert session.take_event(state_changed(2), timeout=3) is not None
+    assert session.take_event(state_changed(2), timeout=HANG_SECONDS) is not None
     assert session.take_event(state_changed(1)) is not None
 
 
