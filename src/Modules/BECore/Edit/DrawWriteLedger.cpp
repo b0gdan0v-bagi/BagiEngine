@@ -53,6 +53,12 @@ namespace BECore {
 
     }  // namespace
 
+    PoolString DrawnNotes::AuthoredName(const UIElementPath& path, PoolString captured) const {
+        const auto found =
+            eastl::find_if(fields.begin(), fields.end(), [&path](const DrawnField& note) { return note.element && note.path == path && note.part.empty() && note.field->name == kNameField; });
+        return found != fields.end() ? found->authoredName : captured;
+    }
+
     Optional<DrawWriteLedger::Target> DrawWriteLedger::TargetAt(IComponent& component, UIElement* element, StringView part, const FieldDesc& field) {
         TypedRef object = element != nullptr ? TypedRef::Of(*element) : TypedRef::Of(component);
         if (element != nullptr && !part.empty()) {
@@ -117,9 +123,26 @@ namespace BECore {
         // The text, which allocates, only for a hash not seen at the last look; and a hash may move with what the field does not save
         if (hash != record.seenHash) {
             record.seenHash = hash;
-            record.atDrawn = SaveReflectedField(target.object, *target.field) == record.drawn;
+            String live = SaveReflectedField(target.object, *target.field);
+            record.atDrawn = live == record.drawn;
+            // A step writes authored values whole: no part of what it left counts as still drawn
+            if (!record.atDrawn && !record.superseded && !_applyingSteps) {
+                KeepDrawnParts(target, record, eastl::move(live));
+            }
         }
         record.superseded = record.superseded || !record.atDrawn;
+    }
+
+    void DrawWriteLedger::KeepDrawnParts(const Target& target, Record& record, String live) {
+        String authored = MergeFieldText(record.drawn, live, record.authored);
+        if (authored != live) {
+            authored = AsSaved(*target.object.type, *target.field, eastl::move(authored));
+        }
+        if (authored != live) {
+            record.authored = eastl::move(authored);
+            record.drawn = eastl::move(live);
+            record.atDrawn = true;
+        }
     }
 
     void DrawWriteLedger::LookAtNode(SceneNode& node, bool undone) {
@@ -161,8 +184,34 @@ namespace BECore {
         LookAtScene(scene, false);
     }
 
+    void DrawWriteLedger::StepsApplying(Scene& scene) {
+        Observe(scene);
+        _applyingSteps = true;
+    }
+
+    void DrawWriteLedger::StepWrote(IComponent& component, const UIElement* element, StringView part, const FieldDesc& field) {
+        SceneNode* const node = component.TryGetNode();
+        if (!_applyingSteps || node == nullptr) {
+            return;
+        }
+        const auto found = _records.find(node->GetRuntimeId());
+        if (found == _records.end()) {
+            return;
+        }
+        Vector<Record>& records = found->second;
+        const auto record = FindRecord(records, component.GetTypeMeta().typeName, ComponentOrdinalOf(*node, component), element, part, &field);
+        // A superseded one is kept: a step that brings its drawn value back revives it
+        if (record != records.end() && record->view == 0 && !record->superseded) {
+            records.erase(record);
+            if (records.empty()) {
+                _records.erase(found);
+            }
+        }
+    }
+
     void DrawWriteLedger::StepsApplied(Scene& scene) {
         LookAtScene(scene, true);
+        _applyingSteps = false;
     }
 
     void DrawWriteLedger::BeginDraw(Scene& scene) {
@@ -217,40 +266,48 @@ namespace BECore {
             }
             const EditedElement* const edited = change.element ? &edit.elements[*change.element] : nullptr;
             UIElement* const element = edited != nullptr ? FindElementAt(canvas->GetRoot(), edited->path) : nullptr;
-            auto record = FindRecord(records, type, ordinal, element, change.part, change.field);
+            const FieldPlace place{type, ordinal, element, edited != nullptr ? edited->path : UIElementPath{}, change.part, change.field};
+            const auto record = FindRecord(records, type, ordinal, element, change.part, change.field);
             // Over the drawn value the authored one stays; over any other value, which somebody else set, that one is what was authored
             const bool overDrawn = record != records.end() && !record->superseded && record->drawn == change.before;
-            if (record == records.end()) {
-                record = &records.emplace_back();
-                record->componentType = type;
-                record->componentOrdinal = ordinal;
-                record->element = IntrusivePtr<UIElement>(element);
-                record->part = change.part;
-                record->field = change.field;
-            }
-            if (!overDrawn) {
-                record->authored = change.before;
-                record->authoredName = edited != nullptr ? edited->nameBefore : PoolString{};
-                record->superseded = false;
-            }
-            record->drawn = change.after;
-            if (record->drawn == record->authored) {
-                records.erase(record);
-                continue;
-            }
-            if (edited != nullptr) {
-                record->path = edited->path;
-                record->elementName = edited->nameAfter;
-            }
-            record->seenHash = 0;
-            record->atDrawn = false;
-            if (const Optional<Target> target = Resolve(node, *record)) {
-                // The value is the drawn one, by definition
-                MarkDrawn(*target, *record);
-            }
+            String authored = overDrawn ? record->authored : change.before;
+            const PoolString authoredName = overDrawn ? record->authoredName : edited != nullptr ? edited->nameBefore : PoolString{};
+            SetRecord(node, records, place, eastl::move(authored), authoredName, change.after);
         }
         if (records.empty()) {
             _records.erase(node.GetRuntimeId());
+        }
+    }
+
+    void DrawWriteLedger::SetRecord(SceneNode& node, Vector<Record>& records, const FieldPlace& place, String authored, PoolString authoredName, String drawn) {
+        auto record = FindRecord(records, place.componentType, place.componentOrdinal, place.element, place.part, place.field);
+        if (authored == drawn) {
+            if (record != records.end()) {
+                records.erase(record);
+            }
+            return;
+        }
+        if (record == records.end()) {
+            record = &records.emplace_back();
+            record->componentType = place.componentType;
+            record->componentOrdinal = place.componentOrdinal;
+            record->element = IntrusivePtr<UIElement>(place.element);
+            record->part = place.part;
+            record->field = place.field;
+        }
+        if (place.element != nullptr) {
+            record->path = place.path;
+            record->elementName = place.element->name;
+        }
+        record->authored = eastl::move(authored);
+        record->authoredName = authoredName;
+        record->drawn = eastl::move(drawn);
+        record->superseded = false;
+        record->seenHash = 0;
+        record->atDrawn = false;
+        if (const Optional<Target> target = Resolve(node, *record)) {
+            // The value is the drawn one, by definition
+            MarkDrawn(*target, *record);
         }
     }
 
@@ -341,34 +398,50 @@ namespace BECore {
         }
     }
 
-    void DrawWriteLedger::AddUnchanged(IComponent& component, const DrawnNotes& notes, ComponentEdit& edit) {
+    void DrawWriteLedger::AddUnchanged(IComponent& component, const ComponentEditState& captured, const DrawnNotes& notes, ComponentEdit& edit) {
+        SceneNode& node = component.GetNode();
         UICanvasComponent* const canvas = component.Cast<UICanvasComponent>();
-        for (const DrawnField& note : notes.fields) {
-            UIElement* const element = note.element.Get();
-            if (element != nullptr && (canvas == nullptr || FindElementAt(canvas->GetRoot(), note.path) != element)) {
-                continue;
+        const auto add = [&](UIElement* element, const UIElementPath& path, StringView part, const FieldDesc& field) {
+            if (element != nullptr && (canvas == nullptr || FindElementAt(canvas->GetRoot(), path) != element)) {
+                return;
             }
-            const bool named = eastl::any_of(edit.fields.begin(), edit.fields.end(), [&](const EditedField& field) {
-                const bool sameElement = field.element ? element != nullptr && edit.elements[*field.element].path == note.path : element == nullptr;
-                return sameElement && field.part == note.part && field.field == note.field;
+            const bool named = eastl::any_of(edit.fields.begin(), edit.fields.end(), [&](const EditedField& known) {
+                const bool sameElement = known.element ? element != nullptr && edit.elements[*known.element].path == path : element == nullptr;
+                return sameElement && known.part == part && known.field == &field;
             });
-            const Optional<Target> target = named ? Optional<Target>() : TargetAt(component, element, note.part, *note.field);
-            if (!target || SaveReflectedField(target->object, *target->field) != note.drawn) {
-                continue;
+            const Optional<Target> target = named ? Optional<Target>() : TargetAt(component, element, part, field);
+            if (!target) {
+                return;
             }
-            EditedField change{{}, note.part, note.field, note.drawn, note.drawn};
+            const String text = SaveReflectedField(target->object, *target->field);
+            EditedField change{{}, part, &field, text, text};
             if (element != nullptr) {
-                auto edited = eastl::find_if(edit.elements.begin(), edit.elements.end(), [&note](const EditedElement& known) { return known.path == note.path; });
+                auto edited = eastl::find_if(edit.elements.begin(), edit.elements.end(), [&path](const EditedElement& known) { return known.path == path; });
                 if (edited == edit.elements.end()) {
-                    edited = &edit.elements.emplace_back(EditedElement{note.path, element->name, element->name, element->style.rect, element->style.rect});
+                    edited = &edit.elements.emplace_back(EditedElement{path, element->name, element->name, element->style.rect, element->style.rect});
                 }
                 change.element = static_cast<size_t>(edited - edit.elements.begin());
             }
             edit.fields.push_back(eastl::move(change));
+        };
+        for (const DrawnField& note : notes.fields) {
+            add(note.element.Get(), note.path, note.part, *note.field);
+        }
+        // And what a draw first wrote since the capture: it may have come back to the captured value over what the edit had written
+        const auto found = _records.find(node.GetRuntimeId());
+        if (found == _records.end()) {
+            return;
+        }
+        const StringView type = component.GetTypeMeta().typeName;
+        const uint32_t ordinal = ComponentOrdinalOf(node, component);
+        for (const Record& record : found->second) {
+            if (record.view == 0 && record.Applies() && record.componentOrdinal == ordinal && record.componentType == type && (!record.element || captured.Holds(*record.element, record.part))) {
+                add(record.element.Get(), record.path, record.part, *record.field);
+            }
         }
     }
 
-    void DrawWriteLedger::MakeAuthored(IComponent& component, const DrawnNotes& notes, ComponentEdit& edit) {
+    void DrawWriteLedger::MakeAuthored(IComponent& component, const ComponentEditState& captured, const DrawnNotes& notes, ComponentEdit& edit) {
         SceneNode* const node = component.TryGetNode();
         if (node == nullptr || !IsEditing()) {
             return;
@@ -378,7 +451,7 @@ namespace BECore {
         if (notes.fields.empty() && _records.find(id) == _records.end()) {
             return;
         }
-        AddUnchanged(component, notes, edit);
+        AddUnchanged(component, captured, notes, edit);
 
         const StringView type = component.GetTypeMeta().typeName;
         const uint32_t ordinal = ComponentOrdinalOf(*node, component);
@@ -387,13 +460,11 @@ namespace BECore {
         for (EditedField& change : edit.fields) {
             EditedElement* const edited = change.element ? &edit.elements[*change.element] : nullptr;
             UIElement* const element = edited != nullptr ? FindElementAt(canvas->GetRoot(), edited->path) : nullptr;
-            const auto note = eastl::find_if(notes.fields.begin(), notes.fields.end(),
-                                             [&](const DrawnField& known) { return known.field == change.field && known.part == change.part && known.element.Get() == element; });
-            const bool noted = note != notes.fields.end();
-            auto record = FindRecord(records, type, ordinal, element, change.part, change.field);
+            const DrawnField* const note = FindNote(notes, element, change.part, change.field);
+            const auto record = FindRecord(records, type, ordinal, element, change.part, change.field);
             const bool recorded = record != records.end();
             // In a view the object holds the authored value already
-            if ((!noted && !recorded) || (recorded && record->view != 0)) {
+            if ((note == nullptr && !recorded) || (recorded && record->view != 0)) {
                 continue;
             }
             const Optional<Target> target = TargetAt(component, element, change.part, *change.field);
@@ -402,7 +473,7 @@ namespace BECore {
             }
             const String base = change.before;
             const String live = change.after;
-            const String baseAuthored = noted ? note->authored : base;
+            const String baseAuthored = note != nullptr ? note->authored : base;
             const bool applies = recorded && record->Applies();
             const String now = applies ? record->authored : live;
             // Of what the edit changed in a drawn value, only that goes over the authored one
@@ -414,7 +485,7 @@ namespace BECore {
             const bool isName = element != nullptr && change.part.empty() && change.field->name == kNameField;
             PoolString authoredName;
             if (isName) {
-                const PoolString nameBefore = noted ? note->authoredName : edited->nameBefore;
+                const PoolString nameBefore = note != nullptr ? note->authoredName : edited->nameBefore;
                 const PoolString nameNow = applies ? record->authoredName : element->name;
                 authoredName = after == baseAuthored && after != now ? nameBefore : nameNow;
                 // A step holds authored names (IsNamed); where the name is not written both sides are the one it has
@@ -428,29 +499,7 @@ namespace BECore {
             change.before = baseAuthored;
             change.after = after;
 
-            if (live == after) {
-                if (recorded) {
-                    records.erase(record);
-                }
-                continue;
-            }
-            if (!recorded) {
-                record = &records.emplace_back();
-                record->componentType = type;
-                record->componentOrdinal = ordinal;
-                record->element = IntrusivePtr<UIElement>(element);
-                record->part = change.part;
-                record->field = change.field;
-            }
-            if (edited != nullptr) {
-                record->path = edited->path;
-                record->elementName = element->name;
-            }
-            record->authored = eastl::move(after);
-            record->authoredName = authoredName;
-            record->drawn = live;
-            record->superseded = false;
-            MarkDrawn(*target, *record);
+            SetRecord(*node, records, {type, ordinal, element, edited != nullptr ? edited->path : UIElementPath{}, change.part, change.field}, eastl::move(after), authoredName, live);
         }
         if (records.empty()) {
             _records.erase(id);
@@ -475,29 +524,53 @@ namespace BECore {
         edit.elements = eastl::move(elements);
     }
 
-    void DrawWriteLedger::ReviveDrawn(IComponent& component, const DrawnNotes& notes) {
+    void DrawWriteLedger::TakeBack(IComponent& component, const ComponentEditState& captured, const DrawnNotes& notes, FunctionRef<void(ComponentEdit&)> keepRecorded) {
         SceneNode* const node = component.TryGetNode();
-        if (node == nullptr || !IsEditing() || notes.fields.empty()) {
+        if (node == nullptr || !IsEditing()) {
             return;
         }
         LookAtNode(*node, false);
+        const uint64_t id = node->GetRuntimeId();
+        if (notes.fields.empty() && _records.find(id) == _records.end()) {
+            return;
+        }
+        ComponentEdit edit = captured.Diff(component);
+        AddUnchanged(component, captured, notes, edit);
+
         const StringView type = component.GetTypeMeta().typeName;
         const uint32_t ordinal = ComponentOrdinalOf(*node, component);
-        for (const DrawnField& note : notes.fields) {
-            Record revived{type, ordinal, note.element, note.path, note.element ? note.element->name : PoolString{}, note.authoredName, note.part, note.field, note.authored, note.drawn};
-            const Optional<Target> target = Resolve(*node, revived);
-            if (!target || SaveReflectedField(target->object, *target->field) != note.drawn) {
-                continue;
-            }
-            MarkDrawn(*target, revived);
-            Vector<Record>& records = _records[node->GetRuntimeId()];
-            const auto record = FindRecord(records, type, ordinal, revived.element.Get(), note.part, note.field);
-            if (record == records.end()) {
-                records.push_back(eastl::move(revived));
-            } else {
-                *record = eastl::move(revived);
+        UICanvasComponent* const canvas = component.Cast<UICanvasComponent>();
+        Vector<Record>& records = _records[id];
+        const auto elementOf = [&](const EditedField& field) { return field.element ? FindElementAt(canvas->GetRoot(), edit.elements[*field.element].path) : nullptr; };
+        // Another field was never drawn, and stays as whoever wrote it left it
+        edit.fields.erase(eastl::remove_if(edit.fields.begin(), edit.fields.end(),
+                                           [&](const EditedField& field) {
+                                               UIElement* const element = elementOf(field);
+                                               return FindNote(notes, element, field.part, field.field) == nullptr &&
+                                                      FindRecord(records, type, ordinal, element, field.part, field.field) == records.end();
+                                           }),
+                          edit.fields.end());
+        for (EditedField& field : edit.fields) {
+            if (const DrawnField* const note = FindNote(notes, elementOf(field), field.part, field.field)) {
+                field.before = note->authored;
             }
         }
+        keepRecorded(edit);
+        for (EditedField& field : edit.fields) {
+            UIElement* const element = elementOf(field);
+            const UIElementPath path = field.element ? edit.elements[*field.element].path : UIElementPath{};
+            const bool isName = element != nullptr && field.part.empty() && field.field->name == kNameField;
+            const PoolString authoredName = isName ? notes.AuthoredName(path, edit.elements[*field.element].nameBefore) : PoolString{};
+            SetRecord(*node, records, {type, ordinal, element, path, field.part, field.field}, eastl::move(field.before), authoredName, eastl::move(field.after));
+        }
+        if (records.empty()) {
+            _records.erase(id);
+        }
+    }
+
+    const DrawnField* DrawWriteLedger::FindNote(const DrawnNotes& notes, const UIElement* element, StringView part, const FieldDesc* field) {
+        const auto found = eastl::find_if(notes.fields.begin(), notes.fields.end(), [&](const DrawnField& note) { return note.field == field && note.part == part && note.element.Get() == element; });
+        return found != notes.fields.end() ? found : nullptr;
     }
 
     uint64_t DrawWriteLedger::HashApplying(SceneNode& node) {
@@ -576,6 +649,7 @@ namespace BECore {
         _slots.clear();
         _slotCount = 0;
         _drawn = nullptr;
+        _applyingSteps = false;
     }
 
     void DrawWriteLedger::AddToEdit(const Record& record, ComponentEdit& edit) {

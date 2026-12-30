@@ -145,8 +145,8 @@ namespace BECore {
 
         /**
          * @brief For an edit open while steps are about to be undone, redone or rolled back under it (SceneEditApplyingEvent), or while a control client's call
-         * is about to run (ControlActingRunBeganEvent): the components of @p capture get back what it took, so that nothing the edit has written so far passes
-         * for a value of the steps or of the call
+         * is about to run (ControlActingRunBeganEvent): what the edit has written so far gives way to what was authored when it began, so that none of it
+         * passes for a value of the steps or of the call
          *
          * A field that a step recorded since then, or the open group, names keeps the value of that step. Nothing when no edit of @p scene is open on
          * @p capture.
@@ -356,8 +356,13 @@ namespace BECore {
         /// Ends the group whatever its nesting, as EndGroup() ends the outermost one
         bool EndWholeGroup();
         /// In @p edit, the fields of @p component that are about to be written back to their `before`: one that a step from the number @p stepNumber on, or
-        /// the open group, names is to get the value of that step, and leaves @p edit when it holds that
-        void KeepRecorded(const IComponent& component, size_t stepNumber, ComponentEdit& edit) const;
+        /// the open group, names is to get the value of that step, and leaves @p edit when it holds that. @p notes are those of the capture, for the names
+        /// the steps know the elements by
+        void KeepRecorded(const IComponent& component, size_t stepNumber, const DrawnNotes& notes, ComponentEdit& edit) const;
+        /// The part of KeepRecorded() that puts the values of the steps into `before`, dropping no field
+        void TakeRecorded(const IComponent& component, size_t stepNumber, const DrawnNotes& notes, ComponentEdit& edit) const;
+        /// Ledger side of taking back what an edit wrote (DrawWriteLedger::TakeBack)
+        void TakeBackDrawn(const SceneEditCapture& capture, const SceneEditCapture::Target& target);
         /// Runs @p run over the steps with the apply function of a scene edit, and announces what it did; the common part of JumpTo and RollbackGroup
         EditResult ApplySteps(Scene& scene, FunctionRef<EditResult(CommandHistory::ApplyCommand)> run);
         /// Makes Version() answer more than @p previous, whichever steps are held now

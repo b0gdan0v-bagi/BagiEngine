@@ -737,7 +737,7 @@ namespace BECore {
                 MarkChangedOutside();
             }
             // A step holds no value a draw wrote: an undo would give it to a save as authored
-            CoreManager::GetDrawWriteLedger().MakeAuthored(component, target.drawn, edit);
+            CoreManager::GetDrawWriteLedger().MakeAuthored(component, target.state, target.drawn, edit);
             if (!edit.fields.empty()) {
                 KeysOfEdit(keys, _journal, component, edit);
                 step.commands.push_back(MakeUnique<ComponentEditCommand>(AddressOf(component), eastl::move(edit)));
@@ -762,15 +762,25 @@ namespace BECore {
                 continue;
             }
             ComponentEdit edit = target.state.Diff(component);
-            KeepRecorded(component, capture._stepNumber, edit);
+            // What the edit authored: a draw may have written over what it wrote
+            CoreManager::GetDrawWriteLedger().MakeAuthored(component, target.state, target.drawn, edit);
+            KeepRecorded(component, capture._stepNumber, target.drawn, edit);
             if (!edit.fields.empty()) {
                 target.suspended = MakeUnique<ComponentEditCommand>(AddressOf(component), eastl::move(edit));
                 // False only for what is gone, which the difference does not name
                 static_cast<void>(target.suspended->Apply(component, EditSide::Before));
             }
-            // A draw that saw the edit's writes took their records for superseded, and RebaseEdit() would take a drawn value for an authored one
-            CoreManager::GetDrawWriteLedger().ReviveDrawn(component, target.drawn);
+            TakeBackDrawn(capture, target);
         }
+    }
+
+    void SceneEditHistory::TakeBackDrawn(const SceneEditCapture& capture, const SceneEditCapture::Target& target) {
+        CoreManager::GetDrawWriteLedger().TakeBack(*target.component, target.state, target.drawn, [&](ComponentEdit& edit) {
+            // The steps of a scene that was left by a switch are dropped, and name nothing
+            if (capture._scene == _scene) {
+                TakeRecorded(*target.component, capture._stepNumber, target.drawn, edit);
+            }
+        });
     }
 
     void SceneEditHistory::RebaseEdit(Scene& scene, SceneEditCapture& capture) {
@@ -821,6 +831,11 @@ namespace BECore {
     }
 
     void SceneEditHistory::CancelEdit(Scene& scene, SceneEditCapture& capture) {
+        // A committed edit keeps its targets, and nothing of it is to be taken back
+        if (!capture.IsOpen()) {
+            capture.Release();
+            return;
+        }
         for (SceneEditCapture::Target& target : capture._targets) {
             IComponent& component = *target.component;
             const SceneNode* const node = component.TryGetNode();
@@ -841,22 +856,35 @@ namespace BECore {
                 DropUnchanged(edit);
                 // The steps of a scene that was left by a switch are dropped, and name nothing
                 if (capture._scene == _scene) {
-                    KeepRecorded(component, capture._stepNumber, edit);
+                    KeepRecorded(component, capture._stepNumber, target.drawn, edit);
                 }
                 WriteBack(component, eastl::move(edit));
             }
-            CoreManager::GetDrawWriteLedger().ReviveDrawn(component, target.drawn);
+            TakeBackDrawn(capture, target);
         }
         capture.Release();
     }
 
-    void SceneEditHistory::KeepRecorded(const IComponent& component, size_t stepNumber, ComponentEdit& edit) const {
+    void SceneEditHistory::KeepRecorded(const IComponent& component, size_t stepNumber, const DrawnNotes& notes, ComponentEdit& edit) const {
+        TakeRecorded(component, stepNumber, notes, edit);
+        DropUnchanged(edit);
+        // ComponentEditCommand::Apply() looks an element up by the name it has ahead of the write: one whose name is not written keeps it
+        for (size_t k = 0; k < edit.elements.size(); ++k) {
+            const bool renamed = eastl::any_of(edit.fields.begin(), edit.fields.end(),
+                                               [k](const EditedField& field) { return field.element == k && field.part.empty() && StringView(field.field->name) == kElementNameField; });
+            if (!renamed) {
+                edit.elements[k].nameBefore = edit.elements[k].nameAfter;
+            }
+        }
+    }
+
+    void SceneEditHistory::TakeRecorded(const IComponent& component, size_t stepNumber, const DrawnNotes& notes, ComponentEdit& edit) const {
         const ComponentAddress address = AddressOf(component);
-        // The name of each element of the edit, followed from the one it had when it was captured through the renames of the steps
+        // The name of each element of the edit, followed from the one it was authored with at the capture through the renames of the steps
         Vector<PoolString> names;
         names.reserve(edit.elements.size());
         for (const EditedElement& element : edit.elements) {
-            names.push_back(element.nameBefore);
+            names.push_back(notes.AuthoredName(element.path, element.nameBefore));
         }
         const auto keep = [&](const Vector<UniquePtr<IEditCommand>>& commands) {
             for (const UniquePtr<IEditCommand>& command : commands) {
@@ -893,15 +921,6 @@ namespace BECore {
         if (_group) {
             keep(_group->commands);
         }
-        DropUnchanged(edit);
-        // ComponentEditCommand::Apply() looks an element up by the name it has ahead of the write: one whose name is not written keeps it
-        for (size_t k = 0; k < edit.elements.size(); ++k) {
-            const bool renamed = eastl::any_of(edit.fields.begin(), edit.fields.end(),
-                                               [k](const EditedField& field) { return field.element == k && field.part.empty() && StringView(field.field->name) == kElementNameField; });
-            if (!renamed) {
-                edit.elements[k].nameBefore = edit.elements[k].nameAfter;
-            }
-        }
     }
 
     EditResult SceneEditHistory::Undo(Scene& scene) {
@@ -927,7 +946,7 @@ namespace BECore {
     EditResult SceneEditHistory::ApplySteps(Scene& scene, FunctionRef<EditResult(CommandHistory::ApplyCommand)> run) {
         SceneEditEffect effect;
         DrawWriteLedger& drawn = CoreManager::GetDrawWriteLedger();
-        drawn.Observe(scene);  // ahead of the steps, so that it can tell a drawn value they bring back from one that was there
+        drawn.StepsApplying(scene);  // ahead of the steps, so that it can tell a drawn value they bring back from one that was there
         // A step puts its nodes back one at a time, and they may name each other
         Optional<Scene::ReferenceCheckHold> hold;
         hold.emplace(scene);
@@ -940,8 +959,8 @@ namespace BECore {
         });
         // Ahead of the event, whose handlers see a checked scene
         hold.reset();
+        drawn.StepsApplied(scene);
         if (result != EditResult::NothingToDo) {
-            drawn.StepsApplied(scene);
             SceneEditAppliedEvent::Emit(&scene, effect.node, effect.treeChanged);
         }
         return result;

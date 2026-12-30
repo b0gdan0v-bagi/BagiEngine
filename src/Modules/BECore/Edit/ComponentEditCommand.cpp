@@ -103,7 +103,10 @@ namespace BECore {
             const TypedRef target = TargetOf(component, change, {elements.data(), elements.size()});
             if (!target || !LoadReflectedField(target, *change.field, side == EditSide::Before ? change.before : change.after)) {
                 applied = false;
-            } else if (change.element) {
+                continue;
+            }
+            CoreManager::GetDrawWriteLedger().StepWrote(component, change.element ? elements[*change.element] : nullptr, change.part, *change.field);
+            if (change.element) {
                 wroteElements = true;
                 // A theme token that was read has no colour until the element resolves it again
                 elements[*change.element]->ResetTheme();
@@ -113,6 +116,7 @@ namespace BECore {
         }
         if (enabled != nullptr) {
             if (LoadEnabled(component, side == EditSide::Before ? enabled->before : enabled->after)) {
+                CoreManager::GetDrawWriteLedger().StepWrote(component, nullptr, {}, *enabled->field);
                 written.push_back(IComponent::kEnabledFieldName);
             } else {
                 applied = false;

@@ -29,6 +29,9 @@ namespace BECore {
         /// `UIElement::name` that the element at @p path had at the last `Capture`, which Diff compares with; empty for a path with no element
         [[nodiscard]] PoolString FindElementName(const UIElementPath& path) const;
 
+        /// Whether the last `Capture` took @p element of the canvas, or its UI component of the class @p part
+        [[nodiscard]] bool Holds(const UIElement& element, StringView part) const;
+
         /// Lets go of the captured component and of what its canvas holds, for a state kept between uses: the next call is a `Capture`, which still finds the texts
         void Release();
 

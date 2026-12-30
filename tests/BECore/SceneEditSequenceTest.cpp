@@ -1,6 +1,6 @@
 // Seeded sequences of a person's steps over a small project, applies to prefabs and outside changes of node files among them: a scene that counts as saved is
-// what its files load as, an undo and a redo give the state back, and a step changes only what it names. The single cases are in SceneEditHistoryTest.cpp and
-// PrefabUndoLossTest.cpp. The ctest entry BagiEditSequences runs many more sequences (BAGI_EDIT_SEQUENCES).
+// what its files load as, an undo and a redo give the state back, a step changes only what it names and no value a draw wrote gets into the authored data.
+// The single cases are in SceneEditHistoryTest.cpp, DrawWriteLedgerTest.cpp and PrefabUndoLossTest.cpp. The ctest entry BagiEditSequences runs many more sequences (BAGI_EDIT_SEQUENCES).
 
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ConfigNames.h>
@@ -41,16 +41,16 @@ namespace BECore::Tests {
     namespace {
 
         CORE_ENUM(SceneOp, uint8_t, EditTransform, SetLayer, Rename, EditElement, AddNode, RemoveNode, AddComponent, RemoveComponent, InsertElement, RemoveElement, MoveNode, Undo, Redo, Save, Draw,
-                  PlayStop, SwitchScene, ApplyToPrefab, UndoApply, OutsideChange)
+                  Drag, PlayStop, SwitchScene, ApplyToPrefab, UndoApply, OutsideChange)
 
         /// What a sequence draws from, an operation as often as it stands here
-        constexpr SceneOp kDrawnOps[] = {SceneOp::EditTransform, SceneOp::EditTransform, SceneOp::SetLayer,   SceneOp::Rename,       SceneOp::EditElement,
-                                         SceneOp::EditElement,   SceneOp::AddNode,       SceneOp::RemoveNode, SceneOp::AddComponent, SceneOp::RemoveComponent,
-                                         SceneOp::InsertElement, SceneOp::RemoveElement, SceneOp::MoveNode,   SceneOp::Undo,         SceneOp::Undo,
-                                         SceneOp::Undo,          SceneOp::Redo,          SceneOp::Redo,       SceneOp::Save,         SceneOp::Save,
-                                         SceneOp::Save,          SceneOp::Draw,          SceneOp::PlayStop,   SceneOp::SwitchScene,  SceneOp::ApplyToPrefab,
-                                         SceneOp::ApplyToPrefab, SceneOp::ApplyToPrefab, SceneOp::UndoApply,  SceneOp::UndoApply,    SceneOp::OutsideChange,
-                                         SceneOp::OutsideChange};
+        constexpr SceneOp kDrawnOps[] = {SceneOp::EditTransform, SceneOp::EditTransform, SceneOp::SetLayer,      SceneOp::Rename,        SceneOp::EditElement,
+                                         SceneOp::EditElement,   SceneOp::AddNode,       SceneOp::RemoveNode,    SceneOp::AddComponent,  SceneOp::RemoveComponent,
+                                         SceneOp::InsertElement, SceneOp::RemoveElement, SceneOp::MoveNode,      SceneOp::Undo,          SceneOp::Undo,
+                                         SceneOp::Undo,          SceneOp::Redo,          SceneOp::Redo,          SceneOp::Save,          SceneOp::Save,
+                                         SceneOp::Save,          SceneOp::Draw,          SceneOp::Drag,          SceneOp::Drag,          SceneOp::PlayStop,
+                                         SceneOp::SwitchScene,   SceneOp::ApplyToPrefab, SceneOp::ApplyToPrefab, SceneOp::ApplyToPrefab, SceneOp::UndoApply,
+                                         SceneOp::UndoApply,     SceneOp::OutsideChange, SceneOp::OutsideChange};
 
         /// One operation and the two numbers it picks its target and its value by, from the candidates of the moment: any subsequence still runs
         struct SequenceStep {
@@ -215,6 +215,17 @@ namespace BECore::Tests {
             return AuthoredNodesText(scene.GetRootNode());
         }
 
+        /// How many values in @p text are those the draws of a sequence give, none of which an edit gives
+        size_t CountDrawn(const String& text) {
+            size_t count = 0;
+            for (const StringView value : {R"("900")", R"("901")", R"("902")", R"("Drawn")", R"("Painted")"}) {
+                for (size_t at = text.find(value.data(), 0, value.size()); at != String::npos; at = text.find(value.data(), at + value.size(), value.size())) {
+                    ++count;
+                }
+            }
+            return count;
+        }
+
         /// How often the runs reached what they are there to reach
         struct Tally {
             Array<size_t, EnumUtils<SceneOp>::Count()> changed{};
@@ -222,6 +233,9 @@ namespace BECore::Tests {
             size_t takenBackAtOnce = 0;     ///< applies undone with nothing in between
             size_t outsideReplaced = 0;     ///< outside changes that made instances anew
             size_t outsideKeptSteps = 0;    ///< outside changes that made none, with steps of the history kept
+            size_t draggedUnderUndo = 0;    ///< drags with an undo under them
+            size_t dragsAborted = 0;        ///< drags ended by an abort
+            size_t dragsKept = 0;           ///< released drags whose value was looked for in the scene
         };
 
         /**
@@ -457,6 +471,11 @@ namespace BECore::Tests {
                         return DoSave(scene);
                     case SceneOp::Draw:
                         return DoDraw(step, scene, nodes, elements);
+                    case SceneOp::Drag: {
+                        const bool changed = DoDrag(step, scene, nodes, elements, named, tally);
+                        _edited[_current] = _edited[_current] || changed;
+                        return changed;
+                    }
                     case SceneOp::PlayStop:
                         return DoPlayStop(step, scene);
                     case SceneOp::SwitchScene:
@@ -693,6 +712,163 @@ namespace BECore::Tests {
                 }
                 ledger.EndDraw(scene);
                 return changed;
+            }
+
+            /// The draw of one frame of a drag that writes only the object dragged: the part the drag does not write, and with @p dragged the one it does
+            void DrawOverDragged(Scene& scene, UIElement* element, IComponent& component, float value, bool dragged) {
+                DrawWriteLedger& ledger = CoreManager::GetDrawWriteLedger();
+                ledger.BeginDraw(scene);
+                if (element != nullptr) {
+                    element->style.rect.x = UILength::Px(value);
+                    if (dragged) {
+                        element->style.rect.width = UILength::Px(value);
+                    }
+                    Require(component.Cast<UICanvasComponent>()).Invalidate();
+                } else {
+                    TransformComponent& transform = Require(component.Cast<TransformComponent>());
+                    MoveToY(transform, value);
+                    if (dragged) {
+                        MoveToX(transform, value);
+                    }
+                }
+                ledger.EndDraw(scene);
+            }
+
+            /// A drag of the viewport, open across draws: some moves, each with a draw after it, maybe an undo under it, then a release or an abort. The step and
+            /// the files get no value of a draw, an abort leaves what was authored, and a release keeps what the drag wrote
+            bool DoDrag(const SequenceStep& step, Scene& scene, const Vector<SceneNode*>& nodes, const Vector<ElementPlace>& elements, Vector<uint64_t>& named, Tally& tally) {
+                Vector<SceneNode*> movable = nodes;
+                eastl::erase_if(movable, [](const SceneNode* one) { return one->GetComponent<TransformComponent>() == nullptr; });
+                const size_t count = movable.size() + elements.size();
+                if (count == 0) {
+                    return false;
+                }
+                const size_t at = step.first % count;
+                const ElementPlace* const place = at < movable.size() ? nullptr : &elements[at - movable.size()];
+                SceneNode& node = place != nullptr ? *place->node : *movable[at];
+                const IntrusivePtr<UIElement> element(place != nullptr ? place->element : nullptr);
+                const IntrusivePtr<IComponent> component =
+                    place != nullptr ? IntrusivePtr<IComponent>(node.GetComponent<UICanvasComponent>()) : IntrusivePtr<IComponent>(node.GetComponent<TransformComponent>());
+                TransformComponent* const transform = component->Cast<TransformComponent>();
+                named.push_back(node.GetRuntimeId());
+
+                const uint32_t frames = 1 + step.second % 4;
+                const bool drawsDragged = (step.second & 4) != 0;
+                const bool animates = (step.second & 8) != 0;
+                const bool drawsAll = (step.second & 16) != 0;
+                const bool undoes = (step.second & 32) != 0;
+                const bool aborts = (step.second & 64) != 0;
+                const auto draw = [&](uint32_t frame) {
+                    if (drawsAll) {
+                        Vector<SceneNode*> now;
+                        CollectAuthored(scene.GetRootNode(), now);
+                        Vector<ElementList> lists;
+                        Vector<ElementPlace> places;
+                        for (SceneNode* one : now) {
+                            if (const IntrusivePtr<UICanvasComponent> canvas = one->GetComponent<UICanvasComponent>()) {
+                                CollectElements(*one, *canvas, canvas->GetRoot(), "elements", lists, places);
+                            }
+                        }
+                        DoDraw({SceneOp::Draw, step.first + frame, step.second / 128 + (animates ? frame : 0)}, scene, now, places);
+                    } else {
+                        DrawOverDragged(scene, element.Get(), *component, static_cast<float>(900 + (animates ? frame % 3 : 0)), drawsDragged);
+                    }
+                };
+                const auto read = [&] { return element ? element->style.rect.width : UILength::Px(transform->GetPosition2D().x); };
+                const auto write = [&](const UILength& value) {
+                    if (element) {
+                        element->style.rect.width = value;
+                        Require(component->Cast<UICanvasComponent>()).Invalidate();
+                    } else {
+                        MoveToX(*transform, value.value);
+                    }
+                };
+
+                BindAhead(scene);
+                if ((step.second & 128) != 0) {
+                    draw(0);
+                }
+                const UILength start = read();
+                String reference = AuthoredText(scene);
+                SceneEditCapture capture;
+                IComponent* const dragged[] = {component.Get()};
+                History().BeginEdit(scene, capture, dragged);
+                UILength last = start;
+                const auto move = [&](uint32_t frame) {
+                    const UILength value = UILength::Px(static_cast<float>(10 + (step.second / 256 + frame) % 40));
+                    // As a drag, which writes only where the pointer moved on: a draw may have written over its value since
+                    if (value != last) {
+                        write(value);
+                        last = value;
+                    }
+                };
+                for (uint32_t frame = 1; frame <= frames; ++frame) {
+                    move(frame);
+                    draw(frame);
+                }
+
+                bool undone = false;
+                if (undoes && History().GetSteps().CanUndo()) {
+                    const auto nameAll = [&] {
+                        for (const NodeState& state : StatesOf(scene)) {
+                            named.push_back(state.id);
+                        }
+                    };
+                    nameAll();
+                    History().SuspendEdit(scene, capture);
+                    if (History().Undo(scene) != EditResult::Applied) {
+                        Fail("an undo under a drag is not applied");
+                    }
+                    nameAll();
+                    reference = AuthoredText(scene);
+                    History().RebaseEdit(scene, capture);
+                    draw(frames + 1);
+                    undone = true;
+                    ++tally.draggedUnderUndo;
+                }
+
+                if (aborts) {
+                    write(start);
+                    History().CancelEdit(scene, capture);
+                    if (const String text = AuthoredText(scene); text != reference) {
+                        Fail(Format("an aborted drag turns\n{}\ninto\n{}", reference, text));
+                    }
+                    ++tally.dragsAborted;
+                    return undone;
+                }
+                const bool committed = History().CommitEdit(scene, capture, "Drag");
+                const String after = AuthoredText(scene);
+                if (CountDrawn(after) > CountDrawn(reference)) {
+                    Fail(Format("a released drag holds a value of a draw:\n{}", after));
+                }
+                Vector<SceneNode*> left;
+                CollectAuthored(scene.GetRootNode(), left);
+                UIElementPath path;
+                const bool there = eastl::find(left.begin(), left.end(), component->TryGetNode()) != left.end() &&
+                                   (!element || FindPathOfElement(Require(component->Cast<UICanvasComponent>()).GetRoot(), *element, path));
+                // An undo may take what was dragged away, or move it from where the drag names it
+                if (there && !undone && last != start) {
+                    const AuthoredView authored(scene);
+                    if (read() != last) {
+                        Fail(Format("a released drag to {} holds {}", last.value, read().value));
+                    }
+                    ++tally.dragsKept;
+                }
+                if (!committed) {
+                    if (after != reference) {
+                        Fail(Format("a drag that records no step turns\n{}\ninto\n{}", reference, after));
+                    }
+                } else if (History().Undo(scene) != EditResult::Applied) {
+                    Fail("the step of a drag is not undone");
+                } else {
+                    if (const String text = AuthoredText(scene); text != reference) {
+                        Fail(Format("the undo of a drag gives\n{}\ninstead of\n{}", text, reference));
+                    }
+                    if (History().Redo(scene) != EditResult::Applied) {
+                        Fail("the step of a drag is not redone");
+                    }
+                }
+                return committed || undone;
             }
 
             /// Of an instance that holds something a person edited: the node with what is below it, or one item of it
@@ -938,6 +1114,9 @@ namespace BECore::Tests {
             EXPECT_GT(tally.takenBackAtOnce, 0u) << "no apply was taken back at once";
             EXPECT_GT(tally.outsideReplaced, 0u) << "no outside change made an instance anew";
             EXPECT_GT(tally.outsideKeptSteps, 0u) << "no outside change kept steps";
+            EXPECT_GT(tally.draggedUnderUndo, 0u) << "no drag had an undo under it";
+            EXPECT_GT(tally.dragsAborted, 0u) << "no drag was aborted";
+            EXPECT_GT(tally.dragsKept, 0u) << "no released drag was looked at";
         }
 
     }  // namespace
