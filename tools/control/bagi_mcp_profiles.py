@@ -519,13 +519,15 @@ def make_art_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
 
     @reports_refusals
     def artgen_generate(
-        preset: str, subject: str, count: int | None = None, seed: int | None = None, reference: dict[str, Any] | None = None, provider: str | None = None
+        preset: str, subject: str, count: int | None = None, seed: int | None = None, reference: dict[str, Any] | None = None, provider: str | None = None,
+        maxCost: float | None = None,
     ) -> dict[str, Any]:
         """Orders pictures, a sound or a 3D model of a preset: {id, serviceConnected}. Follow the run with artgen_state.
 
         preset: a name of artgen_state's presets. count: 1 to 16. reference: {mode, image, weight?}. provider: "gpu" for My GPU machine, "comfyui" for the art service of this machine.
+        maxCost: USD, lowers the service's limit of a paid run.
         """
-        return call("artgen_generate", bagi_mcp.given(preset=preset, subject=subject, count=count, seed=seed, reference=reference, provider=provider))
+        return call("artgen_generate", bagi_mcp.given(preset=preset, subject=subject, count=count, seed=seed, reference=reference, provider=provider, maxCost=maxCost))
 
     @reports_refusals
     def artgen_cancel() -> dict[str, Any]:
