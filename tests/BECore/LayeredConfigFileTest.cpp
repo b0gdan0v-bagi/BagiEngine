@@ -83,13 +83,14 @@ namespace BECore::Tests {
         EXPECT_EQ(calls, 0);
     }
 
-    TEST_F(LayeredConfigFileTest, AFileWhoseValueTheReaderRefusesIsAnErrorThatNamesTheField) {
-        WriteFile(TopFile(), R"(<root count="many"/>)");
-        int32_t count = 0;
-        const std::expected<void, String> bad = ReadConfigFile(TopFile(), [&count](XmlDeserializer& reader) { (void)reader.ReadAttribute("count", count); });
+    TEST_F(LayeredConfigFileTest, AnErrorTheReaderReportsIsAnswered) {
+        WriteFile(TopFile(), kEmptyRoot);
+        const std::expected<void, String> bad = ReadConfigFile(TopFile(), [](XmlDeserializer& reader) {
+            reader.ReportError("first", "is wrong");
+            reader.ReportError("second", "is wrong too");
+        });
         ASSERT_FALSE(bad.has_value());
-        EXPECT_EQ(bad.error().find(Format("'{}': ", TopFile().View())), 0u) << bad.error().c_str();
-        EXPECT_NE(bad.error().find("count"), String::npos) << bad.error().c_str();
+        EXPECT_EQ(bad.error(), Format("'{}': first is wrong", TopFile().View()));
     }
 
     TEST_F(LayeredConfigFileTest, AWrittenFileIsReadBackAndAFailedWriteNamesItsTarget) {
