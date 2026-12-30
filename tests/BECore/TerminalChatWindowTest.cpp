@@ -12,13 +12,13 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/TestShell.h>
+#include <Common/ToastRecorder.h>
 #include <Common/Wait.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/EditorChatWindows.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Terminal/TerminalChatEvents.h>
 #include <Widgets/Terminal/TerminalChatsHost.h>
 #include <Widgets/Terminal/TerminalChatsWidget.h>
@@ -63,12 +63,7 @@ namespace BECore::Tests {
         class Recorder : public SubscriptionHolder {
         public:
             Recorder() {
-                Subscribe<EditorToastEvent, &Recorder::OnToast>(this);
                 Subscribe<ApplicationEvents::StartMcpServerRequestEvent, &Recorder::OnStartRequest>(this);
-            }
-
-            void OnToast(const EditorToastEvent& event) {
-                toasts.push_back(event.text);
             }
 
             void OnStartRequest(const ApplicationEvents::StartMcpServerRequestEvent&) {
@@ -78,7 +73,7 @@ namespace BECore::Tests {
                 }
             }
 
-            Vector<String> toasts;
+            ToastRecorder toasts;
             int startRequests = 0;
             /// Set to true when a start request comes: the server that listens from then on
             bool* answer = nullptr;
@@ -494,7 +489,7 @@ namespace BECore::Tests {
         TodoStartAgentRequestEvent::Emit(String());
 
         EXPECT_EQ(_widget->GetChats().GetCount(), 0u);
-        EXPECT_EQ(recorder.toasts.size(), 1u);
+        EXPECT_EQ(recorder.toasts.recorded.size(), 1u);
     }
 
     TEST_F(TerminalChatWindowTest, ARefusedChatIsAToastWithTheSentenceAndNoWindow) {
@@ -504,8 +499,9 @@ namespace BECore::Tests {
 
         TerminalChatRequestEvent::Emit(TerminalLauncherKind::Gemini);
 
-        ASSERT_EQ(recorder.toasts.size(), 1u);
-        EXPECT_TRUE(Contains(recorder.toasts[0], "gemini")) << recorder.toasts[0].c_str();
+        ASSERT_EQ(recorder.toasts.recorded.size(), 1u);
+        EXPECT_EQ(recorder.toasts.recorded[0].level, ToastLevel::Warning);
+        EXPECT_TRUE(Contains(recorder.toasts.recorded[0].text, "gemini")) << recorder.toasts.recorded[0].text.c_str();
         EXPECT_EQ(_widget->GetWindowCount(), 0u);
         EXPECT_NE(LoadTerminalSettings(_file).launcher, TerminalLauncherKind::Gemini) << "a pick that made no chat is not remembered";
     }

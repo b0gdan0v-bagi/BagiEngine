@@ -14,16 +14,15 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/TestShell.h>
+#include <Common/ToastRecorder.h>
 #include <Common/Wait.h>
 #include <Events/ApplicationEvents.h>
-#include <Events/SubscriptionHolder.h>
 #include <SDL3/SDL_platform_defines.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/Feedback/AgentChangesView.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/PanelAssets/PanelInterpreter.h>
 #include <Widgets/PanelAssets/PanelSlots.h>
 #include <Widgets/RemoteEditor/RemoteSession.h>
@@ -76,7 +75,6 @@ namespace BECore::Tests {
         public:
             Recorder() {
                 Subscribe<EditorCommandEvent, &Recorder::OnCommand>(this);
-                Subscribe<EditorToastEvent, &Recorder::OnToast>(this);
                 Subscribe<TodoNewEntryRequestEvent, &Recorder::OnNewEntry>(this);
                 Subscribe<ApplicationEvents::StartMcpServerRequestEvent, &Recorder::OnStartRequest>(this);
             }
@@ -90,10 +88,6 @@ namespace BECore::Tests {
                 arguments.push_back(event.argument);
             }
 
-            void OnToast(const EditorToastEvent& event) {
-                toasts.push_back(event.text);
-            }
-
             void OnStartRequest(const ApplicationEvents::StartMcpServerRequestEvent&) {
                 ++startRequests;
                 if (answer != nullptr) {
@@ -103,7 +97,7 @@ namespace BECore::Tests {
 
             Vector<String> commands;
             Vector<String> arguments;
-            Vector<String> toasts;
+            ToastRecorder toasts;
             /// `title|program` of each `TodoNewEntryRequestEvent`
             Vector<String> newEntries;
             int startRequests = 0;
@@ -375,7 +369,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(FramesUntil([&] { return Chat().phase == TerminalSessionPhase::Running; }));
         EXPECT_EQ(_issued, 1);
         EXPECT_EQ(recorder.startRequests, 1) << "the retry asks nothing again";
-        EXPECT_TRUE(recorder.toasts.empty());
+        EXPECT_TRUE(recorder.toasts.recorded.empty());
     }
 
     TEST_F(TerminalChatPanelAssetTest, AServerThatNeverStartsIsAToastAfterTheWaitAndTheChatStaysNotBegun) {
@@ -387,8 +381,9 @@ namespace BECore::Tests {
             Frame();
         }
 
-        ASSERT_EQ(recorder.toasts.size(), 1u);
-        EXPECT_TRUE(Contains(recorder.toasts[0], "did not start")) << recorder.toasts[0].c_str();
+        ASSERT_EQ(recorder.toasts.recorded.size(), 1u);
+        EXPECT_EQ(recorder.toasts.recorded[0].level, ToastLevel::Warning);
+        EXPECT_TRUE(Contains(recorder.toasts.recorded[0].text, "did not start")) << recorder.toasts.recorded[0].text.c_str();
         EXPECT_EQ(Chat().phase, TerminalSessionPhase::NotStarted);
         EXPECT_EQ(_issued, 0);
     }
@@ -624,8 +619,9 @@ namespace BECore::Tests {
         EXPECT_TRUE(_model->RunCommand("terminal.showCalls", ""));
         EXPECT_FALSE(console.isOpen);
         EXPECT_TRUE(recorder.commands.empty());
-        ASSERT_EQ(recorder.toasts.size(), 1u);
-        EXPECT_TRUE(Contains(recorder.toasts[0], "no MCP client")) << recorder.toasts[0].c_str();
+        ASSERT_EQ(recorder.toasts.recorded.size(), 1u);
+        EXPECT_EQ(recorder.toasts.recorded[0].level, ToastLevel::Warning);
+        EXPECT_TRUE(Contains(recorder.toasts.recorded[0].text, "no MCP client")) << recorder.toasts.recorded[0].text.c_str();
     }
 
     TEST_F(TerminalChatPanelAssetTest, RevertTakesBackTheClientsStepsAndLeavesThemInRedo) {
@@ -644,8 +640,9 @@ namespace BECore::Tests {
         EXPECT_EQ(AgentEditTestScene::History().GetSteps().GetPosition(), 0u);
         EXPECT_EQ(AgentEditTestScene::History().GetSteps().GetStepCount(), 2u) << "the steps stay in redo";
         EXPECT_EQ(scene.Find("A"), nullptr);
-        ASSERT_EQ(recorder.toasts.size(), 1u);
-        EXPECT_TRUE(Contains(recorder.toasts[0], "Reverted what terminal-1 did: 2 step")) << recorder.toasts[0].c_str();
+        ASSERT_EQ(recorder.toasts.recorded.size(), 1u);
+        EXPECT_EQ(recorder.toasts.recorded[0].level, ToastLevel::Info);
+        EXPECT_TRUE(Contains(recorder.toasts.recorded[0].text, "Reverted what terminal-1 did: 2 step")) << recorder.toasts.recorded[0].text.c_str();
         EXPECT_FALSE(View().canRevert);
     }
 
@@ -660,8 +657,9 @@ namespace BECore::Tests {
         Recorder recorder;
         EXPECT_TRUE(_model->RunCommand("terminal.revertTab", ""));
         EXPECT_EQ(AgentEditTestScene::History().GetSteps().GetPosition(), 2u);
-        ASSERT_EQ(recorder.toasts.size(), 1u);
-        EXPECT_TRUE(Contains(recorder.toasts[0], "Nothing to revert now")) << recorder.toasts[0].c_str();
+        ASSERT_EQ(recorder.toasts.recorded.size(), 1u);
+        EXPECT_EQ(recorder.toasts.recorded[0].level, ToastLevel::Warning);
+        EXPECT_TRUE(Contains(recorder.toasts.recorded[0].text, "Nothing to revert now")) << recorder.toasts.recorded[0].text.c_str();
     }
 
     TEST_F(TerminalChatPanelAssetTest, ARevertRefusedByAnOpenGroupSaysTheStepIsNotClosedYet) {
@@ -675,8 +673,9 @@ namespace BECore::Tests {
         AgentEditTestScene::History().EndGroup();
 
         EXPECT_EQ(AgentEditTestScene::History().GetSteps().GetPosition(), 1u);
-        ASSERT_EQ(recorder.toasts.size(), 1u);
-        EXPECT_TRUE(Contains(recorder.toasts[0], "not closed yet")) << recorder.toasts[0].c_str();
+        ASSERT_EQ(recorder.toasts.recorded.size(), 1u);
+        EXPECT_EQ(recorder.toasts.recorded[0].level, ToastLevel::Warning);
+        EXPECT_TRUE(Contains(recorder.toasts.recorded[0].text, "not closed yet")) << recorder.toasts.recorded[0].text.c_str();
     }
 
     TEST_F(TerminalChatPanelAssetTest, ANodePathIsPastedIntoAProgramThatAskedForBracketedPasteWithTheBracketsAndTheScreenGetsTheKeyboard) {
@@ -792,7 +791,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click("##insertAsset"));
         Settle();
 
-        EXPECT_TRUE(recorder.toasts.empty()) << "a disabled button runs no command: it would have said there is no node";
+        EXPECT_TRUE(recorder.toasts.recorded.empty()) << "a disabled button runs no command: it would have said there is no node";
         EXPECT_EQ(RunsText(Session().GetView()).find("Root"), String::npos);
     }
 
@@ -807,10 +806,13 @@ namespace BECore::Tests {
         EXPECT_TRUE(_model->RunCommand("terminal.insertNode", ""));
         Settle();
 
-        ASSERT_EQ(recorder.toasts.size(), 3u);
-        EXPECT_TRUE(Contains(recorder.toasts[0], "No node selected")) << recorder.toasts[0].c_str();
-        EXPECT_TRUE(Contains(recorder.toasts[1], "No asset selected")) << recorder.toasts[1].c_str();
-        EXPECT_TRUE(Contains(recorder.toasts[2], "No node selected")) << "a node with no path is none";
+        ASSERT_EQ(recorder.toasts.recorded.size(), 3u);
+        EXPECT_EQ(recorder.toasts.recorded[0].level, ToastLevel::Warning);
+        EXPECT_TRUE(Contains(recorder.toasts.recorded[0].text, "No node selected")) << recorder.toasts.recorded[0].text.c_str();
+        EXPECT_EQ(recorder.toasts.recorded[1].level, ToastLevel::Warning);
+        EXPECT_TRUE(Contains(recorder.toasts.recorded[1].text, "No asset selected")) << recorder.toasts.recorded[1].text.c_str();
+        EXPECT_EQ(recorder.toasts.recorded[2].level, ToastLevel::Warning);
+        EXPECT_TRUE(Contains(recorder.toasts.recorded[2].text, "No node selected")) << "a node with no path is none";
         EXPECT_EQ(RunsText(Session().GetView()).find("select"), String::npos);
         EXPECT_FALSE(_model->TakeScreenFocusRequest());
     }
@@ -823,7 +825,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(_model->RunCommand("terminal.insertNode", ""));
         EXPECT_TRUE(_model->RunCommand("terminal.insertContext", ""));
 
-        EXPECT_TRUE(recorder.toasts.empty());
+        EXPECT_TRUE(recorder.toasts.recorded.empty());
         EXPECT_FALSE(_model->TakeScreenFocusRequest());
     }
 
@@ -922,7 +924,7 @@ namespace BECore::Tests {
         EXPECT_EQ(recorder.newEntries[0], Format("{}|Shell", title));
         EXPECT_FALSE(Contains(recorder.newEntries[0], Chat().clientName)) << "the client name sits next to the token";
         EXPECT_FALSE(Contains(recorder.newEntries[0], kToken));
-        EXPECT_TRUE(recorder.toasts.empty());
+        EXPECT_TRUE(recorder.toasts.recorded.empty());
         EXPECT_FALSE(todo.isOpen) << "the Todo panel is not opened from a chat";
     }
 
@@ -932,8 +934,9 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(_model->RunCommand("terminal.fileTodo", ""));
 
-        ASSERT_EQ(recorder.toasts.size(), 1u);
-        EXPECT_TRUE(Contains(recorder.toasts[0], "no Todo panel")) << recorder.toasts[0].c_str();
+        ASSERT_EQ(recorder.toasts.recorded.size(), 1u);
+        EXPECT_EQ(recorder.toasts.recorded[0].level, ToastLevel::Warning);
+        EXPECT_TRUE(Contains(recorder.toasts.recorded[0].text, "no Todo panel")) << recorder.toasts.recorded[0].text.c_str();
         EXPECT_TRUE(recorder.newEntries.empty());
     }
 
@@ -972,8 +975,9 @@ namespace BECore::Tests {
         _model->PasteWhenQuiet(String("fix-the-board"));
         Settle();
 
-        ASSERT_EQ(recorder.toasts.size(), 1u);
-        EXPECT_TRUE(Contains(recorder.toasts[0], "program ended")) << recorder.toasts[0].c_str();
+        ASSERT_EQ(recorder.toasts.recorded.size(), 1u);
+        EXPECT_EQ(recorder.toasts.recorded[0].level, ToastLevel::Warning);
+        EXPECT_TRUE(Contains(recorder.toasts.recorded[0].text, "program ended")) << recorder.toasts.recorded[0].text.c_str();
         EXPECT_FALSE(ScreenHas(Session(), "fix-the-board"));
     }
 

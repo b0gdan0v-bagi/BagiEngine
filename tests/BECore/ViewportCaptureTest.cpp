@@ -5,7 +5,6 @@
 #include <BECore/File/File.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/MainWindow/MainWindowManager.h>
-#include <BECore/RefCounted/New.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Scene.h>
@@ -21,13 +20,12 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/ToastRecorder.h>
 #include <CoreSDL/SDLMainWindow.h>
-#include <Events/SubscriptionHolder.h>
 #include <Physics/PhysicsDebugDraw.h>
 #include <SDL3/SDL_time.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Viewport/ViewportCapture.h>
 #include <Widgets/Viewport/ViewportWidget.h>
 #include <gtest/gtest.h>
@@ -40,25 +38,6 @@ namespace BECore::Tests {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 720.0f};
         constexpr const char* kViewport = "Viewport";
-
-        struct Toast {
-            ToastLevel level;
-            String text;
-        };
-
-        class ToastRecorder : public SubscriptionHolder {
-        public:
-            ToastRecorder() {
-                Subscribe<EditorToastEvent, &ToastRecorder::OnToast>(this);
-            }
-
-            Vector<Toast> toasts;
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                toasts.push_back({event.level, event.text});
-            }
-        };
 
         /// Keeps the last capture of a target it was asked for, unanswered
         class CapturingRenderer final : public RecordingRenderer {
@@ -214,18 +193,18 @@ namespace BECore::Tests {
         }
         EXPECT_EQ(written.rgba, expected.rgba);
 
-        ASSERT_EQ(_recorder.toasts.size(), 1u);
-        EXPECT_EQ(_recorder.toasts[0].level, ToastLevel::Success);
-        EXPECT_EQ(_recorder.toasts[0].text.find(files[0]), 0u) << "the toast is one cut line: " << _recorder.toasts[0].text.c_str();
+        ASSERT_EQ(_recorder.recorded.size(), 1u);
+        EXPECT_EQ(_recorder.recorded[0].level, ToastLevel::Success);
+        EXPECT_EQ(_recorder.recorded[0].text.find(files[0]), 0u) << "the toast is one cut line: " << _recorder.recorded[0].text.c_str();
     }
 
     TEST_F(ViewportCaptureTest, AFailedCaptureIsToldAndWritesNothing) {
         SaveViewportCapture(std::unexpected(String("the renderer is gone")));
 
         EXPECT_TRUE(FilesOf(Captures()).empty());
-        ASSERT_EQ(_recorder.toasts.size(), 1u);
-        EXPECT_EQ(_recorder.toasts[0].level, ToastLevel::Error);
-        EXPECT_NE(_recorder.toasts[0].text.find("the renderer is gone"), String::npos);
+        ASSERT_EQ(_recorder.recorded.size(), 1u);
+        EXPECT_EQ(_recorder.recorded[0].level, ToastLevel::Error);
+        EXPECT_NE(_recorder.recorded[0].text.find("the renderer is gone"), String::npos);
     }
 
     TEST_F(ViewportCaptureTest, TheLastSavedFileIsKeptWithASerialThatMovesPerFile) {
@@ -296,8 +275,8 @@ namespace BECore::Tests {
         /// The request was dropped for good: nothing is asked of the renderer, now or when the viewport draws again
         void ExpectRefused() {
             EXPECT_EQ(_renderer->requests, 0);
-            ASSERT_EQ(_recorder.toasts.size(), 1u);
-            EXPECT_EQ(_recorder.toasts[0].level, ToastLevel::Warning);
+            ASSERT_EQ(_recorder.recorded.size(), 1u);
+            EXPECT_EQ(_recorder.recorded[0].level, ToastLevel::Warning);
         }
 
         /// `viewport_screenshot` as a client posts it; the answer is empty until the frame the call waits for has ended
@@ -365,7 +344,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(_reply.IsOk()) << _reply.ErrorMessage().c_str();
         EXPECT_EQ(IntOf(_reply.Result(), "width"), 8);
         EXPECT_EQ(_renderer->requests, 1);
-        EXPECT_TRUE(_recorder.toasts.empty()) << "a call is answered, not toasted";
+        EXPECT_TRUE(_recorder.recorded.empty()) << "a call is answered, not toasted";
         EXPECT_TRUE(FilesOf(Captures()).empty());
     }
 
@@ -386,7 +365,7 @@ namespace BECore::Tests {
         Settle();
 
         EXPECT_EQ(_renderer->requests, 0);
-        EXPECT_TRUE(_recorder.toasts.empty());
+        EXPECT_TRUE(_recorder.recorded.empty());
     }
 
     TEST_F(ViewportCaptureWidgetTest, TheHotkeysCaptureThatWaitsMakesACallBusyAndTheCallsMakesAnotherHotkeyWarn) {
@@ -399,8 +378,8 @@ namespace BECore::Tests {
         Post();
         ASSERT_FALSE(_reply.IsOk());
         EditorCommandEvent::Emit(EditorCommandIds::kViewportCapture);
-        ASSERT_EQ(_recorder.toasts.size(), 1u);
-        EXPECT_EQ(_recorder.toasts[0].level, ToastLevel::Warning);
+        ASSERT_EQ(_recorder.recorded.size(), 1u);
+        EXPECT_EQ(_recorder.recorded[0].level, ToastLevel::Warning);
         RunFrame();
         EXPECT_TRUE(_reply.IsOk()) << _reply.ErrorMessage().c_str();
     }
@@ -439,7 +418,7 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(IsEditorCommandAvailable("viewport.capture"));
         EXPECT_EQ(_renderer->requests, 0);
-        EXPECT_TRUE(_recorder.toasts.empty());
+        EXPECT_TRUE(_recorder.recorded.empty());
     }
 
 }  // namespace BECore::Tests

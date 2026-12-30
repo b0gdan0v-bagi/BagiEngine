@@ -12,7 +12,7 @@
 #include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
-#include <Events/SubscriptionHolder.h>
+#include <Common/ToastRecorder.h>
 #include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/AppDocuments/AppDocumentsModel.h>
 #include <Widgets/AppPanel/AppCommandRunner.h>
@@ -22,7 +22,6 @@
 #include <Widgets/EditorLayout/EditorCommandControl.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -62,20 +61,6 @@ namespace BECore::Tests {
             }
 
             int runs = 0;
-        };
-
-        class ToastRecorder : public SubscriptionHolder {
-        public:
-            ToastRecorder() {
-                Subscribe<EditorToastEvent, &ToastRecorder::OnToast>(this);
-            }
-
-            Vector<String> toasts;
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                toasts.push_back(Format("{}: {}", event.level == ToastLevel::Error ? "error" : "success", event.text));
-            }
         };
 
         class AppEditorCommandsTest : public ::testing::Test {
@@ -332,7 +317,7 @@ namespace BECore::Tests {
         EditorCommandEvent::Emit(EditorCommandIds::kViewResetLayout);
 
         EXPECT_EQ(runs, 1);
-        EXPECT_EQ(_toasts.toasts, (Vector<String>{"success: deal: \"dealt\""}));
+        EXPECT_EQ(_toasts.recorded, (Vector<RecordedToast>{{ToastLevel::Success, "deal: \"dealt\""}}));
     }
 
     TEST_F(AppEditorCommandsTest, AFailureAndAMissingResultAreErrorToasts) {
@@ -350,7 +335,7 @@ namespace BECore::Tests {
         EditorCommandEvent::Emit("fakecontrollable.failing"_intern);
         EditorCommandEvent::Emit("fakecontrollable.silent"_intern);
 
-        EXPECT_EQ(_toasts.toasts, (Vector<String>{"error: failing: there is no wall", "error: silent: the command did not write exactly one value"}));
+        EXPECT_EQ(_toasts.recorded, (Vector<RecordedToast>{{ToastLevel::Error, "failing: there is no wall"}, {ToastLevel::Error, "silent: the command did not write exactly one value"}}));
     }
 
     TEST_F(AppEditorCommandsTest, ACommandMaySwitchTheGameInsideItsCall) {
@@ -368,7 +353,7 @@ namespace BECore::Tests {
         EditorCommandEvent::Emit("fakecontrollable.leave"_intern);
 
         EXPECT_TRUE(Tools().GetCommands().empty());
-        EXPECT_EQ(_toasts.toasts, (Vector<String>{"success: leave: done"}));
+        EXPECT_EQ(_toasts.recorded, (Vector<RecordedToast>{{ToastLevel::Success, "leave: done"}}));
     }
 
     TEST_F(AppCommandRunnerFormTest, ACommandWithParametersRunsOnlyFromItsFormWithWhatWasEntered) {
@@ -419,7 +404,7 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(IsFormOpen());
         EXPECT_TRUE(_arguments.empty());
-        EXPECT_TRUE(_toasts.toasts.empty());
+        EXPECT_TRUE(_toasts.recorded.empty());
     }
 
     TEST_F(AppCommandRunnerFormTest, AnOpenPaletteListsNoRowOfTheGameThatWasSwitchedAway) {
@@ -492,7 +477,7 @@ namespace BECore::Tests {
         model->Initialize();
 
         EXPECT_TRUE(model->RunCommand("number.add", "4"));
-        ASSERT_EQ(_toasts.toasts.size(), 1u);
+        ASSERT_EQ(_toasts.recorded.size(), 1u);
         EXPECT_EQ(document->GetValue(), 0);
 
         ASSERT_TRUE(AppDocuments::GetInstance().RequestOpen(*document, "first"));

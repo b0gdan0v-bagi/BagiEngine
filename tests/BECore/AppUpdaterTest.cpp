@@ -5,11 +5,11 @@
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
+#include <Common/ToastRecorder.h>
 #include <Common/Wait.h>
 #include <Events/ApplicationEvents.h>
 #include <Widgets/EditorLayout/AppUpdate/AppBundle.h>
 #include <Widgets/EditorLayout/ReleaseCheck.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -30,18 +30,14 @@ namespace BECore::Tests {
         public:
             UpdateProbe() {
                 Subscribe<ApplicationEvents::QuitEvent, &UpdateProbe::OnQuit>(this);
-                Subscribe<EditorToastEvent, &UpdateProbe::OnToast>(this);
             }
 
             size_t quits = 0;
-            Vector<String> toasts;
+            ToastRecorder toasts;
 
         private:
             void OnQuit(const ApplicationEvents::QuitEvent&) {
                 ++quits;
-            }
-            void OnToast(const EditorToastEvent& event) {
-                toasts.push_back(event.text);
             }
         };
 
@@ -217,8 +213,9 @@ namespace BECore::Tests {
         Updater().Advance();
         EXPECT_EQ(Updater().GetState(), AppUpdateState::NeedsSignIn);
         EXPECT_TRUE(_world.opened.empty());
-        ASSERT_EQ(_probe.toasts.size(), 1u);
-        EXPECT_NE(StringView(_probe.toasts.front()).find("move the app"), StringView::npos);
+        ASSERT_EQ(_probe.toasts.recorded.size(), 1u);
+        EXPECT_EQ(_probe.toasts.recorded.front().level, ToastLevel::Error);
+        EXPECT_NE(StringView(_probe.toasts.recorded.front().text).find("move the app"), StringView::npos);
     }
 
     TEST_F(AppUpdaterTest, AFailedStepLeavesNoFolderAndComesBackToTheOffer) {
@@ -271,8 +268,9 @@ namespace BECore::Tests {
         _world.unsaved = {"Level"};
         Updater().Advance();
         ASSERT_TRUE(WaitFor(AppUpdateState::Ready));
-        ASSERT_FALSE(_probe.toasts.empty());
-        EXPECT_NE(StringView(_probe.toasts.back()).find("Level"), StringView::npos);
+        ASSERT_FALSE(_probe.toasts.recorded.empty());
+        EXPECT_EQ(_probe.toasts.recorded.back().level, ToastLevel::Warning);
+        EXPECT_NE(StringView(_probe.toasts.recorded.back().text).find("Level"), StringView::npos);
 
         _world.unsaved.clear();
         _world.runsTwice = true;
@@ -295,8 +293,9 @@ namespace BECore::Tests {
         Updater().Advance();
         ASSERT_TRUE(WaitFor(AppUpdateState::Ready));
         EXPECT_EQ(_probe.quits, 0u);
-        ASSERT_FALSE(_probe.toasts.empty());
-        EXPECT_NE(StringView(_probe.toasts.back()).find("Update and restart"), StringView::npos);
+        ASSERT_FALSE(_probe.toasts.recorded.empty());
+        EXPECT_EQ(_probe.toasts.recorded.back().level, ToastLevel::Warning);
+        EXPECT_NE(StringView(_probe.toasts.recorded.back().text).find("Update and restart"), StringView::npos);
 
         field.Leave();
         Updater().Advance();

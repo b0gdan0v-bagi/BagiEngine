@@ -9,11 +9,10 @@
 #include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/TestFiles.h>
+#include <Common/ToastRecorder.h>
 #include <Events/ApplicationEvents.h>
-#include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorHost.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/McpConnect/McpConnectPanelModel.h>
 #include <Widgets/PanelAssets/PanelInterpreter.h>
 #include <gtest/gtest.h>
@@ -45,13 +44,8 @@ namespace BECore::Tests {
         class Recorder : public SubscriptionHolder {
         public:
             Recorder() {
-                Subscribe<EditorToastEvent, &Recorder::OnToast>(this);
                 Subscribe<ApplicationEvents::StartMcpServerRequestEvent, &Recorder::OnStart>(this);
                 Subscribe<ApplicationEvents::StopMcpServerRequestEvent, &Recorder::OnStop>(this);
-            }
-
-            void OnToast(const EditorToastEvent& event) {
-                toasts.push_back(event.text);
             }
 
             void OnStart(const ApplicationEvents::StartMcpServerRequestEvent&) {
@@ -62,7 +56,7 @@ namespace BECore::Tests {
                 ++stops;
             }
 
-            Vector<String> toasts;
+            ToastRecorder toasts;
             int starts = 0;
             int stops = 0;
         };
@@ -337,9 +331,10 @@ namespace BECore::Tests {
         EXPECT_TRUE(Contains(copied[0], kSecret));
         EXPECT_TRUE(Contains(copied[0], "8321"));
         EXPECT_FALSE(Contains(View().setupPreview, kSecret));
-        ASSERT_FALSE(recorder.toasts.empty());
-        for (const String& toast : recorder.toasts) {
-            EXPECT_FALSE(Contains(toast, kSecret)) << toast.c_str();
+        ASSERT_FALSE(recorder.toasts.recorded.empty());
+        for (const auto& [level, text] : recorder.toasts.recorded) {
+            EXPECT_EQ(level, ToastLevel::Info) << text.c_str();
+            EXPECT_FALSE(Contains(text, kSecret)) << text.c_str();
         }
     }
 

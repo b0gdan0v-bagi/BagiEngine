@@ -11,7 +11,7 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Events/SubscriptionHolder.h>
+#include <Common/ToastRecorder.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/CommandPalette.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -19,7 +19,6 @@
 #include <Widgets/EditorLayout/Find/FindJump.h>
 #include <Widgets/EditorLayout/HotkeyDispatch.h>
 #include <Widgets/EditorLayout/HotkeyMap.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -42,13 +41,12 @@ namespace BECore::Tests {
                 Subscribe<AssetRevealRequestEvent, &JumpRecorder::OnReveal>(this);
                 Subscribe<SelectSceneNodeRequestEvent, &JumpRecorder::OnSelect>(this);
                 Subscribe<EditorCommandEvent, &JumpRecorder::OnCommand>(this);
-                Subscribe<EditorToastEvent, &JumpRecorder::OnToast>(this);
             }
 
             Vector<PoolString> revealed;
             Vector<const SceneNode*> selected;
             Vector<String> commands;  // "id" or "id argument"
-            Vector<String> toasts;
+            ToastRecorder toasts;
 
         private:
             void OnReveal(const AssetRevealRequestEvent& event) {
@@ -66,10 +64,6 @@ namespace BECore::Tests {
                     text.append(event.argument.begin(), event.argument.end());
                 }
                 commands.push_back(std::move(text));
-            }
-
-            void OnToast(const EditorToastEvent& event) {
-                toasts.push_back(event.text);
             }
         };
 
@@ -201,8 +195,9 @@ namespace BECore::Tests {
         PressKey(ImGuiKey_Enter);
 
         EXPECT_TRUE(_sent.selected.empty());
-        ASSERT_EQ(_sent.toasts.size(), 1u);
-        EXPECT_NE(_sent.toasts[0].find("Zed Gem"), String::npos);
+        ASSERT_EQ(_sent.toasts.recorded.size(), 1u);
+        EXPECT_EQ(_sent.toasts.recorded[0].level, ToastLevel::Warning);
+        EXPECT_NE(_sent.toasts.recorded[0].text.find("Zed Gem"), String::npos);
     }
 
     TEST_F(CommandPaletteTest, APanelIsShownByTheLayoutAndOpenedAsAPageInAPagedOne) {
