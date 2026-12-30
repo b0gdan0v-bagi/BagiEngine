@@ -22,6 +22,12 @@ namespace BECore {
         constexpr StringView kProcessMark = "Process: ";
         constexpr StringView kRuntimeTag = "AndroidRuntime";
         constexpr StringView kEngineTag = "Bagi";
+        /// Of the dynamic loader of any process
+        constexpr StringView kLinkerTag = "linker";
+        /// Of the process that writes the tombstone of a native crash, not of the one that crashed
+        constexpr StringView kTombstoneTag = "DEBUG";
+        /// Before the name of the crashed process in a tombstone
+        constexpr StringView kTombstoneNameMark = ">>> ";
         constexpr StringView kLibraryMarks[] = {"dlopen failed", "UnsatisfiedLinkError"};
         /// The start-up failures `src/main.cpp` logs before the loggers exist, through SDL
         constexpr StringView kStartFailureMarks[] = {"The app's storage", "The app's content"};
@@ -112,29 +118,54 @@ namespace BECore {
             ReportedLines warnings;
         };
 
-        /// The processes of the Java crashes that are not of @p package: a device logs those of every app
-        Vector<StringView> ForeignCrashes(StringView text, StringView package) {
-            Vector<StringView> pids;
-            for (const StringView raw : StringUtils::Split(text, '\n')) {
-                const Optional<LogLine> line = ParseLogLine(raw);
-                if (!line || line->tag != kRuntimeTag || !line->message.starts_with(kProcessMark)) {
-                    continue;
-                }
-                const StringView rest = line->message.substr(kProcessMark.size());
-                if (rest.substr(0, rest.find(',')) != package) {
-                    pids.push_back(line->pid);
-                }
-            }
-            return pids;
+        bool HoldsPid(const Vector<String>& pids, StringView pid) {
+            return eastl::any_of(pids.begin(), pids.end(), [pid](const String& held) { return StringView(held.data(), held.size()) == pid; });
         }
 
-        LogVerdict JudgeLog(StringView text, StringView package) {
+        void AddPid(Vector<String>& pids, StringView pid) {
+            if (!pid.empty() && !HoldsPid(pids, pid)) {
+                pids.emplace_back(pid.data(), pid.size());
+            }
+        }
+
+        /**
+         * The processes that report a crash of another app than @p package: a device logs those of every app. Adds to @p appPids the
+         * processes the log shows to be the app's
+         */
+        Vector<StringView> ReadProcesses(StringView text, StringView package, StringView nativeCrashMark, Vector<String>& appPids) {
+            Vector<StringView> foreign;
+            for (const StringView raw : StringUtils::Split(text, '\n')) {
+                const Optional<LogLine> line = ParseLogLine(raw);
+                if (!line) {
+                    continue;
+                }
+                if (line->tag == kEngineTag) {
+                    AddPid(appPids, line->pid);
+                } else if (line->tag == kRuntimeTag && line->message.starts_with(kProcessMark)) {
+                    const StringView rest = line->message.substr(kProcessMark.size());
+                    if (rest.substr(0, rest.find(',')) == package) {
+                        AddPid(appPids, line->pid);
+                    } else {
+                        foreign.push_back(line->pid);
+                    }
+                } else if (line->tag == kTombstoneTag && line->message.find(kTombstoneNameMark) != StringView::npos && line->message.find(nativeCrashMark) == StringView::npos) {
+                    foreign.push_back(line->pid);
+                }
+            }
+            return foreign;
+        }
+
+        LogVerdict JudgeLog(StringView text, StringView package, Vector<String>& appPids) {
             LogVerdict verdict;
-            const Vector<StringView> foreign = ForeignCrashes(text, package);
-            const String nativeCrashMark = Format(">>> {} <<<", package);
+            const String nativeCrashMark = Format("{}{} <<<", kTombstoneNameMark, package);
+            const Vector<StringView> foreign = ReadProcesses(text, package, StringView(nativeCrashMark.data(), nativeCrashMark.size()), appPids);
             for (const StringView raw : StringUtils::Split(text, '\n')) {
                 const Optional<LogLine> line = ParseLogLine(raw);
                 if (!line || eastl::find(foreign.begin(), foreign.end(), line->pid) != foreign.end()) {
+                    continue;
+                }
+                // With no process of the app known, its line cannot be told from another's
+                if (line->tag == kLinkerTag && !appPids.empty() && !HoldsPid(appPids, line->pid)) {
                     continue;
                 }
                 const StringView message = line->message;
@@ -514,7 +545,11 @@ namespace BECore {
                     if (!process) {
                         return std::unexpected(process.error());
                     }
-                    const bool alive = process->exitCode == 0 && !AsciiText::TrimWhitespace(process->standardOutput).empty();
+                    const StringView pids = process->exitCode == 0 ? AsciiText::TrimWhitespace(process->standardOutput) : StringView{};
+                    const bool alive = !pids.empty();
+                    for (const StringView pid : StringUtils::Split(pids, ' ')) {
+                        AddPid(_appPids, pid);
+                    }
                     const auto log =
                         Adb(ToolRunLimits{.maxOutputBytes = kMaxLogcatBytes}, "logcat", "-d", "-v", "brief", "-s", "Bagi:V", "SDL:V", "SDL/APP:V", "AndroidRuntime:E", "linker:E", "DEBUG:V");
                     if (!log) {
@@ -523,7 +558,7 @@ namespace BECore {
                     if (log->exitCode != 0) {
                         return std::unexpected(Format("the device stopped answering: {}", AsciiText::TrimWhitespace(log->standardError)));
                     }
-                    _verdict = JudgeLog(log->standardOutput, _request.package);
+                    _verdict = JudgeLog(log->standardOutput, _request.package, _appPids);
                     if (_verdict.failure) {
                         return std::unexpected(*_verdict.failure);
                     }
@@ -580,6 +615,8 @@ namespace BECore {
             const std::atomic<bool>& _cancel;
             Optional<ExportAdbDevice> _device;
             LogVerdict _verdict;
+            /// Of every look so far: `pidof` no longer names a process that has ended
+            Vector<String> _appPids;
             Optional<Measurement> _measurement;
             bool _pictured = false;
         };
