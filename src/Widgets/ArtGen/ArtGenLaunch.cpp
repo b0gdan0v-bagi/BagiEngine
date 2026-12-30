@@ -46,7 +46,7 @@ namespace BECore {
     bool LaunchArtGenBridge(const Path& script, uint16_t port, const Path& log, String& error, StringView engine) {
         error.clear();
         const Vector<String> arguments = BuildBridgeLaunch(EnginePython(), script.View(), port, log.View(), engine);
-        // The bridge goes on without this process and lives until the editor goes away
+        // Detached: nothing here stops the bridge or waits for it, it ends by itself once the editor is gone
         if (auto started = StartDetachedProgram(arguments); !started) {
             error = std::move(started.error());
             return false;

@@ -23,7 +23,6 @@ from pathlib import Path
 import artgen_model
 import artgen_service
 import artgen_store
-import artgen_store
 
 BAGI_CI_COMMAND = ["bagi-ci"]
 EXIT_OK = 0
@@ -120,7 +119,7 @@ def _relative_parts(text):
 
 class ModelSource:
     """Where the models of picked pictures are looked for: the store of this machine by the path a picture records, or, with
-    `folder`, any file of the model's name at any depth under it."""
+    `folder`, any file under it at any depth that has the model's name, else any `.glb` there with its sha256."""
 
     def __init__(self, folder=None):
         self.folder = None if folder is None else Path(folder)

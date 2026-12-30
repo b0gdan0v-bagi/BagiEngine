@@ -290,7 +290,8 @@ namespace BECore {
         [[nodiscard]] const ArtGenPreset* FindPreset(StringView name) const;
         /// The provider the service described by that name, or null
         [[nodiscard]] const ArtGenProvider* FindProvider(StringView name) const;
-        /// Asks the service, or the server of an order, to stop the run; the images already made stay
+        /// Asks the service, or the server of an order, to stop the run; the images already made stay. A queued run of the service, or a running one
+        /// while no service is connected, ends at once
         void Cancel();
 
         /// Gives the session "My GPU machine": @p userDirectory keeps the sign-in and the orders, @p engineFolder holds the engine's `presets/`
@@ -337,7 +338,8 @@ namespace BECore {
         /// Asks the service to plan, install, start or stop the generator (the panel's Set up / Start / Stop); refused while a setup action or a
         /// run is in work. An install is asked only after the owner saw the plan: the service downloads without asking again
         std::expected<uint32_t, String> RequestSetup(ArtGenSetupAction action);
-        /// Asks the service to stop an install; what is downloaded stays and the next install resumes
+        /// Asks the service to stop an install; what is downloaded stays and the next install resumes. A queued setup action, or a running one while
+        /// no service is connected, ends at once
         void CancelSetup();
         /// Asks the service to exit (the panel's Disconnect): the next poll answers `shutdown`, and from then the service counts as gone; a run or
         /// a setup action in work ends there (the service cancels it and says nothing more)
