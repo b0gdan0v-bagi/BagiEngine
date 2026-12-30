@@ -13,6 +13,7 @@
 #include <BECore/UI/UIChartData.h>
 #include <BECore/UI/UIElement.h>
 #include <BECore/UI/UIInputClicker.h>
+#include <BECore/UI/UILayoutContext.h>
 #include <BECore/UI/UIStrings.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UIThemes.h>
@@ -26,6 +27,14 @@
 #include <type_traits>
 
 namespace BECore::Tests {
+
+    /// The layout context of an output of the given size, in pixels
+    inline UILayoutContext Output(float width, float height) {
+        UILayoutContext context;
+        context.outputWidth = width;
+        context.outputHeight = height;
+        return context;
+    }
 
     /// How far a laid-out edge may be from the expected one: layout is float arithmetic on whole design units, so anything above
     /// rounding noise is a real difference. A test whose rects come from scaled or rounded pixels passes its own tolerance

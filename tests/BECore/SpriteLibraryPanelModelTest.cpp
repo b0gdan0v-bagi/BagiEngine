@@ -22,14 +22,6 @@ namespace BECore::Tests {
         constexpr StringView kQueenPng = "assets/artgen/queen.png";
         constexpr StringView kRookPng = "assets/artgen/rook.png";
 
-        SpriteEntry EntryOf(StringView name, StringView path, const Rect& rect) {
-            SpriteEntry entry;
-            entry.name = PoolString::Intern(name);
-            entry.texturePath = PoolString::Intern(path);
-            entry.srcRect = rect;
-            return entry;
-        }
-
         /// The paths asked to be shown in Files
         class RevealProbe : public SubscriptionHolder {
         public:
@@ -56,8 +48,8 @@ namespace BECore::Tests {
             MountedFolderTest::SetUp();
             WriteFile(_dir / "board.png", "png");
             WriteFile(_dir / "notes.txt", "text");
-            _library.AddOrUpdate(EntryOf("queen", "assets/queen.png", Rect(0, 0, 8, 8)));
-            _library.AddOrUpdate(EntryOf("rook", "assets/rook.png", Rect(1, 2, 3, 4)));
+            _library.AddOrUpdate(LibraryEntry("queen", "assets/queen.png", Rect(0, 0, 8, 8)));
+            _library.AddOrUpdate(LibraryEntry("rook", "assets/rook.png", Rect(1, 2, 3, 4)));
             _model = New<SpriteLibraryPanelModel>();
             _model->UseLibrary(&_library, [this](TextureLibrary&) {
                 ++_saves;
@@ -126,7 +118,7 @@ namespace BECore::Tests {
 
         void AddPiece(StringView name, StringView path, uint32_t size) {
             _game.SavePng(path, MakeSolid(size, size, kHigh, 0, 0));
-            SpriteEntry entry = EntryOf(name, path, Rect(0, 0, static_cast<float>(size), static_cast<float>(size)));
+            SpriteEntry entry = LibraryEntry(name, path, Rect(0, 0, static_cast<float>(size), static_cast<float>(size)));
             SpriteAtlasLink link;
             link.name = "pieces"_intern;
             entry.atlas = link;
@@ -350,7 +342,7 @@ namespace BECore::Tests {
 
     TEST_F(SpriteLibraryPanelModelTest, AChangeOfTheLibraryUnderTheViewWinsOverTheStaleFields) {
         SelectAndUpdate("rook");
-        _library.AddOrUpdate(EntryOf("rook", "assets/rook.png", Rect(7, 7, 7, 7)));
+        _library.AddOrUpdate(LibraryEntry("rook", "assets/rook.png", Rect(7, 7, 7, 7)));
         _model->Update();
 
         EXPECT_EQ(Entry("rook").srcRect.x, 7.0f);
@@ -383,7 +375,7 @@ namespace BECore::Tests {
 
     TEST_F(SpriteLibraryPanelModelTest, DeletingTheOnlyEntryLeavesNoSelection) {
         TextureLibrary single;
-        single.AddOrUpdate(EntryOf("pawn", "", Rect()));
+        single.AddOrUpdate(LibraryEntry("pawn", "", Rect()));
         _model->UseLibrary(&single, [](TextureLibrary&) { return true; });
         _model->Select(0);
         Run(EditorCommandIds::kSpriteLibraryDelete);
@@ -426,7 +418,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(SpriteLibraryPanelModelTest, InAPictureDeleteSelectsItsNextSpriteOrNone) {
-        _library.AddOrUpdate(EntryOf("pawn", "assets/queen.png", Rect()));
+        _library.AddOrUpdate(LibraryEntry("pawn", "assets/queen.png", Rect()));
         _model->SetPicture("assets/queen.png"_intern);
         SelectAndUpdate("queen");
 
@@ -717,7 +709,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(SpriteLibraryPanelModelTest, TheSummaryNamesTheSpriteThatKeepsACellOutByItsLetters) {
-        _library.AddOrUpdate(EntryOf("Sprite_00", "assets/queen.png", Rect(0, 0, 8, 8)));
+        _library.AddOrUpdate(LibraryEntry("Sprite_00", "assets/queen.png", Rect(0, 0, 8, 8)));
         SelectSheet("assets/rook.png", 60, 20);
 
         EXPECT_EQ(View().slice.summary, "12 cells: 11 to add, 0 to replace, 0 skipped, 1 not added: other case of 'Sprite_00'");

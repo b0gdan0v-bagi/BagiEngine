@@ -3,6 +3,7 @@
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <Common/ArtGenTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -43,14 +44,6 @@ namespace BECore::Tests {
             if (errors != nullptr) {
                 *errors = deserializer.GetErrors();
             }
-        }
-
-        SpriteEntry MakeEntry(const char* name, const char* path, Rect rect) {
-            SpriteEntry entry;
-            entry.name = PoolString::Intern(name);
-            entry.texturePath = PoolString::Intern(path);
-            entry.srcRect = rect;
-            return entry;
         }
 
     }  // namespace
@@ -161,7 +154,7 @@ namespace BECore::Tests {
     TEST(TextureLibraryTest, NoSpritesGivesAnEmptyLibraryWithoutErrors) {
         for (const StringView xml : {StringView("<root/>"), StringView("<root><sprites/></root>"), StringView("<root><other/></root>")}) {
             TextureLibrary library;
-            library.AddOrUpdate(MakeEntry("Old", "old.png", Rect(1, 2, 3, 4)));
+            library.AddOrUpdate(LibraryEntry("Old", "old.png", Rect(1, 2, 3, 4)));
             Vector<DeserializeError> errors;
             ASSERT_NO_FATAL_FAILURE(LoadInto(library, xml, &errors));
             EXPECT_TRUE(library.GetAll().empty()) << xml.data();
@@ -171,7 +164,7 @@ namespace BECore::Tests {
 
     TEST(TextureLibraryTest, LoadReplacesWhatWasThere) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("Old", "old.png", Rect(1, 2, 3, 4)));
+        library.AddOrUpdate(LibraryEntry("Old", "old.png", Rect(1, 2, 3, 4)));
         ASSERT_NO_FATAL_FAILURE(LoadInto(library, kAtlasFile));
         EXPECT_EQ(library.GetAll().size(), 3u);
         EXPECT_EQ(library.GetSprite("Old"_intern), nullptr);
@@ -193,8 +186,8 @@ namespace BECore::Tests {
 
     TEST(TextureLibraryTest, WriteGivesTheShapeOfTheFile) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("First", "assets/a.png", Rect(0, 190.5f, 116.67f, 20)));
-        library.AddOrUpdate(MakeEntry("Second", "assets/b.png", Rect(1, 2, 3, 4)));
+        library.AddOrUpdate(LibraryEntry("First", "assets/a.png", Rect(0, 190.5f, 116.67f, 20)));
+        library.AddOrUpdate(LibraryEntry("Second", "assets/b.png", Rect(1, 2, 3, 4)));
 
         XmlSerializer serializer;
         library.Write(serializer);
@@ -279,8 +272,8 @@ namespace BECore::Tests {
 
     TEST(TextureLibraryTest, ARemovedEntryIsNotWritten) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("Keep", "k.png", Rect(1, 2, 3, 4)));
-        library.AddOrUpdate(MakeEntry("Drop", "d.png", Rect(5, 6, 7, 8)));
+        library.AddOrUpdate(LibraryEntry("Keep", "k.png", Rect(1, 2, 3, 4)));
+        library.AddOrUpdate(LibraryEntry("Drop", "d.png", Rect(5, 6, 7, 8)));
         library.Remove("Drop"_intern);
 
         XmlSerializer serializer;
@@ -294,9 +287,9 @@ namespace BECore::Tests {
 
     TEST(TextureLibraryTest, RenameKeepsPositionAndData) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("A", "a.png", Rect(1, 2, 3, 4)));
-        library.AddOrUpdate(MakeEntry("B", "b.png", Rect(5, 6, 7, 8)));
-        library.AddOrUpdate(MakeEntry("C", "c.png", Rect(9, 10, 11, 12)));
+        library.AddOrUpdate(LibraryEntry("A", "a.png", Rect(1, 2, 3, 4)));
+        library.AddOrUpdate(LibraryEntry("B", "b.png", Rect(5, 6, 7, 8)));
+        library.AddOrUpdate(LibraryEntry("C", "c.png", Rect(9, 10, 11, 12)));
 
         EXPECT_TRUE(library.Rename("B"_intern, "Renamed"_intern));
 
@@ -314,16 +307,16 @@ namespace BECore::Tests {
 
     TEST(TextureLibraryTest, InsertPutsAnEntryAtAPositionAndRefusesAnEmptyOrATakenNameOrAPositionPastTheEnd) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("A", "a.png", Rect(1, 2, 3, 4)));
-        library.AddOrUpdate(MakeEntry("B", "b.png", Rect(5, 6, 7, 8)));
+        library.AddOrUpdate(LibraryEntry("A", "a.png", Rect(1, 2, 3, 4)));
+        library.AddOrUpdate(LibraryEntry("B", "b.png", Rect(5, 6, 7, 8)));
         const uint32_t revision = library.GetRevision();
 
-        EXPECT_TRUE(library.Insert(MakeEntry("C", "c.png", Rect(9, 10, 11, 12)), 1));
-        EXPECT_TRUE(library.Insert(MakeEntry("D", "d.png", Rect(1, 1, 1, 1)), 3));
+        EXPECT_TRUE(library.Insert(LibraryEntry("C", "c.png", Rect(9, 10, 11, 12)), 1));
+        EXPECT_TRUE(library.Insert(LibraryEntry("D", "d.png", Rect(1, 1, 1, 1)), 3));
         const uint32_t inserted = library.GetRevision();
-        EXPECT_FALSE(library.Insert(MakeEntry("A", "x.png", Rect()), 0));
-        EXPECT_FALSE(library.Insert(MakeEntry("", "x.png", Rect()), 0));
-        EXPECT_FALSE(library.Insert(MakeEntry("E", "x.png", Rect()), 5));
+        EXPECT_FALSE(library.Insert(LibraryEntry("A", "x.png", Rect()), 0));
+        EXPECT_FALSE(library.Insert(LibraryEntry("", "x.png", Rect()), 0));
+        EXPECT_FALSE(library.Insert(LibraryEntry("E", "x.png", Rect()), 5));
 
         ASSERT_EQ(library.GetAll().size(), 4u);
         EXPECT_NE(revision, inserted);
@@ -341,7 +334,7 @@ namespace BECore::Tests {
         constexpr size_t kRemoved = 17;
         TextureLibrary library;
         for (size_t i = 0; i < kCount; ++i) {
-            library.AddOrUpdate(MakeEntry(Format("Grow{}", i).c_str(), "g.png", Rect(1, 2, 3, 4)));
+            library.AddOrUpdate(LibraryEntry(Format("Grow{}", i).c_str(), "g.png", Rect(1, 2, 3, 4)));
         }
         ASSERT_EQ(library.GetAll().size(), kCount);
         for (size_t i = 0; i < kCount; ++i) {
@@ -364,8 +357,8 @@ namespace BECore::Tests {
 
     TEST(TextureLibraryTest, RenameOntoAnExistingNameChangesNothing) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("A", "a.png", Rect(1, 2, 3, 4)));
-        library.AddOrUpdate(MakeEntry("B", "b.png", Rect(5, 6, 7, 8)));
+        library.AddOrUpdate(LibraryEntry("A", "a.png", Rect(1, 2, 3, 4)));
+        library.AddOrUpdate(LibraryEntry("B", "b.png", Rect(5, 6, 7, 8)));
 
         EXPECT_FALSE(library.Rename("A"_intern, "B"_intern));
 
@@ -380,7 +373,7 @@ namespace BECore::Tests {
 
     TEST(TextureLibraryTest, RenameRefusesAnEmptyOrMissingName) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("A", "a.png", Rect(1, 2, 3, 4)));
+        library.AddOrUpdate(LibraryEntry("A", "a.png", Rect(1, 2, 3, 4)));
 
         EXPECT_FALSE(library.Rename("A"_intern, PoolString{}));
         EXPECT_FALSE(library.Rename("Missing"_intern, "Other"_intern));
@@ -401,9 +394,9 @@ namespace BECore::Tests {
             return changed;
         };
 
-        library.AddOrUpdate(MakeEntry("A", "a.png", Rect(1, 2, 3, 4)));
+        library.AddOrUpdate(LibraryEntry("A", "a.png", Rect(1, 2, 3, 4)));
         EXPECT_TRUE(moved()) << "add";
-        library.AddOrUpdate(MakeEntry("A", "b.png", Rect(1, 2, 3, 4)));
+        library.AddOrUpdate(LibraryEntry("A", "b.png", Rect(1, 2, 3, 4)));
         EXPECT_TRUE(moved()) << "update";
         EXPECT_TRUE(library.Rename("A"_intern, "B"_intern));
         EXPECT_TRUE(moved()) << "rename";
@@ -429,18 +422,18 @@ namespace BECore::Tests {
         TextureLibrary library;
         EXPECT_EQ(library.MakeUniqueName("new_sprite").ToStringView(), "new_sprite");
 
-        library.AddOrUpdate(MakeEntry("new_sprite", "", Rect{}));
+        library.AddOrUpdate(LibraryEntry("new_sprite", "", Rect{}));
         EXPECT_EQ(library.MakeUniqueName("new_sprite").ToStringView(), "new_sprite_2");
 
-        library.AddOrUpdate(MakeEntry("new_sprite_2", "", Rect{}));
-        library.AddOrUpdate(MakeEntry("new_sprite_4", "", Rect{}));
+        library.AddOrUpdate(LibraryEntry("new_sprite_2", "", Rect{}));
+        library.AddOrUpdate(LibraryEntry("new_sprite_4", "", Rect{}));
         EXPECT_EQ(library.MakeUniqueName("new_sprite").ToStringView(), "new_sprite_3");
     }
 
     // A sprite names its files, and `Hero.png` and `hero.png` are one file on Windows and macOS
     TEST(TextureLibraryTest, ANameInOtherLettersIsFoundUnlessAnEntryIsNamedExactly) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("Hero", "", Rect{}));
+        library.AddOrUpdate(LibraryEntry("Hero", "", Rect{}));
 
         EXPECT_EQ(Require(library.FindOtherCase("hero")).name.ToStringView(), "Hero");
         EXPECT_EQ(library.FindOtherCase("Hero"), nullptr);
@@ -448,7 +441,7 @@ namespace BECore::Tests {
         EXPECT_EQ(library.FindOtherCase("HERO", "Hero"_intern), nullptr) << "a sprite may change the case of its own name";
 
         // A library that holds both already
-        library.AddOrUpdate(MakeEntry("hero", "", Rect{}));
+        library.AddOrUpdate(LibraryEntry("hero", "", Rect{}));
         EXPECT_EQ(library.FindOtherCase("hero"), nullptr);
         EXPECT_EQ(library.FindOtherCase("Hero"), nullptr);
         EXPECT_EQ(Require(library.FindOtherCase("HERO", "Hero"_intern)).name.ToStringView(), "hero");
@@ -456,14 +449,14 @@ namespace BECore::Tests {
 
     TEST(TextureLibraryTest, MakeUniqueNameSkipsNamesTakenInOtherLetters) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("Hero", "", Rect{}));
-        library.AddOrUpdate(MakeEntry("HERO_2", "", Rect{}));
+        library.AddOrUpdate(LibraryEntry("Hero", "", Rect{}));
+        library.AddOrUpdate(LibraryEntry("HERO_2", "", Rect{}));
 
         EXPECT_EQ(library.MakeUniqueName("hero").ToStringView(), "hero_3");
     }
 
     TEST(TextureLibraryTest, ASpriteEntryRoundTripsThroughAnObject) {
-        const SpriteEntry entry = MakeEntry("Solo", "assets/solo.png", Rect(1.5f, 2.5f, 3.5f, 4.5f));
+        const SpriteEntry entry = LibraryEntry("Solo", "assets/solo.png", Rect(1.5f, 2.5f, 3.5f, 4.5f));
 
         XmlSerializer serializer;
         ASSERT_TRUE(serializer.BeginObject("sprite"));
@@ -490,7 +483,7 @@ namespace BECore::Tests {
 
         /// A group member that is not packed
         SpriteEntry MakeGroupMember(const char* name, const char* path, Rect rect, const char* group) {
-            SpriteEntry entry = MakeEntry(name, path, rect);
+            SpriteEntry entry = LibraryEntry(name, path, rect);
             SpriteAtlasLink link;
             link.name = PoolString::Intern(group);
             entry.atlas = link;
@@ -537,20 +530,20 @@ namespace BECore::Tests {
 
         // The same text as for entries built by hand, which never had the field
         TextureLibrary byHand;
-        byHand.AddOrUpdate(MakeEntry("RowOneFirst", "assets/sheet_test.png", Rect(0, 0, 116.67f, 190.5f)));
-        byHand.AddOrUpdate(MakeEntry("RowOneSecond", "assets/sheet_test.png", Rect(116.67f, 0, 116.67f, 190.5f)));
-        byHand.AddOrUpdate(MakeEntry("RowTwoFirst", "assets/sheet_test.png", Rect(0, 190.5f, 116.67f, 190.5f)));
+        byHand.AddOrUpdate(LibraryEntry("RowOneFirst", "assets/sheet_test.png", Rect(0, 0, 116.67f, 190.5f)));
+        byHand.AddOrUpdate(LibraryEntry("RowOneSecond", "assets/sheet_test.png", Rect(116.67f, 0, 116.67f, 190.5f)));
+        byHand.AddOrUpdate(LibraryEntry("RowTwoFirst", "assets/sheet_test.png", Rect(0, 190.5f, 116.67f, 190.5f)));
         EXPECT_EQ(written, WriteToString(byHand));
     }
 
     TEST(TextureLibraryTest, TheAtlasGroupOfAnEntryIsTheNameOfItsLink) {
-        EXPECT_TRUE(MakeEntry("Plain", "assets/p.png", Rect(1, 2, 3, 4)).GetAtlasGroup().Empty());
+        EXPECT_TRUE(LibraryEntry("Plain", "assets/p.png", Rect(1, 2, 3, 4)).GetAtlasGroup().Empty());
         EXPECT_EQ(MakeGroupMember("Member", "assets/m.png", Rect(5, 6, 7, 8), "ui").GetAtlasGroup().ToStringView(), "ui");
     }
 
     TEST(TextureLibraryTest, AtlasLinksRoundTripInOrder) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("Plain", "assets/p.png", Rect(1, 2, 3, 4)));
+        library.AddOrUpdate(LibraryEntry("Plain", "assets/p.png", Rect(1, 2, 3, 4)));
         library.AddOrUpdate(MakeGroupMember("Member", "assets/m.png", Rect(5, 6, 7, 8), "ui"));
         library.AddOrUpdate(MakePacked("Packed", "ui", Rect(0, 8.5f, 12.25f, 9), "assets/artgen/a.png", Rect(116.67f, 190.5f, 12.25f, 9)));
 
@@ -695,7 +688,7 @@ namespace BECore::Tests {
 
     TEST(TextureLibraryTest, AddOrUpdateAndCopiesKeepTheLink) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("Sprite", "a.png", Rect(1, 2, 3, 4)));
+        library.AddOrUpdate(LibraryEntry("Sprite", "a.png", Rect(1, 2, 3, 4)));
         library.AddOrUpdate(MakePacked("Sprite", "ui", Rect(0, 0, 3, 4), "a.png", Rect(1, 2, 3, 4)));
 
         ASSERT_EQ(library.GetAll().size(), 1u);
@@ -731,11 +724,11 @@ namespace BECore::Tests {
 
     TEST(TextureLibraryTest, OneSpriteThatSaysNoMipmapsSpeaksForItsWholeFile) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("Silent", "assets/pixels.png", Rect(0, 0, 8, 8)));
-        SpriteEntry off = MakeEntry("Off", "assets/pixels.png", Rect(8, 0, 8, 8));
+        library.AddOrUpdate(LibraryEntry("Silent", "assets/pixels.png", Rect(0, 0, 8, 8)));
+        SpriteEntry off = LibraryEntry("Off", "assets/pixels.png", Rect(8, 0, 8, 8));
         off.mipmaps = false;
         library.AddOrUpdate(off);
-        SpriteEntry on = MakeEntry("On", "assets/photo.png", Rect(0, 0, 8, 8));
+        SpriteEntry on = LibraryEntry("On", "assets/photo.png", Rect(0, 0, 8, 8));
         on.mipmaps = true;
         library.AddOrUpdate(on);
 
@@ -810,14 +803,14 @@ namespace BECore::Tests {
 
     TEST_F(TextureLibraryConfigTest, InitializeWithoutAConfigLeavesTheLibraryEmptyAndClearsWhatWasThere) {
         TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("Old", "assets/old.png", Rect(1, 2, 3, 4)));
+        library.AddOrUpdate(LibraryEntry("Old", "assets/old.png", Rect(1, 2, 3, 4)));
         ASSERT_EQ(library.GetAll().size(), 1u);
 
         library.Initialize();
         EXPECT_TRUE(library.GetAll().empty());
         EXPECT_EQ(library.GetSprite("Old"_intern), nullptr);
 
-        library.AddOrUpdate(MakeEntry("Added", "assets/a.png", Rect()));
+        library.AddOrUpdate(LibraryEntry("Added", "assets/a.png", Rect()));
         library.Initialize();
         EXPECT_TRUE(library.GetAll().empty());
     }
@@ -830,11 +823,11 @@ namespace BECore::Tests {
         {
             const ScopedShippedConfig product(config);
             TextureLibrary library;
-            library.AddOrUpdate(MakeEntry("Solo", "assets/solo.png", Rect(1, 2, 3, 4)));
+            library.AddOrUpdate(LibraryEntry("Solo", "assets/solo.png", Rect(1, 2, 3, 4)));
             ASSERT_TRUE(library.Save());
             ASSERT_TRUE(PathExists(file));
 
-            library.AddOrUpdate(MakeEntry("Second", "assets/second.png", Rect(5, 6, 7, 8)));
+            library.AddOrUpdate(LibraryEntry("Second", "assets/second.png", Rect(5, 6, 7, 8)));
             ASSERT_TRUE(library.Save());
         }
 
@@ -856,7 +849,7 @@ namespace BECore::Tests {
             {
                 const ScopedShippedConfig product(config);
                 TextureLibrary library;
-                library.AddOrUpdate(MakeEntry("Solo", "assets/solo.png", Rect(1, 2, 3, 4)));
+                library.AddOrUpdate(LibraryEntry("Solo", "assets/solo.png", Rect(1, 2, 3, 4)));
                 EXPECT_FALSE(library.Save()) << name;
             }
             EXPECT_EQ(ReadFile(file), "<root><sprites><sprite name=\"Hand\">") << name;
@@ -971,13 +964,13 @@ namespace BECore::Tests {
     }
 
     TEST(TextureLibraryTest, AnAcceptedSpriteAddsItsLinesAndNothingElse) {
-        const String saved = SavedAfter(kWithNeighbours, [](TextureLibrary& library) { library.AddOrUpdate(MakeEntry("WhiteRook", "assets/chess_test.png", Rect(233, 0, 116, 190))); });
+        const String saved = SavedAfter(kWithNeighbours, [](TextureLibrary& library) { library.AddOrUpdate(LibraryEntry("WhiteRook", "assets/chess_test.png", Rect(233, 0, 116, 190))); });
 
         EXPECT_EQ(saved, Replaced(kWithNeighbours, "  </sprites>\n", String("") + String(kRookLines) + "  </sprites>\n"));
     }
 
     TEST(TextureLibraryTest, AnUpdatedSpriteChangesItsOwnLinesOnly) {
-        const String saved = SavedAfter(kWithNeighbours, [](TextureLibrary& library) { library.AddOrUpdate(MakeEntry("WhiteQueen", "assets/chess_test.png", Rect(233, 0, 116, 190))); });
+        const String saved = SavedAfter(kWithNeighbours, [](TextureLibrary& library) { library.AddOrUpdate(LibraryEntry("WhiteQueen", "assets/chess_test.png", Rect(233, 0, 116, 190))); });
 
         EXPECT_EQ(saved, Replaced(kWithNeighbours, kQueenLines, Replaced(kRookLines, "WhiteRook", "WhiteQueen")));
     }
@@ -1006,7 +999,7 @@ namespace BECore::Tests {
   <groups />
 </root>
 )";
-        const String saved = SavedAfter(noSprites, [](TextureLibrary& library) { library.AddOrUpdate(MakeEntry("WhiteRook", "assets/chess_test.png", Rect(233, 0, 116, 190))); });
+        const String saved = SavedAfter(noSprites, [](TextureLibrary& library) { library.AddOrUpdate(LibraryEntry("WhiteRook", "assets/chess_test.png", Rect(233, 0, 116, 190))); });
 
         EXPECT_EQ(saved, String("<root>\n  <groups />\n  <sprites>\n") + String(kRookLines) + "  </sprites>\n</root>\n");
     }
@@ -1054,13 +1047,13 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST(TextureLibraryTest, AnAcceptOnAHandLaidFileChangesTheSpriteLinesAndNothingElse) {
-        const String saved = AcceptedOnDisk([](TextureLibrary& library) { library.AddOrUpdate(MakeEntry("WhiteRook", "assets/chess_test.png", Rect(233, 0, 116, 190))); });
+        const String saved = AcceptedOnDisk([](TextureLibrary& library) { library.AddOrUpdate(LibraryEntry("WhiteRook", "assets/chess_test.png", Rect(233, 0, 116, 190))); });
 
         EXPECT_EQ(saved, Replaced(kHandLaidFile, "  </sprites>\n", String(kRookLines) + "  </sprites>\n"));
     }
 
     TEST(TextureLibraryTest, AnUpdateOnAHandLaidFileKeepsTheBlankLineBetweenTheRows) {
-        const String saved = AcceptedOnDisk([](TextureLibrary& library) { library.AddOrUpdate(MakeEntry("WhiteQueen", "assets/chess_test.png", Rect(233, 0, 116, 190))); });
+        const String saved = AcceptedOnDisk([](TextureLibrary& library) { library.AddOrUpdate(LibraryEntry("WhiteQueen", "assets/chess_test.png", Rect(233, 0, 116, 190))); });
 
         EXPECT_EQ(saved, Replaced(kHandLaidFile, kQueenLines, Replaced(kRookLines, "WhiteRook", "WhiteQueen")));
     }

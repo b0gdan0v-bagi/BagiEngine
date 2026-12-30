@@ -59,12 +59,7 @@ namespace BECore::Tests {
             }
         };
 
-        UILayoutContext Output() {
-            UILayoutContext context;
-            context.outputWidth = 800.0f;
-            context.outputHeight = 600.0f;
-            return context;
-        }
+        const UILayoutContext kOutput = Output(800.0f, 600.0f);
 
         /// A canvas at scale 1 with one tree in it, whose row template is a plate with a label at its left
         struct TreeScreen {
@@ -92,12 +87,12 @@ namespace BECore::Tests {
 
                 tree->SetTreeSource(source);
                 canvas.Invalidate();
-                canvas.Update(Output());
+                canvas.Update(kOutput);
             }
 
             /// The next look of the canvas, with no `Invalidate()`; @return whether the layout ran
             bool Update() {
-                return canvas.Update(Output());
+                return canvas.Update(kOutput);
             }
             [[nodiscard]] UIElement& Row(size_t k) const {
                 return *tree->GetShownChildren()[k];

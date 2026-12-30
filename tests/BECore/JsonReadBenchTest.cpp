@@ -7,6 +7,7 @@
 #include <BECore/Control/JsonDeserializer.h>
 #include <BECore/JsonReadBenchTypes.h>
 #include <BECore/Rooms/RoomMessageText.h>
+#include <BECore/RoomsBenchMessages.h>
 #include <Common/AllocCheck.h>
 #include <Generated/JsonReadBenchTypes.gen.hpp>
 #include <Rooms/RoomProtocol.h>
@@ -19,8 +20,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr int kIterations = 5000;
-        constexpr int kListedRooms = 20;
-        constexpr int kLobbySeats = 4;
 
         struct Measure {
             uint64_t allocs = 0;
@@ -58,33 +57,6 @@ namespace BECore::Tests {
                       value.Deserialize(reader);
                       EXPECT_FALSE(reader.HasErrors());
                   }));
-        }
-
-        LobbySnapshot MakeBenchLobby() {
-            LobbySnapshot lobby;
-            lobby.room = "ABCDE";
-            lobby.game = "cards";
-            lobby.phase = RoomPhase::Lobby;
-            lobby.hostSeat = 0;
-            lobby.seats = {{0, SeatKind::Human, "Ann", true}, {1, SeatKind::Human, "Bob", false}, {2, SeatKind::Computer, {}, false}, {3, SeatKind::Empty, {}, false}};
-            lobby.options = R"({"fast":true,"rounds":3})";
-            return lobby;
-        }
-
-        RoomListMessage MakeBenchRoomList() {
-            RoomListMessage list;
-            list.game = "cards";
-            for (int i = 0; i < kListedRooms; ++i) {
-                RoomListing listing;
-                listing.room = Format("ROOM{}", i % 10);
-                listing.host = "Host name";
-                listing.taken = i % kLobbySeats;
-                listing.seats = kLobbySeats;
-                listing.started = i % 2 == 0;
-                listing.options = R"({"fast":true,"rounds":3})";
-                list.rooms.push_back(listing);
-            }
-            return list;
         }
 
     }  // namespace

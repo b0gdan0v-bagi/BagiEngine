@@ -13,13 +13,6 @@ namespace BECore::Tests {
 
         constexpr float kTolerance = 1e-3f;
 
-        UILayoutContext Output(float width, float height) {
-            UILayoutContext context;
-            context.outputWidth = width;
-            context.outputHeight = height;
-            return context;
-        }
-
         /// A popup whose list is one row under the header, as wide as it, 40 units high
         class PickPopup : public UIElement {
         public:

@@ -76,6 +76,15 @@ namespace BECore::Tests {
         return true;
     }
 
+    /// A sprite of the library: the rect @p rect of the texture @p path
+    inline SpriteEntry LibraryEntry(StringView name, StringView path, const Rect& rect) {
+        SpriteEntry entry;
+        entry.name = PoolString::Intern(name);
+        entry.texturePath = PoolString::Intern(path);
+        entry.srcRect = rect;
+        return entry;
+    }
+
     /// The sprite "queen" / "rook" of @p library; a blank one and a failure of the case when the library has none
     inline const SpriteEntry& Queen(const TextureLibrary& library) {
         return Require(library.GetSprite("queen"_intern));

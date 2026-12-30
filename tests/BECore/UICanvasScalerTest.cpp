@@ -8,13 +8,6 @@ namespace BECore::Tests {
 
         constexpr float kTolerance = 1e-3f;
 
-        UILayoutContext Output(float width, float height) {
-            UILayoutContext context;
-            context.outputWidth = width;
-            context.outputHeight = height;
-            return context;
-        }
-
         UICanvasScaleParams Screen(CanvasScaleMode mode) {
             UICanvasScaleParams params;
             params.space = CanvasSpace::Screen;

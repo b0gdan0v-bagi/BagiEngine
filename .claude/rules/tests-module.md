@@ -60,6 +60,7 @@ ctest --preset macos-debug -j1                                   # one at a time
 - Saving, loading and reading the reports of a reflected value go through `tests/Common/ReflectedRoundTrip.h`.
 - A math case that holds for float and double is a typed case over `tests/Common/MathScalarTypes.h`; near compares come from `tests/Common/MathTestSupport.h`.
 - Replace, repeat, count and contains over a test's text come from `tests/Common/TestText.h` (a fuzz target: `TextEdit.h`, no gtest).
+- The layout context of an output size is `Output()` (`tests/Common/UITestSupport.h`), a sprite entry of a library `LibraryEntry()` (`tests/Common/ArtGenTestSupport.h`).
 - The engine's `Run<T>(program, context)` is written `BECore::Run<T>` in a `TEST`: `testing::Test` has a private `Run()` of its own, and `cl` finds that one first.
 - Use gtest macros (`EXPECT_*`, `ASSERT_*`), **not** the engine `ASSERT` / `EXPECT`: the engine ones are compiled out in Release presets, which would make a test pass without checking anything. `ASSERT_*` where the next line depends on the check, `EXPECT_*` otherwise. In a helper that must stop the test, use `ASSERT_*` and call it through `ASSERT_NO_FATAL_FAILURE(...)`.
 - A failed engine `ASSERT` / `EXPECT` / `FATALERROR` inside the tested code is reported as a gtest failure by `AssertBridge` (Debug presets only, because the engine macros are off in Release).

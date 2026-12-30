@@ -94,14 +94,6 @@ namespace BECore::Tests {
 
     namespace {
 
-        SpriteEntry LibraryEntry(const char* name, const char* path, Rect rect) {
-            SpriteEntry entry;
-            entry.name = PoolString::Intern(name);
-            entry.texturePath = PoolString::Intern(path);
-            entry.srcRect = rect;
-            return entry;
-        }
-
         constexpr int kTestPadding = 3;
         constexpr uint32_t kTestMaxSide = 2048;
 

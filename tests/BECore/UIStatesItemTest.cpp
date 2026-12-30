@@ -19,12 +19,7 @@ namespace BECore::Tests {
         constexpr Color kRed{200, 0, 0, 255};
         constexpr Color kGreen{0, 200, 0, 255};
 
-        UILayoutContext Output() {
-            UILayoutContext context;
-            context.outputWidth = 800.0f;
-            context.outputHeight = 600.0f;
-            return context;
-        }
+        const UILayoutContext kOutput = Output(800.0f, 600.0f);
 
         [[nodiscard]] bool Filled(const UIElement& element, const Color& color) {
             return ColorsEqual(element.GetBaseLook().fill, color);
@@ -136,12 +131,12 @@ namespace BECore::Tests {
                     _list->bind = "cells"_intern;
                     CoreManager::GetUIVars().Set("cells"_intern, static_cast<int>(kCount));
                 }
-                _canvas.Update(Output());
+                _canvas.Update(kOutput);
             }
 
             /// The element that shows item @p index after the next look of the canvas, with no `Invalidate()`
             [[nodiscard]] UIElement& Item(uint32_t index) {
-                _canvas.Update(Output());
+                _canvas.Update(kOutput);
                 return *_list->GetShownChildren()[index - _list->GetFirstShown()];
             }
 
@@ -153,7 +148,7 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] size_t CountHinted() {
-                _canvas.Update(Output());
+                _canvas.Update(kOutput);
                 size_t count = 0;
                 for (const auto& item : _list->GetShownChildren()) {
                     count += Hinted(*item) ? 1 : 0;
@@ -163,7 +158,7 @@ namespace BECore::Tests {
 
             void Scroll(float offset) {
                 _list->ScrollTo(offset);
-                _canvas.Update(Output());
+                _canvas.Update(kOutput);
             }
 
             UICanvasLayout _canvas;
@@ -279,14 +274,14 @@ namespace BECore::Tests {
 
         // A table has no cells here, so its mark is not laid out: the paint says the state
         CoreManager::GetUIVars().Set("scores"_intern, 3);
-        _canvas.Update(Output());
+        _canvas.Update(kOutput);
         const auto rows = [&table] { return table->GetShownChildren()[1]->GetShownChildren(); };
         ASSERT_EQ(rows().size(), 3u);
         ASSERT_EQ(tree->GetShownChildren().size(), 2u);
 
         CoreManager::GetUIVars().Set("scores.2.hinted"_intern, true);
         CoreManager::GetUIVars().Set("assets.second.hinted"_intern, true);
-        _canvas.Update(Output());
+        _canvas.Update(kOutput);
 
         EXPECT_TRUE(Filled(*rows()[2], kRed));
         EXPECT_TRUE(Filled(*rows()[1], kPlain));

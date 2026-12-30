@@ -16,13 +16,6 @@ namespace BECore::Tests {
         constexpr float kTolerance = 1e-3f;
         constexpr float kHandle = 10.0f;
 
-        UILayoutContext Output(float width, float height) {
-            UILayoutContext context;
-            context.outputWidth = width;
-            context.outputHeight = height;
-            return context;
-        }
-
         IntrusivePtr<UIElement> AddBox(UIElement& parent, const char* name, float x, float y, float width, float height) {
             auto box = parent.AddChild(PoolString::Intern(name));
             box->style.rect.x = UILength::Px(x);
