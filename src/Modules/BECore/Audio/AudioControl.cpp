@@ -86,8 +86,8 @@ namespace BECore {
                 call.Fail(ControlErrors::kInvalidParams, BusErrorText());
                 return;
             }
-            const bool hasVolume = FindParam(params, "volume").has_value();
-            const bool hasMuted = FindParam(params, "muted").has_value();
+            const bool hasVolume = FindGivenParam(params, "volume").has_value();
+            const bool hasMuted = FindGivenParam(params, "muted").has_value();
             const auto volume = GetParamNumber(params, "volume");
             const auto muted = GetParamBool(params, "muted");
             if ((hasVolume && !volume) || (hasMuted && !muted)) {

@@ -91,7 +91,7 @@ namespace BECore {
                 return;
             }
             uint64_t since = 0;
-            if (FindParam(call.Params(), "since")) {
+            if (FindGivenParam(call.Params(), "since")) {
                 const Optional<int64_t> read = GetParamInt(call.Params(), "since");
                 if (!read || *read < 0) {
                     call.Fail(ControlErrors::kInvalidParams, "'since' has to be the `logNext` of an earlier status: an integer, 0 or more");
@@ -100,7 +100,7 @@ namespace BECore {
                 since = static_cast<uint64_t>(*read);
             }
             double wait = 0.0;
-            if (FindParam(call.Params(), "wait")) {
+            if (FindGivenParam(call.Params(), "wait")) {
                 const Optional<double> read = GetParamNumber(call.Params(), "wait");
                 if (!read || *read < 0.0) {
                     call.Fail(ControlErrors::kInvalidParams, "'wait' has to be a number of seconds, 0 or more");

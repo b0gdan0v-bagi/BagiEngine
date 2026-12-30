@@ -18,8 +18,8 @@ namespace BECore {
      *
      * The contract of GizmoEditSession: every update counts from the value at the press, Finish() tells a @c Commit only when the stored value moved and a @c Cancel otherwise,
      * and Abort() gives the stored value back. Nothing is written before the node and its component are found in the tree of the scene of the drag, and the drag ends at once when a
-     * client's structural edit takes either away or the scenes are restored. A removal of the node through the edit history ends it ahead of
-     * what the removal keeps for the undo, and a Play ahead of what it captures for its Stop.
+     * client's structural edit takes either away or the scenes are restored. A removal of the node or the component through the edit history ends
+     * it ahead of what the removal keeps for the undo, and a Play ahead of what it captures for its Stop.
      *
      * `TSession` derives from it, grabs the handle and calls Start(), and computes the value and calls Apply(). It makes this class a friend and has
      * `void Write(const TValue&)` into `_component` and `void EmitEdit(TPhase, const Scene*, SceneNode*, TComponent*, const TValue& before, const TValue& after)`.
@@ -73,6 +73,7 @@ namespace BECore {
         ComponentDragSession() {
             Subscribe<SceneEvents::SceneStructureEditedEvent, &ComponentDragSession::OnSceneStructureEdited>(this);
             Subscribe<SceneEvents::SceneNodeRemovingEvent, &ComponentDragSession::OnSceneNodeRemoving>(this);
+            Subscribe<SceneEvents::SceneComponentRemovingEvent, &ComponentDragSession::OnSceneComponentRemoving>(this);
             Subscribe<ScenesWillRestoreEvent, &ComponentDragSession::OnScenesWillRestore>(this);
             Subscribe<ScenesWillCaptureEvent, &ComponentDragSession::OnScenesWillCapture>(this);
         }
@@ -125,6 +126,12 @@ namespace BECore {
 
         void OnSceneNodeRemoving(const SceneEvents::SceneNodeRemovingEvent& event) {
             if (IsActive() && event.scene == _scene && HierarchyModel::ContainsNode(*event.node, _node)) {
+                Abort(CoreManager::FindActiveScene());
+            }
+        }
+
+        void OnSceneComponentRemoving(const SceneEvents::SceneComponentRemovingEvent& event) {
+            if (IsActive() && event.component == static_cast<const IComponent*>(_component.Get())) {
                 Abort(CoreManager::FindActiveScene());
             }
         }

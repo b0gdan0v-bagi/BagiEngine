@@ -23,6 +23,10 @@ namespace BECore {
 
     namespace {
 
+        String DescribeUnreadSource(const XmlDocument& document) {
+            return document.GetRefusal().empty() ? String("the source file does not parse") : Format("the source file is refused: {}", document.GetRefusal());
+        }
+
         constexpr StringView kXmlExtension = ".xml";
         constexpr StringView kBinaryExtension = ".bin";
         constexpr StringView kLayerFolderPrefix = "layer";
@@ -211,7 +215,7 @@ namespace BECore {
                 if (PathExtension(relative.View()) == kXmlExtension) {
                     XmlDocument document;
                     if (!document.LoadFromFile(_sourceLayer / relative)) {
-                        messages.push_back("the source file does not parse");
+                        messages.push_back(DescribeUnreadSource(document));
                         return;
                     }
                 }
@@ -259,7 +263,7 @@ namespace BECore {
                 const String stem(PathStem(relative.View()));
                 XmlDocument document;
                 if (!document.LoadFromFile(_sourceLayer / relative)) {
-                    messages.push_back("the source file does not parse");
+                    messages.push_back(DescribeUnreadSource(document));
                     return;
                 }
                 const XmlNode root = document.GetRoot();

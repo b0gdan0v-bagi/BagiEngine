@@ -66,7 +66,7 @@ namespace BECore {
                 return;
             }
             Optional<SceneNodeRef> startRef;
-            if (FindParam(call.Params(), "node")) {
+            if (FindGivenParam(call.Params(), "node")) {
                 auto ref = RequireParamNode(call.Params());
                 if (!ref) {
                     call.Fail(ref.error());
@@ -110,7 +110,7 @@ namespace BECore {
                 return;
             }
             Optional<String> path;
-            if (FindParam(call.Params(), "path")) {
+            if (FindGivenParam(call.Params(), "path")) {
                 auto text = RequireParamString(call.Params(), "path");
                 if (!text) {
                     call.Fail(text.error());

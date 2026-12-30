@@ -1,4 +1,5 @@
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/ConfigNames.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDepth.h>
 #include <BECore/Config/XmlDocument.h>
@@ -394,6 +395,54 @@ namespace BECore::Tests {
         ASSERT_FALSE(written.has_value());
         EXPECT_TRUE(Says(written.error(), "nested deeper")) << written.error().c_str();
         EXPECT_FALSE(PathExists(_folder.Root() / "nodes/Made.xml"));
+    }
+
+    TEST_F(SceneSaveLimitTest, ASceneOverTheSizeLimitIsNotWrittenAndTheDocumentStaysAsTheFile) {
+        ASSERT_NO_FATAL_FAILURE(Load(""));
+        const String before = ReadFile(File());
+        constexpr size_t kNameBytes = 4096;
+        Vector<IntrusivePtr<SceneNode>> heavy;
+        for (size_t i = 0; i <= ReaderLimits::kMaxXmlDocumentBytes / kNameBytes; ++i) {
+            const String name = Format("{}{}", String(kNameBytes, 'n'), i);
+            const IntrusivePtr<SceneNode> node = Main().CreateNode(PoolString::Intern(name));
+            node->SetGenerated(false);
+            heavy.push_back(node);
+        }
+
+        for (const SceneSaveMode mode : {SceneSaveMode::Compare, SceneSaveMode::Overwrite}) {
+            const String reason = Save(mode);
+            EXPECT_TRUE(Says(reason, "over the size")) << reason.c_str();
+            EXPECT_EQ(ReadFile(File()), before);
+        }
+
+        for (const IntrusivePtr<SceneNode>& node : heavy) {
+            node->GetParent()->RemoveChild(node.Get());
+        }
+        AddMine();
+        EXPECT_EQ(Save(), String());
+        EXPECT_TRUE(Says(ReadFile(File()), "Mine"));
+    }
+
+    TEST_F(SceneSaveLimitTest, ATextOverTheSizeLimitIsNotSavedByTheConfigManager) {
+        ASSERT_NO_FATAL_FAILURE(Load(""));
+        const String before = ReadFile(File());
+        const String text = Format("<SceneManager><!--{}--></SceneManager>", String(ReaderLimits::kMaxXmlDocumentBytes, 'x'));
+
+        EXPECT_FALSE(CoreManager::GetConfigManager().SaveConfigText(ConfigNames::scene, text));
+        EXPECT_EQ(ReadFile(File()), before);
+    }
+
+    TEST_F(SceneSaveLimitTest, ANodeFileOverTheSizeLimitIsNotWritten) {
+        ASSERT_NO_FATAL_FAILURE(Load(""));
+        pugi::xml_document big;
+        const String name(ReaderLimits::kMaxXmlDocumentBytes, 'n');
+        big.append_child("node").append_attribute("name").set_value(name.c_str());
+
+        const auto written = WriteNodeFile(CoreManager::GetConfigManager().GetFileSystem(), "nodes/Big"_intern, big);
+
+        ASSERT_FALSE(written.has_value());
+        EXPECT_TRUE(Says(written.error(), "over the")) << written.error().c_str();
+        EXPECT_FALSE(PathExists(_folder.Root() / "nodes/Big.xml"));
     }
 
 }  // namespace BECore::Tests

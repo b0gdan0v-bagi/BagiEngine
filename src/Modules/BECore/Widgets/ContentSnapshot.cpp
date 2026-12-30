@@ -155,6 +155,7 @@ namespace BECore {
     void SetUpClientReader(IDeserializer& reader) {
         reader.SetDiagnostics(DiagnosticsMode::Error);
         reader.SetPoolNameMode(PoolNameMode::Intern);
+        reader.SetRefusesNul(true);
     }
 
     ControlError UnreadValueError(StringView place, const IDeserializer& reader) {

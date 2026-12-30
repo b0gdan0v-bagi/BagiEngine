@@ -576,4 +576,16 @@ namespace BECore::Tests {
         EXPECT_EQ(high.screenReflections.strength, 1.0f);
     }
 
+    TEST_F(RenderQualityTest, ANullLevelOrPlatformOfAPreviewIsOneLeftOut) {
+        RenderQuality quality;
+        quality.Initialize(RenderQualitySettings{});
+        ControlService service;
+        RegisterRenderQualityControl(service, quality);
+
+        for (const StringView params : {R"({"level":"low","platform":null})", R"({"level":null,"platform":"android"})", R"({"level":null,"platform":null})"}) {
+            const ControlReply reply = CallControlText(service, 1, "render_quality_preview", params);
+            EXPECT_TRUE(reply.IsOk()) << String(params).c_str() << ": " << reply.ErrorMessage().c_str();
+        }
+    }
+
 }  // namespace BECore::Tests

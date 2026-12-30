@@ -32,6 +32,9 @@ namespace BECore {
         /// Whether the last `Capture` took @p element of the canvas, or its UI component of the class @p part
         [[nodiscard]] bool Holds(const UIElement& element, StringView part) const;
 
+        /// Holds() and it was at @p path then: Diff() says nothing of an object that a list edit took elsewhere, which is no sign that it did not change
+        [[nodiscard]] bool HoldsAt(const UIElement& element, const UIElementPath& path, StringView part) const;
+
         /// Lets go of the captured component and of what its canvas holds, for a state kept between uses: the next call is a `Capture`, which still finds the texts
         void Release();
 
@@ -49,6 +52,9 @@ namespace BECore {
             UIRectSpec rect;
             /// Empty for a type that is not registered
             ReflectedEditState state;
+
+            /// Whether this is @p other, or its UI component of the class @p partType
+            [[nodiscard]] bool Is(const UIElement& other, StringView partType) const;
         };
 
         void CaptureObject(UIElement* element, UIComponent* part, const TypedRef& object);

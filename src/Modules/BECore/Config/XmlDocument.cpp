@@ -62,6 +62,18 @@ namespace BECore {
 
     }  // namespace
 
+    size_t XmlDocument::CanonicalSize(pugi::xml_node node) {
+        struct CountingWriter : pugi::xml_writer {
+            size_t bytes = 0;
+
+            void write(const void* /*data*/, size_t size) override {
+                bytes += size;
+            }
+        } writer;
+        node.root().print(writer, kIndent, kWriteFlags, pugi::encoding_utf8);
+        return writer.bytes;
+    }
+
     Optional<String> XmlDocument::ReadFileBytes(const Path& path) {
         auto text = ReadTextFile(path, ReaderLimits::kMaxXmlDocumentBytes);
         if (!text) {
@@ -201,6 +213,12 @@ namespace BECore {
                     return true;
                 }
             }
+        }
+
+        // A file over the limit would be refused by the next load
+        if (text.size() > ReaderLimits::kMaxXmlDocumentBytes) {
+            LOG_ERROR("XmlDocument: '{}' is not saved: {} bytes are over the {} of an XML document", filepath.View(), text.size(), ReaderLimits::kMaxXmlDocumentBytes);
+            return false;
         }
 
         if (!WriteFileAtomicallyThroughLink(filepath, StringView(text))) {

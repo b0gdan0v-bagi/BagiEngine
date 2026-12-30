@@ -1005,4 +1005,12 @@ namespace BECore::Tests {
         service.EndFrame();
     }
 
+    TEST_F(EventControlTest, ANullMemberOfARequestIsOneLeftOut) {
+        const ControlReply subscribed = Ask("subscribe_event", R"({"event":"EctPing","path":null})");
+        const ControlReply emitted = Ask("emit_event", R"({"event":"EctPing","fields":null,"root":null,"path":null})");
+
+        EXPECT_TRUE(subscribed.IsOk()) << subscribed.ErrorMessage().c_str();
+        EXPECT_TRUE(emitted.IsOk()) << emitted.ErrorMessage().c_str();
+    }
+
 }  // namespace BECore::Tests

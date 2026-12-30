@@ -193,6 +193,8 @@ namespace BECore {
                     SaveVariantBody(s, item);
                 } else if constexpr (IsObjectReference<T>) {
                     s.WriteAttribute("value", item.GetText());
+                } else if constexpr (std::is_same_v<T, NodeId>) {
+                    s.WriteAttribute("value", item.value);
                 } else if constexpr (::BECore::Detail::IsLink<T>) {
                     SaveLink(s, item, "value");
                 } else if constexpr (::BECore::Detail::IsPointerType<T>) {
@@ -265,6 +267,8 @@ namespace BECore {
                     if (d.ReadAttribute("value", text)) {
                         item.SetText(text);
                     }
+                } else if constexpr (std::is_same_v<T, NodeId>) {
+                    d.ReadAttribute("value", item.value);
                 } else if constexpr (::BECore::Detail::IsLink<T>) {
                     LoadLink(d, item, "value");
                 } else if constexpr (::BECore::Detail::IsPointerType<T>) {

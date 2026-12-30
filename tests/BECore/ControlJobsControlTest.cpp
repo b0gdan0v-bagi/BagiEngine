@@ -323,4 +323,13 @@ namespace BECore::Tests {
         EXPECT_FALSE(service.HasPendingCall());
     }
 
+    TEST_F(ControlJobsControlTest, ANullSinceOrWaitIsOneLeftOut) {
+        const String id = StartJob();
+
+        Post(1, "job_status", IdParams(id, R"(,"since":null,"wait":null)"));
+        service.Drain();
+
+        EXPECT_EQ(StringOf(ResultOf(0), "state"), "running");
+    }
+
 }  // namespace BECore::Tests

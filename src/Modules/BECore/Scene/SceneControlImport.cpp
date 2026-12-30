@@ -60,7 +60,7 @@ namespace BECore {
             if (!IsConfinedVirtualPath(path) || !path.starts_with(kAssetsFolder) || !path.ends_with(kLayoutExtension)) {
                 return RefuseInvalidParams(Format("'{}' has to be the virtual path of a {} file under {}", kFileParam, kLayoutExtension, kAssetsFolder));
             }
-            const bool named = FindParam(params, kNameParam).has_value();
+            const bool named = FindGivenParam(params, kNameParam).has_value();
             if (named) {
                 auto name = RequireParamString(params, kNameParam);
                 if (!name) {

@@ -15,6 +15,7 @@
 namespace BECore {
 
     namespace SceneEvents {
+        struct SceneComponentRemovingEvent;
         struct SceneNodeRemovingEvent;
         struct SceneStructureEditedEvent;
     }  // namespace SceneEvents
@@ -41,7 +42,7 @@ namespace BECore {
      *
      * The scene is compared only and the node is never touched before it is found in the tree of the active scene (CanContinue()), so a node deleted by anything else ends the drag instead of being
      * read. The canvas and the element are held, which is why the start spec can always be given back. A client's structural edit that takes away what the drag edits aborts it at once, a removal
-     * of the node through the edit history ahead of what the removal keeps for the undo, and a Play ahead of what it captures for its Stop.
+     * of the node or the canvas through the edit history ahead of what the removal keeps for the undo, and a Play ahead of what it captures for its Stop.
      */
     class UIElementEditSession : public SubscriptionHolder {
     public:
@@ -109,6 +110,7 @@ namespace BECore {
         void End();
         void OnSceneStructureEdited(const SceneEvents::SceneStructureEditedEvent& event);
         void OnSceneNodeRemoving(const SceneEvents::SceneNodeRemovingEvent& event);
+        void OnSceneComponentRemoving(const SceneEvents::SceneComponentRemovingEvent& event);
         void OnScenesWillCapture();
 
         bool _active = false;

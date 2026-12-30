@@ -21,6 +21,7 @@
 #include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIImageComponent.h>
 #include <Common/AllocCheck.h>
@@ -418,6 +419,24 @@ namespace BECore::Tests {
             _images.CollectChanges(changes);
             _images.Take(eastl::move(changes));
             EXPECT_EQ(LabelsOf(badge), Sorted({"Dot: TransformComponent.x", "TransformComponent.x"}));
+        }
+
+        // The live instance keeps its whole content; against a prefab cut by the limit, what stands below the cut would read as added
+        TEST_F(InstanceOverridesTest, AnInstanceWhoseFilesNowComposePastALimitHasNothingToRevert) {
+            SceneNode& badge = Node("Badge");
+            for (size_t i = 0; i < kMaxNodeNestingDepth; ++i) {
+                WriteNodeFile(Format("Chain{}", i), Format(R"(<children><node ref="nodes/Chain{}"/></children>)", i + 1));
+            }
+            WriteNodeFile(Format("Chain{}", kMaxNodeNestingDepth), kLeafBody);
+            WriteNodeFile("Badge", R"(<children><node ref="nodes/Chain0"/></children>)");
+            Vector<NodeFileImages::Change> changes;
+            _images.CollectChanges(changes);
+            _images.Take(eastl::move(changes));
+
+            EXPECT_TRUE(LabelsOf(badge).empty());
+            EXPECT_FALSE(_overrides.RevertAll(*_scene, badge));
+            EXPECT_NE(FindNodeBelow(badge, "Dot"), nullptr);
+            EXPECT_NE(FindNodeBelow(badge, "Pin"), nullptr);
         }
 
         TEST_F(InstanceOverridesTest, ASettledQuestionAllocatesNothing) {

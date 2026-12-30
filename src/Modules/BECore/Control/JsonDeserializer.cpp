@@ -368,10 +368,25 @@ namespace BECore {
         return true;
     }
 
+    bool JsonDeserializer::RefuseNul(StringView name, StringView text) {
+        if (!GetRefusesNul() || text.find('\0') == StringView::npos) {
+            return false;
+        }
+        ReportError(name, kNulTextRefusal);
+        return true;
+    }
+
     bool JsonDeserializer::ReadText(StringView name, String& outValue) {
         const Optional<JsonView> value = FindForRead(name);
         if (!value) {
             return false;
+        }
+        // Only an escape can spell a NUL, and the text is checked before the target takes it
+        if (GetRefusesNul() && value->IsString() && !value->Text()) {
+            value->ReadText(_decoded);
+            if (RefuseNul(name, StringView(_decoded))) {
+                return false;
+            }
         }
         if (!value->ReadText(outValue)) {
             RejectValue(name, "a string", *value, false);
@@ -397,7 +412,7 @@ namespace BECore {
             value->ReadText(_decoded);
             text = StringView(_decoded);
         }
-        if (!AcceptPoolStringLength(name, text.size())) {
+        if (RefuseNul(name, text) || !AcceptPoolStringLength(name, text.size())) {
             return false;
         }
         const Optional<PoolString> pooled = MakePoolName(name, text);

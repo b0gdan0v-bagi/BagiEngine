@@ -25,7 +25,7 @@ One update makes, attaches or removes at most `nodesPerFrame` nodes, counted tog
 - **In:** the node of the piece goes in withheld (`SceneNode::IsDrawn()`), then its children one `InsertNode` each, and it is shown after the last. Withholding is apart from the `visible` flag, which the piece's own components and scripts may write at any time and keep. An XML file is read into nodes a child at a time too; a cooked one comes whole in one update.
 - **So a component of a piece may look up as it attaches only its own subtree and the piece's node,** and one of the piece's node finds no children of the file then. A piece that needs more waits for its first update. The hidden children already update and collide.
 - **References between the parts** are checked once, after the last: the component holds `Scene::ReferenceCheckHold` while a piece is partly in (one goes in at a time), which holds the check of every other insert of the scene too.
-- **A piece never stays half in,** or the hold would last as long. Without a focus it still goes in (no other piece starts). A disabled component, which nothing updates, takes it back and removes at once what was already leaving, also when a component of the piece disabled it as it attached; enabled again, it streams the piece anew. `LoadNow()` on a disabled component still shows every wanted piece.
+- **A piece never stays half in,** or the hold would last as long. Without a focus it still goes in (no other piece starts). A disabled component, which nothing updates, takes it back, removes at once what was already leaving and releases the assets of both, also when a component of the piece disabled it as it attached; enabled again, it streams the piece anew. `LoadNow()` on a disabled component still shows every wanted piece.
 - **Out:** the node is withheld, its children leave within the bound, the node last. A piece dropped half way in leaves the same way.
 - **The order of going in is not promised.** A piece does not wait for a nearer one that is still read, downloaded or preparing, so the children of the component's node stand in the order the pieces got ready (on one layer that is also their draw order). Of the pieces ready at once the nearest goes first.
 
@@ -35,7 +35,7 @@ A piece goes into the scene only when what it loads at the attach is cached, so 
 
 - **What a piece loads** is what each component of its node names in `IComponent::CollectAssets()` and what its `AssetRef` fields name (`CollectHardAssets`), so a terrain's height map is one; then, round by round, what the loaded resources name in `IResource::CollectAssets()` (the textures of a material, the sprites of a skeleton). A load that no `CollectAssets()` names holds the main thread. An asset that fails does not stop the piece: its component tries it again as it attaches.
 - **Models** that its model renderers and scatters draw are then uploaded before it goes in (`SceneSpatialSystem::PrepareModel()`), so its first draw decodes no image; a model only a collider names is not. A dropped piece gives them up before it releases its group, or the renderer's side would keep them cached.
-- **Release:** each piece holds its assets in an asset group of its own, released once its node has left the tree, so what no other piece and no handle holds leaves the cache. A removed component releases at once, so pieces still in the tree then keep their assets cached until an eviction.
+- **Release:** each piece holds its assets in an asset group of its own, released once its node has left the tree, so what no other piece and no handle holds leaves the cache. A removed or disabled component releases at once, so pieces still in the tree then keep their assets cached until an eviction.
 - **Budget** (`budgetMB`): the pieces are admitted nearest first while the union of their assets fits (`StreamingPlan::Admit`); a held piece counts as `unloadMargin` nearer, and the piece the focus is inside is admitted whatever it takes. A piece weighs nothing until its assets were there once, and is then asked about before it is shown: the first approach loads more than the budget, and what it left out is not loaded again.
 - **Not counted:** what the renderer makes of a model, the heights, chunk meshes and collider shape made of a terrain's height map (the file is what counts), and the pixels that wait for their upload.
 - **Not ahead:** the pictures of a UI screen, what a component loads other than through `ResourceManager` (a scatter's density map), and the flat pictures of scattered models, baked by the first draw.
@@ -47,7 +47,7 @@ A page does not carry the `streamed/` folders (`FileSystem/CLAUDE.md`, "Files a 
 - **Node files** that the index lists for a piece are downloaded before the read, a few pieces at a time, nearest first.
 - **Assets:** every round of `Preparing` is downloaded before the group is asked for it, so no load starts on a missing file.
 - **Release:** a piece holds its files from the download on and lets them go with its asset group.
-- **Nothing else is fetched ahead,** so these stay out of `streamed/`: the pictures of a UI screen, a scatter's density map, anything loaded other than through `CollectAssets()`, `AssetRef` or a loaded resource's names.
+- **Nothing else is fetched ahead,** so these stay out of `streamed/`: the pictures of a UI screen, a scatter's density map, the picture of an `EnvironmentComponent` with its `.env`, anything loaded other than through `CollectAssets()`, `AssetRef` or a loaded resource's names.
 
 ## Opened pieces
 
@@ -77,5 +77,5 @@ The run state of the component names the shown pieces and every piece node in th
 - `ReadNow` does the first half on the caller's thread.
 - **On the main thread:** `MakeRoot` and `MakeChild` make the nodes from that and log the findings, reading no file.
 - **An XML file that nests a cooked one** (a project over a cooked package) is expanded again in `MakeRoot`: the elements of a cooked file come from its node. The task keeps every file it met for that.
-- A mount or an unmount beside the read is safe (`FileSystem/CLAUDE.md`, "Threads"); a file of a name that is unmounted meanwhile is not found.
+- A mount or an unmount beside the read is safe (`FileSystem/CLAUDE.md`, "Threads"); a name unmounted meanwhile is read as unmounted, so its file may be found through a content root or not at all.
 - Dropping the request abandons it: the task holds its own reference and writes only into the request.

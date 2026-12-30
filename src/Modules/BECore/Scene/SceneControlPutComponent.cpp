@@ -186,6 +186,7 @@ namespace BECore {
                 reader.SetDiagnostics(DiagnosticsMode::Error);
                 reader.SetPoolNameMode(_names);
                 reader.SetDegreeTurns(true);
+                reader.SetRefusesNul(true);
                 const auto load = [&reader](IComponent& component, JsonView entry) {
                     reader.Load(entry);
                     reader.NoteKnownKey(kTypeKey);

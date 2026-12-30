@@ -330,7 +330,10 @@ namespace BECore::Tests {
         // Neither a string nor an integer of 1 or more that fits int64
         for (const StringView node : {"0", "-1", "1.5", "true", "null", "[1]", "9223372036854775808"}) {
             EXPECT_EQ(Call("scene_get", Format(R"({{"node":{},"component":"TransformComponent"}})", node)).ErrorCode(), "invalid_params") << String(node).c_str();
-            EXPECT_EQ(Call("scene_tree", Format(R"({{"node":{}}})", node)).ErrorCode(), "invalid_params") << String(node).c_str();
+            // Optional here: a `null` is a member left out
+            if (node != "null") {
+                EXPECT_EQ(Call("scene_tree", Format(R"({{"node":{}}})", node)).ErrorCode(), "invalid_params") << String(node).c_str();
+            }
         }
         EXPECT_EQ(Get("Board", "TransformComponent", R"(,"index":-1)").ErrorCode(), "invalid_params");
         EXPECT_EQ(Get("Board", "TransformComponent", R"(,"path":3)").ErrorCode(), "invalid_params");
@@ -852,6 +855,12 @@ namespace BECore::Tests {
         EXPECT_FALSE(_history.IsDirty());
         ASSERT_EQ(edits.edits.size(), 1u);
         EXPECT_EQ(edits.edits[0].second, &made);
+    }
+
+    TEST_F(SceneControlTest, ANullNodeOfTheTreeIsOneLeftOut) {
+        const ControlReply reply = Call("scene_tree", R"({"node":null})");
+
+        EXPECT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
     }
 
 }  // namespace BECore::Tests

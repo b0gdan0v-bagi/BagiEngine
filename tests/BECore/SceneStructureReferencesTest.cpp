@@ -425,6 +425,47 @@ namespace BECore::Tests {
             EXPECT_EQ(History().GetSteps().GetStepCount(), 0u);
         }
 
+        /// `Rig`, an instance whose `Arm` names its `Hinge` by the text of the node file
+        class SceneStructureReferencesMovesTest : public SceneStructureReferencesMoveTest {
+        public:
+            void SetUp() override {
+                SceneStructureReferencesMoveTest::SetUp();
+                WriteFile(_folder / "root" / "config" / "nodes" / "Rig.xml", Format(R"(<node name="Rig" contentVersion="{}"><children>
+  <node name="Hinge" refId="hinge"/>
+  <node name="Arm"><components><component type="SrLinkComponent" target="hinge"/></components></node>
+</children></node>)",
+                                                                                    kContentVersion));
+                pugi::xml_document document;
+                document.append_child("node").append_attribute("ref").set_value("nodes/Rig");
+                const IntrusivePtr<SceneNode> added = _scene->InstantiateNode(document.document_element(), _images.MakeLoader());
+                Require(added).SetGenerated(false);
+            }
+
+            std::expected<Vector<FollowedReference>, String> Broken(const PlannedMove& first, const PlannedMove& second) {
+                const PlannedMove moves[] = {first, second};
+                return CollectReferencesBrokenByMoves(*_scene, {moves, 2}, _images.MakeLoader(), [](const FollowedReference&) { return false; });
+            }
+        };
+
+        // The hinge leaves and the arm goes where its instance goes, so its text is still the node file's
+        TEST_F(SceneStructureReferencesMovesTest, ATextTakenAlongWithItsNodeFileRefuses) {
+            const auto broken = Broken({&Node("Rig"), &Node("Group"), Scene::kAppend}, {&Node("Rig/Hinge"), &Node("First"), Scene::kAppend});
+            ASSERT_FALSE(broken.has_value());
+            EXPECT_NE(broken.error().find("node file 'nodes/Rig'"), String::npos) << broken.error().c_str();
+        }
+
+        // The arm leaves the instance by itself: the scene writes it from then on, though the instance moves too
+        TEST_F(SceneStructureReferencesMovesTest, ATextThatAPlainMovedNodeTakesOutOfItsInstanceIsRewritten) {
+            SceneNode& arm = Node("Rig/Arm");
+            const SceneNode& hinge = Node("Rig/Hinge");
+            const auto broken = Broken({&Node("Rig"), &Node("Group"), Scene::kAppend}, {&arm, nullptr, Scene::kAppend});
+            ASSERT_TRUE(broken.has_value()) << broken.error().c_str();
+            ASSERT_EQ(broken->size(), 1u);
+            EXPECT_EQ(broken->front().holder, &arm);
+            EXPECT_EQ(broken->front().target, &hinge);
+            EXPECT_EQ(&Node("Rig/Arm"), &arm);
+        }
+
     }  // namespace
 
 }  // namespace BECore::Tests

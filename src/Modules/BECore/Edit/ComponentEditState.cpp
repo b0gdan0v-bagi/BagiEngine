@@ -88,8 +88,15 @@ namespace BECore {
     }
 
     bool ComponentEditState::Holds(const UIElement& element, StringView part) const {
-        return eastl::any_of(_objects.begin(), _objects.end(),
-                             [&element, part](const Object& object) { return object.element.Get() == &element && (object.part ? object.part->GetTypeMeta().typeName == part : part.empty()); });
+        return eastl::any_of(_objects.begin(), _objects.end(), [&element, part](const Object& object) { return object.Is(element, part); });
+    }
+
+    bool ComponentEditState::HoldsAt(const UIElement& element, const UIElementPath& path, StringView part) const {
+        return eastl::any_of(_objects.begin(), _objects.end(), [&](const Object& object) { return object.Is(element, part) && object.path == path; });
+    }
+
+    bool ComponentEditState::Object::Is(const UIElement& other, StringView partType) const {
+        return element.Get() == &other && (part ? part->GetTypeMeta().typeName == partType : partType.empty());
     }
 
     ComponentEdit ComponentEditState::Diff(IComponent& component) const {

@@ -69,6 +69,14 @@ namespace BECore {
         /// A copy whose nodes come back with the editor flags that @p other holds for the same runtime ids
         [[nodiscard]] NodeSnapshot WithEditorFlagsOf(const NodeSnapshot& other) const;
 
+        /**
+         * @brief A copy that also holds what changed from @p from to @p to, two snapshots of the same node
+         *
+         * Told node by node (by runtime id), then component by component, field by field and, in a list whose elements say their class, element by
+         * element: what @p to holds as @p from does stays as here, the rest is as @p to has it, removals included. A node has the editor flags of @p to.
+         */
+        [[nodiscard]] NodeSnapshot WithChanges(const NodeSnapshot& from, const NodeSnapshot& to) const;
+
         /// Whether the nodes of both are written the same and have the same runtime ids: a node swapped for an equal one differs. Places and editor flags are not compared
         [[nodiscard]] bool HoldsSameContent(const NodeSnapshot& other) const;
 

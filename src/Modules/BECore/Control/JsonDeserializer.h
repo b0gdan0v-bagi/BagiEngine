@@ -8,6 +8,9 @@
 
 namespace BECore {
 
+    /// Why a client's text with a NUL byte is refused
+    inline constexpr StringView kNulTextRefusal = "a text holds no NUL byte: a saved XML file would keep it only up to that byte";
+
     /**
      * @brief Reads a JSON document into what `Ser::Load` and the generated `Deserialize` ask for
      *
@@ -186,6 +189,8 @@ namespace BECore {
 
         bool ReadBool(StringView name, bool& outValue);
         bool ReadText(StringView name, String& outValue);
+        /// True, with the error under @p name, when the reader refuses a NUL and @p text holds one
+        bool RefuseNul(StringView name, StringView text);
         bool ReadPoolString(StringView name, PoolString& outValue);
 
         /// Whether the open scope is a list element that is itself what is asked as @p name: an object with no member of that name

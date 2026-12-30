@@ -163,6 +163,7 @@ namespace BECore {
             reader.SetDiagnostics(DiagnosticsMode::Error);
             reader.SetPoolNameMode(names);
             reader.SetDegreeTurns(true);
+            reader.SetRefusesNul(true);
         }
 
         std::expected<void, ControlError> RequireCleanLoad(const JsonDeserializer& reader, StringView path) {

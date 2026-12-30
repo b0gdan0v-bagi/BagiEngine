@@ -724,7 +724,8 @@ namespace BECore {
     }
 
     void WorldStreamingComponent::EndStep() {
-        // Nothing updates a disabled component, so what is half in or half out leaves at once: a removal over several updates would never end
+        // Nothing updates a disabled component, so what is half in or half out leaves at once: a removal over several updates would never end. Nor
+        // would it see the nodes gone, so their assets are let go now
         if (!IsEnabled()) {
             for (PieceRun& run : _runs) {
                 if (run.state == WorldPieceState::Adding) {
@@ -732,10 +733,14 @@ namespace BECore {
                 }
                 if (run.state == WorldPieceState::Removing) {
                     RemoveFromScene(*run.node);
+                    Release(run.group);
+                    run.files.Reset();
                 }
             }
-            for (const Leaving& leaving : _leaving) {
+            for (Leaving& leaving : _leaving) {
                 RemoveFromScene(*leaving.node);
+                Release(leaving.group);
+                leaving.files.Reset();
             }
         }
         ReleaseHold();

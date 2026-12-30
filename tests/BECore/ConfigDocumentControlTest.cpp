@@ -387,6 +387,16 @@ namespace BECore::Tests {
         EXPECT_TRUE(DirtyRows().empty());
     }
 
+    TEST_F(ConfigDocumentControlTest, AWholeValueWithATextThatHoldsANulByteIsRefusedAndNothingChanges) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+
+        const ControlReply added = Call("doc_list_insert", R"({"document":"config:LoggerConfig","path":"sinks","value":{"type":"FileSink","filename":"a\u0000b"}})");
+
+        EXPECT_EQ(added.ErrorCode(), "invalid_params");
+        EXPECT_TRUE(DirtyRows().empty());
+    }
+
     TEST_F(ConfigDocumentControlTest, ASaveTheCheckOfTheTypeRefusesWritesNothingAndKeepsTheEditsUntilTheyAreUndone) {
         WriteFile(_root / "config" / "DocChecked.xml", kCheckedText);
         ASSERT_NO_FATAL_FAILURE(Start());

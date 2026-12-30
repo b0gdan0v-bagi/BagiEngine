@@ -63,7 +63,7 @@ namespace BECore {
         /// The member `components` of a new node. A new name goes into the pool only when everything else of them has passed, so this checks and takes
         /// none while @p authoring; LoadNewNodeComponents() with `Intern` then takes them
         std::expected<Vector<IntrusivePtr<IComponent>>, ControlError> ReadNewComponents(JsonView params, bool authoring) {
-            const Optional<JsonView> given = FindParam(params, "components");
+            const Optional<JsonView> given = FindGivenParam(params, "components");
             if (!given) {
                 return Vector<IntrusivePtr<IComponent>>{};
             }
@@ -72,14 +72,14 @@ namespace BECore {
 
         /// The members `x`, `y` and, 0 without it, `z` of the member @p name of @p params
         std::expected<Optional<Vec3>, ControlError> ReadOffset(JsonView params, StringView name) {
-            const Optional<JsonView> given = FindParam(params, name);
+            const Optional<JsonView> given = FindGivenParam(params, name);
             if (!given) {
                 return Optional<Vec3>{};
             }
             constexpr Array<StringView, 3> kAxes = {"x", "y", "z"};
             const Optional<double> x = GetParamNumber(*given, kAxes[0]);
             const Optional<double> y = GetParamNumber(*given, kAxes[1]);
-            const Optional<double> z = FindParam(*given, kAxes[2]) ? GetParamNumber(*given, kAxes[2]) : Optional<double>{0.0};
+            const Optional<double> z = FindGivenParam(*given, kAxes[2]) ? GetParamNumber(*given, kAxes[2]) : Optional<double>{0.0};
             if (!x || !y || !z || CheckParamNames(*given, name, {kAxes.data(), kAxes.size()})) {
                 return RefuseInvalidParams(Format("'{}' has to be an object {{x, y, z?}} of numbers", name));
             }
@@ -229,7 +229,7 @@ namespace BECore {
                 return;
             }
             // The load that fills the pool is last: the pool never frees
-            if (const Optional<JsonView> given = FindParam(call.Params(), "components"); given && authoring) {
+            if (const Optional<JsonView> given = FindGivenParam(call.Params(), "components"); given && authoring) {
                 components = LoadNewNodeComponents(*given, PoolNameMode::Intern);
                 if (!components) {
                     call.Fail(components.error());
@@ -397,7 +397,7 @@ namespace BECore {
                 return;
             }
             Optional<String> name;
-            if (FindParam(call.Params(), "name")) {
+            if (FindGivenParam(call.Params(), "name")) {
                 auto read = ReadNodeName(call.Params());
                 if (!read) {
                     call.Fail(read.error());

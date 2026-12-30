@@ -1,5 +1,5 @@
 // The way back of one ApplyToPrefab(): the node files to the history steps the apply started from, the instances it wrote from to their snapshots unless
-// they were changed since, and so the other instances of the files where following those back would not do.
+// they were changed since, and the other instances of the files to what they held, with what was done since, where following the files back does not give that.
 
 #include <BECore/Edit/DrawWriteLedger.h>
 #include <BECore/Edit/EditInternal.h>
@@ -141,12 +141,10 @@ namespace BECore {
             if (live == nullptr || live->GetParent() == nullptr) {
                 continue;
             }
-            NodeSnapshot now = NodeSnapshot::Of(*live);
-            const bool same = now.HoldsSameContent(other.left);
-            // One that followed the apply and was changed since follows the file back, and keeps those changes as it does
-            if (same || other.snapshot.HoldsSameContent(other.left)) {
-                puttingBack.push_back({other.id, same ? other.snapshot.WithEditorFlagsOf(now) : eastl::move(now), same ? PoolString{} : live->GetName(), live->GetDepth(), there, true});
-            }
+            const NodeSnapshot now = NodeSnapshot::Of(*live);
+            // Named where it comes back as it is: one that the apply changed too gets what it lost back, under what was done since
+            const bool isKept = !now.HoldsSameContent(other.left) && other.snapshot.HoldsSameContent(other.left);
+            puttingBack.push_back({other.id, other.snapshot.WithChanges(other.left, now), isKept ? live->GetName() : PoolString{}, live->GetDepth(), there, true});
         }
         // An instance inside another one comes back after it, which would else overwrite it
         eastl::insertion_sort(puttingBack.begin(), puttingBack.end(), [](const PuttingBack& left, const PuttingBack& right) { return left.depth < right.depth; });

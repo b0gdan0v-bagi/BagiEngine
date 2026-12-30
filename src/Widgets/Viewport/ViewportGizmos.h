@@ -15,6 +15,7 @@
 namespace BECore {
 
     namespace SceneEvents {
+        struct SceneComponentRemovingEvent;
         struct SceneNodeRemovingEvent;
         struct SceneStructureEditedEvent;
     }  // namespace SceneEvents
@@ -162,7 +163,8 @@ namespace BECore {
      * touched before it is found in the tree of the scene of the drag, so a node deleted by anything else ends the drag (CanContinue()) instead of being written to. A switch of the active scene
      * ends the drag too, and the scene left gets the start values back; a scene that is no longer loaded has nothing to give back, and its @c Cancel carries no edits. A client's structural edit
      * (SceneEvents::SceneStructureEditedEvent) that takes a node or its transform away aborts the drag at once, and so does a restore of the scenes (ScenesWillRestoreEvent), after which the session
-     * keeps no node. A removal of a node through the edit history ends the drag ahead of what the removal keeps for the undo, and a Play ahead of what it captures for its Stop.
+     * keeps no node. A removal of a node, or of the transform or the rect of one, through the edit history ends the drag ahead of what the removal keeps for the undo, and a Play
+     * ahead of what it captures for its Stop.
      */
     class GizmoEditSession : public SubscriptionHolder {
     public:
@@ -203,6 +205,7 @@ namespace BECore {
         void Emit(NodeTransformEditPhase phase) const;
         void OnSceneStructureEdited(const SceneEvents::SceneStructureEditedEvent& event);
         void OnSceneNodeRemoving(const SceneEvents::SceneNodeRemovingEvent& event);
+        void OnSceneComponentRemoving(const SceneEvents::SceneComponentRemovingEvent& event);
         void OnScenesWillRestore();
         void OnScenesWillCapture();
         void OnDragsHeldBack(const ViewportDragsHeldBackEvent& event);

@@ -5,6 +5,7 @@
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <BECore/Resource/AssetGroup.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/Scene/ScenePick.h>
@@ -412,6 +413,29 @@ namespace BECore::Tests {
         World().LoadNow();
         EXPECT_TRUE(Node("Cell 0").IsVisibleInTree());
         EXPECT_EQ(CountSubtreeNodes(Node("Cell 0")), kPieceNodes);
+    }
+
+    TEST_F(WorldStreamingTraversalTest, ADisabledWorldHoldsNoAssetGroupOfWhatItTookBackOrWasLeaving) {
+        const auto countGroups = [] {
+            size_t count = 0;
+            CoreManager::GetResourceManager().ForEachGroup([&count](const AssetGroup& group) { count += group.GetName().ToStringView().substr(0, 6) == "world " ? 1u : 0u; });
+            return count;
+        };
+        LoadWorld(0.0f, {}, R"(nodesPerFrame="1")");
+        Add(0.0, "nodes/world_tree0");
+
+        RunUntilHalf("Cell 0", 1);
+        ASSERT_EQ(countGroups(), 1u);
+        World().SetEnabled(false);
+        EXPECT_EQ(countGroups(), 0u) << "of the piece that was half in";
+
+        World().SetEnabled(true);
+        Settle();
+        MoveFocus(static_cast<float>(kApart));
+        Frame();
+        ASSERT_EQ(countGroups(), 1u);
+        World().SetEnabled(false);
+        EXPECT_EQ(countGroups(), 0u) << "of the piece that was leaving";
     }
 
     TEST_F(WorldStreamingTraversalTest, APieceThatDisablesItsWorldAsItAttachesIsTakenBack) {

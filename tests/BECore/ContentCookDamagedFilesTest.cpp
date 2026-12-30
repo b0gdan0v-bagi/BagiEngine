@@ -4,6 +4,7 @@
 #include <BECore/ContentRootCookTest.h>
 #include <BECore/Cook/ContentCooker.h>
 #include <BECore/Cook/ContentRoot.h>
+#include <BECore/Reflection/ReaderLimits.h>
 #include <Common/CookTestSupport.h>
 #include <Common/Printers.h>
 #include <pugixml.hpp>
@@ -167,6 +168,25 @@ namespace BECore::Tests {
                 ExpectTheOthersCooked(report, &file);
             }
         }
+    }
+
+    TEST_F(ContentCookDamagedFilesTest, ARefusedFileNamesWhyInItsCookFinding) {
+        const TreeFile& file = _files.front();
+        String deep;
+        for (size_t level = 0; level <= ReaderLimits::kMaxXmlNesting; ++level) {
+            deep += "<a>";
+        }
+        for (size_t level = 0; level <= ReaderLimits::kMaxXmlNesting; ++level) {
+            deep += "</a>";
+        }
+        WriteSource(file.mount, file.path, deep);
+
+        const CookReport report = Cook();
+
+        const CookRow* row = RowOf(report, file);
+        ASSERT_NE(row, nullptr) << report.ToText().c_str();
+        EXPECT_EQ(row->outcome, CookOutcome::Failed);
+        EXPECT_NE(report.ToText().find("nested deeper"), String::npos) << report.ToText().c_str();
     }
 
 }  // namespace BECore::Tests

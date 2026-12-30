@@ -605,4 +605,10 @@ namespace BECore::Tests {
         EXPECT_EQ(acting, (Vector<String>{"doc_list_insert", "doc_list_remove", "doc_open", "doc_put", "doc_save", "doc_set"}));
     }
 
+    TEST_F(DocumentControlTest, ANullFilterOfTheListIsOneLeftOut) {
+        const ControlReply reply = Call("doc_list", R"({"kind":null,"scope":null,"creatable":null})");
+
+        EXPECT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+    }
+
 }  // namespace BECore::Tests

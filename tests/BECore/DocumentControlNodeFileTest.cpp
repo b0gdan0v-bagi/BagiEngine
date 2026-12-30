@@ -538,4 +538,22 @@ namespace BECore::Tests {
         EXPECT_FALSE(IsFile(_base / "root" / "config" / "Loose.xml"));
     }
 
+    TEST_F(DocumentControlNodeFileTest, AListWithATextThatHoldsANulIsRefusedAndNothingChanges) {
+        _original = Format(kSkeletonNode, kContentVersion);
+        WriteFile(NodeFile(), _original);
+        ASSERT_NO_FATAL_FAILURE(Start(/*overlay=*/true));
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        constexpr StringView kRead = R"({"document":"nodeFile:nodes/Box","component":"SkeletonComponent","path":"layers"})";
+        const auto edit = [this](StringView method, StringView rest) {
+            return Call(method, Format(R"({{"document":"nodeFile:nodes/Box","component":"SkeletonComponent","path":"layers",{}}})", rest));
+        };
+        const ControlReply first = edit("doc_put", R"("value":[{"name":"upper"}])");
+        ASSERT_TRUE(first.IsOk()) << first.ErrorMessage().c_str();
+        const String before(Call("doc_get", kRead).Text());
+
+        EXPECT_EQ(edit("doc_put", R"("value":[{"name":"up\u0000per"}])").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Call("doc_list_insert", R"({"document":"nodeFile:nodes/Box","path":"children","value":{"name":"Hi\u0000nge"}})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(String(Call("doc_get", kRead).Text()), before);
+    }
+
 }  // namespace BECore::Tests

@@ -136,7 +136,8 @@ namespace BECore {
      * apply forgot
      *
      * Good only while nothing else wrote to those documents, and every instance that was applied from is still in that scene; UndoApplyToPrefab() checks and
-     * says. An instance that was changed since is not taken back. Single use. The contract: `CLAUDE.md` of this folder, "What an instance overrides".
+     * says. One applied from that was changed since is not taken back; another instance keeps what was done to it since. Single use.
+     * The contract: `CLAUDE.md` of this folder, "What an instance overrides".
      */
     class PrefabApplyUndo {
     public:
@@ -279,7 +280,8 @@ namespace BECore {
          * @brief Takes the apply that made @p record back: the node files return to what they held before it, every instance to what it was, with the overrides the
          * apply dropped, and the journal gets the keys back, so the apply can be done again
          *
-         * An instance that was changed since the apply keeps what it is now, with a note; one that was moved stays where it is. Refused, with nothing changed,
+         * An instance applied from that was changed since the apply keeps what it is now, with a note; another one gets back what the apply took from it, under
+         * what was done to it since; one that was moved stays where it is. Refused, with nothing changed,
          * when a Play runs, @p scene is another one, an instance of the record is gone from it, or the history of a document is not where the apply left it
          * (someone wrote to the file, in a window or on the disk). The scene's steps are dropped, as a node file swap drops them, no step is recorded, and the
          * scene counts as changed. @p record is used up on success.
@@ -308,7 +310,7 @@ namespace BECore {
         [[nodiscard]] Place Locate(SceneNode& node);
         /// The place of @p node, an instance that is the base of its own subtree
         [[nodiscard]] Place PlaceOfBase(SceneNode& node);
-        /// The node file @p ref expanded without overrides; null when it does not load
+        /// The node file @p ref expanded without overrides; null when it does not load or a limit cuts it
         [[nodiscard]] const SceneNode* Prefab(PoolString ref);
         /// Moves with everything the list of @p node is made of
         [[nodiscard]] uint64_t Sign(SceneNode& node, const Place& place);

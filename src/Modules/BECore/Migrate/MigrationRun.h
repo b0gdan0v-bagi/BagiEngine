@@ -40,7 +40,9 @@ namespace BECore::Migrate {
      * A content file is an `*.xml` with a `config` folder in its path whose root element IsContentRoot() takes; a document is
      * one there with a root a step rewrites that carries no version. Outside `config`
      * the scan leaves out build folders, what belongs to other tools, the originals a migration kept and, at the root, an engine
-     * submodule; nor the backup and output folders of the run, nor, outside `config`, a folder that holds kMigrationBackupMarker.
+     * submodule; it also leaves out the backup and output folders of the run and, outside `config`, a folder that holds
+     * kMigrationBackupMarker. A run is refused (kMigrationExitError, nothing written) when its backup or output folder is a `config`
+     * folder below the root or in one, since the content there would be left out in silence.
      * A run that writes, with a backup folder below the root that the scan would search, marks that folder before the first write, and
      * is refused (kMigrationExitError, nothing written) when the folder is in a `config` folder or holds files and no marker.
      * Every file is processed in memory before one is written; documents are written first, then content files, manifests last. A

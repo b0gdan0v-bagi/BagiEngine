@@ -114,7 +114,7 @@ namespace BECore {
             }
             FindCriteria criteria;
             const auto readText = [&params](StringView text, Optional<String>& target) -> Optional<ControlError> {
-                if (!FindParam(params, text)) {
+                if (!FindGivenParam(params, text)) {
                     return std::nullopt;
                 }
                 auto read = RequireParamString(params, text);
@@ -130,8 +130,9 @@ namespace BECore {
             if (const Optional<ControlError> refused = readText(kComponentKey, criteria.component)) {
                 return std::unexpected(*refused);
             }
-            const bool hasField = FindParam(params, kFieldKey).has_value();
-            const bool hasValue = FindParam(params, kValueKey).has_value();
+            const bool hasField = FindGivenParam(params, kFieldKey).has_value();
+            // A `null` is a value to compare with once there is a field, and left out without one
+            const bool hasValue = hasField ? FindParam(params, kValueKey).has_value() : FindGivenParam(params, kValueKey).has_value();
             if (hasField != hasValue) {
                 return RefuseInvalidParams("'field' and 'value' go together: the node's component holds that value in that field");
             }

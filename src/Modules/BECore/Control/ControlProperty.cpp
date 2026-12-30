@@ -1,6 +1,7 @@
 #include "ControlProperty.h"
 
 #include <BECore/Control/ControlParams.h>
+#include <BECore/Control/JsonDeserializer.h>
 #include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Text/Utf8.h>
 #include <cmath>
@@ -14,7 +15,7 @@ namespace BECore {
         std::expected<void, PropertyError> SetAsClient(TypedRef root, const TPath& path, const PropertyValue& value, bool authoring) {
             const String* const text = std::get_if<String>(&value);
             if (text != nullptr && text->find('\0') != String::npos) {
-                return std::unexpected(PropertyError{PropertyErrorCode::out_of_range, "a text holds no NUL byte: a saved XML file would keep it only up to that byte"});
+                return std::unexpected(PropertyError{PropertyErrorCode::out_of_range, String(kNulTextRefusal)});
             }
             const bool control = text != nullptr && Utf8::HasControlCharacter(StringView(*text));
             const bool newAllowed = authoring && !control && text != nullptr && text->size() <= ReaderLimits::kMaxPoolStringBytes;

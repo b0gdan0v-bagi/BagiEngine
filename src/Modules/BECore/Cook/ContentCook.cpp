@@ -251,7 +251,7 @@ namespace BECore {
             const ContentCooker* cooker = registry.Find(stem);
             XmlDocument document;
             if (!document.LoadFromFile(source)) {
-                findings.push_back("the file does not parse");
+                findings.push_back(document.GetRefusal().empty() ? String("the file does not parse") : Format("the file is refused: {}", document.GetRefusal()));
                 return true;
             }
             const XmlNode root = document.GetRoot();

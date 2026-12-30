@@ -182,7 +182,7 @@ Keep these out of the two folders:
 
 - What the first scene needs as it loads. The build stops and names the file when `SceneConfig.xml`, or a node file it nests, asks for a streamed one.
 - What the code or a script of your app loads by name. The page downloads for the pieces of a world only, so the name would find nothing.
-- The pictures of a UI screen and the density map of a scatter, which the engine does not fetch ahead.
+- The pictures of a UI screen, the density map of a scatter and the sky picture of an `EnvironmentComponent` with the `.env` file beside it, which the engine does not fetch ahead.
 
 Only a web page without the editor does this. The desktop, a phone app and the editor page have every file, so a file in the wrong place shows on the web page alone: try your world there.
 
