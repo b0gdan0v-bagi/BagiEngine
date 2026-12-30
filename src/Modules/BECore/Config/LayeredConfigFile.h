@@ -12,7 +12,7 @@ namespace BECore {
     class XmlDeserializer;
     class XmlSerializer;
 
-    // One XML file of the `config` mount that the program reads and saves itself, not through `ConfigManager`: the topmost layer's file is the one
+    // One XML file of the `config` mount that the program reads and saves itself, not through `ConfigManager`: the topmost layer's file is the one read and saved
 
     /// The layer of `config` that a file which is in none is made in: the top one for an app's file, the bottom one for the engine's
     CORE_ENUM(NewConfigLayer, uint8_t, Bottom, Top)
