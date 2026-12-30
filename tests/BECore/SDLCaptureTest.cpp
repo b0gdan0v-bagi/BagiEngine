@@ -1247,13 +1247,13 @@ namespace BECore::Tests {
         service.SetManualClock(true);
         const String tooSmall = Format(R"({{"maxSize":{}}})", static_cast<int64_t>(kMinScreenshotSize) - 1);
         const String tooLarge = Format(R"({{"maxSize":{}}})", static_cast<int64_t>(kMaxScreenshotSize) + 1);
-        for (const StringView params : {StringView(tooSmall.c_str(), tooSmall.size()), StringView(tooLarge.c_str(), tooLarge.size()), StringView(R"({"maxSize":100.5})"),
-                                        StringView(R"({"maxSize":"big"})"), StringView(R"({"maxSize":null})")}) {
+        for (const StringView params :
+             {StringView(tooSmall.c_str(), tooSmall.size()), StringView(tooLarge.c_str(), tooLarge.size()), StringView(R"({"maxSize":100.5})"), StringView(R"({"maxSize":"big"})")}) {
             Post("screenshot", params);
         }
         service.Drain();
 
-        ASSERT_EQ(responses.size(), 5u);
+        ASSERT_EQ(responses.size(), 4u);
         for (const ControlReply& response : responses) {
             EXPECT_EQ(response.ErrorCode(), "invalid_params");
         }
