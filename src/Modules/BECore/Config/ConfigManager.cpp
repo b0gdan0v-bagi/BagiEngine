@@ -27,6 +27,13 @@ namespace BECore {
 
         /// The document of @p text, or nothing when it does not load; @p failure, when given, then says why
         IntrusivePtr<XmlDocument> ParseConfigText(StringView text, String* failure = nullptr) {
+            // LoadFromString takes any length, while the next load of the file written from it would not
+            if (text.size() > ReaderLimits::kMaxXmlDocumentBytes) {
+                if (failure != nullptr) {
+                    *failure = Format("the file is refused: it is over the {} bytes of an XML document", ReaderLimits::kMaxXmlDocumentBytes);
+                }
+                return {};
+            }
             auto doc = BECore::New<XmlDocument>();
             if (!doc->LoadFromString(text)) {
                 if (failure != nullptr) {

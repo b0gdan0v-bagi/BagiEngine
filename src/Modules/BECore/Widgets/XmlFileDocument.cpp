@@ -231,6 +231,9 @@ namespace BECore {
         if (FindTooDeepElement(document.GetRoot().GetPugiNode())) {
             return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{} would be nested deeper than {} elements", ClientName(), ReaderLimits::kMaxXmlNesting)));
         }
+        if (XmlDocument::CanonicalSize(document.GetRoot().GetPugiNode()) > ReaderLimits::kMaxXmlDocumentBytes) {
+            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("{} would be over the {} bytes of an XML document", ClientName(), ReaderLimits::kMaxXmlDocumentBytes)));
+        }
         return rewritten;
     }
 

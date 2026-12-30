@@ -52,6 +52,9 @@ namespace BECore {
         /// Makes the document a copy of the element @p root and what is below it, as its document element; the source is not changed
         void LoadFromNode(pugi::xml_node root);
 
+        /// The bytes of ToText() of the whole document that holds @p node, give or take the declaration; nothing is allocated
+        [[nodiscard]] static size_t CanonicalSize(pugi::xml_node node);
+
         /// The text SaveToFile writes for the document when no file lends it a layout; LoadFromString reads it back
         [[nodiscard]] String ToText() const;
 
@@ -71,7 +74,7 @@ namespace BECore {
          * The write is WriteFileAtomically, so a failed save leaves the old file; the file that replaces it has the default permissions.
          * A symbolic link is followed and stays: the file it names is replaced.
          * @param written gets, on success, the text the file holds now
-         * @return false when the file cannot be written, or @p filepath is a link that leads nowhere
+         * @return false when the file cannot be written, the text is over ReaderLimits::kMaxXmlDocumentBytes, or @p filepath is a link that leads nowhere
          */
         bool SaveToFile(const Path& filepath, String* written = nullptr) const;
 

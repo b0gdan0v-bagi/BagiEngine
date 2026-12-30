@@ -3,6 +3,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/Config/XmlDepth.h>
+#include <BECore/Config/XmlDocument.h>
 #include <BECore/Edit/DrawWriteLedger.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/FileSystem/FileSystem.h>
@@ -38,6 +39,7 @@ namespace BECore {
         constexpr StringView kChangedSceneReason = "the scene changed on disk since it was loaded";
         constexpr StringView kCutSceneReason = "the scene in the file holds content past a size or nesting limit, which a save would drop: the log says what";
         constexpr StringView kTooDeepSceneReason = "the scene would be nested deeper than a content file may be";
+        constexpr StringView kTooBigSceneReason = "the scene would be over the size a content file may have";
         constexpr StringView kLoadedCutReason = "the scene was built without content past a size or nesting limit, which a save would drop: load the scene again";
 
         /// The reason of a refusal of ConfigManager::CheckSave
@@ -413,6 +415,11 @@ namespace BECore {
             putBack();
             LOG_ERROR("Scene save: scene '{}' is not written: it would be nested deeper than {} elements", scene.GetName().CStr(), ReaderLimits::kMaxXmlNesting);
             return std::unexpected(kTooDeepSceneReason);
+        }
+        if (XmlDocument::CanonicalSize(root.GetPugiNode()) > ReaderLimits::kMaxXmlDocumentBytes) {
+            putBack();
+            LOG_ERROR("Scene save: scene '{}' is not written: the file would be over {} bytes", scene.GetName().CStr(), ReaderLimits::kMaxXmlDocumentBytes);
+            return std::unexpected(kTooBigSceneReason);
         }
         // Taken before the save: a listener of its event may read the config again
         String source = XmlFieldDiff::CompactText(element);

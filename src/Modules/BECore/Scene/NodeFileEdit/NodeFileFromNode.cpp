@@ -126,11 +126,15 @@ namespace BECore {
 
         XmlDocument text;
         text.LoadFromNode(document.document_element());
+        const String written = text.ToText();
+        if (written.size() > ReaderLimits::kMaxXmlDocumentBytes) {
+            return std::unexpected(Format("'{}' would be over the {} bytes of an XML document", ref.ToStringView(), ReaderLimits::kMaxXmlDocumentBytes));
+        }
         if (auto made = CreateDirectories(target.Parent().View()); !made) {
             return std::unexpected(Format("the folder of '{}' cannot be made: {}", ref.ToStringView(), made.error()));
         }
-        if (auto written = WriteFileAtomically(target.View(), text.ToText()); !written) {
-            return std::unexpected(Format("'{}' cannot be written: {}", target.View(), written.error()));
+        if (auto saved = WriteFileAtomically(target.View(), written); !saved) {
+            return std::unexpected(Format("'{}' cannot be written: {}", target.View(), saved.error()));
         }
         NoteProjectFileWritten(fileSystem, target);
         return target;
