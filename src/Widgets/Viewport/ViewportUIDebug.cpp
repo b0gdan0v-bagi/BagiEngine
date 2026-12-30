@@ -67,10 +67,6 @@ namespace BECore {
         constexpr auto kFindingsWindowId = "UI Findings"_intern;
         constexpr ImVec2 kFindingsWindowSize{420.0f, 300.0f};
 
-        bool Contains(const Rect& rect, const Vec2& point, float slop) {
-            return point.x >= rect.x - slop && point.x < rect.x + rect.w + slop && point.y >= rect.y - slop && point.y < rect.y + rect.h + slop;
-        }
-
         // Output pixels to the two screen corners of a rect
         Pair<ImVec2, ImVec2> Corners(const ViewportFrame& frame, const Rect& rect) {
             return {frame.ToScreen({rect.x, rect.y}), frame.ToScreen({rect.x + rect.w, rect.y + rect.h})};
@@ -272,7 +268,7 @@ namespace BECore {
                 for (size_t index = 0; index < state.findingMarks.size(); ++index) {
                     const Rect& rect = state.findingMarks[index].rect;
                     const float area = rect.w * rect.h;
-                    if (IsDrawn(state.findingMarks[index]) && Contains(rect, target, slop) && (!_hoverFinding || area < smallest)) {
+                    if (IsDrawn(state.findingMarks[index]) && rect.Contains(target, slop) && (!_hoverFinding || area < smallest)) {
                         _hoverFinding = HoverFinding{canvas, index};
                         smallest = area;
                     }

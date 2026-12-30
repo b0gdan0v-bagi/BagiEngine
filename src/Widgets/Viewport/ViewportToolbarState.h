@@ -3,7 +3,7 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
 #include <BECore/UI/UIPreview.h>
-#include <BECore/Utils/Singleton.h>
+#include <Widgets/EditorLayout/SingleRegistry.h>
 #include <Widgets/Viewport/GizmoGeometry.h>
 #include <Widgets/Viewport/ViewportInput.h>
 #include <cstdint>
@@ -119,62 +119,24 @@ namespace BECore {
 
     class ViewportToolbarRegistry;
 
-    /**
-     * @brief The registration of a toolbar; it is unregistered when the handle ends
-     *
-     * Move-only. A toolbar registered again replaces the first, whose handle then unregisters nothing.
-     */
-    class ViewportToolbarHandle {
-    public:
-        ViewportToolbarHandle() = default;
-        ~ViewportToolbarHandle();
-
-        ViewportToolbarHandle(const ViewportToolbarHandle&) = delete;
-        ViewportToolbarHandle& operator=(const ViewportToolbarHandle&) = delete;
-        ViewportToolbarHandle(ViewportToolbarHandle&& other) noexcept;
-        ViewportToolbarHandle& operator=(ViewportToolbarHandle&& other) noexcept;
-
-        /// Unregisters now (a no-op for an empty handle or one that a later registration replaced)
-        void Reset();
-
-        [[nodiscard]] explicit operator bool() const {
-            return _token != 0;
-        }
-
-    private:
-        friend class ViewportToolbarRegistry;
-        explicit ViewportToolbarHandle(uint64_t token) : _token(token) {}
-
-        uint64_t _token = 0;
-    };
+    /// The registration of a toolbar (RegistrationHandle in EditorLayout/SingleRegistry.h)
+    using ViewportToolbarHandle = RegistrationHandle<ViewportToolbarRegistry>;
 
     /// The one toolbar of the editor's viewport. Main thread only, so it takes no lock
-    class ViewportToolbarRegistry : public Singleton<ViewportToolbarRegistry> {
+    class ViewportToolbarRegistry : public SingleRegistry<ViewportToolbarRegistry, IViewportToolbar> {
     public:
+        static constexpr StringView kReplacedWarning = "[ViewportToolbar] a toolbar is registered again, the new one replaces the old one";
+
         ViewportToolbarRegistry() = default;
-
-        /// Makes @p toolbar the one the viewport reads; it must outlive the handle. A toolbar registered before is replaced (logged once)
-        [[nodiscard]] ViewportToolbarHandle Register(IViewportToolbar& toolbar);
-
-        /// The registered toolbar, or null
-        [[nodiscard]] IViewportToolbar* Get() const {
-            return _toolbar;
-        }
 
         /// The registered toolbar, or the defaults when none is
         [[nodiscard]] IViewportToolbar& GetOrDefault() {
-            return _toolbar != nullptr ? *_toolbar : _default;
+            IViewportToolbar* const toolbar = Get();
+            return toolbar != nullptr ? *toolbar : _default;
         }
 
     private:
-        friend class ViewportToolbarHandle;
-
-        void Unregister(uint64_t token);
-
-        IViewportToolbar* _toolbar = nullptr;
         DefaultViewportToolbar _default;
-        uint64_t _token = 0;
-        uint64_t _nextToken = 1;
     };
 
 }  // namespace BECore

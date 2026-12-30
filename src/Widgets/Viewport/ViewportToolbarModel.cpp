@@ -289,7 +289,6 @@ namespace BECore {
             row.name = name.Empty() ? String(kUnnamedCanvas) : String(name.ToStringView().data(), name.ToStringView().size());
             row.enabled = std::find(_disabledNodes.begin(), _disabledNodes.end(), canvases[i].nodeId) == _disabledNodes.end();
         }
-        _view.hasCanvases = !canvases.empty();
     }
 
     bool ViewportToolbarModel::IsCanvasEnabled(const SceneNode* node) const {

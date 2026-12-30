@@ -6,6 +6,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
@@ -52,7 +53,6 @@ namespace BECore {
         /// The query and the fragment of a link
         constexpr StringView kLinkSuffixStart = "?#";
 
-        constexpr StringView kUtf8ByteOrderMark = "\xEF\xBB\xBF";
         constexpr StringView kStyleElementOpen = "<style";
         constexpr StringView kStyleElementClose = "</style";
 
@@ -702,9 +702,7 @@ namespace BECore {
         /// Checks the node references of the XML file @p file of `config` when it is a scene or a node file, and notes a node file
         void CheckSceneOrNodeFile(const ContentFiles& files, StringView file, StringView text, Vector<String>& nodeFiles, ContentAssetCheck& out) {
             // The offsets of the parser then index the same text
-            if (text.starts_with(kUtf8ByteOrderMark)) {
-                text.remove_prefix(kUtf8ByteOrderMark.size());
-            }
+            text = Utf8::WithoutByteOrderMark(text);
             pugi::xml_document document;
             // The walk below recurses over the elements: a file the engine refuses for its depth is one that was not read
             const bool parsed = document.load_buffer(text.data(), text.size(), pugi::parse_default, pugi::encoding_utf8) && !FindTooDeepElement(document);

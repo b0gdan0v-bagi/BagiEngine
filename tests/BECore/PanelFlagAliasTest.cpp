@@ -37,6 +37,7 @@
 #include <Widgets/Todo/TodoEntriesModel.h>
 #include <Widgets/Todo/TodoPanelModel.h>
 #include <Widgets/Todo/TodoWorkersModel.h>
+#include <Widgets/Viewport/ViewportToolbarModel.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -206,6 +207,7 @@ namespace BECore::Tests {
         ExpectAlias("hasError", &ScenesView::error);
         ExpectAlias("hasRows", &FieldHelpPanelView::rows);
         ExpectAlias("hasRefusal", &SceneEditorPanelView::refusalText);
+        ExpectAlias("hasCanvases", &ViewportToolbarView::canvases);
         ExpectAlias("hasPairs", &ThemeEditorPanelView::pairs);
     }
 
