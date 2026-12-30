@@ -8,7 +8,6 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Particles/ParticleEffect.h>
 #include <BECore/Reflection/XmlDeserializer.h>
-#include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
@@ -17,6 +16,7 @@
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/ReflectedRoundTrip.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
@@ -72,15 +72,6 @@ namespace BECore::Tests {
   <preset name="Alpha"><effect burstCount="50" maxParticles="64" seed="9"/></preset>
   <preset name="Beta"><effect looping="true" rate="10" maxParticles="16" seed="4"/></preset>
 </presets></root>)";
-
-        String EffectText(const ParticleEffect& effect) {
-            XmlSerializer serializer;
-            if (serializer.BeginObject("effect")) {
-                effect.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.SaveToString();
-        }
 
         class ParticleEditorModelTest : public ::testing::Test {
         protected:
@@ -581,7 +572,7 @@ namespace BECore::Tests {
         ParticleEmitterComponent& emitter = Emitter("Fx");
         _model->Advance(0.1f);
         ASSERT_EQ(emitter.GetLiveCount(), 7u);
-        const String original = EffectText(emitter._effect);
+        const String original = SaveXml(emitter._effect, "effect");
 
         Frame([&] { RunWith(EditorCommandIds::kParticlesApplyPreset, "Alpha"); });
         ASSERT_EQ(Steps(), 1u);
@@ -595,7 +586,7 @@ namespace BECore::Tests {
         EXPECT_NE(_model->GetView().presetStatus.find("Alpha"), String::npos);
 
         ASSERT_EQ(History().Undo(*_scene), EditResult::Applied);
-        EXPECT_EQ(EffectText(Emitter("Fx")._effect), original);
+        EXPECT_EQ(SaveXml(Emitter("Fx")._effect, "effect"), original);
         ASSERT_EQ(History().Redo(*_scene), EditResult::Applied);
         EXPECT_EQ(Emitter("Fx")._effect.burstCount, 50);
     }
@@ -630,26 +621,26 @@ namespace BECore::Tests {
 
         Select("Fx");
         Frame();
-        const String before = EffectText(Emitter("Fx")._effect);
+        const String before = SaveXml(Emitter("Fx")._effect, "effect");
         _model->Update();
         RunWith(EditorCommandIds::kParticlesApplyPreset, "NoSuchPreset");
         EXPECT_NE(_model->GetView().presetStatus.find("NoSuchPreset"), String::npos);
         EXPECT_EQ(Steps(), 0u);
-        EXPECT_EQ(EffectText(Emitter("Fx")._effect), before);
+        EXPECT_EQ(SaveXml(Emitter("Fx")._effect, "effect"), before);
 
         Node("Fx").SetEditorFlags(EditorFlags::Locked);
         _model->Update();
         RunWith(EditorCommandIds::kParticlesApplyPreset, "Alpha");
         EXPECT_NE(_model->GetView().presetStatus.find("locked"), String::npos);
         EXPECT_EQ(Steps(), 0u);
-        EXPECT_EQ(EffectText(Emitter("Fx")._effect), before);
+        EXPECT_EQ(SaveXml(Emitter("Fx")._effect, "effect"), before);
         Node("Fx").SetEditorFlags(EditorFlags::None);
     }
 
     TEST_F(ParticleEditorModelTest, ANodeMadeAtRunTimeIsNotEditedAndTakesNoPreset) {
         Select("Fx");
         Frame();
-        const String before = EffectText(Emitter("Fx")._effect);
+        const String before = SaveXml(Emitter("Fx")._effect, "effect");
         Node("Fx").SetGenerated(true);
         _model->Update();
         EXPECT_TRUE(_model->GetView().locked);
@@ -657,7 +648,7 @@ namespace BECore::Tests {
 
         RunWith(EditorCommandIds::kParticlesApplyPreset, "Alpha");
 
-        EXPECT_EQ(EffectText(Emitter("Fx")._effect), before);
+        EXPECT_EQ(SaveXml(Emitter("Fx")._effect, "effect"), before);
         EXPECT_EQ(Steps(), 0u);
         EXPECT_EQ(StringView(_model->GetView().presetStatus), HierarchyModel::EditRefusal(Node("Fx")));
         EXPECT_EQ(StringView(_model->GetView().lockedText), HierarchyModel::EditRefusal(Node("Fx")));
