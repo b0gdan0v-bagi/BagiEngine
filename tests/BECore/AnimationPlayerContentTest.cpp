@@ -3,6 +3,7 @@
 // the override merge and the diff of a save carry them.
 
 #include <BECore/Animation/TweenManager.h>
+#include <BECore/AnimationPlayerFixture.h>
 #include <BECore/ClipEventLog.h>
 #include <BECore/ClipTestHelpers.h>
 #include <BECore/ClipTestTypes.h>
@@ -28,9 +29,6 @@ namespace BECore::Tests {
 
     namespace {
 
-        // Frame times and key times are powers of two, so the numbers a clip writes are exact
-        constexpr float kFrame = 0.25f;
-
         // Writes the probe's `speed` from 0 to `top` in one second: `top` / 4 in the first frame
         String RampTracks(int top) {
             return Format(R"(<tracks><track path="component/ClipProbe/speed" kind="Float"><keys><key time="0" value="0"/><key time="1" value="{}"/></keys></track></tracks>)", top);
@@ -54,10 +52,6 @@ namespace BECore::Tests {
 
         String OverrideOf(StringView player) {
             return Format("<components>{}</components>", player);
-        }
-
-        PropertyValue Num(double value) {
-            return PropertyValue(std::in_place_type<double>, value);
         }
 
     }  // namespace
@@ -86,39 +80,12 @@ namespace BECore::Tests {
         }
 
         IntrusivePtr<SceneNode> NodeNamed(StringView name) const {
-            for (const IntrusivePtr<SceneNode>& node : Require(_active).GetRootNode().GetChildren()) {
-                if (node->GetName().ToStringView() == name) {
-                    return node;
-                }
-            }
-            ADD_FAILURE() << "no node " << String(name).c_str();
-            return {};
-        }
-
-        static AnimationPlayerComponent& Player(const IntrusivePtr<SceneNode>& node) {
-            return Require(node->GetComponent<AnimationPlayerComponent>());
+            return ChildNamed(Require(_active).GetRootNode(), name);
         }
 
         static float SpeedOf(const IntrusivePtr<SceneNode>& node) {
             return Require(node->GetComponent<ClipProbe>())._speed;
         }
-
-        static void Frames(int count) {
-            for (int frame = 0; frame < count; ++frame) {
-                CoreManager::GetTweens().Advance(kFrame);
-            }
-        }
-
-        /// A write of a field by name as `scene_set` does it
-        static bool Write(AnimationPlayerComponent& player, StringView field, const PropertyValue& value) {
-            const auto written = SetProperty(TypedRef::Of(player), field, value, {.allowInterning = true});
-            if (written.has_value()) {
-                player.OnPropertyWritten(field.substr(0, field.find_first_of(".[")));
-            }
-            return written.has_value();
-        }
-
-        using ContentValidateFixture::Write;
 
         UniquePtr<ConfigManager> _original;
         bool _swapped = false;
@@ -175,8 +142,8 @@ namespace BECore::Tests {
         WriteNodeFile("Pulser", ProbeAnd(PlayerElement("", ClipElement(8))));
         ASSERT_NO_FATAL_FAILURE(Start(R"(<node ref="nodes/Pulser" name="Pulser"/>)"));
         const IntrusivePtr<SceneNode> live = NodeNamed("Pulser");
-        ASSERT_TRUE(Write(Player(live), "clip.tracks[0].keys[1].value", Num(16.0)));
-        ASSERT_TRUE(Write(Player(live), "clip.loop", PropertyValue(std::in_place_type<bool>, true)));
+        ASSERT_TRUE(WriteField(Player(live), "clip.tracks[0].keys[1].value", Num(16.0)));
+        ASSERT_TRUE(WriteField(Player(live), "clip.loop", PropertyValue(std::in_place_type<bool>, true)));
 
         NodeFileLoader loader = MakeFileSystemNodeLoader(_fileSystem);
         pugi::xml_document saved;
@@ -300,8 +267,8 @@ namespace BECore::Tests {
         WriteNodeFile("Pulser", ProbeAnd(PlayerElement(R"(playOnStart="false")", kClip)));
         ASSERT_NO_FATAL_FAILURE(Start(R"(<node ref="nodes/Pulser" name="Pulser"/>)"));
         const IntrusivePtr<SceneNode> live = NodeNamed("Pulser");
-        ASSERT_TRUE(Write(Player(live), "clip.events[0].value", Num(5.0)));
-        ASSERT_TRUE(Write(Player(live), "clip.subTracks[0].speed", Num(2.0)));
+        ASSERT_TRUE(WriteField(Player(live), "clip.events[0].value", Num(5.0)));
+        ASSERT_TRUE(WriteField(Player(live), "clip.subTracks[0].speed", Num(2.0)));
 
         NodeFileLoader loader = MakeFileSystemNodeLoader(_fileSystem);
         pugi::xml_document saved;
@@ -335,8 +302,8 @@ namespace BECore::Tests {
         WriteNodeFile("Pulser", ProbeAnd(PlayerElement(R"(playOnStart="false")", kClip)));
         ASSERT_NO_FATAL_FAILURE(Start(R"(<node ref="nodes/Pulser" name="Pulser"/>)"));
         const IntrusivePtr<SceneNode> live = NodeNamed("Pulser");
-        ASSERT_TRUE(Write(Player(live), "clip.subTracks[0].length", Num(2.0)));
-        ASSERT_TRUE(Write(Player(live), "clip.subTracks[1].volume", Num(0.5)));
+        ASSERT_TRUE(WriteField(Player(live), "clip.subTracks[0].length", Num(2.0)));
+        ASSERT_TRUE(WriteField(Player(live), "clip.subTracks[1].volume", Num(0.5)));
 
         NodeFileLoader loader = MakeFileSystemNodeLoader(_fileSystem);
         pugi::xml_document saved;
@@ -380,7 +347,7 @@ namespace BECore::Tests {
         WriteNodeFile("Pulser", ProbeAnd(PlayerElement(R"(playOnStart="false")", kClip)));
         ASSERT_NO_FATAL_FAILURE(Start(R"(<node ref="nodes/Pulser" name="Pulser"/>)"));
         const IntrusivePtr<SceneNode> live = NodeNamed("Pulser");
-        ASSERT_TRUE(Write(Player(live), "clip.events[1].value", Num(7.0)));
+        ASSERT_TRUE(WriteField(Player(live), "clip.events[1].value", Num(7.0)));
 
         NodeFileLoader loader = MakeFileSystemNodeLoader(_fileSystem);
         pugi::xml_document saved;

@@ -2,6 +2,7 @@
 // the findings of content_validate and the methods a control client reaches by name.
 
 #include <BECore/Animation/TweenManager.h>
+#include <BECore/AnimationPlayerFixture.h>
 #include <BECore/ClipTestHelpers.h>
 #include <BECore/ClipTestTypes.h>
 #include <BECore/Config/ConfigManager.h>
@@ -40,18 +41,11 @@ namespace BECore::Tests {
 
     namespace {
 
-        // Frame times and key times are powers of two, so the sums and the interpolated numbers are exact
-        constexpr float kFrame = 0.25f;
-
         // `kRampTracks` writes the probe's `speed` from 0 to 8 in one second: two a frame.
         constexpr const char* kRampTracks = R"(<tracks><track path="component/ClipProbe/speed" kind="Float"><keys><key time="0" value="0"/><key time="1" value="8"/></keys></track></tracks>)";
 
         String ClipText(const char* tracks, const char* attributes = "") {
             return Format("<clip {}>{}</clip>", attributes, tracks);
-        }
-
-        String SceneXml(StringView nodes) {
-            return Format(R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>{}</nodes></scene></scenes></SceneManager>)", nodes);
         }
 
         /// A node of the name with a probe and a player whose attributes and children are as given
@@ -60,117 +54,23 @@ namespace BECore::Tests {
                           playerBody);
         }
 
-        PropertyValue Num(double value) {
-            return PropertyValue(std::in_place_type<double>, value);
-        }
-
         PropertyValue Text(StringView value) {
             return PropertyValue(std::in_place_type<String>, String(value.data(), value.size()));
         }
 
-        /// What a method wrote, as the text of one JSON object
-        class ResultText {
-        public:
-            ISerializer& Serializer() {
-                return _serializer;
-            }
-
-            String Take() {
-                _serializer.Finish();
-                return _text;
-            }
-
-        private:
-            String _text;
-            JsonWriter _writer{_text};
-            JsonStreamSerializer _serializer{_writer};
-        };
-
     }  // namespace
 
-    class AnimationPlayerComponentTest : public ::testing::Test {
+    class AnimationPlayerComponentTest : public AnimationPlayerFixture {
     protected:
-        static void SetUpTestSuite() {
-            EngineEnvironment::EnsureCoreServices();
-        }
-
-        void SetUp() override {
-            _folder = TestTempDirectory("player_clips");
-            MakeEmptyDirectory(_folder);
-        }
-
-        void TearDown() override {
-            EngineEnvironment::UseSceneManager({});
-            _manager.Reset();
-            CoreManager::GetTweens().Clear();
-            if (_original) {
-                _mine = EngineEnvironment::UseConfigManager(std::move(_original));
-                _mine.reset();
-            }
-            RemoveDirectory(_folder);
-        }
-
-        /// The clip configs of the case, by stem; the game's config manager reads them until the case ends
-        void ProvideClips(std::initializer_list<Pair<StringView, StringView>> clips) {
-            for (const auto& [name, text] : clips) {
-                WriteFile(_folder / Format("{}.xml", name), text);
-            }
-            ASSERT_TRUE(_fileSystem.Mount(MountPoints::config, _folder));
-            _mine = MakeUnique<ConfigManager>(_fileSystem);
-            _mine->Initialize();
-            _original = EngineEnvironment::UseConfigManager(std::move(_mine));
-        }
-
-        void Load(StringView nodes) {
-            XmlDeserializer reader;
-            ASSERT_TRUE(reader.LoadFromString(SceneXml(nodes)));
-            _manager = LoadTestScenes(reader);
-            ASSERT_FALSE(reader.HasErrors());
-            _manager->Initialize();
-        }
-
-        Scene& Main() {
-            return Require(_manager->GetSceneByName("Main"_intern));
-        }
+        AnimationPlayerComponentTest() : AnimationPlayerFixture("player_clips") {}
 
         IntrusivePtr<SceneNode> NodeNamed(StringView name, SceneNode* below = nullptr) {
-            for (const IntrusivePtr<SceneNode>& node : (below != nullptr ? *below : Main().GetRootNode()).GetChildren()) {
-                if (node->GetName().ToStringView() == name) {
-                    return node;
-                }
-            }
-            ADD_FAILURE() << "no node " << String(name).c_str();
-            return {};
-        }
-
-        static AnimationPlayerComponent& Player(const IntrusivePtr<SceneNode>& node) {
-            return Require(node->GetComponent<AnimationPlayerComponent>());
+            return ChildNamed(below != nullptr ? *below : Main().GetRootNode(), name);
         }
 
         static ClipProbe& Probe(const IntrusivePtr<SceneNode>& node) {
             return Require(node->GetComponent<ClipProbe>());
         }
-
-        static void Frames(int count) {
-            for (int frame = 0; frame < count; ++frame) {
-                CoreManager::GetTweens().Advance(kFrame);
-            }
-        }
-
-        /// A write of a field by name, as `scene_set` does it: the checked write, then the component is told
-        static bool Write(AnimationPlayerComponent& player, StringView field, const PropertyValue& value) {
-            const auto written = SetProperty(TypedRef::Of(player), field, value, {.allowInterning = true});
-            if (written.has_value()) {
-                player.OnPropertyWritten(field.substr(0, field.find_first_of(".[")));
-            }
-            return written.has_value();
-        }
-
-        Path _folder;
-        FileSystem _fileSystem;
-        UniquePtr<ConfigManager> _mine;
-        UniquePtr<ConfigManager> _original;
-        IntrusivePtr<SceneManager> _manager;
     };
 
     TEST_F(AnimationPlayerComponentTest, PlayOnStartPlaysAtAttachAndTheFirstFrameWrites) {
@@ -212,7 +112,7 @@ namespace BECore::Tests {
         Frames(1);
         EXPECT_EQ(Probe(node)._speed, 1.0f) << "the config, not the embedded clip";
 
-        ASSERT_TRUE(Write(Player(node), "clipName", Text("")));
+        ASSERT_TRUE(WriteField(Player(node), "clipName", Text("")));
         Frames(1);
         EXPECT_EQ(Probe(node)._speed, 2.0f) << "a write of the name changes nothing for the clip that plays";
         EXPECT_TRUE(Player(node).Play());
@@ -225,7 +125,7 @@ namespace BECore::Tests {
         Load(PlayerNode("A", R"(playOnStart="false")", ClipText(kRampTracks)));
         const IntrusivePtr<SceneNode> node = NodeNamed("A");
         ASSERT_TRUE(Player(node).Play());
-        ASSERT_TRUE(Write(Player(node), "clip.tracks[0].keys[1].value", Num(16.0)));
+        ASSERT_TRUE(WriteField(Player(node), "clip.tracks[0].keys[1].value", Num(16.0)));
         Frames(1);
         EXPECT_EQ(Probe(node)._speed, 2.0f) << "the playing clip is the one that was read";
         ASSERT_TRUE(Player(node).Play());
@@ -290,7 +190,7 @@ namespace BECore::Tests {
         Frames(1);
         EXPECT_EQ(Probe(node)._speed, 4.0f) << "half a second of the clip in one frame";
 
-        ASSERT_TRUE(Write(player, "speed", Num(0.5)));
+        ASSERT_TRUE(WriteField(player, "speed", Num(0.5)));
         Frames(1);
         EXPECT_EQ(Probe(node)._speed, 5.0f) << "the pace goes on from where the clip stood";
 
@@ -298,7 +198,7 @@ namespace BECore::Tests {
             EXPECT_FALSE(player.SetSpeed(refused)) << refused;
         }
         EXPECT_EQ(player._speed, 0.5f);
-        EXPECT_FALSE(Write(player, "speed", Num(0.0)));
+        EXPECT_FALSE(WriteField(player, "speed", Num(0.0)));
         EXPECT_EQ(player._speed, 0.5f);
         Frames(1);
         EXPECT_EQ(Probe(node)._speed, 6.0f);
