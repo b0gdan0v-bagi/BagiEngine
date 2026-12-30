@@ -8,6 +8,7 @@
 #include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <BECore/Widgets/XmlShapeDocumentSource.h>
+#include <Common/ContentDocumentFixture.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -26,16 +27,6 @@ namespace BECore::Tests {
 
         constexpr StringView kCfg = "<Cfg name=\"x\"/>\n";
         constexpr StringView kProject = "<project name=\"p\"/>\n";
-
-        ContentAddress At(StringView path) {
-            ContentAddress address;
-            address.path = String(path);
-            return address;
-        }
-
-        PropertyValue Text(StringView value) {
-            return PropertyValue(std::in_place_type<String>, String(value));
-        }
 
     }  // namespace
 

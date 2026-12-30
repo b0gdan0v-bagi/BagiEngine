@@ -1,14 +1,11 @@
 // config/TextConfig.xml as a document of the doc_* methods: a copy of the shipped file is edited and read back by TextSettings.
 
 #include <BECore/Config/ConfigManager.h>
-#include <BECore/Control/ControlProperty.h>
-#include <BECore/Control/JsonTape.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Text/TextSettings.h>
-#include <BECore/Widgets/ContentCheck.h>
 #include <BECore/Widgets/ContentDocuments.h>
-#include <BECore/Widgets/ContentFindings.h>
 #include <BECore/Widgets/XmlShapeDocumentSource.h>
+#include <Common/ContentDocumentFixture.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
@@ -21,16 +18,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr StringView kOpenPath = "config/TextConfig.xml";
-
-        ContentAddress At(StringView path) {
-            ContentAddress address;
-            address.path = String(path);
-            return address;
-        }
-
-        PropertyValue Number(int64_t value) {
-            return PropertyValue(std::in_place_type<int64_t>, value);
-        }
 
         Path ShippedFile() {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "TextConfig.xml";
@@ -77,46 +64,6 @@ namespace BECore::Tests {
             ASSERT_NE(_document, nullptr);
         }
 
-        String Snapshot(StringView path = {}) {
-            String text;
-            JsonWriter writer(text);
-            const std::expected<void, ControlError> written = _document->WriteSnapshot(At(path), writer);
-            return written ? text : String(written.error().code);
-        }
-
-        /// `<at>/<size>` for an insert that was taken, else the code of the refusal
-        String Insert(StringView path, Optional<size_t> at, StringView json) {
-            JsonTape tape;
-            EXPECT_TRUE(tape.Parse(json).has_value());
-            const std::expected<ListEditResult, ControlError> inserted = _document->ListInsert(At(path), at, {}, JsonView(tape, 0));
-            return inserted ? Format("{}/{}", inserted->at, inserted->size) : String(inserted.error().code);
-        }
-
-        String Put(StringView path, StringView json) {
-            JsonTape tape;
-            EXPECT_TRUE(tape.Parse(json).has_value());
-            const std::expected<bool, ControlError> put = _document->Put(At(path), JsonView(tape, 0));
-            return put ? String(*put ? "changed" : "same") : String(put.error().code);
-        }
-
-        String SaveError() {
-            const std::expected<Vector<String>, ControlError> saved = _document->Save();
-            return saved ? String("saved") : Format("{}: {}", saved.error().code, saved.error().message);
-        }
-
-        /// The messages of `content_validate` for the document as it is
-        String Findings() {
-            ContentFindings findings;
-            ContentCheckSources sources;
-            EXPECT_TRUE(_document->Validate(sources, findings).has_value());
-            String all;
-            for (const ContentFinding& finding : findings.GetKept()) {
-                all += finding.message;
-                all += '\n';
-            }
-            return all;
-        }
-
         Path _root;
         String _original;
         FileSystem _fileSystem;
@@ -128,15 +75,15 @@ namespace BECore::Tests {
     TEST_F(TextConfigDocumentTest, TheShippedFileLoadsAndAnUneditedSaveWritesNothing) {
         ASSERT_NO_FATAL_FAILURE(Start());
 
-        const String snapshot = Snapshot();
+        const String snapshot = Snapshot(*_document);
         EXPECT_NE(snapshot.find(R"("defaultFamily":"PT Sans")"), String::npos) << snapshot.c_str();
-        EXPECT_EQ(Snapshot("families[0].name"), "\"PT Sans\"");
-        EXPECT_EQ(Snapshot("families[1].faces"), R"([{"weight":400,"path":"assets/fonts/RussoOne-Regular.ttf"}])");
-        EXPECT_EQ(Snapshot("families[2].baselineShift"), "\"0.15\"");
-        EXPECT_EQ(Snapshot("families[3]"), "not_found");
-        EXPECT_EQ(Snapshot("preload[4]"), R"({"name":"Numero Sign","from":8470,"to":8470})");
-        EXPECT_EQ(Snapshot("preload[5]"), "not_found");
-        EXPECT_TRUE(Findings().empty());
+        EXPECT_EQ(Snapshot(*_document, "families[0].name"), "\"PT Sans\"");
+        EXPECT_EQ(Snapshot(*_document, "families[1].faces"), R"([{"weight":400,"path":"assets/fonts/RussoOne-Regular.ttf"}])");
+        EXPECT_EQ(Snapshot(*_document, "families[2].baselineShift"), "\"0.15\"");
+        EXPECT_EQ(Snapshot(*_document, "families[3]"), "not_found");
+        EXPECT_EQ(Snapshot(*_document, "preload[4]"), R"({"name":"Numero Sign","from":8470,"to":8470})");
+        EXPECT_EQ(Snapshot(*_document, "preload[5]"), "not_found");
+        EXPECT_TRUE(Findings(*_document).empty());
 
         const auto saved = _document->Save();
         ASSERT_TRUE(saved.has_value());
@@ -147,7 +94,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Start());
         const TextSettings before = SettingsOf(_original);
 
-        EXPECT_EQ(Insert("families[1].faces", {}, R"({"weight":700,"path":"assets/fonts/RussoOne-Bold.ttf"})"), "1/2");
+        EXPECT_EQ(InsertValue(*_document, "families[1].faces", {}, R"({"weight":700,"path":"assets/fonts/RussoOne-Bold.ttf"})"), "1 of 2");
         const auto saved = _document->Save();
         ASSERT_TRUE(saved.has_value());
 
@@ -168,8 +115,8 @@ namespace BECore::Tests {
     TEST_F(TextConfigDocumentTest, AFamilyPutWholeAndARangeChangedAreWrittenAndTheCommentsStay) {
         ASSERT_NO_FATAL_FAILURE(Start());
 
-        EXPECT_EQ(Insert("families", {}, R"({"name":"Mono","faces":[{"weight":400,"path":"assets/fonts/Mono.ttf"}]})"), "3/4");
-        EXPECT_EQ(Put("preload[4]", R"({"name":"Numero","from":8470,"to":8471})"), "changed");
+        EXPECT_EQ(InsertValue(*_document, "families", {}, R"({"name":"Mono","faces":[{"weight":400,"path":"assets/fonts/Mono.ttf"}]})"), "3 of 4");
+        EXPECT_EQ(Put(*_document, "preload[4]", R"({"name":"Numero","from":8470,"to":8471})"), "changed");
         ASSERT_TRUE(_document->Set(At("pageSize"), Number(2048)).has_value());
         ASSERT_TRUE(_document->Save().has_value());
 
@@ -202,13 +149,13 @@ namespace BECore::Tests {
         text = Replaced(text, R"(from="160" to="255")", R"(from="300" to="255")");
         ASSERT_NO_FATAL_FAILURE(Start(text));
 
-        const String findings = Findings();
+        const String findings = Findings(*_document);
         EXPECT_NE(findings.find("families[0].faces[1]: a face needs a weight of 1 to 1000"), String::npos) << findings.c_str();
         EXPECT_NE(findings.find("families[1]: the name 'PT Sans' is taken by families[0]"), String::npos) << findings.c_str();
         EXPECT_NE(findings.find("preload[1]: from 300 is past to 255"), String::npos) << findings.c_str();
         // A save with no edit writes nothing and asks nothing
         ASSERT_TRUE(_document->Set(At("pageSize"), Number(2048)).has_value());
-        const String refused = SaveError();
+        const String refused = SaveError(*_document);
         EXPECT_NE(refused.find("save_failed"), String::npos) << refused.c_str();
         EXPECT_NE(refused.find("a face needs a weight"), String::npos) << refused.c_str();
     }
@@ -216,8 +163,8 @@ namespace BECore::Tests {
     TEST_F(TextConfigDocumentTest, AFamilyWithNoFaceIsRefusedAtTheSave) {
         ASSERT_NO_FATAL_FAILURE(Start());
 
-        EXPECT_EQ(Insert("families", {}, R"({"name":"Empty","faces":[]})"), "3/4");
-        const String refused = SaveError();
+        EXPECT_EQ(InsertValue(*_document, "families", {}, R"({"name":"Empty","faces":[]})"), "3 of 4");
+        const String refused = SaveError(*_document);
         EXPECT_NE(refused.find("families[3]: a family needs a face"), String::npos) << refused.c_str();
         EXPECT_EQ(ReadFile(File()), _original);
         EXPECT_TRUE(_document->GetInfo().dirty);
@@ -228,12 +175,12 @@ namespace BECore::Tests {
         text = Replaced(text, R"(<family name="Russo One">)", R"(<family name="Russo One" fallback="Nobody" baselineShift="low">)");
         ASSERT_NO_FATAL_FAILURE(Start(text));
 
-        const String findings = Findings();
+        const String findings = Findings(*_document);
         EXPECT_NE(findings.find("fallback: 'Icons' is no family of the table"), String::npos) << findings.c_str();
         EXPECT_NE(findings.find("families[1].fallback: 'Nobody' is no family of the table"), String::npos) << findings.c_str();
         EXPECT_NE(findings.find("families[1]: baselineShift 'low' is not a number"), String::npos) << findings.c_str();
         ASSERT_TRUE(_document->Set(At("pageSize"), Number(2048)).has_value());
-        EXPECT_NE(SaveError().find("is no family of the table"), String::npos);
+        EXPECT_NE(SaveError(*_document).find("is no family of the table"), String::npos);
     }
 
     TEST_F(TextConfigDocumentTest, AChainThatWouldLoseAFontIsRefused) {
@@ -242,7 +189,7 @@ namespace BECore::Tests {
         text = Replaced(text, "</families>", R"(<family name="One"><face weight="400" path="one.ttf"/></family><family name="Two"><face weight="400" path="two.ttf"/></family></families>)");
         ASSERT_NO_FATAL_FAILURE(Start(text));
 
-        const String findings = Findings();
+        const String findings = Findings(*_document);
         EXPECT_NE(findings.find("families[1]: its chain holds 5 fonts, at most 4"), String::npos) << findings.c_str();
         EXPECT_EQ(findings.find("families[0]"), String::npos) << findings.c_str();
     }

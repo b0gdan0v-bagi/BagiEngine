@@ -8,6 +8,7 @@
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/ContentFindings.h>
 #include <BECore/Widgets/XmlShapeDocumentSource.h>
+#include <Common/ContentDocumentFixture.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
@@ -23,16 +24,6 @@ namespace BECore::Tests {
 <!-- the manifest of the sample -->
 <project name="Sample" startScene="Menu" engineVersion="0.0.1" contentVersion="1" custom="kept" />
 )";
-
-        ContentAddress At(StringView path) {
-            ContentAddress address;
-            address.path = String(path);
-            return address;
-        }
-
-        PropertyValue Text(StringView value) {
-            return PropertyValue(std::in_place_type<String>, String(value));
-        }
 
     }  // namespace
 
@@ -79,22 +70,6 @@ namespace BECore::Tests {
             return opened ? *opened : nullptr;
         }
 
-        static String Read(ContentDocument& document, StringView path) {
-            const std::expected<PropertyValue, ControlError> value = document.Get(At(path));
-            if (!value) {
-                return String(value.error().code);
-            }
-            String text;
-            JsonWriter writer(text);
-            WritePropertyValue(writer, *value);
-            return text;
-        }
-
-        static String Write(ContentDocument& document, StringView path, StringView value) {
-            const std::expected<void, ControlError> written = document.Set(At(path), Text(value));
-            return written ? String() : String(written.error().code);
-        }
-
         Path _base;
         Path _lower;
         Path _project;
@@ -119,7 +94,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Read(*document, "startScene"), "\"Menu\"");
         EXPECT_EQ(Read(*document, "description"), "not_found");
         EXPECT_EQ(Read(*document, "engineVersion"), "\"0.0.1\"");
-        EXPECT_EQ(Write(*document, "engineVersion", "9.9.9"), "read_only");
+        EXPECT_EQ(Write(*document, "engineVersion", Text("9.9.9")), "read_only");
         const auto stamped = document->Set(At("contentVersion"), PropertyValue(std::in_place_type<int64_t>, int64_t{3}));
         ASSERT_FALSE(stamped.has_value());
         EXPECT_EQ(stamped.error().code, "read_only");
@@ -131,8 +106,8 @@ namespace BECore::Tests {
         ContentDocument* const document = Open();
         ASSERT_NE(document, nullptr);
 
-        EXPECT_EQ(Write(*document, "startScene", "Level1"), "");
-        EXPECT_EQ(Write(*document, "description", "A sample"), "");
+        EXPECT_EQ(Write(*document, "startScene", Text("Level1")), "");
+        EXPECT_EQ(Write(*document, "description", Text("A sample")), "");
         EXPECT_TRUE(document->GetInfo().dirty);
         ASSERT_TRUE(document->Save().has_value());
 
@@ -166,7 +141,7 @@ namespace BECore::Tests {
         ContentDocument* const document = Open();
         ASSERT_NE(document, nullptr);
 
-        EXPECT_EQ(Write(*document, "name", ""), "");
+        EXPECT_EQ(Write(*document, "name", Text("")), "");
         ContentFindings findings;
         ContentCheckSources sources;
         ASSERT_TRUE(document->Validate(sources, findings).has_value());
