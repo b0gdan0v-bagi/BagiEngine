@@ -156,10 +156,8 @@ namespace BECore {
                     return std::unexpected(node.error());
                 }
                 auto accepted = WriteSetVariant(StringView(order.set), StringView(order.job), seed, StringView(request.name), *node);
-                if (accepted && *node != nullptr && _registeredOn != nullptr) {
-                    if (const auto sprite = (*node)->GetComponent<SpriteRendererComponent>()) {
-                        ReportNodeTouched(*_registeredOn, **node, sprite->GetTypeMeta().typeName, "spriteId");
-                    }
+                if (accepted && *node != nullptr) {
+                    ReportUsedOn<SpriteRendererComponent>(_registeredOn, **node, "spriteId");
                 }
                 return accepted;
             }

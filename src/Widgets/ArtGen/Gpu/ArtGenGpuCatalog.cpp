@@ -5,6 +5,7 @@
 #include <BECore/Text/Utf8.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenFileText.h>
+#include <Widgets/ArtGen/Sets/ArtGenSet.h>
 
 namespace BECore {
 
@@ -15,7 +16,6 @@ namespace BECore {
         constexpr StringView kInputsJson = ".inputs.json";
         constexpr StringView kSourceApp = "app";
         constexpr StringView kSourceEngine = "engine";
-        constexpr StringView kKindImage = "image";
         /// The keys of `.inputs.json` that name no input
         constexpr StringView kKindKey = "kind";
         constexpr StringView kReservedKeys[] = {"output", "reference", kKindKey};

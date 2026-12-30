@@ -8,6 +8,8 @@
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/File/Path.h>
+#include <BECore/Scene/SceneControl.h>
+#include <BECore/Scene/SceneNode.h>
 #include <BECore/Types/Types.h>
 #include <Widgets/ArtGen/ArtGenFileText.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
@@ -72,6 +74,17 @@ namespace BECore::ArtGenControl {
             return Optional<ArtGenTarget>(ArtGenTarget::Service);
         }
         return std::unexpected(String("'provider' must be \"gpu\" or \"comfyui\""));
+    }
+
+    /// Reports to @p service that its call running now wrote @p field of the node's TComponent; nothing without a service or the component
+    template <typename TComponent>
+    void ReportUsedOn(ControlService* service, const SceneNode& node, StringView field) {
+        if (service == nullptr) {
+            return;
+        }
+        if (const auto component = node.GetComponent<TComponent>()) {
+            ReportNodeTouched(*service, node, component->GetTypeMeta().typeName, field);
+        }
     }
 
     inline Path RootPath(const String& root) {

@@ -55,6 +55,9 @@ namespace BECore {
     }
 
     Vector<ArtGenGpuFile> SelectArtGenGpuFiles(ArtGenGpuOrder& order, FunctionRef<void(const ArtGenGpuFile&, StringView)> onSkipped) {
+        if (order.refusedFiles > 0) {
+            LOG_WARNING("ArtGen GPU: {} files of an order are not taken (an unusable or repeated row, or past the cap)", order.refusedFiles);
+        }
         const bool models = std::any_of(order.files.begin(), order.files.end(), [](const ArtGenGpuFile& file) { return ArtGenGpuKindOfFile(file.name) == kKindModel; });
         Vector<ArtGenGpuFile> files;
         for (ArtGenGpuFile& file : order.files) {

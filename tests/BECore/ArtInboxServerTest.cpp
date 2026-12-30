@@ -3,6 +3,7 @@
 #include <Common/ArtGenGpuAnswers.h>
 #include <Common/FakeArtGenGpuServer.h>
 #include <Common/JsonDoc.h>
+#include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
@@ -260,6 +261,21 @@ namespace BECore::Tests {
         Pump();
         EXPECT_EQ(_server->GetSeen().size(), asked + 2);  // the list and the choices of the order
         EXPECT_EQ(Asked(ArtGenGpuFilePath("o1", 0)), size_t{kArtGenGpuFileAttempts});
+    }
+
+    TEST_F(ArtInboxServerTest, ARefusedRowIsWarnedOfWhenTheFilesAreTakenAndNotAtALaterLook) {
+        List({{"o1"}});
+        Order("o1", {"a.png", "no/name.png"});
+        const LogRecorder log;
+
+        Pump();
+        const size_t looks = Asked(ArtGenGpuOrderPath("o1"));
+        Reader().SetPanelOpen(true);
+        Pump();
+        LogEvent::Flush();
+
+        ASSERT_GT(Asked(ArtGenGpuOrderPath("o1")), looks);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"files of an order are not taken"}), 1u);
     }
 
     TEST_F(ArtInboxServerTest, AFileTheServerDroppedLeavesASentenceAndNoFile) {
