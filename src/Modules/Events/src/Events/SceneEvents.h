@@ -5,6 +5,7 @@
 #include <Events/EventBase.h>
 
 namespace BECore {
+    class IComponent;
     class Scene;
     class SceneNode;
 }  // namespace BECore
@@ -110,6 +111,21 @@ namespace BECore::SceneEvents {
 
         SceneNodeRemovingEvent() = default;
         SceneNodeRemovingEvent(const Scene* s, const SceneNode* n) : scene(s), node(n) {}
+    };
+
+    /**
+     * @brief SceneEditHistory is about to take `component` off `node` of `scene` (RemoveComponent(), or AddComponent() replacing it), keeping for the undo
+     * what it holds at that moment.
+     *
+     * The contract of SceneNodeRemovingEvent, with the component still on its node.
+     */
+    struct SceneComponentRemovingEvent : public EventBase<SceneComponentRemovingEvent> {
+        const Scene* scene = nullptr;
+        const SceneNode* node = nullptr;
+        const IComponent* component = nullptr;
+
+        SceneComponentRemovingEvent() = default;
+        SceneComponentRemovingEvent(const Scene* s, const SceneNode* n, const IComponent* c) : scene(s), node(n), component(c) {}
     };
 
     /// A client of the control API saved `scene` into SceneConfig (`scene_save`, `doc_save`). Sent after the file is written, for who keeps track of unsaved changes

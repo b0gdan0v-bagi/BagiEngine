@@ -11,6 +11,7 @@
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Scene/IComponent.h>
+#include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/Scene/SceneReferences.h>
@@ -21,9 +22,6 @@
 namespace BECore {
 
     namespace {
-
-        /// The serialized name of the field of a canvas element that the elements of the node file pair by
-        constexpr StringView kElementNameField = "name";
 
         bool Holds(const Vector<uint64_t>& roots, uint64_t root) {
             return eastl::find(roots.begin(), roots.end(), root) != roots.end();
@@ -168,7 +166,7 @@ namespace BECore {
                         continue;
                     }
                     // To the node file a renamed element left its list and another came
-                    if (field.part.empty() && StringView(field.field->name) == kElementNameField) {
+                    if (field.part.empty() && StringView(field.field->name) == kNameField) {
                         keys.push_back(EditKey::OfElementList(node.GetRuntimeId(), type, ordinal));
                     }
                 }
@@ -455,6 +453,7 @@ namespace BECore {
         const StringView type = component->GetTypeMeta().typeName;
         EditStep step{"Add {} to {}"_format(type, node.GetName().CStr()), {}, {}};
         if (const IntrusivePtr<IComponent> replaced = component->AllowsSeveral() ? IntrusivePtr<IComponent>{} : node.GetComponent(type)) {
+            SceneEvents::SceneComponentRemovingEvent::Emit(&scene, &node, replaced.Get());
             UniquePtr<SceneComponentPresenceCommand> removal = MakeUnique<SceneComponentPresenceCommand>(*replaced, false);
             SceneEditEffect effect;
             if (!removal->Apply(scene, EditSide::After, effect)) {
@@ -499,6 +498,8 @@ namespace BECore {
         if (!IsInScene(scene, node) || component.TryGetNode() != &node) {
             return false;
         }
+        // Ahead of the snapshot the removal takes
+        SceneEvents::SceneComponentRemovingEvent::Emit(&scene, &node, &component);
         // The component is gone after the removal: what the journal needs of it is asked first
         const StringView type = component.GetTypeMeta().typeName;
         const Optional<PoolString> identity = component.AllowsSeveral() ? Optional<PoolString>(SeveralIdentityOf(component)) : Optional<PoolString>();
@@ -873,7 +874,7 @@ namespace BECore {
         // ComponentEditCommand::Apply() looks an element up by the name it has ahead of the write: one whose name is not written keeps it
         for (size_t k = 0; k < edit.elements.size(); ++k) {
             const bool renamed = eastl::any_of(edit.fields.begin(), edit.fields.end(),
-                                               [k](const EditedField& field) { return field.element == k && field.part.empty() && StringView(field.field->name) == kElementNameField; });
+                                               [k](const EditedField& field) { return field.element == k && field.part.empty() && StringView(field.field->name) == kNameField; });
             if (!renamed) {
                 edit.elements[k].nameBefore = edit.elements[k].nameAfter;
             }
@@ -969,6 +970,13 @@ namespace BECore {
     }
 
     void SceneEditHistory::MarkChangedOutside() {
+        // Bound to none, which scene was meant is unknown: each loaded one takes the mark, so Forget() clears it and a later scene is not given it
+        if (const SceneManager* const scenes = _scene == 0 ? CoreManager::FindSceneManager() : nullptr; scenes != nullptr && !scenes->GetScenes().empty()) {
+            for (const IntrusivePtr<Scene>& scene : scenes->GetScenes()) {
+                MarkChangedOutside(*scene);
+            }
+            return;
+        }
         if (!_changedOutside) {
             _changedOutside = true;
             ++_versionOffset;
@@ -989,7 +997,7 @@ namespace BECore {
         if (Holds(_setAside ? _setAside->left : _left, root)) {
             return true;
         }
-        // A mark set while bound to no scene is for whichever is bound next
+        // A mark set while bound to no scene and none was loaded is for whichever is bound next
         const uint64_t bound = _setAside ? _setAside->scene : _scene;
         return (bound == 0 || bound == root) && (_setAside ? _setAside->boundDirty : IsBoundDirty());
     }

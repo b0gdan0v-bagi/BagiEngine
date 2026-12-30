@@ -354,6 +354,7 @@ namespace BECore {
     GizmoEditSession::GizmoEditSession() {
         Subscribe<SceneEvents::SceneStructureEditedEvent, &GizmoEditSession::OnSceneStructureEdited>(this);
         Subscribe<SceneEvents::SceneNodeRemovingEvent, &GizmoEditSession::OnSceneNodeRemoving>(this);
+        Subscribe<SceneEvents::SceneComponentRemovingEvent, &GizmoEditSession::OnSceneComponentRemoving>(this);
         Subscribe<ScenesWillRestoreEvent, &GizmoEditSession::OnScenesWillRestore>(this);
         Subscribe<ScenesWillCaptureEvent, &GizmoEditSession::OnScenesWillCapture>(this);
         Subscribe<ViewportDragsHeldBackEvent, &GizmoEditSession::OnDragsHeldBack>(this);
@@ -394,6 +395,16 @@ namespace BECore {
         // Looked for below the leaving node, so that no pointer of the drag is read
         const bool leaves = eastl::any_of(_nodes.begin(), _nodes.end(), [&event](const SceneNode* node) { return HierarchyModel::ContainsNode(*event.node, node); });
         if (leaves) {
+            Abort(CoreManager::FindActiveScene());
+        }
+    }
+
+    void GizmoEditSession::OnSceneComponentRemoving(const SceneEvents::SceneComponentRemovingEvent& event) {
+        // The pointers are compared only, and the node of the event is one in the tree
+        if (!_drag.IsActive() || event.scene != _scene || eastl::find(_nodes.begin(), _nodes.end(), event.node) == _nodes.end()) {
+            return;
+        }
+        if (event.component == event.node->FindTransform() || event.component == event.node->FindRect()) {
             Abort(CoreManager::FindActiveScene());
         }
     }

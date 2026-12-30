@@ -41,7 +41,7 @@ The drags are the node gizmo's and the body drag (`ViewportGizmos`), a collider 
 - **A switch of the active scene** ends a drag as a `Cancel` with the start values given back in the scene left (`FindDragScene`), while the program's `SceneManager` still has it loaded. A scene that is gone is neither written nor told.
 - **An undo or a redo** leaves a drag going: how its step then starts, `../SceneEditor/CLAUDE.md`, "Undo and redo".
 - **A control client's call** leaves a drag going. One that the call itself ends (it removes a dragged node) gives nothing back: the recorder of the drags has done so ahead of the call (`ViewportDragsHeldBackEvent`), and what differs since is what the call wrote.
-- **A removal and a Play** get the values back before they are kept: `SceneNodeRemovingEvent` comes before the history copies the node for the undo and `ScenesWillCaptureEvent` before a Play captures the scenes. The four edit sessions (gizmo, collider, rope, element) subscribe to both and to `SceneStructureEditedEvent` themselves, so a new kind of drag subscribes to the three.
+- **A removal and a Play** get the values back before they are kept: `SceneNodeRemovingEvent` comes before the history copies the node for the undo, `SceneComponentRemovingEvent` before it copies a component, and `ScenesWillCaptureEvent` before a Play captures the scenes. The four edit sessions (gizmo, collider, rope, element) subscribe to the three and to `SceneStructureEditedEvent` themselves, so a new kind of drag subscribes to the four.
 
 ## A strip
 

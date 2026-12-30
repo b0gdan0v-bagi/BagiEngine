@@ -87,6 +87,7 @@ namespace BECore {
     UIElementEditSession::UIElementEditSession() {
         Subscribe<SceneEvents::SceneStructureEditedEvent, &UIElementEditSession::OnSceneStructureEdited>(this);
         Subscribe<SceneEvents::SceneNodeRemovingEvent, &UIElementEditSession::OnSceneNodeRemoving>(this);
+        Subscribe<SceneEvents::SceneComponentRemovingEvent, &UIElementEditSession::OnSceneComponentRemoving>(this);
         Subscribe<ScenesWillCaptureEvent, &UIElementEditSession::OnScenesWillCapture>(this);
     }
 
@@ -99,6 +100,12 @@ namespace BECore {
 
     void UIElementEditSession::OnSceneNodeRemoving(const SceneEvents::SceneNodeRemovingEvent& event) {
         if (_active && event.scene == _scene && HierarchyModel::ContainsNode(*event.node, _node)) {
+            Abort(CoreManager::FindActiveScene());
+        }
+    }
+
+    void UIElementEditSession::OnSceneComponentRemoving(const SceneEvents::SceneComponentRemovingEvent& event) {
+        if (_active && event.component == static_cast<const IComponent*>(_canvas.Get())) {
             Abort(CoreManager::FindActiveScene());
         }
     }

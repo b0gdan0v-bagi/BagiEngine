@@ -241,7 +241,7 @@ namespace BECore {
          */
         [[nodiscard]] bool IsDirty(Scene& scene) const;
 
-        /// The bound scene holds a change that no step takes back, until the next save
+        /// The bound scene holds a change that no step takes back, until the next save. Bound to none, every loaded scene holds it
         void MarkChangedOutside();
 
         /// The same for @p scene, bound or not: the steps of the bound one stay

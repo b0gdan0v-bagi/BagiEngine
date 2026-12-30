@@ -1283,4 +1283,39 @@ namespace BECore::Tests {
         EXPECT_EQ(journal.Count(), keys);
     }
 
+    TEST_F(SceneEditHistoryTest, AMarkSetWhileNoSceneIsBoundIsOfTheScenesLoadedThen) {
+        EngineEnvironment::UseSceneManager(_manager);
+        _history.Clear();  // bound to no scene
+        _history.MarkChangedOutside();
+        EXPECT_TRUE(_history.IsDirty(*_scene));
+
+        const IntrusivePtr<Scene> later = MakeNewScene("Later"_intern, _scene);
+        ASSERT_TRUE(_manager->AddScene(later));
+        EXPECT_FALSE(_history.IsDirty(*later));
+
+        _history.Forget(*_scene);
+        EXPECT_FALSE(_history.IsDirty(*_scene));
+        _history.Forget(*_manager->GetSceneByName("Other"_intern));
+        EXPECT_FALSE(_history.IsDirty());
+        _history.Bind(*later);
+        EXPECT_FALSE(_history.IsDirty());
+    }
+
+    TEST_F(SceneEditHistoryTest, AnAbortAfterAnUndoKeepsWhatAStepSetAgain) {
+        TransformComponent& transform = Transform("A");
+        const auto setX = [&] { transform.SetPosition2D({75.0f, transform.GetPosition2D().y}); };
+        ASSERT_TRUE(EditComponent(transform, setX));
+
+        SceneEditCapture drag;
+        IComponent* const dragged[] = {&transform};
+        _history.BeginEdit(*_scene, drag, dragged);
+        _history.SuspendEdit(*_scene, drag);
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        _history.RebaseEdit(*_scene, drag);
+        ASSERT_TRUE(EditComponent(transform, setX));
+        _history.CancelEdit(*_scene, drag);
+
+        EXPECT_EQ(transform.GetPosition2D().x, 75.0f);
+    }
+
 }  // namespace BECore::Tests

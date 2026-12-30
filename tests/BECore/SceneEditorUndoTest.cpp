@@ -1336,12 +1336,15 @@ namespace BECore::Tests {
 
     TEST_F(SceneEditorUndoTest, AClientsRemovalOfTheCanvasEndsTheDragOfItsElementAtOnce) {
         SizePanel();
+        const UIRectSpec loaded = Panel().style.rect;
         UIElementEditSession session;
         ASSERT_NO_FATAL_FAILURE(MoveElement(session));
 
         ASSERT_NO_FATAL_FAILURE(ClientCall("scene_remove_component", R"({"node":"Hud","component":"UICanvasComponent"})"));
 
         EXPECT_FALSE(session.IsActive());
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(Panel().style.rect, loaded);
     }
 
     TEST_F(SceneEditorUndoTest, APlayInTheMiddleOfADragIsStoppedToTheSceneOfBeforeTheDragWithNoStep) {
@@ -2027,6 +2030,51 @@ namespace BECore::Tests {
         for (const StringView name : {"NoSelection", "OfAnInstance", "OfALockedNode", "WhilePlaying"}) {
             EXPECT_FALSE(NodeFileExists(name)) << String(name).c_str();
         }
+    }
+
+    TEST_F(SceneEditorUndoTest, AComponentTheEditorTakesAwayInTheMiddleOfItsDragComesBackAsItStoodBeforeTheDrag) {
+        SizePanel();
+        const UIRectSpec rect = Panel().style.rect;
+        SceneNode& cell = Node("Cell");
+        cell.AddComponent(New<TransformComponent>());
+        cell.AddComponent(New<RectComponent>());
+        cell.AddComponent(New<BoxColliderComponent>());
+
+        UIElementEditSession element;
+        ASSERT_NO_FATAL_FAILURE(MoveElement(element));
+        ASSERT_TRUE(History().RemoveComponent(ActiveScene(), Node("Hud"), UICanvasComponent::GetStaticTypeName()));
+        EXPECT_FALSE(element.IsActive());
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(Panel().style.rect, rect);
+
+        const String loaded = SceneText();
+        SceneNode* const nodes[] = {&Node("Cell")};
+        GizmoEditSession gizmo;
+        ASSERT_NO_FATAL_FAILURE(MoveWithGizmo(gizmo, nodes));
+        ASSERT_TRUE(History().RemoveComponent(ActiveScene(), Node("Cell"), TransformComponent::GetStaticTypeName()));
+        EXPECT_FALSE(gizmo.IsActive());
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(SceneText(), loaded);
+
+        // Of a class that a node holds one of, adding is a removal too
+        ASSERT_NO_FATAL_FAILURE(MoveWithGizmo(gizmo, nodes));
+        ASSERT_TRUE(History().AddComponent(ActiveScene(), Node("Cell"), New<TransformComponent>()));
+        EXPECT_FALSE(gizmo.IsActive());
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(SceneText(), loaded);
+
+        BoxColliderComponent& box = Require(Node("Cell").GetComponent<BoxColliderComponent>());
+        const Optional<ColliderOutline> outline = OutlineCollider(box);
+        ASSERT_TRUE(outline.has_value());
+        const ColliderHandle& corner = outline->handles.front();
+        ColliderEditSession collider;
+        ASSERT_TRUE(collider.Begin(ActiveScene(), box, corner.id, corner.position, 0.0f));
+        collider.Update(ActiveScene(), corner.position + Vec2{kDragPixels, kDragPixels}, false);
+        ASSERT_NE(SceneText(), loaded);
+        ASSERT_TRUE(History().RemoveComponent(ActiveScene(), Node("Cell"), BoxColliderComponent::GetStaticTypeName()));
+        EXPECT_FALSE(collider.IsActive());
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(SceneText(), loaded);
     }
 
 }  // namespace BECore::Tests
