@@ -13,10 +13,10 @@
 #include <BECore/Values/Programs/ProgramCompiler.h>
 #include <BECore/Values/ValueLinkScope.h>
 #include <Common/Printers.h>
+#include <Common/ReflectedRoundTrip.h>
 #include <Common/Require.h>
 #include <Common/SerializedText.h>
 #include <Generated/ValueListMahjongTypes.gen.hpp>
-#include <algorithm>
 #include <gtest/gtest.h>
 #include <numeric>
 
@@ -124,17 +124,6 @@ namespace BECore::Tests {
             return out;
         }
 
-        template <typename Reader>
-        String ReportsOf(const Reader& reader) {
-            String out;
-            for (const Vector<DeserializeError>* list : {&reader.GetErrors(), &reader.GetWarnings()}) {
-                for (const DeserializeError& report : *list) {
-                    AppendFormat(out, "{}: {}\n", report.path, report.errorMessage);
-                }
-            }
-            return out;
-        }
-
         bool HasText(StringView text, StringView part) {
             return text.find(part) != StringView::npos;
         }
@@ -144,10 +133,7 @@ namespace BECore::Tests {
             XmlDeserializer reader;
             const String xml = Format("<root><State>{}</State></root>", children);
             EXPECT_TRUE(reader.LoadFromString(xml)) << xml.c_str();
-            EXPECT_TRUE(reader.BeginObject(kState));
-            target.Deserialize(reader);
-            reader.EndObject();
-            return ReportsOf(reader);
+            return ReadAndReport(reader, target);
         }
 
         /// The whole document: the context, then the five values as written above

@@ -6,13 +6,11 @@
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
-#include <BECore/Threading/Thread.h>
 #include <BECore/ValueTestTypes.h>
 #include <BECore/Values/Value.h>
 #include <BECore/Values/ValueLinkScope.h>
+#include <Common/ReflectedRoundTrip.h>
 #include <Common/Wait.h>
-#include <atomic>
-#include <cstring>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -106,46 +104,16 @@ namespace BECore::Tests {
             }
         };
 
-        template <typename Holder>
-        String SaveXml(const Holder& holder) {
-            XmlSerializer serializer;
-            if (serializer.BeginObject(kState)) {
-                holder.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.SaveToString();
-        }
-
-        template <typename Holder>
-        Vector<uint8_t> SaveBinary(const Holder& holder) {
-            BinarySerializer serializer;
-            if (serializer.BeginObject(kState)) {
-                holder.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.GetData();
-        }
-
-        String ErrorsOf(const IDeserializer& reader) {
-            String out;
-            for (const DeserializeError& report : reader.GetErrors()) {
-                AppendFormat(out, "{}: {}\n", report.path, report.errorMessage);
-            }
-            return out;
-        }
-
         /// Loads a document of `State` into the holder; the declaration, when given, is the link scope of the load. Returns what the reader reported
         template <typename Holder>
         String LoadXml(StringView xml, Holder& holder, const ContextDecl* declaration) {
             XmlDeserializer reader;
             EXPECT_TRUE(reader.LoadFromString(String(xml))) << String(xml).c_str();
-            EXPECT_TRUE(reader.BeginObject(kState));
             Optional<ValueLinkScope> scope;
             if (declaration != nullptr) {
                 scope.emplace(*declaration);
             }
-            holder.Deserialize(reader);
-            reader.EndObject();
+            EXPECT_TRUE(ReadReflected(reader, holder));
             return ErrorsOf(reader);
         }
 
@@ -153,13 +121,11 @@ namespace BECore::Tests {
         String LoadBinary(const Vector<uint8_t>& data, Holder& holder, const ContextDecl* declaration) {
             BinaryDeserializer reader;
             EXPECT_TRUE(reader.LoadFromBuffer(data));
-            EXPECT_TRUE(reader.BeginObject(kState));
             Optional<ValueLinkScope> scope;
             if (declaration != nullptr) {
                 scope.emplace(*declaration);
             }
-            holder.Deserialize(reader);
-            reader.EndObject();
+            EXPECT_TRUE(ReadReflected(reader, holder));
             return ErrorsOf(reader);
         }
 

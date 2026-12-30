@@ -9,16 +9,15 @@
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
-#include <BECore/Threading/Thread.h>
 #include <BECore/ValueTestTypes.h>
 #include <BECore/Values/Effects/WriteTargets.h>
 #include <BECore/Values/Programs/Program.h>
 #include <BECore/Values/ValueLinkScope.h>
 #include <Common/Printers.h>
+#include <Common/ReflectedRoundTrip.h>
 #include <Common/SerializedText.h>
 #include <Common/Wait.h>
 #include <Generated/EffectsDocument.gen.hpp>
-#include <atomic>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -41,17 +40,6 @@ namespace BECore::Tests {
             return text.find(part) != StringView::npos;
         }
 
-        template <typename Reader>
-        String ReportsOf(const Reader& reader) {
-            String out;
-            for (const Vector<DeserializeError>* list : {&reader.GetErrors(), &reader.GetWarnings()}) {
-                for (const DeserializeError& report : *list) {
-                    AppendFormat(out, "{}: {}\n", report.path, report.errorMessage);
-                }
-            }
-            return out;
-        }
-
         /// What a host declares before its content loads: the caster and the board are writable, the cast is not
         struct Host {
             WriteTargets targets;
@@ -63,41 +51,9 @@ namespace BECore::Tests {
             }
         };
 
-        String LoadXmlDocument(const String& xml, EffectsDocument& target) {
-            XmlDeserializer reader;
-            EXPECT_TRUE(reader.LoadFromString(xml)) << xml.c_str();
-            EXPECT_TRUE(reader.BeginObject(kState));
-            target.Deserialize(reader);
-            reader.EndObject();
-            return ReportsOf(reader);
-        }
-
         /// Loads `<root><State>@p children</State></root>` into @p target; the caller has the link scope open. Every error and warning, one text
         String LoadXml(StringView children, EffectsDocument& target) {
-            return LoadXmlDocument(Format("<root><State>{}</State></root>", children), target);
-        }
-
-        String SaveXml(const EffectsDocument& value) {
-            XmlSerializer serializer;
-            if (serializer.BeginObject(kState)) {
-                value.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.SaveToString();
-        }
-
-        String LoadBinary(const EffectsDocument& source, EffectsDocument& target) {
-            BinarySerializer serializer;
-            if (serializer.BeginObject(kState)) {
-                source.Serialize(serializer);
-                serializer.EndObject();
-            }
-            BinaryDeserializer reader;
-            EXPECT_TRUE(reader.LoadFromBuffer(serializer.GetData()));
-            EXPECT_TRUE(reader.BeginObject(kState));
-            target.Deserialize(reader);
-            reader.EndObject();
-            return ReportsOf(reader);
+            return LoadSavedXml(Format("<root><State>{}</State></root>", children), target);
         }
 
         String Elements(StringView tick, StringView expire) {
@@ -181,7 +137,7 @@ namespace BECore::Tests {
         {
             ValueLinkScope scope(kDocumentName);
             scope.UseWriteTargets(host.targets);
-            const String reports = LoadXmlDocument(saved, fromXml);
+            const String reports = LoadSavedXml(saved, fromXml);
             EXPECT_TRUE(reports.empty()) << reports.c_str();
         }
         EXPECT_EQ(fromXml.onTick, document.onTick);
@@ -192,7 +148,7 @@ namespace BECore::Tests {
         {
             ValueLinkScope scope(kDocumentName);
             scope.UseWriteTargets(host.targets);
-            const String reports = LoadBinary(document, fromBinary);
+            const String reports = LoadSavedBinary(SaveBinary(document), fromBinary);
             EXPECT_TRUE(reports.empty()) << reports.c_str();
         }
         EXPECT_EQ(fromBinary.onTick, document.onTick);

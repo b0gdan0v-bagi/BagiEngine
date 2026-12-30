@@ -12,8 +12,8 @@
 #include <BECore/Values/Value.h>
 #include <BECore/Values/ValueLinkScope.h>
 #include <Common/Printers.h>
+#include <Common/ReflectedRoundTrip.h>
 #include <Common/SerializedText.h>
-#include <cstring>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -45,64 +45,29 @@ namespace BECore::Tests {
                 reader.SetStrictValues(options.strict);
                 const String xml = Format("<root><State {}>{}</State></root>", attributes, children);
                 EXPECT_TRUE(reader.LoadFromString(xml)) << xml.c_str();
-                EXPECT_TRUE(reader.BeginObject(kState));
                 Optional<ValueLinkScope> scope;
                 if (options.declaration != nullptr) {
                     scope.emplace(*options.declaration);
                 }
-                target.Deserialize(reader);
-                reader.EndObject();
+                EXPECT_TRUE(ReadReflected(reader, target));
             }
 
-            /// Path and message of every error, then of every warning, one text
             [[nodiscard]] String Reports() const {
-                String out;
-                for (const Vector<DeserializeError>* list : {&reader.GetErrors(), &reader.GetWarnings()}) {
-                    for (const DeserializeError& report : *list) {
-                        AppendFormat(out, "{}: {}\n", report.path, report.errorMessage);
-                    }
-                }
-                return out;
+                return ReportsOf(reader);
             }
         };
-
-        template <typename Struct>
-        String SaveXml(const Struct& value) {
-            XmlSerializer serializer;
-            if (serializer.BeginObject(kState)) {
-                value.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.SaveToString();
-        }
-
-        template <typename Struct>
-        Vector<uint8_t> SaveBinary(const Struct& value) {
-            BinarySerializer serializer;
-            if (serializer.BeginObject(kState)) {
-                value.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.GetData();
-        }
 
         /// Loads a binary document of the struct; the load scope is the declaration when given
         template <typename Struct>
         String LoadBinary(const Vector<uint8_t>& data, Struct& target, const ContextDecl* declaration) {
             BinaryDeserializer reader;
             EXPECT_TRUE(reader.LoadFromBuffer(data));
-            EXPECT_TRUE(reader.BeginObject(kState));
             Optional<ValueLinkScope> scope;
             if (declaration != nullptr) {
                 scope.emplace(*declaration);
             }
-            target.Deserialize(reader);
-            reader.EndObject();
-            String out;
-            for (const DeserializeError& report : reader.GetErrors()) {
-                AppendFormat(out, "{}: {}\n", report.path, report.errorMessage);
-            }
-            return out;
+            EXPECT_TRUE(ReadReflected(reader, target));
+            return ErrorsOf(reader);
         }
 
         /// Loads the JSON object @p text into @p target (the load scope is the declaration when given); every error, one per line
@@ -115,11 +80,7 @@ namespace BECore::Tests {
                 scope.emplace(*declaration);
             }
             target.Deserialize(reader);
-            String out;
-            for (const DeserializeError& report : reader.GetErrors()) {
-                AppendFormat(out, "{}: {}\n", report.path, report.errorMessage);
-            }
-            return out;
+            return ErrorsOf(reader);
         }
 
         /// A value loaded is the same one: the same kind, then the same literal bytes or the same slot and path

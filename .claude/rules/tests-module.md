@@ -57,6 +57,7 @@ ctest --preset macos-debug -j1                                   # one at a time
 - A test records toasts with `ToastRecorder` (`tests/Common/ToastRecorder.h`) and states the level: it keeps every level, so a check asks for the one it means.
 - A test records editor commands with `EditorCommandRecorder` (`tests/Common/EditorCommandRecorder.h`); one that acts on a command keeps its own listener.
 - A loopback HTTP server is `LoopbackHttpServer` (`tests/Common/LoopbackHttpServer.h`); a server that does more keeps its class and reads a request with its `ReadHttpRequest`.
+- Saving, loading and reading the reports of a reflected value go through `tests/Common/ReflectedRoundTrip.h`.
 - The engine's `Run<T>(program, context)` is written `BECore::Run<T>` in a `TEST`: `testing::Test` has a private `Run()` of its own, and `cl` finds that one first.
 - Use gtest macros (`EXPECT_*`, `ASSERT_*`), **not** the engine `ASSERT` / `EXPECT`: the engine ones are compiled out in Release presets, which would make a test pass without checking anything. `ASSERT_*` where the next line depends on the check, `EXPECT_*` otherwise. In a helper that must stop the test, use `ASSERT_*` and call it through `ASSERT_NO_FATAL_FAILURE(...)`.
 - A failed engine `ASSERT` / `EXPECT` / `FATALERROR` inside the tested code is reported as a gtest failure by `AssertBridge` (Debug presets only, because the engine macros are off in Release).

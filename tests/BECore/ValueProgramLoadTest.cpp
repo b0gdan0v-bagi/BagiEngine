@@ -14,9 +14,9 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
+#include <Common/ReflectedRoundTrip.h>
 #include <Common/SerializedText.h>
 #include <cmath>
-#include <cstring>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -53,17 +53,6 @@ namespace BECore::Tests {
             return text.find(part) != StringView::npos;
         }
 
-        template <typename Reader>
-        String ReportsOf(const Reader& reader) {
-            String out;
-            for (const Vector<DeserializeError>* list : {&reader.GetErrors(), &reader.GetWarnings()}) {
-                for (const DeserializeError& report : *list) {
-                    AppendFormat(out, "{}: {}\n", report.path, report.errorMessage);
-                }
-            }
-            return out;
-        }
-
         /// Loads `<root><State>@p children</State></root>` into @p target; the caller has the link scope open. Every error and warning, one text
         template <typename Struct>
         String LoadXml(StringView children, Struct& target, DiagnosticsMode diagnostics = DiagnosticsMode::Off, bool strict = false) {
@@ -72,50 +61,7 @@ namespace BECore::Tests {
             reader.SetStrictValues(strict);
             const String xml = Format("<root><State>{}</State></root>", children);
             EXPECT_TRUE(reader.LoadFromString(xml)) << xml.c_str();
-            EXPECT_TRUE(reader.BeginObject(kState));
-            target.Deserialize(reader);
-            reader.EndObject();
-            return ReportsOf(reader);
-        }
-
-        template <typename Struct>
-        String LoadXmlDocument(const String& xml, Struct& target) {
-            XmlDeserializer reader;
-            EXPECT_TRUE(reader.LoadFromString(xml)) << xml.c_str();
-            EXPECT_TRUE(reader.BeginObject(kState));
-            target.Deserialize(reader);
-            reader.EndObject();
-            return ReportsOf(reader);
-        }
-
-        template <typename Struct>
-        String SaveXml(const Struct& value) {
-            XmlSerializer serializer;
-            if (serializer.BeginObject(kState)) {
-                value.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.SaveToString();
-        }
-
-        template <typename Struct>
-        Vector<uint8_t> SaveBinary(const Struct& value) {
-            BinarySerializer serializer;
-            if (serializer.BeginObject(kState)) {
-                value.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.GetData();
-        }
-
-        template <typename Struct>
-        String LoadBinary(const Vector<uint8_t>& data, Struct& target) {
-            BinaryDeserializer reader;
-            EXPECT_TRUE(reader.LoadFromBuffer(data));
-            EXPECT_TRUE(reader.BeginObject(kState));
-            target.Deserialize(reader);
-            reader.EndObject();
-            return ReportsOf(reader);
+            return ReadAndReport(reader, target);
         }
 
         struct State {
@@ -339,7 +285,7 @@ namespace BECore::Tests {
 
         ValueFormulaDocument loaded;
         const ValueLinkScope scope(kDocumentName);
-        const String reports = LoadXmlDocument(saved, loaded);
+        const String reports = LoadSavedXml(saved, loaded);
         EXPECT_TRUE(reports.empty()) << reports.c_str();
         ExpectSameDocument(loaded, document);
         ExpectFormulasEqualPlainCode(loaded);
@@ -355,7 +301,7 @@ namespace BECore::Tests {
 
         ValueFormulaDocument loaded;
         const ValueLinkScope scope(kDocumentName);
-        const String reports = LoadBinary(data, loaded);
+        const String reports = LoadSavedBinary(data, loaded);
         EXPECT_TRUE(reports.empty()) << reports.c_str();
         ExpectSameDocument(loaded, document);
         ExpectFormulasEqualPlainCode(loaded);
@@ -374,7 +320,7 @@ namespace BECore::Tests {
 
         ValueFormulaDocument loaded;
         const ValueLinkScope scope(kDocumentName);
-        EXPECT_TRUE(LoadXmlDocument(saved, loaded).empty());
+        EXPECT_TRUE(LoadSavedXml(saved, loaded).empty());
         ExpectSameDocument(loaded, document);
     }
 
@@ -432,7 +378,7 @@ namespace BECore::Tests {
         ValueFormulaDocument fromXml;
         {
             const ValueLinkScope scope(kDocumentName);
-            const String reports = LoadXmlDocument(saved, fromXml);
+            const String reports = LoadSavedXml(saved, fromXml);
             EXPECT_TRUE(reports.empty()) << reports.c_str();
         }
         ExpectSameTypedDocument(fromXml, document);
@@ -441,7 +387,7 @@ namespace BECore::Tests {
         ValueFormulaDocument fromBinary;
         {
             const ValueLinkScope scope(kDocumentName);
-            const String reports = LoadBinary(SaveBinary(document), fromBinary);
+            const String reports = LoadSavedBinary(SaveBinary(document), fromBinary);
             EXPECT_TRUE(reports.empty()) << reports.c_str();
         }
         ExpectSameTypedDocument(fromBinary, document);
@@ -489,7 +435,7 @@ namespace BECore::Tests {
         ValueFormulaDocument fromXml;
         {
             const ValueLinkScope scope(kDocumentName);
-            const String reports = LoadXmlDocument(saved, fromXml);
+            const String reports = LoadSavedXml(saved, fromXml);
             EXPECT_TRUE(reports.empty()) << reports.c_str();
         }
         ExpectFoldedConstants(fromXml);
@@ -497,7 +443,7 @@ namespace BECore::Tests {
         ValueFormulaDocument fromBinary;
         {
             const ValueLinkScope scope(kDocumentName);
-            EXPECT_TRUE(LoadBinary(SaveBinary(document), fromBinary).empty());
+            EXPECT_TRUE(LoadSavedBinary(SaveBinary(document), fromBinary).empty());
         }
         ExpectFoldedConstants(fromBinary);
 
@@ -530,7 +476,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(HasText(saved, "expr")) << saved.c_str();
         ValueFormulaDocument loaded;
         const ValueLinkScope scope(kDocumentName);
-        EXPECT_TRUE(LoadXmlDocument(saved, loaded).empty());
+        EXPECT_TRUE(LoadSavedXml(saved, loaded).empty());
         ExpectSameTyped(loaded.element, document.element, "element");
         ExpectSameTyped(loaded.label, document.label, "label");
         ExpectSameTyped(loaded.cell, document.cell, "cell");
@@ -568,7 +514,7 @@ namespace BECore::Tests {
         ValueFormulaDocument fromBinary;
         ValueWorld world;
         const ValueLinkScope binaryScope(world.declaration);
-        const String binaryReports = LoadBinary(data, fromBinary);
+        const String binaryReports = LoadSavedBinary(data, fromBinary);
         EXPECT_TRUE(HasText(binaryReports, "State.spot.expr")) << binaryReports.c_str();
         EXPECT_TRUE(HasText(binaryReports, "ValuePoint")) << binaryReports.c_str();
         EXPECT_TRUE(fromBinary.spot.IsConst());
@@ -713,7 +659,7 @@ namespace BECore::Tests {
         ValueSkill skill;
         {
             const ValueLinkScope scope(world.declaration);
-            const String errors = LoadBinary(serializer.GetData(), skill);
+            const String errors = LoadSavedBinary(serializer.GetData(), skill);
             EXPECT_TRUE(HasText(errors, "State.damage.expr")) << errors.c_str();
             EXPECT_TRUE(HasText(errors, "column 15")) << errors.c_str();
         }

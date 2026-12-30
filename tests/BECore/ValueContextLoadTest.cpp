@@ -11,6 +11,7 @@
 #include <BECore/Values/Context.h>
 #include <BECore/Values/ValueLinkScope.h>
 #include <Common/Printers.h>
+#include <Common/ReflectedRoundTrip.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -31,17 +32,6 @@ namespace BECore::Tests {
             return text.find(part) != StringView::npos;
         }
 
-        /// Path and message of every error, then of every warning, one text
-        String ReportsOf(const IDeserializer& reader) {
-            String out;
-            for (const Vector<DeserializeError>* list : {&reader.GetErrors(), &reader.GetWarnings()}) {
-                for (const DeserializeError& report : *list) {
-                    AppendFormat(out, "{}: {}\n", report.path, report.errorMessage);
-                }
-            }
-            return out;
-        }
-
         /// Loads `<root><State>@p children</State></root>` into @p target; the caller has the link scope open. Every error and warning, one text
         template <typename Struct>
         String LoadXml(StringView children, Struct& target, DiagnosticsMode diagnostics = DiagnosticsMode::Off, bool strict = false) {
@@ -50,20 +40,7 @@ namespace BECore::Tests {
             reader.SetStrictValues(strict);
             const String xml = Format("<root><State>{}</State></root>", children);
             EXPECT_TRUE(reader.LoadFromString(xml)) << xml.c_str();
-            EXPECT_TRUE(reader.BeginObject(kState));
-            target.Deserialize(reader);
-            reader.EndObject();
-            return ReportsOf(reader);
-        }
-
-        template <typename Struct>
-        String SaveXml(const Struct& value) {
-            XmlSerializer serializer;
-            if (serializer.BeginObject(kState)) {
-                value.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.SaveToString();
+            return ReadAndReport(reader, target);
         }
 
         /// The objects a loaded document's declaration describes, put into a context over that declaration
@@ -96,16 +73,6 @@ namespace BECore::Tests {
         void ExpectNothingInstalled(const ValueDocument& document) {
             EXPECT_EQ(document.context.Size(), 0U);
             EXPECT_EQ(ValueLinkScope::Current(), nullptr);
-        }
-
-        template <typename Struct>
-        Vector<uint8_t> SaveBinary(const Struct& value) {
-            BinarySerializer serializer;
-            if (serializer.BeginObject(kState)) {
-                value.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.GetData();
         }
 
         /// A document with the declaration of the two levels and the three values linked, made from code

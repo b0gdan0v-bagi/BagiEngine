@@ -2,19 +2,16 @@
 // are those of ValueTestTypes.h (their generated code is included in ValueContextTest.cpp).
 
 #include <BECore/Reflection/XmlDeserializer.h>
-#include <BECore/Threading/Thread.h>
 #include <BECore/ValueTestTypes.h>
 #include <BECore/Values/Programs/ProgramCompiler.h>
 #include <BECore/Values/Value.h>
 #include <BECore/Values/ValueLinkScope.h>
 #include <BECore/Values/ValueTables.h>
 #include <Common/Printers.h>
+#include <Common/ReflectedRoundTrip.h>
 #include <Common/Require.h>
 #include <Common/Wait.h>
-#include <algorithm>
-#include <atomic>
 #include <gtest/gtest.h>
-#include <limits>
 
 namespace BECore::Tests {
 
@@ -22,7 +19,6 @@ namespace BECore::Tests {
 
     namespace {
 
-        constexpr StringView kState = "State";
         constexpr StringView kDocumentName = "units/fireball.xml";
         constexpr StringView kContext = R"(<context caster="ValueUnitStats" cast="ValueCastInfo"/>)";
         constexpr StringView kTable = "FireballDamage";
@@ -41,25 +37,12 @@ namespace BECore::Tests {
             return tables;
         }
 
-        String ReportsOf(const XmlDeserializer& reader) {
-            String out;
-            for (const Vector<DeserializeError>* list : {&reader.GetErrors(), &reader.GetWarnings()}) {
-                for (const DeserializeError& report : *list) {
-                    AppendFormat(out, "{}: {}\n", report.path, report.errorMessage);
-                }
-            }
-            return out;
-        }
-
         /// Loads `<root><State>` the context and @p fields `</State></root>` into @p document under the scope of the caller; every report, one text
         String LoadDocument(StringView fields, ValueFormulaDocument& document) {
             XmlDeserializer reader;
             const String xml = Format("<root><State>{}{}</State></root>", kContext, fields);
             EXPECT_TRUE(reader.LoadFromString(xml)) << xml.c_str();
-            EXPECT_TRUE(reader.BeginObject(kState));
-            document.Deserialize(reader);
-            reader.EndObject();
-            return ReportsOf(reader);
+            return ReadAndReport(reader, document);
         }
 
         /// A formula of a field the document names, loaded under a scope with @p tables
