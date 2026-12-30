@@ -16,7 +16,7 @@ from pathlib import Path
 from unittest import mock
 
 from test_serve import ServerTestCase, basic  # first: it puts tools/web on the path
-from web_fixtures import Watchdog
+from web_fixtures import HANG_SECONDS, Watchdog
 
 import serve
 
@@ -61,7 +61,7 @@ class MatchStoreTestCase(ServerTestCase):
 
     def exchange(self, data: bytes) -> bytes:
         """Raw bytes to the server and everything it answers until it closes the connection (a timeout means it kept it open)."""
-        with socket.create_connection(("127.0.0.1", self.port), timeout=10) as connection:
+        with socket.create_connection(("127.0.0.1", self.port), timeout=HANG_SECONDS) as connection:
             connection.sendall(data)
             received = b""
             while True:
@@ -209,7 +209,7 @@ class ReceivingTest(MatchStoreTestCase):
         self.assertEqual(response.headers["content-type"], "text/plain; charset=utf-8")
 
     def test_a_connection_is_kept_after_a_stored_piece_and_after_a_refused_body(self):
-        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=HANG_SECONDS)
         try:
             for index, body, expected in ((0, START, 200), (1, b"nonsense", 400), (1, SETTLEMENT, 200)):
                 connection.request("POST", piece_path(index=index), body=body)
@@ -245,7 +245,7 @@ class BodyFramingTest(MatchStoreTestCase):
         self.assertEqual(self.stored(), {})
 
     def test_a_body_cut_short_stores_nothing_and_the_server_goes_on(self):
-        with socket.create_connection(("127.0.0.1", self.port), timeout=10) as connection:
+        with socket.create_connection(("127.0.0.1", self.port), timeout=HANG_SECONDS) as connection:
             connection.sendall(f"POST {piece_path()} HTTP/1.1\r\nHost: x\r\nContent-Length: 500\r\n\r\n".encode() + START)
             connection.shutdown(socket.SHUT_WR)
             self.assertEqual(connection.recv(65536), b"")
@@ -799,7 +799,7 @@ class StartTest(unittest.TestCase):
             finally:
                 watchdog.cancel()
                 process.kill()
-                process.wait(timeout=10)
+                process.wait(timeout=HANG_SECONDS)
                 process.stdout.close()
 
     def test_the_start_line_names_the_store_or_says_off(self):

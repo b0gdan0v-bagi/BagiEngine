@@ -20,7 +20,7 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
-from web_fixtures import CONTENT, GAME, FakeBrotli, Watchdog, write_build_output
+from web_fixtures import CONTENT, GAME, HANG_SECONDS, FakeBrotli, Watchdog, write_build_output
 
 import package
 import serve
@@ -65,10 +65,10 @@ class ServerTestCase(unittest.TestCase):
     def stop_server(self, thread):
         self.server.shutdown()
         self.server.server_close()
-        thread.join(timeout=10)
+        thread.join(timeout=HANG_SECONDS)
 
     def request(self, path: str, method: str = "GET", headers: dict | None = None, body: bytes | None = None) -> Response:
-        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=HANG_SECONDS)
         try:
             connection.request(method, path, body=body, headers=headers or {})
             return Response(connection.getresponse())
@@ -279,7 +279,7 @@ class RoutingTest(ServerTestCase):
     def test_a_405_closes_the_connection_so_an_unread_body_is_not_a_request(self):
         body = b"GET /healthz HTTP/1.1\r\n\r\n"
         head = b"POST /index.html HTTP/1.1\r\nHost: x\r\nContent-Length: " + str(len(body)).encode() + b"\r\n\r\n"
-        with socket.create_connection(("127.0.0.1", self.port), timeout=10) as connection:
+        with socket.create_connection(("127.0.0.1", self.port), timeout=HANG_SECONDS) as connection:
             connection.sendall(head + body)
             received = b""
             while True:  # to the end of the stream: a timeout here means the server kept the connection open
@@ -291,7 +291,7 @@ class RoutingTest(ServerTestCase):
         self.assertEqual(received.count(b"HTTP/1."), 1, received)  # the body was not taken for a second request
 
     def test_several_requests_on_one_connection_work(self):
-        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=HANG_SECONDS)
         try:
             for path in (f"/{GAME}.wasm", "/nothing", "/healthz", f"/{GAME}.js"):
                 connection.request("GET", path)
@@ -367,7 +367,7 @@ class ServedFileTest(ServerTestCase):
             with self.subTest(name):
                 path.write_bytes(b"01234")
                 replacement[:] = [after]
-                with socket.create_connection(("127.0.0.1", self.port), timeout=10) as connection:
+                with socket.create_connection(("127.0.0.1", self.port), timeout=HANG_SECONDS) as connection:
                     connection.sendall(f"GET /changing.bin HTTP/1.1\r\nHost: x\r\n{header}\r\n".encode())
                     received = b""
                     while chunk := connection.recv(65536):
@@ -559,7 +559,7 @@ class ServedHeadersFollowTheManifestTest(unittest.TestCase):
         def stop():
             watchdog.cancel()
             process.kill()
-            process.wait(timeout=10)
+            process.wait(timeout=HANG_SECONDS)
             process.stdout.close()
         self.addCleanup(stop)
         line = process.stdout.readline()
@@ -581,7 +581,7 @@ class ServedHeadersFollowTheManifestTest(unittest.TestCase):
         return service
 
     def request(self, port: int, path: str, headers: dict | None = None) -> Response:
-        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=HANG_SECONDS)
         try:
             connection.request("GET", path, headers=headers or {})
             return Response(connection.getresponse())
@@ -802,7 +802,7 @@ class StandaloneTest(unittest.TestCase):
                 self.assertFalse(watchdog.fired, watchdog.note)
                 self.assertIn("cross-origin isolation on", line)
                 port = int(line.split("http://127.0.0.1:")[1].split(" ")[0])
-                connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+                connection = http.client.HTTPConnection("127.0.0.1", port, timeout=HANG_SECONDS)
                 connection.request("GET", "/healthz")
                 response = connection.getresponse()
                 self.assertEqual((response.status, response.read()), (200, b"ok"))
@@ -811,7 +811,7 @@ class StandaloneTest(unittest.TestCase):
             finally:
                 watchdog.cancel()
                 process.kill()
-                process.wait(timeout=10)
+                process.wait(timeout=HANG_SECONDS)
                 process.stdout.close()
 
 
