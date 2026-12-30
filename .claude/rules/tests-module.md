@@ -57,6 +57,7 @@ ctest --preset macos-debug -j1                                   # one at a time
 - A test records toasts with `ToastRecorder` (`tests/Common/ToastRecorder.h`) and states the level: it keeps every level, so a check asks for the one it means.
 - A test records editor commands with `EditorCommandRecorder` (`tests/Common/EditorCommandRecorder.h`); one that acts on a command keeps its own listener.
 - A loopback HTTP server is `LoopbackHttpServer` (`tests/Common/LoopbackHttpServer.h`); a server that does more keeps its class and reads a request with its `ReadHttpRequest`.
+- A document test stands on `Common/ContentDocumentFixture.h`, a `doc_*` control test on `BECore/DocumentControlFixture.h`.
 - Saving, loading and reading the reports of a reflected value go through `tests/Common/ReflectedRoundTrip.h`.
 - A math case that holds for float and double is a typed case over `tests/Common/MathScalarTypes.h`; near compares come from `tests/Common/MathTestSupport.h`.
 - Replace, repeat, count and contains over a test's text come from `tests/Common/TestText.h` (a fuzz target: `TextEdit.h`, no gtest).

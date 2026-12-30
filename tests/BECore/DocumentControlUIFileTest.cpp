@@ -1,9 +1,9 @@
 // The `.ui.xml` screens as documents of the `doc_*` methods, over a content root and an overlay of the test's own.
 
 #include <BECore/Control/ControlService.h>
+#include <BECore/DocumentControlFixture.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
-#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Resource/ResourceManager.h>
@@ -20,11 +20,11 @@
 #include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/ControlTestSupport.h>
-#include <Common/EngineEnvironment.h>
 #include <Common/FreshText.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <gtest/gtest.h>
@@ -53,10 +53,14 @@ namespace BECore::Tests {
     }  // namespace
 
     /// A screen source with a ControlService and document registries of the test's own, wired as CoreManager wires it
-    class DocumentControlUIFileTest : public ::testing::Test {
+    class DocumentControlUIFileTest : public DocumentControlFixture {
     protected:
-        static void SetUpTestSuite() {
-            EngineEnvironment::EnsureCoreServices();
+        ControlService& Service() override {
+            return _service;
+        }
+
+        EditorDocuments& Panels() override {
+            return _panels;
         }
 
         void SetUp() override {
@@ -70,13 +74,7 @@ namespace BECore::Tests {
             _screensHandle.Reset();
             _scenes.Reset();
             CoreManager::GetResourceManager().ClearCache();
-            if (!_engineLayers.empty()) {
-                FileSystem& engine = CoreManager::GetFileSystem();
-                engine.Unmount(MountPoints::assets);
-                for (const Path& layer : _engineLayers) {
-                    engine.Mount(MountPoints::assets, layer);
-                }
-            }
+            _loaders.reset();
             RemoveDirectory(_base);
         }
 
@@ -100,9 +98,8 @@ namespace BECore::Tests {
 
         /// Lets the resource loaders find the screen too, as a game whose content holds it would
         void MountForLoaders() {
-            FileSystem& engine = CoreManager::GetFileSystem();
-            _engineLayers = engine.GetMountLayers(MountPoints::assets);
-            ASSERT_TRUE(engine.Mount(MountPoints::assets, _base / "root" / "assets"));
+            _loaders = MakeUnique<ScopedAssetsLayer>(_base / "root" / "assets");
+            ASSERT_TRUE(_loaders->IsMounted());
         }
 
         /// The `x` of the first element of the screen as a load gives it now
@@ -116,29 +113,9 @@ namespace BECore::Tests {
             return content.elements.front()->style.rect.x.value;
         }
 
-        ControlReply Call(StringView method, StringView params = {}) {
-            return CallControlText(_service, 1, method, params);
-        }
-
-        /// The raw `value` of the answer, or the code of the refusal
-        String Value(StringView method, StringView params) {
-            const ControlReply reply = Call(method, params);
-            return reply.IsOk() ? RawOf(reply.Result(), "value") : String(reply.ErrorCode());
-        }
-
-        /// `<id> <open> <dirty>` of every screen row of `doc_list`
-        Vector<String> ListedScreens() {
-            const ControlReply reply = Call("doc_list", R"({"kind":"uiDocument"})");
-            Vector<String> rows;
-            for (const JsonView item : MemberOf(reply.Result(), "documents").Items()) {
-                rows.push_back(Format("{} {} {}", StringOf(item, "id"), BoolOf(item, "open").value_or(false), BoolOf(item, "dirty").value_or(false)));
-            }
-            return rows;
-        }
-
         Path _base;
         FileSystem _fileSystem;
-        Vector<Path> _engineLayers;  // of the engine's `assets` mount, while the test's folder is one of them
+        UniquePtr<ScopedAssetsLayer> _loaders;
         IntrusivePtr<SceneManager> _scenes;
         Scene* _active = nullptr;  // what the provider of the source gives
         ContentDocuments _documents;

@@ -2,6 +2,7 @@
 
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/DocumentControlFixture.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Reflection/IDeserializer.h>
@@ -11,7 +12,6 @@
 #include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/ControlTestSupport.h>
-#include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -51,10 +51,14 @@ namespace BECore::Tests {
     }  // namespace
 
     /// A real panel model over a library, a content root and document registries of the test's own: the shipped library is never read or written
-    class SpriteLibraryDocumentTest : public ::testing::Test {
+    class SpriteLibraryDocumentTest : public DocumentControlFixture {
     protected:
-        static void SetUpTestSuite() {
-            EngineEnvironment::EnsureCoreServices();
+        ControlService& Service() override {
+            return _service;
+        }
+
+        EditorDocuments& Panels() override {
+            return _panels;
         }
 
         void SetUp() override {
@@ -97,14 +101,9 @@ namespace BECore::Tests {
             RegisterSceneUndoControl(_service, [] { return nullptr; }, _history, {&_documents, &_panels, [] { return true; }});
         }
 
-        ControlReply Call(StringView method, StringView params = {}) {
-            return CallControlText(_service, 1, method, params);
-        }
-
         /// `value` of `doc_get` as it stands in the answer, or the code of the refusal
         String Get(StringView path) {
-            const ControlReply reply = Call("doc_get", Format(R"({{"document":"library:sprites","path":"{}"}})", path));
-            return reply.IsOk() ? RawOf(reply.Result(), "value") : reply.ErrorCode();
+            return Value("doc_get", Format(R"({{"document":"library:sprites","path":"{}"}})", path));
         }
 
         /// A `doc_set` of the JSON value @p value
@@ -116,17 +115,6 @@ namespace BECore::Tests {
         String SetCode(StringView path, StringView value) {
             const ControlReply reply = Set(path, value);
             return reply.IsOk() ? String("ok") : reply.ErrorCode();
-        }
-
-        /// The ids of the rows of `editor_state` that are unsaved
-        Vector<String> DirtyRows() const {
-            Vector<String> ids;
-            for (const EditorDocumentState& row : _panels.Collect()) {
-                if (row.dirty) {
-                    ids.push_back(row.id);
-                }
-            }
-            return ids;
         }
 
         /// A call of the list or put methods on the library; `extra` is the JSON members after `path`, with the comma

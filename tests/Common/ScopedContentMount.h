@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Format/Format.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/PoolString/PoolString.h>
@@ -35,6 +36,34 @@ namespace BECore::Tests {
         }
 
         PoolString _name;
+    };
+
+    /**
+     * Adds an existing folder as a layer of the engine's `assets` mount while the object lives, so the resource loaders find what it holds under
+     * `assets/`; the layers of before come back on destruction. The core services must be up.
+     */
+    class ScopedAssetsLayer {
+    public:
+        explicit ScopedAssetsLayer(const Path& folder) : _previous(CoreManager::GetFileSystem().GetMountLayers(MountPoints::assets)) {
+            _mounted = CoreManager::GetFileSystem().Mount(MountPoints::assets, folder);
+        }
+        ~ScopedAssetsLayer() {
+            FileSystem& engine = CoreManager::GetFileSystem();
+            engine.Unmount(MountPoints::assets);
+            for (const Path& layer : _previous) {
+                engine.Mount(MountPoints::assets, layer);
+            }
+        }
+        ScopedAssetsLayer(const ScopedAssetsLayer&) = delete;
+        ScopedAssetsLayer& operator=(const ScopedAssetsLayer&) = delete;
+
+        [[nodiscard]] bool IsMounted() const {
+            return _mounted;
+        }
+
+    private:
+        Vector<Path> _previous;
+        bool _mounted = false;
     };
 
 }  // namespace BECore::Tests

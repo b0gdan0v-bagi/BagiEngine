@@ -5,6 +5,7 @@
 #include <BECore/Control/ControlClient.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Cook/EditableConfigs.h>
+#include <BECore/DocumentControlFixture.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/ReflectedConfigDocumentTypes.h>
@@ -16,7 +17,6 @@
 #include <BECore/Widgets/EditorDocuments.h>
 #include <BECore/Widgets/XmlShapeDocumentSource.h>
 #include <Common/ControlTestSupport.h>
-#include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/ShippedConfig.h>
 #include <Common/TempPath.h>
@@ -59,10 +59,19 @@ namespace BECore::Tests {
     }  // namespace
 
     /// The config editor's model over a content root in a temporary folder, with a ControlService and document registries of the test's own
-    class ConfigDocumentControlTest : public ::testing::Test {
+    class ConfigDocumentControlTest : public DocumentControlFixture {
     protected:
-        static void SetUpTestSuite() {
-            EngineEnvironment::EnsureCoreServices();
+        ControlService& Service() override {
+            return _service;
+        }
+
+        EditorDocuments& Panels() override {
+            return _panels;
+        }
+
+        /// The calls are a named client's, whose name the steps they make carry
+        IntrusivePtr<ControlClient> Client() override {
+            return _client;
         }
 
         void SetUp() override {
@@ -110,31 +119,6 @@ namespace BECore::Tests {
             RegisterContentValidateControl(_service, {[] { return nullptr; }, [this] { return &_manager; }, [] { return nullptr; }, &_documents, &_panels, [] { return true; }});
             RegisterSceneUndoControl(_service, [] { return nullptr; }, _history, {&_documents, &_panels, [] { return true; }});
             _client = _service.OpenLocalClient("tool");
-        }
-
-        /// As the named client of the fixture, whose name the steps it makes carry
-        ControlReply Call(StringView method, StringView params = {}) {
-            ControlReply reply;
-            _service.Post(MakeRequestText(1, method, params), [&reply](const String& text) { reply = ControlReply(StringView(text)); }, _client);
-            _service.Drain();
-            return reply;
-        }
-
-        /// `value` of `doc_get` as it stands in the answer, or the code of the refusal
-        String Get(StringView params) {
-            const ControlReply reply = Call("doc_get", params);
-            return reply.IsOk() ? RawOf(reply.Result(), "value") : reply.ErrorCode();
-        }
-
-        /// The ids of the rows of `editor_state` that are unsaved
-        Vector<String> DirtyRows() const {
-            Vector<String> ids;
-            for (const EditorDocumentState& row : _panels.Collect()) {
-                if (row.dirty) {
-                    ids.push_back(row.id);
-                }
-            }
-            return ids;
         }
 
         /// The steps of the selected config, as every editor of it sees them
@@ -201,7 +185,7 @@ namespace BECore::Tests {
         const ControlReply opened = Call("doc_open", R"({"path":"config/DocShaped.xml"})");
         ASSERT_TRUE(opened.IsOk()) << opened.ErrorMessage().c_str();
         EXPECT_EQ(StringOf(opened.Result(), "id"), "config:DocShaped");
-        EXPECT_EQ(Get(R"({"document":"config:DocShaped","path":"value"})"), "\"one\"");
+        EXPECT_EQ(Value("doc_get", R"({"document":"config:DocShaped","path":"value"})"), "\"one\"");
         // The Config Editor's own source does not take it: the model holds no session of it
         EXPECT_EQ(_model->GetDocumentSource().Find("config:DocShaped"), nullptr);
     }
@@ -243,7 +227,7 @@ namespace BECore::Tests {
         const ControlReply opened = Call("doc_open", kOpenLogger);
         ASSERT_TRUE(opened.IsOk()) << opened.ErrorMessage().c_str();
         EXPECT_EQ(StringOf(opened.Result(), "id"), "config:LoggerConfig");
-        EXPECT_EQ(Get(kGetLevel), "\"Debug\"");
+        EXPECT_EQ(Value("doc_get", kGetLevel), "\"Debug\"");
         EXPECT_TRUE(DirtyRows().empty());
 
         const ControlReply set = Call("doc_set", kSetLevel);
@@ -291,7 +275,7 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(Call("undo", R"({"document":"config:AudioConfig"})").IsOk());
         EXPECT_EQ(DirtyRows(), (Vector<String>{"config:AudioConfig"})) << "the step is back and the file is as it was saved";
-        EXPECT_EQ(Get(R"({"document":"config:AudioConfig","path":"music.volume"})"), "1.0");
+        EXPECT_EQ(Value("doc_get", R"({"document":"config:AudioConfig","path":"music.volume"})"), "1.0");
     }
 
     TEST_F(ConfigDocumentControlTest, ASinkIsAddedAndRemovedThroughTheListMethodsAndASaveKeepsTheRestOfTheFile) {
@@ -309,7 +293,7 @@ namespace BECore::Tests {
         const ControlReply removed = Call("doc_list_remove", R"({"document":"config:LoggerConfig","path":"sinks","at":2})");
         ASSERT_TRUE(removed.IsOk()) << removed.ErrorMessage().c_str();
         EXPECT_EQ(RawOf(removed.Result(), "size"), "5");
-        EXPECT_EQ(Get(R"({"document":"config:LoggerConfig","path":"sinks[1].type"})"), "\"ConsoleSink\"");
+        EXPECT_EQ(Value("doc_get", R"({"document":"config:LoggerConfig","path":"sinks[1].type"})"), "\"ConsoleSink\"");
         EXPECT_EQ(Call("doc_list_insert", R"({"document":"config:LoggerConfig","path":"sinks","type":"Nothing"})").ErrorCode(), "unknown_type");
         EXPECT_EQ(Call("doc_list_remove", R"({"document":"config:LoggerConfig","path":"sinks","at":9})").ErrorCode(), "out_of_range");
         EXPECT_EQ(ReadFile(LoggerFile()), before) << "an edit stays in memory";
@@ -322,7 +306,7 @@ namespace BECore::Tests {
         const String after = ReadFile(LoggerFile());
         EXPECT_NE(after.find("filename=\"a.log\""), String::npos) << after.c_str();
         EXPECT_NE(after.find("<!-- Output sink runs first"), String::npos) << "the comments stay";
-        EXPECT_EQ(Get(R"({"document":"config:LoggerConfig","path":"sinks[4].filename"})"), "\"a.log\"");
+        EXPECT_EQ(Value("doc_get", R"({"document":"config:LoggerConfig","path":"sinks[4].filename"})"), "\"a.log\"");
         EXPECT_TRUE(DirtyRows().empty());
     }
 
@@ -333,8 +317,8 @@ namespace BECore::Tests {
         const ControlReply added = Call("doc_list_insert", R"({"document":"config:LoggerConfig","path":"sinks","type":"FileSink","value":{"filename":"game.log","minLevel":"Warning"}})");
         ASSERT_TRUE(added.IsOk()) << added.ErrorMessage().c_str();
         EXPECT_EQ(RawOf(added.Result(), "at"), "4");
-        EXPECT_EQ(Get(R"({"document":"config:LoggerConfig","path":"sinks[4].type"})"), "\"FileSink\"");
-        EXPECT_EQ(Get(R"({"document":"config:LoggerConfig","path":"sinks[4].filename"})"), "\"game.log\"");
+        EXPECT_EQ(Value("doc_get", R"({"document":"config:LoggerConfig","path":"sinks[4].type"})"), "\"FileSink\"");
+        EXPECT_EQ(Value("doc_get", R"({"document":"config:LoggerConfig","path":"sinks[4].filename"})"), "\"game.log\"");
 
         const ControlReply same = Call("doc_list_insert", R"({"document":"config:LoggerConfig","path":"sinks","type":"FileSink","value":{"type":"FileSink","filename":"b.log"}})");
         EXPECT_TRUE(same.IsOk()) << same.ErrorMessage().c_str();
@@ -383,7 +367,7 @@ namespace BECore::Tests {
         const ControlReply refused = Call("doc_set", R"({"document":"config:LoggerConfig","path":"sinks[2].filename","value":"a\u0000b"})");
 
         EXPECT_EQ(refused.ErrorCode(), "out_of_range");
-        EXPECT_EQ(Get(R"({"document":"config:LoggerConfig","path":"sinks[2].filename"})"), "\"engine.log\"");
+        EXPECT_EQ(Value("doc_get", R"({"document":"config:LoggerConfig","path":"sinks[2].filename"})"), "\"engine.log\"");
         EXPECT_TRUE(DirtyRows().empty());
     }
 
@@ -412,7 +396,7 @@ namespace BECore::Tests {
         EXPECT_NE(refused.ErrorMessage().find("floor -2 is below 0"), String::npos) << refused.ErrorMessage().c_str();
         EXPECT_EQ(ReadFile(file), String(kCheckedText)) << "a refused save writes nothing";
         EXPECT_EQ(DirtyRows(), (Vector<String>{"config:DocChecked"}));
-        EXPECT_EQ(Get(R"({"document":"config:DocChecked","path":"limit"})"), "11") << "the edits stay";
+        EXPECT_EQ(Value("doc_get", R"({"document":"config:DocChecked","path":"limit"})"), "11") << "the edits stay";
 
         const ControlReply checked = Call("content_validate", kSaveChecked);
         ASSERT_TRUE(checked.IsOk()) << checked.ErrorMessage().c_str();
@@ -496,7 +480,7 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(_model->HasUnsavedEdits());
         ASSERT_EQ(Undo(), EditResult::Applied);
-        EXPECT_EQ(Get(kGetLevel), "\"Debug\"");
+        EXPECT_EQ(Value("doc_get", kGetLevel), "\"Debug\"");
         EXPECT_FALSE(_model->HasUnsavedEdits());
 
         ASSERT_TRUE(Call("doc_set", kSetLevel).IsOk());
@@ -517,19 +501,19 @@ namespace BECore::Tests {
 
         EXPECT_EQ(document->JumpTo(0).value(), EditResult::Applied);
 
-        EXPECT_EQ(Get(kGetLevel), "\"Debug\"");
+        EXPECT_EQ(Value("doc_get", kGetLevel), "\"Debug\"");
         EXPECT_EQ(Position(), 0u);
         EXPECT_TRUE(DirtyRows().empty());
         EXPECT_FALSE(_model->HasUnsavedEdits());
 
         EXPECT_EQ(document->JumpTo(1).value(), EditResult::Applied);
-        EXPECT_EQ(Get(kGetLevel), "\"Warning\"");
+        EXPECT_EQ(Value("doc_get", kGetLevel), "\"Warning\"");
         EXPECT_EQ(DirtyRows(), (Vector<String>{"config:LoggerConfig"}));
         EXPECT_EQ(document->JumpTo(1).value(), EditResult::NothingToDo);
 
         // An editor's undo takes back the step a client's JumpTo made again
         ASSERT_EQ(Undo(), EditResult::Applied);
-        EXPECT_EQ(Get(kGetLevel), "\"Debug\"");
+        EXPECT_EQ(Value("doc_get", kGetLevel), "\"Debug\"");
         EXPECT_EQ((*history)->GetPosition(), 0u);
     }
 
@@ -543,7 +527,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(DirtyRows(), (Vector<String>{"config:LoggerConfig"})) << "another config is selected";
         ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
-        EXPECT_EQ(Get(kGetLevel), "\"Warning\"");
+        EXPECT_EQ(Value("doc_get", kGetLevel), "\"Warning\"");
     }
 
     TEST_F(ConfigDocumentControlTest, ASelectedConfigTakesNoWriteOfAClientUntilItIsOpened) {
@@ -554,7 +538,7 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
         _model->SelectConfig(kTextConfig);
-        EXPECT_EQ(Get(kGetLevel), "\"Debug\"");
+        EXPECT_EQ(Value("doc_get", kGetLevel), "\"Debug\"");
     }
 
     TEST_F(ConfigDocumentControlTest, AChangeOnDiskDropsTheEditsOfAnOpenDocument) {
@@ -565,7 +549,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(_manager.ReloadConfig(kLoggerConfig));
 
         EXPECT_TRUE(DirtyRows().empty());
-        EXPECT_EQ(Get(kGetLevel), "\"Debug\"");
+        EXPECT_EQ(Value("doc_get", kGetLevel), "\"Debug\"");
     }
 
     TEST_F(ConfigDocumentControlTest, TheSaveAfterAChangeOnDiskDroppedTheEditsSaysSoOnce) {
@@ -590,7 +574,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Start());
 
         EXPECT_EQ(Call("doc_open", R"({"path":"config/TextureLibrary.xml"})").ErrorCode(), "unknown_document");
-        EXPECT_EQ(Get(R"({"document":"config:TextureLibrary","path":"sprites"})"), "unknown_document");
+        EXPECT_EQ(Value("doc_get", R"({"document":"config:TextureLibrary","path":"sprites"})"), "unknown_document");
     }
 
     // The configs are asked first here: a content file is not theirs whatever the order
@@ -619,7 +603,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Call("doc_open", R"({"path":"config/nodes/DocNode.xml"})").ErrorCode(), "unknown_document");
         EXPECT_EQ(Call("doc_open", R"({"path":"config/NoSuchConfig.xml"})").ErrorCode(), "unknown_document");
         EXPECT_EQ(Call("doc_open", R"({"path":"LoggerConfig"})").ErrorCode(), "unknown_document");
-        EXPECT_EQ(Get(R"({"document":"config:a name no pool holds yet","path":"x"})"), "unknown_document");
+        EXPECT_EQ(Value("doc_get", R"({"document":"config:a name no pool holds yet","path":"x"})"), "unknown_document");
     }
 
     TEST_F(ConfigDocumentControlTest, UndoOfTheDocumentAndTheHistoryOfThePanelAreOne) {
@@ -638,12 +622,12 @@ namespace BECore::Tests {
         ASSERT_TRUE(undone.IsOk()) << undone.ErrorMessage().c_str();
         EXPECT_EQ(IntOf(undone.Result(), "applied"), Optional<int64_t>(1));
         EXPECT_EQ(BoolOf(undone.Result(), "dirty"), Optional<bool>(false));
-        EXPECT_EQ(Get(kGetLevel), "\"Debug\"");
+        EXPECT_EQ(Value("doc_get", kGetLevel), "\"Debug\"");
         EXPECT_EQ(Position(), 0u);
         EXPECT_TRUE(DirtyRows().empty());
         const ControlReply redone = Call("redo", kSaveLogger);
         EXPECT_EQ(IntOf(redone.Result(), "applied"), Optional<int64_t>(1));
-        EXPECT_EQ(Get(kGetLevel), "\"Warning\"");
+        EXPECT_EQ(Value("doc_get", kGetLevel), "\"Warning\"");
         EXPECT_EQ(Position(), 1u);
         EXPECT_EQ(DirtyRows(), (Vector<String>{"config:LoggerConfig"}));
     }
@@ -661,7 +645,7 @@ namespace BECore::Tests {
         const ControlReply redone = Call("redo", kSaveLogger);
 
         EXPECT_EQ(IntOf(redone.Result(), "applied"), Optional<int64_t>(1));
-        EXPECT_EQ(Get(kGetLevel), "\"Warning\"");
+        EXPECT_EQ(Value("doc_get", kGetLevel), "\"Warning\"");
     }
 
     TEST_F(ConfigDocumentControlTest, AConfigNoCookerClaimsIsOpenedAndASavedInsertIsWrittenWithTheNameOfItsFile) {
@@ -680,7 +664,7 @@ namespace BECore::Tests {
         EXPECT_NE(after.find("<row width=\"7\""), String::npos) << after.c_str();
         EXPECT_EQ(after.find("<item"), String::npos) << "the file's own name, not the reflected one: " << after.c_str();
         EXPECT_NE(after.find("<!-- kept -->"), String::npos) << after.c_str();
-        EXPECT_EQ(Get(R"({"document":"config:DocRows","path":"list[0].width"})"), "7");
+        EXPECT_EQ(Value("doc_get", R"({"document":"config:DocRows","path":"list[0].width"})"), "7");
     }
 
     TEST_F(ConfigDocumentControlTest, ASaveOverAChangeOnDiskIsRefusedAndTheDocumentStaysUnsaved) {
@@ -696,7 +680,7 @@ namespace BECore::Tests {
         EXPECT_NE(refused.ErrorMessage().find("changed on disk since it was read"), String::npos) << refused.ErrorMessage().c_str();
         EXPECT_EQ(ReadFile(LoggerFile()), String(kConflictText));
         EXPECT_EQ(DirtyRows(), (Vector<String>{"config:LoggerConfig"}));
-        EXPECT_EQ(Get(kGetLevel), "\"Warning\"") << "the edits stay";
+        EXPECT_EQ(Value("doc_get", kGetLevel), "\"Warning\"") << "the edits stay";
     }
 
     TEST_F(ConfigDocumentControlTest, TheChoiceAfterARefusedSaveWritesOverTheChangeOnlyWhenAsked) {

@@ -4,6 +4,7 @@
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/DocumentControlFixture.h>
 #include <BECore/Edit/NodeFileSync.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
@@ -101,10 +102,14 @@ namespace BECore::Tests {
 
     /// A node file source with a ControlService and document registries of the test's own, wired as CoreManager wires it. Beside the source of the
     /// Config Editor, which is there only with the editor: ConfigDocumentControlTest
-    class DocumentControlNodeFileTest : public ::testing::Test {
+    class DocumentControlNodeFileTest : public DocumentControlFixture {
     protected:
-        static void SetUpTestSuite() {
-            EngineEnvironment::EnsureCoreServices();
+        ControlService& Service() override {
+            return _service;
+        }
+
+        EditorDocuments& Panels() override {
+            return _panels;
         }
 
         void SetUp() override {
@@ -142,37 +147,6 @@ namespace BECore::Tests {
             _rowsHandle = _panels.Add([this](Vector<EditorDocumentState>& out) { _nodes->AppendUnsaved(out); });
             RegisterDocumentControl(_service, _documents, _panels, [] { return true; });
             RegisterSceneUndoControl(_service, [this] { return _active; }, _history, {&_documents, &_panels, [] { return true; }});
-        }
-
-        ControlReply Call(StringView method, StringView params = {}) {
-            return CallControlText(_service, 1, method, params);
-        }
-
-        /// The raw `value` of the answer, or the code of the refusal
-        String Value(StringView method, StringView params) {
-            const ControlReply reply = Call(method, params);
-            return reply.IsOk() ? RawOf(reply.Result(), "value") : String(reply.ErrorCode());
-        }
-
-        /// `<id> <open> <dirty>` of every node file row of `doc_list`
-        Vector<String> ListedNodes() {
-            const ControlReply reply = Call("doc_list", R"({"kind":"nodeFile"})");
-            Vector<String> rows;
-            for (const JsonView item : MemberOf(reply.Result(), "documents").Items()) {
-                rows.push_back(Format("{} {} {}", StringOf(item, "id"), BoolOf(item, "open").value_or(false), BoolOf(item, "dirty").value_or(false)));
-            }
-            return rows;
-        }
-
-        /// The ids of the rows of `editor_state` that are unsaved
-        Vector<String> DirtyRows() const {
-            Vector<String> ids;
-            for (const EditorDocumentState& row : _panels.Collect()) {
-                if (row.dirty) {
-                    ids.push_back(row.id);
-                }
-            }
-            return ids;
         }
 
         Path _base;
