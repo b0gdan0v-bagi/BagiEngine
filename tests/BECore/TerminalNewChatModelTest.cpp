@@ -121,6 +121,7 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(recorder.kinds.empty());
         EXPECT_EQ(recorder.toasts.recorded.size(), 1u);
+        EXPECT_EQ(recorder.toasts.Count(ToastLevel::Warning), 1u);
         EXPECT_FALSE(_model->GetView().open);
     }
 

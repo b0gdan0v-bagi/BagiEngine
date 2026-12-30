@@ -140,6 +140,7 @@ namespace BECore::Tests {
         host.Update(start);
         host.Update(start + UserFileRetry::kWait);
         EXPECT_EQ(toasts.recorded.size(), 1u);
+        EXPECT_EQ(toasts.Count(ToastLevel::Warning), 1u);
 
         lock.Unlock();
         EXPECT_EQ(ReadFile(_file), String(kStored));

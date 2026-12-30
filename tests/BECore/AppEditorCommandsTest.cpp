@@ -478,6 +478,7 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(model->RunCommand("number.add", "4"));
         ASSERT_EQ(_toasts.recorded.size(), 1u);
+        EXPECT_EQ(_toasts.Count(ToastLevel::Warning), 1u);
         EXPECT_EQ(document->GetValue(), 0);
 
         ASSERT_TRUE(AppDocuments::GetInstance().RequestOpen(*document, "first"));

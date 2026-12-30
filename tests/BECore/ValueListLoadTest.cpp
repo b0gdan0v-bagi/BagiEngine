@@ -130,10 +130,7 @@ namespace BECore::Tests {
 
         /// Loads `<root><State>@p children</State></root>` into @p target; the caller has the link scope open. Every error and warning, one text
         String LoadXml(StringView children, ValueListMahjongDocument& target) {
-            XmlDeserializer reader;
-            const String xml = Format("<root><State>{}</State></root>", children);
-            EXPECT_TRUE(reader.LoadFromString(xml)) << xml.c_str();
-            return ReadAndReport(reader, target);
+            return LoadSavedXml(Format("<root><State>{}</State></root>", children), target);
         }
 
         /// The whole document: the context, then the five values as written above

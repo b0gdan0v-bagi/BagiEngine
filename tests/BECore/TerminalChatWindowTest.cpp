@@ -490,6 +490,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(_widget->GetChats().GetCount(), 0u);
         EXPECT_EQ(recorder.toasts.recorded.size(), 1u);
+        EXPECT_EQ(recorder.toasts.Count(ToastLevel::Warning), 1u);
     }
 
     TEST_F(TerminalChatWindowTest, ARefusedChatIsAToastWithTheSentenceAndNoWindow) {

@@ -1,7 +1,6 @@
 // Named tables (Values/ValueTables.h, ByLevel): the provider on the link scope, the copy into the program at load, the type of the result and the errors. The documents
 // are those of ValueTestTypes.h (their generated code is included in ValueContextTest.cpp).
 
-#include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/ValueTestTypes.h>
 #include <BECore/Values/Programs/ProgramCompiler.h>
 #include <BECore/Values/Value.h>
@@ -39,10 +38,7 @@ namespace BECore::Tests {
 
         /// Loads `<root><State>` the context and @p fields `</State></root>` into @p document under the scope of the caller; every report, one text
         String LoadDocument(StringView fields, ValueFormulaDocument& document) {
-            XmlDeserializer reader;
-            const String xml = Format("<root><State>{}{}</State></root>", kContext, fields);
-            EXPECT_TRUE(reader.LoadFromString(xml)) << xml.c_str();
-            return ReadAndReport(reader, document);
+            return LoadSavedXml(Format("<root><State>{}{}</State></root>", kContext, fields), document);
         }
 
         /// A formula of a field the document names, loaded under a scope with @p tables
