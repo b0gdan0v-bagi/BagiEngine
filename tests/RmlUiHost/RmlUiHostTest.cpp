@@ -627,6 +627,17 @@ body { width: 100%; height: 100%; font-family: "PT Sans"; font-size: 20dp; color
         EXPECT_EQ(CountGeometry(*_renderer), 0u);
     }
 
+    TEST_F(RmlUiHostTest, AShotWithoutTheScreenUiDrawsNoScreenDocument) {
+        auto doc = Doc("Main");
+        ASSERT_TRUE(doc->SetMarkup(Document(R"(<div style="width: 10dp; height: 10dp; background-color: red;"></div>)")));
+        GetScene("Main").SetShotOverride({.hideScreenUI = true});
+
+        Draw("Main");
+
+        EXPECT_EQ(CountGeometry(*_renderer), 0u);
+        GetScene("Main").SetShotOverride({});
+    }
+
     // ---- input ---------------------------------------------------------------------------------------------------------------
 
     TEST_F(RmlUiHostTest, AClickOnAButtonEmitsItsAction) {
@@ -908,6 +919,20 @@ body { width: 100%; height: 100%; font-family: "PT Sans"; font-size: 20dp; color
 
         EXPECT_TRUE(input.DispatchMouseButtonUp(Button(700.0f, 550.0f, false))) << "the release of a press the document took is still its own";
         EXPECT_EQ(recorder.gameDowns, 0);
+    }
+
+    TEST_F(RmlUiHostTest, ADragOfTheGameByAnotherPointerIsNotTakenWithThePressOfTheFirst) {
+        auto doc = Doc("Stacked");
+        ASSERT_TRUE(doc->SetMarkup(Document(kStackedMarkup, kStackedStyle)));
+        Draw("Stacked");
+        UIInput& input = CoreManager::GetUIInput();
+        ASSERT_TRUE(input.DispatchMouseButtonDown(Button(150.0f, 120.0f, true)));
+        SDL_MouseMotionEvent other = Motion(450.0f, 550.0f, SDL_BUTTON_LMASK);
+        other.which = 1;
+
+        EXPECT_FALSE(input.DispatchMouseMotion(other));
+
+        input.DispatchMouseButtonUp(Button(150.0f, 120.0f, false));
     }
 
     TEST_F(RmlUiHostTest, ADisabledDocumentTakesNoInputAndKeepsNoHoverAndNoPress) {
