@@ -108,8 +108,8 @@ namespace BECore::UIWebDetail {
         return Format("{}%", std::round(share * 10000.0f) / 100.0f);
     }
 
-    // What `data-badge` and `data-counter` become. Among the attributes of a node the keys have names of their own (`bind` and `color` are the element's), and the writers move
-    // them into the component; the first key of each is what makes the component
+    // A component an attribute of the page makes (`data-badge`, `data-open`...) has its fields among the attributes of the node, under keys of their own (`bind` and `color`
+    // there are the element's), and the writers move them into it
     struct ComponentKey {
         StringView attribute;
         StringView field;
@@ -120,10 +120,12 @@ namespace BECore::UIWebDetail {
     constexpr StringView kColumnKey = "column";
     constexpr ComponentKey kColumnFields[] = {{"columnSortKey", "sortKey"}, {"columnResizable", "resizable"}};
     constexpr ComponentKey kRowClickerKeys[] = {{"rowAction", "action"}, {"rowValue", "value"}, {"rowDisabled", "disabled"}};
+    // Under this key and the number of the series, among the attributes of a chart's node, is the colour of each series, so a variant or a state that changes one is reported as
+    // any other change
     constexpr StringView kSeriesColorKey = "series background ";
+    constexpr const char* kSeriesAttribute = "data-series";  // makes a child of a chart one of its series
     // The fields of the `UITransitionComponent` a `transition` makes (written as attributes of the node, moved into the component by the writers)
     constexpr StringView kTransitionKeys[] = {"fade", "scaleFrom", "slideX", "slideY", "duration", "ease", "inputDuringTransition"};
-    constexpr const char* kSeriesAttribute = "data-series";  // makes a child of a chart one of its series
 
     /// The names of the elements of one document: the ids of the page, which the tree takes first, and the made-up ones of the elements a variant has to find
     class ElementNames {

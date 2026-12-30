@@ -758,11 +758,11 @@ namespace BECore::UIWebDetail {
         if (!r.flex) {
             // A zero is what there is anyway: a universal reset says it of every element
             const bool padded = r.padding && !(*r.padding == UIEdges{});
-            if (r.gap || padded || !r.flexDirection.empty() || r.wrapChildren || !r.alignItems.empty()) {
-                notes.AddEach({r.gap ? "gap" : "", r.gap ? "row-gap" : "", r.gap ? "column-gap" : "", padded ? "padding" : "", r.flexDirection.empty() ? "" : "flex-direction",
-                               r.wrapChildren ? "flex-wrap" : "", r.alignItems.empty() ? "" : "align-items"},
-                              "gap, padding, flex-direction, flex-wrap and align-items only apply to an element with display: flex");
+            constexpr StringView kNeedsStack = "gap, padding, flex-direction, flex-wrap and align-items only apply to an element with display: flex";
+            if (r.gap) {
+                notes.Add({"gap", "row-gap", "column-gap"}, kNeedsStack);
             }
+            notes.AddEach({padded ? "padding" : "", r.flexDirection.empty() ? "" : "flex-direction", r.wrapChildren ? "flex-wrap" : "", r.alignItems.empty() ? "" : "align-items"}, kNeedsStack);
             return;
         }
         // CSS lays a flex container out as a row unless it says otherwise; the stack is a column unless it says otherwise

@@ -31,8 +31,7 @@ namespace BECore {
             StringView other;
         };
         constexpr ColumnSize kColumnSizes[] = {{"width", "width", ""}, {"flex", "flex", "flex-grow"}, {"minWidth", "min-width", ""}, {"maxWidth", "max-width", ""}};
-        // The children of a chart are its series: what they are made from, and the key among the attributes of the chart's node under which the colour of each is (so a variant
-        // or a state that changes it is reported as any other change)
+        // The children of a chart are its series: what they are made from
         constexpr const char* kSeriesOnlyAttributes[] = {kSeriesAttribute, "data-label", "data-mode", "data-width"};
 
         // Every `data-*` name the compile reads, so another one is a typo or a wish
@@ -233,7 +232,7 @@ namespace BECore {
                 BuildTree(UIHtmlDocument::kRootIndex, -1, base);
                 _baseAttrs.reserve(_nodes.size());
                 for (size_t i = 0; i < _nodes.size(); ++i) {
-                    _baseAttrs.push_back(BuildAttrs(static_cast<int>(i), base, &_report));
+                    _baseAttrs.push_back(BuildAttrs(static_cast<int>(i), base, _baseAttrs, &_report));
                     ReportUnshown(static_cast<int>(i), base, &_report);
                 }
                 ApplyStates(-1, nullptr, _baseAttrs);
@@ -623,13 +622,26 @@ namespace BECore {
                 }
             }
 
+            static void ReportPlacedByStack(const Resolved& r, const CssNotes& notes) {
+                constexpr StringView kPlaced = "a display: flex parent places its elements itself: left, top, right, bottom and inset on them are left out";
+                const Pair<bool, StringView> sides[] = {{r.left.has_value(), "left"}, {r.top.has_value(), "top"}, {r.right.has_value(), "right"}, {r.bottom.has_value(), "bottom"}};
+                for (const auto& [set, side] : sides) {
+                    if (set) {
+                        notes.Add({side, "inset"}, kPlaced);
+                    }
+                }
+            }
+
             /// The row of a toggle is a stack of its own, so each property of the style's stack is left out
             static void ReportToggleStack(const Resolved& r, const CssNotes& notes) {
                 const bool spaced = r.gap && *r.gap != 0.0f;
                 const bool padded = r.padding && !(*r.padding == UIEdges{});
-                notes.AddEach({"display", r.flexDirection.empty() ? "" : "flex-direction", spaced ? "gap" : "", spaced ? "row-gap" : "", spaced ? "column-gap" : "", padded ? "padding" : "",
-                               r.wrapChildren.value_or(false) ? "flex-wrap" : "", r.alignItems.empty() ? "" : "align-items"},
-                              "a toggle lays its caption and switch out itself: display: flex, gap, padding, flex-direction, flex-wrap and align-items on it are left out");
+                constexpr StringView kOwnStack = "a toggle lays its caption and switch out itself: display: flex, gap, padding, flex-direction, flex-wrap and align-items on it are left out";
+                notes.AddEach({"display", r.flexDirection.empty() ? "" : "flex-direction"}, kOwnStack);
+                if (spaced) {
+                    notes.Add({"gap", "row-gap", "column-gap"}, kOwnStack);
+                }
+                notes.AddEach({padded ? "padding" : "", r.wrapChildren.value_or(false) ? "flex-wrap" : "", r.alignItems.empty() ? "" : "align-items"}, kOwnStack);
             }
 
             /// `hidden` wins over the styles; only a rule that comes and goes reads as meant to show the element
@@ -637,7 +649,14 @@ namespace BECore {
                 for (const UICssDeclaration* declaration : list) {
                     const String value = AsciiText::ToLowerString(declaration->value);
                     const bool shows = (declaration->property == "display" && value != "none") || (declaration->property == "visibility" && value == "visible");
-                    if (shows && eastl::find(base.begin(), base.end(), declaration) == base.end()) {
+                    if (!shows) {
+                        continue;
+                    }
+                    // Both lists are as long as the rules make them, so the searches are part of the work of the compile
+                    if (!SpendCascadeWork(base.size())) {
+                        return;
+                    }
+                    if (eastl::find(base.begin(), base.end(), declaration) == base.end()) {
                         _report.AddOnce(SourceOf(_sheet, *declaration), declaration->line,
                                         Format("'{}: {}' does not show an element with the hidden attribute: hidden wins", declaration->property.c_str(), UIText::Excerpt(value).c_str()));
                     }
@@ -1433,8 +1452,15 @@ namespace BECore {
 
             // ---- the attributes ----
 
-            /// The attributes of node @p index when @p styles are in effect. @p report is null when the cascade was cut short: what it left out says nothing of the styles
-            [[nodiscard]] Attrs BuildAttrs(int index, const Vector<DeclarationList>& styles, UIWebReport* report) const {
+            /// Whether the parent of node @p index is a stack, which places its children itself. @p built holds the attributes of the nodes before it
+            [[nodiscard]] bool IsInStack(int index, const Vector<Attrs>& built) const {
+                const int parent = _nodes[index].parent;
+                return parent >= 0 && built[parent].Find("layout") != nullptr;
+            }
+
+            /// The attributes of node @p index when @p styles are in effect, @p built those of the nodes before it under the same styles. @p report is null when the cascade was cut
+            /// short: what it left out says nothing of the styles
+            [[nodiscard]] Attrs BuildAttrs(int index, const Vector<DeclarationList>& styles, const Vector<Attrs>& built, UIWebReport* report) const {
                 const WebNode& node = _nodes[index];
                 const UIHtmlNode& html = _document.nodes[node.html];
                 Resolved r = Resolve(styles[node.html]);
@@ -1455,6 +1481,9 @@ namespace BECore {
                 AddPosition(attrs, r, notes);
                 AddSize(attrs, r, node.kind);
                 AddStack(attrs, r, notes);
+                if (IsInStack(index, built)) {
+                    ReportPlacedByStack(r, notes);
+                }
                 if (node.kind == WebKind::Toggle && r.flex) {
                     ReportToggleStack(r, notes);
                 }
@@ -1733,7 +1762,7 @@ namespace BECore {
                 actual.reserve(_nodes.size());
                 UIWebReport* const report = CascadeSpent() ? nullptr : &_report;
                 for (size_t i = 0; i < _nodes.size(); ++i) {
-                    actual.push_back(BuildAttrs(static_cast<int>(i), styles, report));
+                    actual.push_back(BuildAttrs(static_cast<int>(i), styles, actual, report));
                     ReportUnshown(static_cast<int>(i), styles, report);
                 }
                 const bool repaints = ChangesFill(media, states);
@@ -1770,8 +1799,13 @@ namespace BECore {
 
                 VariantOutput variant{media, states, {}};
                 const VariantInput input{media, states, base, styles};
+                // Asked before the loop: it takes the attributes of a parent away before it comes to the children
+                Vector<bool> inStack(_nodes.size());
                 for (size_t i = 0; i < _nodes.size(); ++i) {
-                    Override entry = DiffForVariant(static_cast<int>(i), std::move(before[i]), std::move(actual[i]), input);
+                    inStack[i] = IsInStack(static_cast<int>(i), actual);
+                }
+                for (size_t i = 0; i < _nodes.size(); ++i) {
+                    Override entry = DiffForVariant(static_cast<int>(i), std::move(before[i]), std::move(actual[i]), inStack[i], input);
                     if (!entry.values.empty()) {
                         variant.overrides.push_back(std::move(entry));
                     }
@@ -1829,17 +1863,12 @@ namespace BECore {
                 }
             }
 
-            /// Whether the parent of node @p index lays it out itself under @p styles, so its edges say nothing of its size
-            [[nodiscard]] bool IsInStack(int index, const Vector<DeclarationList>& styles) const {
-                const int parent = _nodes[index].parent;
-                return parent >= 0 && Resolve(styles[_nodes[parent].html]).flex;
-            }
-
-            [[nodiscard]] Override DiffForVariant(int index, Attrs before, Attrs after, const VariantInput& input) {
+            /// What the variant of @p input writes for node @p index, whose edges say nothing of its size when @p inStack
+            [[nodiscard]] Override DiffForVariant(int index, Attrs before, Attrs after, bool inStack, const VariantInput& input) {
                 CompleteForVariant(before, after);
                 const UIEffectiveAnchors edges = EdgesOf(after);
-                const bool sizeUnreadX = edges.min.x < edges.max.x && !IsInStack(index, input.styles);
-                const bool sizeUnreadY = edges.min.y < edges.max.y && !IsInStack(index, input.styles);
+                const bool sizeUnreadX = !inStack && edges.min.x < edges.max.x;
+                const bool sizeUnreadY = !inStack && edges.min.y < edges.max.y;
                 Override entry;
                 entry.node = index;
                 auto consider = [&](StringView key) {
@@ -1958,7 +1987,7 @@ namespace BECore {
                         const int index = static_cast<int>(i);
                         UIWebReport* const report = whole ? &_report : nullptr;
                         ReportUnshown(index, styles, report);
-                        const Attrs stateAttrs = BuildAttrs(index, styles, report);
+                        const Attrs stateAttrs = BuildAttrs(index, styles, attrs, report);
                         Attrs& plain = attrs[i];
                         const WebKind kind = _nodes[i].kind;
                         // The pressable parts of a table show their states as a button does: `:checked` is the sorted column and the chosen row

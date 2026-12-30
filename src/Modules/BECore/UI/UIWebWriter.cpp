@@ -12,8 +12,8 @@ namespace BECore {
 
     namespace {
 
-        // The composed button (`ui-controls.md`, "Components"): the attributes that live on its components and the name suffixes of the children of an icon button. A plain text element
-        // carries the same text component, a picture the image one
+        // The attributes of a node that are not the element's own: what goes into its components (a composed button's, `ui-controls.md`, "Components"; a plain text element has the
+        // same text component, a picture the image one), to the icon child of a button or into the stack of a row
         constexpr StringView kTextComponentKeys[] = {"text",     "font", "fontFamily",  "fontWeight",  "textColor",   "align",     "verticalAlign",
                                                      "overflow", "wrap", "lineSpacing", "minFontSize", "textOutline", "textShadow"};
         constexpr StringView kClickerKeys[] = {"action", "value", "disabled"};
@@ -29,11 +29,11 @@ namespace BECore {
             StringView value;
         };
         constexpr ButtonTextDefault kButtonTextDefaults[] = {{"align", "Center"}, {"verticalAlign", "Center"}, {"wrap", "false"}};
+        // The names of the children of a composed control are the element's with a suffix
         constexpr StringView kIconSuffix = "Icon";
         constexpr StringView kCaptionSuffix = "Caption";
 
-        // The composed toggle and slider (`ui-controls.md`, "Components"): the attributes of their components and the row of a toggle, which step 3 of the content migration (`BECore/Migrate/Steps/`)
-        // writes the same
+        // The composed toggle and slider (`ui-controls.md`, "Components"), written as step 3 of the content migration (`BECore/Migrate/Steps/`) writes them
         constexpr StringView kToggleKeys[] = {"bind", "action", "onValue", "offValue"};
         constexpr StringView kSwitchKeys[] = {"trackColor", "fillColor", "thumbColor", "partShape"};  // the switch of a toggle and the slider have them under the same names
         constexpr StringView kSliderKeys[] = {"bind", "action", "minValue", "maxValue", "step"};

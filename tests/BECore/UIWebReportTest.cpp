@@ -303,4 +303,55 @@ namespace BECore::Tests {
         EXPECT_EQ(Compile(html, css)->IssuesMentioning("too large for this document"), 1u);
     }
 
+    TEST_F(UIWebReportTest, ASheetTheSizeLimitCutsIsReportedOnce) {
+        const String padding(UICssParser::kMaxSheetBytes, ' ');
+        // The cut falls inside a comment and inside a block: neither is the author's mistake
+        for (const char* open : {"#d { color: red }\n/* ", "#d { color: red; "}) {
+            const String css = String(open) + padding + "*/ }";
+            UIWebReport report;
+            const UIWebCompiler::StylesheetLoader loader = [&css](StringView) { return Optional<String>(css); };
+            const String xml = UIWebCompiler::Compile(R"(<link rel="stylesheet" href="big.css"><div id="d">text</div>)", loader, report);
+            ASSERT_EQ(report.issues.size(), 1u) << open << report.issues.back().message.c_str();
+            EXPECT_NE(report.issues[0].message.find("longer than"), String::npos) << report.issues[0].message.c_str();
+            EXPECT_TRUE(report.broken) << open;
+        }
+    }
+
+    TEST_F(UIWebReportTest, TheSearchForWhatShowsAHiddenElementSpendsTheWorkOfTheCompile) {
+        String rule = "div {";
+        for (size_t i = 0; i < 250; ++i) {
+            rule += "display:flex;";
+        }
+        rule += "}";
+        String css;
+        for (size_t i = 0; i < 60; ++i) {
+            css += rule;
+        }
+        String html;
+        for (size_t i = 0; i < 20; ++i) {
+            html += "<div hidden></div>";
+        }
+        EXPECT_EQ(Compile(html, css)->IssuesMentioning("too large for this document"), 1u);
+    }
+
+    TEST_F(UIWebReportTest, ASideOfAChildOfAFlexElementIsReported) {
+        const char* const html = R"(<div id="row"><div id="c"></div></div>)";
+        const auto base = Compile(html, "#row { display: flex } #c { left: 4px; inset: 2px; bottom: 1px }");
+        EXPECT_EQ(base->IssuesMentioning("'left: 4px'"), 0u) << "the later inset has set it again";
+        EXPECT_EQ(base->IssuesMentioning("'inset: 2px'"), 1u);
+        EXPECT_EQ(base->IssuesMentioning("'bottom: 1px'"), 1u);
+
+        const auto media = Compile(html, "#c { top: 4px } @media (orientation: portrait) { #row { display: flex } }");
+        EXPECT_EQ(media->IssuesMentioning("'top: 4px'"), 1u);
+        EXPECT_FALSE(Compile(html, "#c { top: 4px } #row { display: block }")->report.HasIssues());
+    }
+
+    TEST_F(UIWebReportTest, AGapLonghandThatIsOverriddenIsNotReported) {
+        for (const char* html : {R"(<div id="e"></div>)", R"(<div id="e" data-widget="toggle" data-bind="v">On</div>)"}) {
+            const auto compiled = Compile(html, "#e { row-gap: 1px; gap: 8px }");
+            EXPECT_EQ(compiled->IssuesMentioning("'row-gap: 1px'"), 0u) << html;
+            EXPECT_EQ(compiled->IssuesMentioning("'gap: 8px'"), 1u) << html;
+        }
+    }
+
 }  // namespace BECore::Tests
