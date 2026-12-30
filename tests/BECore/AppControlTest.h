@@ -6,6 +6,10 @@
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <cstdint>
 
+namespace BECore {
+    class SceneNode;
+}
+
 namespace BECore::Tests {
 
     /// What FakeControllableGame::Report returns: an object whose fields are not in key order, so the order a result is shown in is visible
@@ -97,6 +101,17 @@ namespace BECore::Tests {
         int resetCalls = 0;
         int startCalls = 0;
         PoolString sceneName;  // as FakeControllableGame::sceneName
+    };
+
+    /// The reflected method with a link to a node, for the editor's App panel. Abstract, so no factory of apps lists it: a test derives the game
+    class FakeLinkGame : public IApp {
+        BE_CLASS(FakeLinkGame)
+    public:
+        PoolString GetName() const override = 0;
+
+        BE_FUNCTION SceneNode* Echo(SceneNode* node) {
+            return node;
+        }
     };
 
 }  // namespace BECore::Tests
