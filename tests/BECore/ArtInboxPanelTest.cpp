@@ -6,7 +6,6 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/RefCounted/New.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Scene.h>
@@ -19,6 +18,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/EvictProbe.h>
 #include <Common/FakeArtGenGpuServer.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
@@ -32,19 +32,15 @@
 #include <Widgets/ArtGen/Sets/ArtGenSetStore.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Icons/IconsLucide.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
-#include <imgui_internal.h>
 
 namespace BECore::Tests {
 
     namespace {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 1200.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr int kSettleFrames = 3;
         constexpr int kSteadyFrames = 8;
         constexpr const char* kWindowName = "Art Inbox###ArtInbox";
@@ -79,7 +75,7 @@ namespace BECore::Tests {
         }
 
         /// The shipped `ArtInboxPanel.xml` hosted by a real `AssetPanelWidget` in an ImGui context with no backend, over a session of the test's own
-        class ArtInboxPanelTest : public ::testing::Test {
+        class ArtInboxPanelTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
@@ -104,12 +100,8 @@ namespace BECore::Tests {
             }
 
             void TearDown() override {
-                if (_widget) {
-                    _widget.Reset();
-                    _index.Disarm();
-                    ImGui::DestroyContext();
-                    SetActiveImGuiFonts({});
-                }
+                _widget.Reset();
+                StopImGui();
                 ArtInboxPanelTestModel::session = nullptr;
                 ArtInboxPanelTestModel::transport.reset();
             }
@@ -149,15 +141,7 @@ namespace BECore::Tests {
             /// Opens the panel over what was put
             void Open() {
                 _session.SetAppRoot(Game().View());
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                _fonts = LoadImGuiFonts(io, _buffers);
-                SetActiveImGuiFonts(_fonts);
-                ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-                _index.Arm(*ImGui::GetCurrentContext());
+                StartImGui({.displaySize = kDisplaySize, .clickSettleFrames = kSettleFrames + 1});
 
                 _widget = New<AssetPanelWidget>();
                 _widget->SetConfigManager(_manager);
@@ -174,38 +158,14 @@ namespace BECore::Tests {
                 return ArtInboxPanelTestModel::instance->GetView();
             }
 
-            void Frame() {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
+            void OnDraw() override {
                 ImGui::SetWindowPos(kWindowName, ImVec2(0.0f, 0.0f));
                 ImGui::SetWindowSize(kWindowName, kDisplaySize);
                 _widget->Update();
-                ImGui::Render();
             }
 
             void Settle() {
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    Frame();
-                }
-            }
-
-            /// A click on the centre of the first visible item whose label holds @p part
-            void Click(StringView part) {
-                for (const ImGuiItemRecord& item : _index.Items()) {
-                    if (item.visible && StringView(item.label).find(part) != StringView::npos) {
-                        const ImVec2 point(item.CenterX(), item.CenterY());
-                        ImGuiIO& io = ImGui::GetIO();
-                        io.AddMousePosEvent(point.x, point.y);
-                        Frame();
-                        io.AddMouseButtonEvent(0, true);
-                        Frame();
-                        io.AddMouseButtonEvent(0, false);
-                        Frame();
-                        Settle();
-                        return;
-                    }
-                }
-                FAIL() << "no item " << String(part).c_str();
+                ImGuiHarness::Settle(kSettleFrames);
             }
 
             /// The panel, signed in, over one picture of the done order `o1` of the server
@@ -250,9 +210,6 @@ namespace BECore::Tests {
             FileSystem _fileSystem;
             ConfigManager _manager{_fileSystem};
             ArtGenSession _session;
-            ImGuiFontBuffers _buffers;
-            ImGuiFonts _fonts;
-            ImGuiItemIndex _index;
             IntrusivePtr<AssetPanelWidget> _widget;
         };
 

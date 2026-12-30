@@ -8,6 +8,8 @@
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/TestText.h>
+#include <Common/ToastRecorder.h>
 #include <Widgets/EditorLayout/SaveAllModel.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <gtest/gtest.h>
@@ -19,28 +21,10 @@ namespace BECore::Tests {
 
         constexpr int kSettleUpdates = 10;  // past the delay between a cause and the read
 
-        class SaveToasts : public SubscriptionHolder {
-        public:
-            SaveToasts() {
-                Subscribe<EditorToastEvent, &SaveToasts::OnToast>(this);
-            }
-
-            Vector<String> texts;
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                texts.push_back(event.text);
-            }
-        };
-
         EditorDocumentState UnsavedFile(StringView path) {
             EditorDocumentState state = MakeDocumentRow(EditorDocumentKind::Config, path, true);
             state.path = String{path};
             return state;
-        }
-
-        bool Contains(const String& text, StringView part) {
-            return StringView(text.c_str(), text.size()).find(part) != StringView::npos;
         }
 
     }  // namespace
@@ -124,13 +108,14 @@ namespace BECore::Tests {
         scene.path = String{"config/SceneConfig.xml"};
         scene.blocked = true;
         _rows.push_back(scene);
-        const SaveToasts toasts;
+        const ToastRecorder toasts;
 
         const SaveAllView& view = AfterACommand();
         SaveAllDocuments(CoreManager::GetEditorDocuments());
 
-        ASSERT_EQ(toasts.texts.size(), 1u);
-        for (const String* text : {&view.tooltip, &toasts.texts.front()}) {
+        ASSERT_EQ(toasts.recorded.size(), 1u);
+        EXPECT_EQ(toasts.recorded.front().level, ToastLevel::Warning);
+        for (const String* text : {&view.tooltip, &toasts.recorded.front().text}) {
             EXPECT_TRUE(Contains(*text, "Main") && Contains(*text, "Open the scene to save it")) << text->c_str();
             EXPECT_FALSE(Contains(*text, "Stop the app first")) << text->c_str();
         }
@@ -182,11 +167,11 @@ namespace BECore::Tests {
                 saved.emplace_back(id);
                 dirty = false;
             });
-        const SaveToasts toasts;
+        const ToastRecorder toasts;
 
         SaveAllDocuments(documents);
         EXPECT_EQ(saved.size(), 1u);
-        EXPECT_TRUE(toasts.texts.empty());
+        EXPECT_TRUE(toasts.recorded.empty());
 
         const EditorDocumentsHandle noSaver = documents.Add([](Vector<EditorDocumentState>& out) {
             out.push_back(UnsavedFile("assets/Lost.xml"));
@@ -200,8 +185,9 @@ namespace BECore::Tests {
             [](StringView) {});
         SaveAllDocuments(documents);
 
-        ASSERT_EQ(toasts.texts.size(), 1u);
-        const String& text = toasts.texts.front();
+        ASSERT_EQ(toasts.recorded.size(), 1u);
+        EXPECT_EQ(toasts.recorded.front().level, ToastLevel::Warning);
+        const String& text = toasts.recorded.front().text;
         EXPECT_TRUE(Contains(text, "assets/Lost.xml") && Contains(text, "config/nodes/Hud.xml") && Contains(text, "Stop the app first")) << text.c_str();
         EXPECT_FALSE(Contains(text, "Written")) << text.c_str();
     }
@@ -218,15 +204,16 @@ namespace BECore::Tests {
                 dirty = false;
                 documents.ReportLost(id);
             });
-        const SaveToasts toasts;
+        const ToastRecorder toasts;
 
         SaveAllDocuments(documents);
 
-        ASSERT_EQ(toasts.texts.size(), 1u);
-        EXPECT_TRUE(Contains(toasts.texts.front(), "config/Dropped.xml")) << toasts.texts.front().c_str();
+        ASSERT_EQ(toasts.recorded.size(), 1u);
+        EXPECT_EQ(toasts.recorded.front().level, ToastLevel::Warning);
+        EXPECT_TRUE(Contains(toasts.recorded.front().text, "config/Dropped.xml")) << toasts.recorded.front().text.c_str();
 
         SaveAllDocuments(documents);
-        EXPECT_EQ(toasts.texts.size(), 1u) << "the next save has lost nothing";
+        EXPECT_EQ(toasts.recorded.size(), 1u) << "the next save has lost nothing";
     }
 
 }  // namespace BECore::Tests

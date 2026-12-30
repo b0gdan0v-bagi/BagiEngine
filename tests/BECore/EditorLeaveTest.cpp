@@ -21,6 +21,7 @@
 #include <Common/RecordingTextWindow.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/ToastRecorder.h>
 #include <Common/Wait.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
@@ -50,12 +51,10 @@ namespace BECore::Tests {
             LeaveRecorder() {
                 Subscribe<ApplicationEvents::EndEditorRequestEvent, &LeaveRecorder::OnEndRequest>(this);
                 Subscribe<ApplicationEvents::QuitEvent, &LeaveRecorder::OnQuit>(this);
-                Subscribe<EditorToastEvent, &LeaveRecorder::OnToast>(this);
             }
 
             Vector<bool> ends;  ///< `relaunch` of each EndEditorRequestEvent
             int quits = 0;
-            Vector<String> toasts;
 
         private:
             void OnEndRequest(const ApplicationEvents::EndEditorRequestEvent& event) {
@@ -64,10 +63,6 @@ namespace BECore::Tests {
 
             void OnQuit() {
                 ++quits;
-            }
-
-            void OnToast(const EditorToastEvent& event) {
-                toasts.push_back(event.text);
             }
         };
 
@@ -252,6 +247,7 @@ namespace BECore::Tests {
         IntrusivePtr<IMainWindow> _window;
         EditorDocumentsHandle _document;
         LeaveRecorder _recorder;
+        ToastRecorder _toasts;
         int _saves = 0;
         bool _dirty = true;
         bool _saveWorks = true;
@@ -786,7 +782,8 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] bool WasToasted(StringView part) const {
-                return eastl::any_of(_recorder.toasts.begin(), _recorder.toasts.end(), [part](const String& toast) { return StringView(toast).find(part) != StringView::npos; });
+                const Vector<String> texts = _toasts.Texts(ToastLevel::Warning);
+                return eastl::any_of(texts.begin(), texts.end(), [part](const String& toast) { return StringView(toast).find(part) != StringView::npos; });
             }
 
             FakeUpdateWorld _world;
