@@ -291,7 +291,7 @@ namespace BECore {
 
         /**
          * @brief Whether a step, undone or not, or the open group addresses elements of a canvas that @p scene no longer holds: its node or component is
-         * gone, or a step took it away and another stands in its place. False for a scene the history is not bound to
+         * gone, a step took it away and another stands in its place, or a step writes its `source`. False for a scene the history is not bound to
          */
         [[nodiscard]] bool AddressesGoneCanvas(Scene& scene) const;
 

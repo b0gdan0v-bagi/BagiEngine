@@ -261,9 +261,14 @@ namespace BECore {
         void OnUpdate(const SceneEvents::SceneUpdateEvent& event);
         /// Takes the window metrics of @p context into the view and moves the counter when the layout is about to be made for another context than its last
         void NoteWindow(const UILayoutContext& context);
-        void AdoptDocument();
+        /// Loads the screen of `_source` and inserts it at @p position; `_source` empty or not loadable leaves no element of a file
+        void AdoptDocument(size_t position);
         /// Puts the elements of `_document` into the root at @p position and its variants ahead of the others
         void InsertDocument(size_t position);
+        /// Takes the elements and variants of `_document` out, with the popups and pointer state, which may name them; the place the first element stood at
+        size_t RemoveDocument();
+        /// Lays out anew after the elements of the screen were swapped
+        void OnDocumentSwapped();
         /// Takes out of the layout what left `_elements` since it was handed over and puts in what is new, in its order; the rest of the root stays
         void AlignAuthoredElements();
         /// The list is of another layout run than the tree is now, or of another root, or was never made
@@ -353,6 +358,7 @@ namespace BECore {
         bool _authoredAdopted = false;                   // Initialize() has handed `_elements` and `_variants` to the layout
         Vector<IntrusivePtr<UIElement>> _adopted;        // `_elements` as the layout got them last
         IntrusivePtr<UIDocument> _document;              // what `_source` was built from
+        PoolString _builtSource;                         // the `_source` the canvas was last built from, also when that load failed
         Vector<IntrusivePtr<UIElement>> _documentRoots;  // the children `_document` added to the root
         size_t _documentVariants = 0;                    // how many variants of `_document` lead the variants of the layout
         UITransitionRun _transition;                     // the show / hide of the canvas, synced with `_visible` at every draw; runtime, not saved

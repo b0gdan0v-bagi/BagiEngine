@@ -96,14 +96,19 @@ namespace BECore {
         assets.push_back(_source);
     }
 
-    void UICanvasComponent::AdoptDocument() {
+    void UICanvasComponent::AdoptDocument(size_t position) {
+        _builtSource = _source;
+        _document.Reset();
+        if (_source.Empty()) {
+            return;
+        }
         const auto document = CoreManager::GetResourceManager().Load<UIDocument>(_source.ToStringView());
         if (!document || document->GetState() != ResourceState::Loaded) {
             LOG_ERROR("UICanvasComponent: cannot load the screen '{}'", _source.ToStringView());
             return;
         }
         _document = IntrusivePtr<UIDocument>(document.Get());
-        InsertDocument(_layout.root->children.size());
+        InsertDocument(position);
     }
 
     void UICanvasComponent::InsertDocument(size_t position) {
@@ -117,16 +122,7 @@ namespace BECore {
         _documentVariants = content.variants.size();
     }
 
-    bool UICanvasComponent::ReplaceDocument(IntrusivePtr<UIDocument> document, PassKey<UIDocumentHotReload>) {
-        if (!_authoredAdopted || !document) {
-            return false;
-        }
-        const bool same = _document && _document->HasSameContent(*document);
-        _document = std::move(document);  // also when the content is the same: the new one may link a sheet the old one did not
-        if (same) {
-            return false;
-        }
-
+    size_t UICanvasComponent::RemoveDocument() {
         CloseAllPopups();
         ClearPointerState();  // the buttons the canvas took stay taken, so their release does not reach the app
 
@@ -137,11 +133,30 @@ namespace BECore {
         shown.erase(eastl::remove_if(shown.begin(), shown.end(), isOfDocument), shown.end());
         const size_t oldVariants = eastl::min(_documentVariants, static_cast<size_t>(_layout.variants.size()));
         _layout.variants.erase(_layout.variants.begin(), _layout.variants.begin() + static_cast<ptrdiff_t>(oldVariants));
-        InsertDocument(position);
+        _documentRoots.clear();
+        _documentVariants = 0;
+        return position;
+    }
 
+    void UICanvasComponent::OnDocumentSwapped() {
         _layout.Invalidate();
         _textFocus.Check();  // after Invalidate(), so the field is searched in the new tree
         CoreManager::GetFrameDemand().Request();
+    }
+
+    bool UICanvasComponent::ReplaceDocument(IntrusivePtr<UIDocument> document, PassKey<UIDocumentHotReload>) {
+        if (!_authoredAdopted || !document) {
+            return false;
+        }
+        const bool same = _document && _document->HasSameContent(*document);
+        _document = std::move(document);  // also when the content is the same: the new one may link a sheet the old one did not
+        _builtSource = _source;
+        if (same) {
+            return false;
+        }
+
+        InsertDocument(RemoveDocument());
+        OnDocumentSwapped();
         return true;
     }
 
@@ -157,9 +172,7 @@ namespace BECore {
             return;
         }
         _authoredAdopted = true;
-        if (!_source.Empty()) {
-            AdoptDocument();
-        }
+        AdoptDocument(_layout.root->children.size());
         for (const auto& element : _elements) {
             _layout.root->children.push_back(element);
         }
@@ -187,6 +200,10 @@ namespace BECore {
     }
 
     void UICanvasComponent::OnPropertyWritten(StringView field) {
+        if ((field.empty() || field == "source") && _authoredAdopted && _source != _builtSource) {
+            AdoptDocument(RemoveDocument());
+            OnDocumentSwapped();
+        }
         // The layout shares the authored elements, so it has to be told of an edit of one; the settings of the canvas it notices by itself
         if (field.empty() || field == "elements") {
             if (_authoredAdopted && _elements != _adopted) {

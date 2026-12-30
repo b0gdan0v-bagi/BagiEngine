@@ -6,6 +6,7 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/UIInput.h>
+#include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Resource/ResourceManager.h>
@@ -172,6 +173,18 @@ namespace BECore::Tests {
             history.BeginEdit(MainScene(), capture, components);
             El(name).style.fontSize += 5.0f;
             ASSERT_TRUE(history.CommitEdit(MainScene(), capture, "Move"));
+        }
+
+        /// A write of `source` as one step of the history, the way `scene_set` makes it
+        void WriteSource(StringView source) {
+            SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+            const Array<IComponent*, 1> components{_canvas.Get()};
+            SceneEditCapture capture;
+            history.BeginEdit(MainScene(), capture, components);
+            ASSERT_TRUE(SetProperty(TypedRef::Of(*_canvas), "source", PropertyValue(String(source)), {.allowInterning = true}).has_value());
+            _canvas->OnPropertyWritten("source");
+            ASSERT_TRUE(history.CommitEdit(MainScene(), capture, "Source"));
+            Draw();
         }
 
         /// The names of the root's children, in order, separated by spaces
@@ -495,6 +508,37 @@ namespace BECore::Tests {
         ASSERT_TRUE(history.RemoveNode(MainScene(), _canvas->GetNode()));
         Deliver();
         EXPECT_EQ(history.GetSteps().GetStepCount(), 2u) << "the screen of the gone canvas holds what it held";
+    }
+
+    TEST_F(UIDocumentHotReloadTest, AnUndoOfAWrittenSourceShowsTheOldScreenAgainAndLeavesTheSceneSaved) {
+        Write("screen.ui.xml", Screen(Panel("Old", 10)));
+        Write("other.ui.xml", Screen(Panel("Other", 10) + Panel("More", 100)));
+        ASSERT_NO_FATAL_FAILURE(LoadCanvas());
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+
+        ASSERT_NO_FATAL_FAILURE(WriteSource("assets/ui_hot_reload_test/other.ui.xml"));
+        EXPECT_EQ(Roots(), "Other More Inline");
+
+        ASSERT_EQ(history.Undo(MainScene()), EditResult::Applied);
+        EXPECT_EQ(Roots(), "Old Inline");
+        EXPECT_FALSE(history.IsDirty());
+
+        ASSERT_EQ(history.Redo(MainScene()), EditResult::Applied);
+        EXPECT_EQ(Roots(), "Other More Inline");
+    }
+
+    TEST_F(UIDocumentHotReloadTest, AChangedScreenDropsTheElementStepsBehindAWriteOfTheSource) {
+        Write("screen.ui.xml", Screen(Panel("Old", 10)));
+        Write("other.ui.xml", Screen(Panel("Other", 10)));
+        ASSERT_NO_FATAL_FAILURE(LoadCanvas());
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        ASSERT_NO_FATAL_FAILURE(EditElement("Old"));
+        ASSERT_NO_FATAL_FAILURE(WriteSource("assets/ui_hot_reload_test/other.ui.xml"));
+
+        Write("screen.ui.xml", Screen(Panel("New", 10)));
+        Deliver();
+
+        EXPECT_EQ(history.GetSteps().GetStepCount(), 0u);
     }
 
     TEST_F(UIDocumentHotReloadTest, ASaveOfTheScreenDocumentRebuildsTheCanvasAtTheCall) {

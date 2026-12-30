@@ -1055,12 +1055,16 @@ namespace BECore {
             return false;
         }
         Vector<ComponentAddress> edited;  // canvases whose elements a command addresses
-        Vector<ComponentAddress> taken;   // components that an applied command took away
+        Vector<ComponentAddress> taken;   // components that an applied command took away, and canvases an undo or a redo puts another screen on
         const auto collect = [&](const Vector<UniquePtr<IEditCommand>>& commands, bool applied) {
             for (const UniquePtr<IEditCommand>& command : commands) {
                 if (const auto* const fields = dynamic_cast<const ComponentEditCommand*>(command.get())) {
                     if (!fields->GetEdit().elements.empty()) {
                         edited.push_back(fields->GetAddress());
+                    }
+                    const auto isSource = [](const EditedField& field) { return !field.element && field.field->name == "source"; };
+                    if (fields->GetAddress().type == UICanvasComponent::GetStaticTypeName() && eastl::any_of(fields->GetEdit().fields.begin(), fields->GetEdit().fields.end(), isSource)) {
+                        taken.push_back(fields->GetAddress());
                     }
                 } else if (const auto* const list = dynamic_cast<const CanvasListElementCommand*>(command.get())) {
                     edited.push_back(list->GetAddress());
