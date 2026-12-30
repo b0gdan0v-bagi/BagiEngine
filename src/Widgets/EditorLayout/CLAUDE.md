@@ -95,7 +95,7 @@ An app adds workspaces in `config/EditorWorkspaces.xml`; the engine ships none. 
 
 The file, its slot words, where its panels stand and what it closes: `PanelShell/CLAUDE.md`, "Workspaces of an app".
 
-- **On screen** each has a row `Workspace: <name>` with the id `workspace.app.<name>` (palette, `editor_command`; no chord) and a toolbar button, drawn through the slot `appWorkspaces` of `MainToolbarPanel.xml` because their number is data: an app with its own copy of that asset adds the slot.
+- **On screen** each has a row `Workspace: <name>` with the id `workspace.app.<name>` (search, `editor_command`; no chord) and a toolbar button, drawn through the slot `appWorkspaces` of `MainToolbarPanel.xml` because their number is data: an app with its own copy of that asset adds the slot.
 
 ## Whose folder
 
