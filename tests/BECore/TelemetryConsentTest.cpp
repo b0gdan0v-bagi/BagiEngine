@@ -5,6 +5,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Telemetry/TelemetryConsentComponent.h>
 #include <BECore/Telemetry/TelemetryFeedbackComponent.h>
+#include <BECore/TelemetryScreenFixture.h>
 #include <BECore/TelemetryTestSupport.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -17,9 +18,6 @@
 namespace BECore::Tests {
 
     namespace {
-
-        constexpr float kOutputWidth = 1280.0f;
-        constexpr float kOutputHeight = 720.0f;
 
         constexpr StringView kScene = R"(
 <SceneManager><scenes>
@@ -74,63 +72,17 @@ namespace BECore::Tests {
             bool questionShown = false;
         };
 
-        TelemetryTestClock& ConsentClock() {
-            static TelemetryTestClock clock;  // the channel is the engine's and outlives the test
-            return clock;
-        }
-
-        class TelemetryConsentTest : public UISceneFixture {
+        class TelemetryConsentTest : public TelemetryScreenFixture<CapturingRenderer> {
         protected:
             void SetUp() override {
-                UISceneFixture::SetUp();
-                auto config = XmlConfig::Create();
-                ASSERT_TRUE(config.LoadFromString(kStrings));
-                ASSERT_TRUE(CoreManager::GetUIStrings().LoadFromXml(config.GetRoot()).empty());
-
-                _capturing = New<CapturingRenderer>();
-                _renderer = _capturing;
-                _renderer->width = kOutputWidth;
-                _renderer->height = kOutputHeight;
-                CoreManager::GetRendererManager().SetRenderer(_renderer);
-
-                Telemetry& telemetry = CoreManager::GetTelemetry();
-                telemetry.Open(MakeTelemetryOptions(ConsentClock()));
-                _transport = &SetFakeTransport(telemetry);
-
-                ASSERT_NO_FATAL_FAILURE(LoadScene(kScene));
-                EngineEnvironment::UseSceneManager(_manager);
-                _manager->SetActiveScene("Main"_intern);
+                ASSERT_NO_FATAL_FAILURE(OpenChannel(kStrings));
+                _transport = &SetFakeTransport(Channel());
+                ASSERT_NO_FATAL_FAILURE(ShowScene(kScene));
                 _capturing->consent = _canvas.Get();
             }
 
-            void TearDown() override {
-                Telemetry& telemetry = CoreManager::GetTelemetry();
-                telemetry.Close();
-                telemetry.SetTransport(nullptr);
+            void RestoreChannel(Telemetry& telemetry) override {
                 telemetry.SetSuppressed(false);
-                EngineEnvironment::UseSceneManager({});
-                _capturing.Reset();
-                UISceneFixture::TearDown();
-            }
-
-            /// One frame of the program: its start, the update, then the draw of the active scene
-            void Frame() {
-                RenderEvents::NewFrameEvent::Emit();
-                _manager->UpdateAll();
-                _renderer->ClearCalls();
-                _manager->DrawAll();
-            }
-
-            static void Emit(PoolString action) {
-                InputEvents::ActionEvent::Emit(action, PoolString{});
-            }
-
-            static Telemetry& Channel() {
-                return CoreManager::GetTelemetry();
-            }
-
-            bool IsShown() const {
-                return _canvas->_visible;
             }
 
             /// The screen shows and offers the two answers, not the switch
@@ -152,16 +104,9 @@ namespace BECore::Tests {
             }
 
             void Click(const char* name) {
-                const Rect rect = El(name).rect;
-                const float x = rect.x + rect.w * 0.5f;
-                const float y = rect.y + rect.h * 0.5f;
-                EXPECT_TRUE(CoreManager::GetUIInput().DispatchMouseButtonDown(Button(x, y, true))) << name;
-                CoreManager::GetUIInput().DispatchMouseButtonUp(Button(x, y, false));
+                PressElement(name);
                 Frame();
             }
-
-            IntrusivePtr<CapturingRenderer> _capturing;
-            FakeTelemetryTransport* _transport = nullptr;
         };
 
     }  // namespace
@@ -203,7 +148,7 @@ namespace BECore::Tests {
         Frame();
         EXPECT_FALSE(IsShown()) << "a closed channel asks nothing";
         Channel().SetSuppressed(true);
-        Channel().Open(MakeTelemetryOptions(ConsentClock()));
+        Channel().Open(MakeTelemetryOptions(Clock()));
         Frame();
         EXPECT_FALSE(IsShown()) << "a suppressed run asks nothing";
         Emit(TelemetryConsentNames::privacy);
@@ -259,7 +204,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(El("ConsentDeleted").style.visible);
         EXPECT_TRUE(El("ConsentDeleteButton").IsDisabled()) << "there is no id left to ask for";
 
-        Channel().Update(ConsentClock().now);
+        Channel().Update(Clock().now);
         ASSERT_EQ(_transport->posts.size(), 1u);
         EXPECT_EQ(_transport->posts[0].kind, TelemetryPieceKind::Forget);
 

@@ -4,6 +4,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Telemetry/TelemetryFeedbackComponent.h>
+#include <BECore/TelemetryScreenFixture.h>
 #include <BECore/TelemetryTestSupport.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
@@ -18,9 +19,6 @@
 namespace BECore::Tests {
 
     namespace {
-
-        constexpr float kOutputWidth = 1280.0f;
-        constexpr float kOutputHeight = 720.0f;
 
         constexpr StringView kScene = R"(
 <SceneManager><scenes>
@@ -72,60 +70,23 @@ namespace BECore::Tests {
             int requests = 0;
         };
 
-        TelemetryTestClock& Clock() {
-            static TelemetryTestClock clock;  // the channel is the engine's and outlives the test
-            return clock;
-        }
-
-        class TelemetryFeedbackFormTest : public UISceneFixture {
+        class TelemetryFeedbackFormTest : public TelemetryScreenFixture<CapturingRenderer> {
         protected:
             void SetUp() override {
-                UISceneFixture::SetUp();
-                auto config = XmlConfig::Create();
-                ASSERT_TRUE(config.LoadFromString(kStrings));
-                ASSERT_TRUE(CoreManager::GetUIStrings().LoadFromXml(config.GetRoot()).empty());
-
-                _capturing = New<CapturingRenderer>();
-                _renderer = _capturing;
-                _renderer->width = kOutputWidth;
-                _renderer->height = kOutputHeight;
-                CoreManager::GetRendererManager().SetRenderer(_renderer);
-
-                Telemetry& telemetry = CoreManager::GetTelemetry();
-                telemetry.Open(MakeTelemetryOptions(Clock()));
+                ASSERT_NO_FATAL_FAILURE(OpenChannel(kStrings));
+                Telemetry& telemetry = Channel();
                 telemetry.SetConsent(TelemetryConsent::Granted);
                 _transport = &SetFakeTransport(telemetry);
                 UniquePtr<FakeTelemetryHost> host = MakeUnique<FakeTelemetryHost>();
                 _host = host.get();
                 _host->state = "level 3";
                 telemetry.SetHost(std::move(host));
-
-                ASSERT_NO_FATAL_FAILURE(LoadScene(kScene));
-                EngineEnvironment::UseSceneManager(_manager);
-                _manager->SetActiveScene("Main"_intern);
+                ASSERT_NO_FATAL_FAILURE(ShowScene(kScene));
                 Frame();
             }
 
-            void TearDown() override {
-                Telemetry& telemetry = CoreManager::GetTelemetry();
-                telemetry.Close();
-                telemetry.SetTransport(nullptr);
+            void RestoreChannel(Telemetry& telemetry) override {
                 telemetry.SetHost(nullptr);
-                EngineEnvironment::UseSceneManager({});
-                _capturing.Reset();
-                UISceneFixture::TearDown();
-            }
-
-            /// One frame of the program: its start, the update, then the draw of the active scene
-            void Frame() {
-                RenderEvents::NewFrameEvent::Emit();
-                _manager->UpdateAll();
-                _renderer->ClearCalls();
-                _manager->DrawAll();
-            }
-
-            static void Emit(PoolString action) {
-                InputEvents::ActionEvent::Emit(action, PoolString{});
             }
 
             /// The form on screen, its picture taken
@@ -135,10 +96,6 @@ namespace BECore::Tests {
                 ASSERT_NO_FATAL_FAILURE(_capturing->Answer());
                 Frame();
                 ASSERT_TRUE(IsShown());
-            }
-
-            bool IsShown() const {
-                return _canvas->_visible;
             }
 
             bool IsOpen() const {
@@ -159,14 +116,6 @@ namespace BECore::Tests {
 
             bool IsStatusShown(const char* name) const {
                 return El(name).style.visible;
-            }
-
-            void Click(const char* name) const {
-                const Rect rect = El(name).rect;
-                const float x = rect.x + rect.w * 0.5f;
-                const float y = rect.y + rect.h * 0.5f;
-                EXPECT_TRUE(CoreManager::GetUIInput().DispatchMouseButtonDown(Button(x, y, true))) << name;
-                CoreManager::GetUIInput().DispatchMouseButtonUp(Button(x, y, false));
             }
 
             /// Every piece that waits, posted through the transport
@@ -200,8 +149,6 @@ namespace BECore::Tests {
                 return count;
             }
 
-            IntrusivePtr<CapturingRenderer> _capturing;
-            FakeTelemetryTransport* _transport = nullptr;
             FakeTelemetryHost* _host = nullptr;
         };
 
@@ -247,7 +194,7 @@ namespace BECore::Tests {
     TEST_F(TelemetryFeedbackFormTest, SendRecordsTheTextWithWhatWasTakenAndSaysSo) {
         ASSERT_NO_FATAL_FAILURE(OpenForm());
         Type("The gem did not fall");
-        ASSERT_NO_FATAL_FAILURE(Click("FeedbackSendButton"));
+        ASSERT_NO_FATAL_FAILURE(PressElement("FeedbackSendButton"));
         Frame();
 
         EXPECT_TRUE(IsShown());
@@ -267,14 +214,14 @@ namespace BECore::Tests {
 
     TEST_F(TelemetryFeedbackFormTest, EnterInTheFieldSendsAndBlanksDoNot) {
         ASSERT_NO_FATAL_FAILURE(OpenForm());
-        ASSERT_NO_FATAL_FAILURE(Click("FeedbackText"));
+        ASSERT_NO_FATAL_FAILURE(PressElement("FeedbackText"));
         UITextInput& input = CoreManager::GetUIInput().GetTextInput();
         ASSERT_TRUE(input.DispatchText("   "));
         ASSERT_TRUE(input.DispatchKeyDown(SDLK_RETURN, SDL_KMOD_NONE, false));
         EXPECT_FALSE(IsStatusShown("FeedbackSaved"));
         EXPECT_FALSE(IsStatusShown("FeedbackFailed"));
 
-        ASSERT_NO_FATAL_FAILURE(Click("FeedbackText"));
+        ASSERT_NO_FATAL_FAILURE(PressElement("FeedbackText"));
         ASSERT_TRUE(input.DispatchText("stuck"));
         ASSERT_TRUE(input.DispatchKeyDown(SDLK_RETURN, SDL_KMOD_NONE, false));
         EXPECT_TRUE(IsStatusShown("FeedbackSaved"));
@@ -294,7 +241,7 @@ namespace BECore::Tests {
     TEST_F(TelemetryFeedbackFormTest, CancelClosesAndRecordsNothing) {
         ASSERT_NO_FATAL_FAILURE(OpenForm());
         Type("never mind");
-        ASSERT_NO_FATAL_FAILURE(Click("FeedbackCancelButton"));
+        ASSERT_NO_FATAL_FAILURE(PressElement("FeedbackCancelButton"));
         Frame();
 
         EXPECT_FALSE(IsOpen());

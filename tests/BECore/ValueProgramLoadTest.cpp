@@ -8,6 +8,7 @@
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
+#include <BECore/ValueLoadTestSupport.h>
 #include <BECore/ValueTestTypes.h>
 #include <BECore/Values/Programs/Program.h>
 #include <BECore/Values/ValueLinkScope.h>
@@ -26,9 +27,7 @@ namespace BECore::Tests {
 
     namespace {
 
-        constexpr StringView kState = "State";
         constexpr StringView kDocumentName = "units/skill.xml";
-        constexpr StringView kContext = R"(<context caster="ValueUnitStats" cast="ValueCastInfo"/>)";
         constexpr StringView kFormulas = R"x(<damage expr="caster.attack * (100 + cast.level * 10) / 100"/><total expr="caster.score / 3 + 1"/><power expr="lerp(caster.speed, cast.power, 0.25)"/>)x"
                                          R"x(<precise expr="caster.precise * 2 + sqrt(2.0)"/><ready expr="caster.alive &amp;&amp; cast.level &gt; 2"/>)x";
 
@@ -49,17 +48,6 @@ namespace BECore::Tests {
             StringView path;
             StringView words;
         };
-
-        /// Loads `<root><State>@p children</State></root>` into @p target; the caller has the link scope open. Every error and warning, one text
-        template <typename Struct>
-        String LoadXml(StringView children, Struct& target, DiagnosticsMode diagnostics = DiagnosticsMode::Off, bool strict = false) {
-            XmlDeserializer reader;
-            reader.SetDiagnostics(diagnostics);
-            reader.SetStrictValues(strict);
-            const String xml = Format("<root><State>{}</State></root>", children);
-            EXPECT_TRUE(reader.LoadFromString(xml)) << xml.c_str();
-            return ReadAndReport(reader, target);
-        }
 
         struct State {
             bool alive;
