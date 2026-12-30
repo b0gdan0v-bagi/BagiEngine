@@ -10,6 +10,7 @@ import sys
 
 import pytest
 
+import arena
 import arena_export
 import arena_pack
 import arena_run
@@ -58,6 +59,16 @@ def test_the_table_has_a_row_per_case_and_participant_with_params_metrics_and_ve
         "step": "0.5", "size": "16", "work": "2.0", "error": repr(0.25 * 0.85), "commit": "1111", "engine_commit": "2222",
         "dirty": "false", "program_sha256": digest}
     assert shlex.split(rows[1]["rerun"]) == ["arena.py", "rerun", folder.name, "step=0.5,size=16"]
+
+
+def test_the_command_of_a_case_that_starts_with_a_dash_parses(sweeping, tmp_path):
+    folder = played_run(sweeping, sweep_task())
+    portion, cells = arena_export._journal_cases(folder)[0]
+    portion["case"]["name"] = "-x"
+    arena_export.write_table(folder, arena_run.read_info(folder), [(portion, cells)], tmp_path / "cases.csv")
+    words = shlex.split(table_of(tmp_path / "cases.csv")[1][0]["rerun"])
+    options = arena.parser().parse_args(words[1:])
+    assert (options.id, options.case) == (folder.name, "-x")
 
 
 def test_the_command_of_a_row_answers_with_the_values_of_the_row(sweeping):
