@@ -14,6 +14,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/ScopedEditorVariable.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -26,7 +27,6 @@
 #include <Widgets/EditorLayout/MainToolbar.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Feedback/ToastEvents.h>
-#include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/ImGuiTouchInput.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
@@ -48,7 +48,6 @@ namespace BECore::Tests {
             {"Landscape915x412", {915.0f, 412.0f}}, {"Narrow480x800", {480.0f, 800.0f}}, {"Narrow800x480", {800.0f, 480.0f}},
         };
 
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr int kSettleFrames = 6;
         constexpr float kMinFrameHeight = 40.0f;
         // The font of a popup is not exactly the one its margin was taken from
@@ -98,7 +97,7 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    class PhoneLayoutSizesTest : public ::testing::TestWithParam<DisplayShape> {
+    class PhoneLayoutSizesTest : public ::testing::TestWithParam<DisplayShape>, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -142,15 +141,7 @@ namespace BECore::Tests {
                 }
             }
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = _size;
-            io.IniFilename = nullptr;
-            io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
+            StartImGui({.displaySize = _size, .configFlags = ImGuiConfigFlags_DockingEnable, .itemIndex = false});
 
             ASSERT_TRUE(_fileSystem.Mount(MountPoints::config, _configDirectory));
             _manager.Initialize();
@@ -191,8 +182,7 @@ namespace BECore::Tests {
             _bar.Reset();
             _layout.Reset();
             EngineEnvironment::UseSceneManager({});
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             AppManager::GetInstance().Shutdown();
             SetDefaultEditorLayout(_defaultLayout);
             SetActiveEditorLayout(_defaultLayout);
@@ -217,10 +207,17 @@ namespace BECore::Tests {
         }
 
         /// The order of the editor: the layout widget first, which tells the windows the page and the bar, then the windows
-        void Frame(FunctionRef<void()> inFrame = [] {}) {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
+        void FrameWith(FunctionRef<void()> inFrame) {
+            _inFrame = &inFrame;
+            Frame();
+            _inFrame = nullptr;
+        }
+
+        void OnBeforeNewFrame() override {
             RenderEvents::ImGuiNewFrameEvent::Emit();
-            ImGui::NewFrame();
+        }
+
+        void OnDraw() override {
             // The widget steps the adapter right after NewFrame, before any window of the frame begins
             if (_stepTouch) {
                 _touch.Update(ImGui::GetIO());
@@ -236,14 +233,13 @@ namespace BECore::Tests {
             if (_inspectors) {
                 _inspectors->Update();
             }
-            inFrame();
-            ImGui::Render();
+            if (_inFrame != nullptr) {
+                (*_inFrame)();
+            }
         }
 
         void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
+            ImGuiHarness::Settle(kSettleFrames);
         }
 
         static const ImGuiWindow* Drawn(const char* name) {
@@ -301,8 +297,7 @@ namespace BECore::Tests {
         FileSystem _fileSystem;
         FileSystem _contentFileSystem;
         ConfigManager _manager{_fileSystem};
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
+        const FunctionRef<void()>* _inFrame = nullptr;
         InspectorProbes _probes;
         AssetInspectorRegistry _registry;
         IntrusivePtr<EditorLayoutWidget> _layout;
@@ -423,7 +418,7 @@ namespace BECore::Tests {
             }
         };
         for (int i = 0; i < kSettleFrames; ++i) {
-            Frame(modalFrame);
+            FrameWith(modalFrame);
         }
 
         const ImGuiWindow* const modal = ImGui::FindWindowByName(kModal);

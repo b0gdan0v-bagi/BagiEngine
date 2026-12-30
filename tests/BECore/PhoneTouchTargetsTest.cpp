@@ -6,8 +6,8 @@
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
-#include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelInterpreter.h>
 #include <Widgets/PanelAssets/PanelSlots.h>
@@ -22,8 +22,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ImVec2 kDisplaySize{800.0f, 600.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
         constexpr const char* kHostName = "##Targets";
 
         constexpr const char* kSelectableList = R"(
@@ -80,20 +78,14 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    class PhoneTouchTargetsTest : public ::testing::Test {
+    class PhoneTouchTargetsTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
         }
 
         void SetUp() override {
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
+            StartImGui({.displaySize = kDisplaySize, .itemIndex = false});
             _handle = _sources.Register("probe", [this] { return TypedRef::Of(_probe); });
             _probe.rows.resize(1);
             _probe.rows[0].name = "alpha";
@@ -103,8 +95,7 @@ namespace BECore::Tests {
             _handle.Reset();
             _interpreter.Prepare(IntrusivePtr<PanelAsset>{});
             SetActiveImGuiSizeProfile(ImGuiSizeProfile::Pointer);
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
         }
 
         /// The profile as the layout widget puts it in force: the active one for the helpers, the style for the sizes
@@ -117,19 +108,19 @@ namespace BECore::Tests {
 
         /// Runs frames in a window of its own and gives the rectangle of the item drawn last in the last one
         ImRect LastItemOf(FunctionRef<void()> draw) {
-            ImRect rect;
-            for (int i = 0; i < kSettleFrames; ++i) {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
-                ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
-                ImGui::SetNextWindowSize(kDisplaySize);
-                ImGui::Begin(kHostName, nullptr, ImGuiWindowFlags_NoSavedSettings);
-                draw();
-                rect = ImGui::GetCurrentContext()->LastItemData.Rect;
-                ImGui::End();
-                ImGui::Render();
-            }
-            return rect;
+            _draw = &draw;
+            Settle();
+            _draw = nullptr;
+            return _rect;
+        }
+
+        void OnDraw() override {
+            ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+            ImGui::SetNextWindowSize(kDisplaySize);
+            ImGui::Begin(kHostName, nullptr, ImGuiWindowFlags_NoSavedSettings);
+            (*_draw)();
+            _rect = ImGui::GetCurrentContext()->LastItemData.Rect;
+            ImGui::End();
         }
 
         ImRect SelectableCell() {
@@ -155,8 +146,8 @@ namespace BECore::Tests {
             return height;
         }
 
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
+        const FunctionRef<void()>* _draw = nullptr;
+        ImRect _rect;
         InterpreterProbe _probe;
         PanelDataSources _sources;
         PanelSourceHandle _handle;
