@@ -3,6 +3,7 @@
 #include <Apps/AppText.h>
 #include <Apps/IApp.h>
 #include <Apps/IControllableApp.h>
+#include <BECore/Control/ControlNodeLinks.h>
 #include <BECore/Control/JsonDeserializer.h>
 #include <BECore/Control/JsonStreamSerializer.h>
 #include <BECore/Control/JsonTape.h>
@@ -226,10 +227,12 @@ namespace BECore {
         }
         const TypeRegistry& registry = TypeRegistry::GetInstance();
         JsonDeserializer reader;
+        reader.SetNodeResolver(&FindLiveNode);
         reader.Load(StringView(*params));
         String resultText;
         JsonWriter resultWriter(resultText);
         JsonStreamSerializer writer(resultWriter);
+        writer.SetWritesLinks(true);
         const auto called = CallMethod(TypedRef::Of(*_app, registry), _methods[index].name, reader, writer, registry);
         if (!called) {
             SetResult(Format("{}: {}", EnumUtils<CallStatus>::ToString(called.error().status), called.error().message), true);

@@ -1,4 +1,3 @@
-
 import pytest
 from conftest import COLOR_TYPE_RGB, COLOR_TYPE_RGBA, write_png
 

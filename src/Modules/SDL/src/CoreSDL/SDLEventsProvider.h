@@ -25,6 +25,9 @@ namespace BECore {
         void ConvertMouseButtonUp(const SDL_MouseButtonEvent& button);
         void ConvertMouseMotion(const SDL_MouseMotionEvent& motion);
 
+        /// Sends the up of every press of a capture that is no longer in effect
+        void ReleaseEndedCapturePresses();
+
         /// Makes the focused window hide and lock the cursor while the capture is in effect (`CursorCapture`)
         void ApplyCursorCapture();
         void LeaveRelativeMouseMode();
@@ -36,7 +39,17 @@ namespace BECore {
         /// Releases what the pad held, opened by this provider or not
         void CloseGamepad(SDL_JoystickID id);
 
+        /// A press dispatched while the cursor was captured, until its physical release
+        struct CapturePress {
+            SDL_MouseButtonEvent down;
+            bool released = false;  // the up is sent: the physical one is not heard
+        };
+
+        /// @return the press of that button of that mouse, else the end
+        Vector<CapturePress>::iterator FindCapturePress(const SDL_MouseButtonEvent& button);
+
         FingerPointers _fingers;
+        Vector<CapturePress> _capturePresses;
         Vector<SDL_Gamepad*> _gamepads;  // the opened ones, each closed once
         bool _ownsGamepadSubsystem = false;
         bool _wasCaptured = false;

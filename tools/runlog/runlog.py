@@ -340,7 +340,7 @@ def do_test(options, extra, cwd, environ):
     build_dir = test_build_dir(options, cwd)
     stale = None
     try:
-        stale = freshness.stale_reason(build_dir, cwd)
+        stale = freshness.stale_reason(build_dir, freshness.source_root(build_dir, cwd))
     except Exception as error:
         print(f"runlog: build stamp not read ({type(error).__name__}: {error})", file=sys.stderr)
     scratch = None

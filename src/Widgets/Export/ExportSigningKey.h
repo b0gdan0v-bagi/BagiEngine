@@ -25,7 +25,11 @@ namespace BECore {
     /// Where the key lies, or will: the folder kExportKeyDirVariable names, else the one in the person's data. Empty when the system names no home
     [[nodiscard]] Path GetExportKeyFolder();
 
-    /// Whether @p folder holds a key. An error for half of one, which is never made whole with a new key
+    /**
+     * @brief Whether @p folder holds a key; a file of it that is a link is there, also one that leads nowhere.
+     *
+     * An error for half of one, which is never made whole with a new key, and on POSIX for a folder the system cannot look into
+     */
     [[nodiscard]] std::expected<bool, String> HasExportSigningKey(const Path& folder);
 
     /**

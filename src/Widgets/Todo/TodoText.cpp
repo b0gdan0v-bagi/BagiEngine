@@ -10,26 +10,29 @@ namespace BECore {
         constexpr StringView kHomeVariable = "HOME";
         constexpr StringView kWindowsHomeVariable = "USERPROFILE";
 
+        /// The text of the member; none when there is no such member or it is no string
+        Optional<String> ReadStringMember(JsonView object, StringView key) {
+            const Optional<JsonView> found = FindParam(object, key);
+            if (!found || !found->IsString()) {
+                return std::nullopt;
+            }
+            String text;
+            found->ReadText(text);
+            return text;
+        }
+
     }  // namespace
 
     void ReadTodoString(JsonView object, StringView key, String& out, size_t limit) {
-        const Optional<JsonView> found = FindParam(object, key);
-        if (!found || !found->IsString()) {
-            return;
+        if (const Optional<String> text = ReadStringMember(object, key)) {
+            out = String(CutTodoText(*text, limit));
         }
-        String text;
-        found->ReadText(text);
-        out = String(CutTodoText(text, limit));
     }
 
     void ReadTodoLine(JsonView object, StringView key, String& out, size_t limit) {
-        const Optional<JsonView> found = FindParam(object, key);
-        if (!found || !found->IsString()) {
-            return;
+        if (const Optional<String> text = ReadStringMember(object, key)) {
+            out = Utf8::OneLineText(*text, limit);
         }
-        String text;
-        found->ReadText(text);
-        out = Utf8::OneLineText(text, limit);
     }
 
     TodoEnvironment::TodoEnvironment(std::initializer_list<StringView> names) {

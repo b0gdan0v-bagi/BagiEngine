@@ -79,10 +79,6 @@ namespace BECore::Tests::GpuBackend {
         return static_cast<WebGpuDevice*>(renderer.GetGpuDevice())->GetFrameGeometryCapacity();
     }
 
-    bool StartsTargetsOpaqueBlack() {
-        return false;
-    }
-
     bool ShowsOffscreenTargetsToImGui() {
         return true;
     }

@@ -62,7 +62,7 @@ def play(exe: Path) -> None:
             finally:
                 client.close()
             code = process.stop(DEFAULT_SHUTDOWN_TIMEOUT)
-            check(code == 0, f"the program exited with code {code} after quit")
+            check(code == 0, process.exit_report("the program"))
             problems = process.log_problems()
             check(not problems, "the log has problems:\n" + "\n".join(problems))
             check(ON_DEMAND_LINE in process.log_path.read_text(errors="replace"), f"the log has no line '{ON_DEMAND_LINE}'")

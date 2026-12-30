@@ -249,6 +249,51 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(TerrainGeometryTest, TheFootOfAWallCarriesTheWayUpToItsTopInTheLengthOfItsNormal) {
+        // A road near the tile's +X border, so coarse levels carry a border wall besides the skirts
+        TerrainStrip strip;
+        strip.points = {{26.0f, 7.0f, -32.0f}, {26.0f, 7.0f, 32.0f}};
+        const HeightField field = CarveTerrainStrips(MakeBorderTile(&Vec3::x, -32.0f, true), {&strip, 1});
+        const TerrainChunkGrid grid = MakeTerrainChunkGrid(field, kChunkCells);
+        size_t borderWallVertices = 0;
+
+        for (uint32_t level = 0; level <= grid.maxLevel; ++level) {
+            SCOPED_TRACE(testing::Message() << "level " << level);
+            const MeshData mesh = MakeTerrainChunk(field, grid, grid.count - 1, 1, level);
+            const size_t width = (kChunkCells >> level) + 1;
+            borderWallVertices += mesh.vertices.size() - width * width - 4 * width;
+            Vector<bool> isFoot(mesh.vertices.size(), false);
+            for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+                for (size_t corner = 0; corner < 3; ++corner) {
+                    for (size_t other = 0; other < 3; ++other) {
+                        const uint32_t topIndex = At(mesh.indices, i + corner);
+                        const uint32_t footIndex = At(mesh.indices, i + other);
+                        const Vertex3D& top = At(mesh.vertices, topIndex);
+                        const Vertex3D& foot = At(mesh.vertices, footIndex);
+                        if (top.position.x != foot.position.x || top.position.z != foot.position.z || !(top.position.y > foot.position.y)) {
+                            continue;
+                        }
+                        isFoot[footIndex] = true;
+                        const float length = foot.normal.Length();
+                        EXPECT_NEAR(length - kWallFootNormalLength, top.position.y - foot.position.y, kTolerance) << "vertex " << footIndex;
+                        EXPECT_NEAR((foot.normal / length - top.normal).Length(), 0.0f, kTolerance) << "vertex " << footIndex;
+                    }
+                }
+            }
+            size_t feet = 0;
+            for (size_t i = 0; i < mesh.vertices.size(); ++i) {
+                if (isFoot[i]) {
+                    ++feet;
+                } else {
+                    EXPECT_NEAR(At(mesh.vertices, i).normal.Length(), 1.0f, kTolerance) << "vertex " << i;
+                }
+            }
+            // One under every vertex of the four sides, and of a border wall one under each of its tops
+            EXPECT_EQ(feet, 4 * width + (mesh.vertices.size() - width * width - 4 * width) / 2);
+        }
+        EXPECT_GT(borderWallVertices, 0u);
+    }
+
     TEST(TerrainGeometryTest, TextureCoordinatesRunOverTheWholeTile) {
         const HeightField field = MakeHills();
         const TerrainChunkGrid grid = MakeTerrainChunkGrid(field, kChunkCells);

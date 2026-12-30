@@ -41,6 +41,12 @@ namespace BECore {
         EndDrawPass();
     }
 
+    void WebGlRendererBackend::OnImGuiShutdown() {
+        // The widget that showed the target is gone with the UI, so nobody waits for its picture
+        _output.EndTargetCapture();
+        ShutdownImGui();
+    }
+
     void WebGlRendererBackend::ShutdownImGui() {
         _imgui.Stop();
         // Apart from the renderer: its start can fail after the platform backend's

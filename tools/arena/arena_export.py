@@ -123,7 +123,8 @@ def write_table(folder: Path, info: dict, held: list[tuple[dict, Cells]], target
     for (portion, cells), command in zip(held, commands):
         case = portion["case"]
         given = [_text(case["params"].get(name)) for name in params]
-        again = _quoted(["arena.py", "rerun", folder.name, case["name"]])
+        end_of_options = ["--"] if case["name"].startswith("-") else []  # else the parser takes the name for an option
+        again = _quoted(["arena.py", "rerun", *end_of_options, folder.name, case["name"]])
         for player, entry in zip(portion["participants"], cells):
             values = [_text(entry.own[name].mean) if name in entry.own else "" for name in metrics]
             writer.writerow([case["name"], player, *given, *values, *versions, command, again])
@@ -155,9 +156,8 @@ def _portions_again(adapter: arena_api.Arena, folder: Path, info: dict, name: st
         return list(held.values())
     if "players" not in task:
         raise Refused(f"rerun: the run '{folder.name}' has not played the case '{name}' and its task names no 'players'")
-    # The game's fields of the task, as `arena_run.Context` gives them to a portion.
-    fields = {key: task[key] for key in adapter.task_fields().get("properties", {}) if key in task}
-    portion = {"participants": task["players"], "case": {"name": case.name, "params": case.params}, "fields": fields}
+    portion = {"participants": task["players"], "case": {"name": case.name, "params": case.params},
+               "fields": arena_run.task_fields_of(adapter, task)}
     return [(json.loads(json.dumps(portion)), None)]
 
 

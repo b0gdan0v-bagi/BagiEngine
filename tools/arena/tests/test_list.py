@@ -259,6 +259,14 @@ def test_what_one_run_shows_is_cut_and_says_so(game, alive):
     assert f"| {long} |\n\n*Cut here" in run["report"]  # at the end of a line
 
 
+@pytest.mark.parametrize("fence", ["```", "~~~~"])
+def test_a_report_cut_inside_a_fenced_block_closes_it_before_the_note(game, fence):
+    folder = written_run("task-20260101-000000", {"state": "done"}, report=f"# Long\n{fence}text\n" + "line\n" * 8000 + f"{fence}\n")
+    report = listed(game)["runs"][0]["report"]
+    assert f"line\n{fence}\n\n*Cut here" in report and report.count(fence) == 2 and folder.name in report
+    assert arena_list._size(report) <= arena_list.REPORT_BYTES
+
+
 def test_an_answer_that_is_too_big_loses_the_oldest_finished_runs_first(game, alive):
     long = WIDE * 100
     for number in range(5):

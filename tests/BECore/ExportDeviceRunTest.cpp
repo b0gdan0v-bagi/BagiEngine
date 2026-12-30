@@ -256,6 +256,29 @@ namespace BECore::Tests {
         EXPECT_EQ(report.Text("screenshot"), _request.screenshot);
     }
 
+    TEST_F(ExportDeviceRunTest, ANativeCrashAndALoaderLineOfAnotherAppAreLeftOut) {
+        const String others = "F/DEBUG   ( 7001): *** *** *** *** *** *** *** ***\n"
+                              "F/DEBUG   ( 7001): pid: 9999, tid: 9999, name: Thread-2  >>> com.other.app <<<\n"
+                              "F/DEBUG   ( 7001): signal 11 (SIGSEGV), code 1 (SEGV_MAPERR)\n"
+                              "E/linker  ( 8888): dlopen failed: library \"libother.so\" not found\n";
+        // At the first look only `pidof` says which process is the app's
+        _phone.logs = {others, Format("{}{}{}", kStartLine, others, kReportLine)};
+
+        ASSERT_EQ(Run(), 0) << _report.c_str();
+        const Report report(_report);
+        EXPECT_EQ(report.Count("errors"), 0u) << _report.c_str();
+        EXPECT_EQ(GetParamInt(report.Root(), "errorCount"), Optional<int64_t>(0));
+
+        _phone.logs = {"E/linker  ( 4242): dlopen failed: library \"libBagiPlayer.so\" not found\n"};
+        EXPECT_EQ(Run(), 1);
+        EXPECT_NE(Report(_report).Text("error").find("did not load"), String::npos) << _report.c_str();
+
+        _phone.logs = {Format("{}F/DEBUG   ( 7002): pid: 4242, tid: 4250, name: SDLThread  >>> dev.bagi.mygame <<<\n", others)};
+        EXPECT_EQ(Run(), 1);
+        EXPECT_NE(Report(_report).Text("error").find("native code"), String::npos) << _report.c_str();
+        EXPECT_EQ(Report(_report).Count("errors"), 1u) << _report.c_str();
+    }
+
     TEST_F(ExportDeviceRunTest, AnAppThatIsGoneOrDidNotLoadIsAFailure) {
         _phone.logs = {String(kStartLine)};
         _phone.alive = false;

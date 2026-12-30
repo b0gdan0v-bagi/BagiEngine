@@ -610,6 +610,12 @@ namespace BECore::Tests {
             EXPECT_TRUE(probe.WaitForText("1b 5b 31 33 3b 32 75")) << probe.Text().c_str();
             probe.session.Paste("a\nb");
             EXPECT_TRUE(probe.WaitForText("1b 5b 32 30 30 7e 61 0d 62 1b 5b 32 30 31 7e")) << probe.Text().c_str();
+            // The console holds a lone ESC and ESC DEL back for the start of a sequence unless they are named to it
+            probe.session.SendKey(TerminalKey::Escape);
+            probe.session.SendKey(TerminalKey::Escape);
+            EXPECT_TRUE(probe.WaitForText("1b 5b 32 30 31 7e 1b 1b")) << probe.Text().c_str();
+            probe.session.SendKey(TerminalKey::Backspace, kTerminalModAlt);
+            EXPECT_TRUE(probe.WaitForText("1b 1b 1b 7f")) << probe.Text().c_str();
         }
 
         TEST(TerminalPtyWindowsTest, TheMouseReachesAProgramThatAskedForIt) {

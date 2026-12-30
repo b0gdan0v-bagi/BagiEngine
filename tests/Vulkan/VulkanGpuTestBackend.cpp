@@ -66,10 +66,6 @@ namespace BECore::Tests::GpuBackend {
         return static_cast<VulkanGpuDevice&>(*renderer.GetGpuDevice()).GetFrameGeometryCapacity();
     }
 
-    bool StartsTargetsOpaqueBlack() {
-        return true;
-    }
-
     bool ShowsOffscreenTargetsToImGui() {
         return false;
     }

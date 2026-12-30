@@ -1,13 +1,21 @@
 #include "WebGpuBuffer.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Math/NumberUtils.h>
 
 namespace BECore {
 
+    namespace {
+
+        // The API takes a buffer mapped at creation only in such a size
+        constexpr uint64_t kMappedSizeAlignment = 4;
+
+    }  // namespace
+
     IntrusivePtr<WebGpuBuffer> WebGpuBuffer::Create(WGPUDevice device, uint64_t deviceId, uint64_t maxBytes, const BufferDesc& desc, Span<const std::byte> initial) {
         BE_PROFILE_SCOPE("WebGpuBuffer::Create");
-        // The API takes a mapped buffer of a multiple of 4 bytes alone, so an odd count of 16-bit indices is padded
-        const uint64_t size = (uint64_t{desc.size} + 3) / 4 * 4;
+        // An odd count of 16-bit indices is padded
+        const uint64_t size = AlignUp(uint64_t{desc.size}, kMappedSizeAlignment);
         if (desc.size == 0 || size > maxBytes || initial.size() > desc.size) {
             LOG_ERROR("WebGPU: no buffer '{}' of {} bytes with {} initial ones", desc.debugName.ToStringView(), desc.size, initial.size());
             return {};

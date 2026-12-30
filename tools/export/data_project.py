@@ -40,8 +40,8 @@ TAKEN_BUNDLE_IDS = (package_app.BUNDLE_ID, package_app.play_bundle_id(PLAYER_TAR
 FNV_OFFSET = 0x811C9DC5
 FNV_PRIME = 0x01000193
 TEMP_PREFIX = "bagi-export-project-"
-# Windows takes a file of one of these names, whatever follows its first dot, for the device
-WINDOWS_DEVICE_NAMES = ("CON", "PRN", "AUX", "NUL", *(f"{port}{number}" for port in ("COM", "LPT") for number in range(1, 10)))
+# Windows takes a file of one of these names, whatever follows its first dot, for the device; it reads the superscript digits as digits
+WINDOWS_DEVICE_NAMES = ("CON", "PRN", "AUX", "NUL", *(f"{port}{number}" for port in ("COM", "LPT") for number in "123456789¹²³"))
 # A project's own icon of its Windows app, where an app of the engine keeps it (cmake/BagiWindowsResource.cmake)
 WINDOWS_ICON = Path("windows") / "AppIcon.ico"
 # The shaders of a content root and of a cook, which has one folder per layer (src/Modules/BECore/Cook/CLAUDE.md)

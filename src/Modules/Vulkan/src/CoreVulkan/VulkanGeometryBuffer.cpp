@@ -5,7 +5,6 @@
 #include <CoreVulkan/VulkanDevice.h>
 #include <CoreVulkan/VulkanGeometryPolicy.h>
 #include <CoreVulkan/VulkanMemory.h>
-#include <CoreVulkan/VulkanResult.h>
 
 namespace BECore {
 
@@ -30,6 +29,7 @@ namespace BECore {
         }
         _slots.clear();
         _device = nullptr;
+        _growFailing = false;
     }
 
     void VulkanGeometryBuffer::BeginFrame(uint32_t frameIndex) {
@@ -120,21 +120,27 @@ namespace BECore {
         chunk.capacity = VulkanGeometryPolicy::ChunkCapacity(needed);
 
         constexpr VkBufferUsageFlags kUsage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
-        const VulkanBufferMemory made = CreateBufferWithMemory(*_device, chunk.capacity, kUsage, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        const VulkanBufferMemory made = CreateBufferWithMemory(*_device, chunk.capacity, kUsage, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, !_growFailing);
         if (made.buffer == VK_NULL_HANDLE) {
-            LOG_ERROR("VulkanGeometryBuffer: failed to create a buffer of {} bytes", chunk.capacity);
+            if (!std::exchange(_growFailing, true)) {
+                LOG_ERROR("VulkanGeometryBuffer: failed to create a buffer of {} bytes", chunk.capacity);
+            }
             return false;
         }
         chunk.buffer = made.buffer;
         chunk.memory = made.memory;
 
-        if (!VulkanSucceeded(vkMapMemory(device, chunk.memory, 0, chunk.capacity, 0, &chunk.mapped), "vkMapMemory")) {
-            LOG_ERROR("VulkanGeometryBuffer: failed to map a buffer of {} bytes", chunk.capacity);
+        const VkResult mapped = vkMapMemory(device, chunk.memory, 0, chunk.capacity, 0, &chunk.mapped);
+        if (mapped != VK_SUCCESS) {
+            if (!std::exchange(_growFailing, true)) {
+                LOG_ERROR("VulkanGeometryBuffer: failed to map a buffer of {} bytes (VkResult {})", chunk.capacity, static_cast<int>(mapped));
+            }
             vkDestroyBuffer(device, chunk.buffer, nullptr);
             vkFreeMemory(device, chunk.memory, nullptr);
             return false;
         }
 
+        _growFailing = false;
         slot.chunks.push_back(chunk);
         slot.grown = true;
         return true;

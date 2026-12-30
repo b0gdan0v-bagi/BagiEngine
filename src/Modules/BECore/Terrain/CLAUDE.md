@@ -58,6 +58,8 @@ A cell is two triangles split along the diagonal from (x, z) to (x + 1, z + 1), 
 
 A chunk of `chunkCells` cells is culled and takes a level on its own: level l takes every 2^l-th sample, up to one quad. Cracks between chunks of different levels are closed by **skirts** (walls under the four sides), not by stitched indices, so no chunk or tile knows its neighbour. A skirt reaches twice as far down as any level of the chunk's edges leaves the full-resolution line, and no less than what the strips of the tile cut.
 
+A wall keeps the normal of the ground above it and takes that ground's shadow, else the ground it hangs from would shadow it and show as dark slivers. A `Vertex3D` has no free channel, so the normal of a wall's foot is longer than unit and its length carries the way up (`kWallFootNormalLength`): the lit vertex stage (`Lit3D.slang`) makes it unit and raises the shadow lookup, and an app's own vertex shader that draws terrain normalizes the normal. The thin shadow left beside a chunk or tile border is another thing: a step between two levels shades the lower ground, the shadow of what is drawn.
+
 A skirt is not enough between two tiles: a bed lowers coarse vertices of its own tile only, and the neighbour stays higher. So a side on the tile's border with a lowered vertex also carries a **wall up to the full-resolution line**, facing into the tile. With it, tiles of the same `chunkCells` whose border samples agree show no crack at any two levels.
 
 ## Drawing

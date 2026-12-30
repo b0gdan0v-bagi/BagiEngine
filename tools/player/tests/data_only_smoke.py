@@ -844,7 +844,6 @@ def check_saved(project: Path, made: Made, ground: dict[str, str]) -> None:
 
 def check_data_only(package: app_smoke.Package, work: Path) -> None:
     project = work / "project"
-    os.environ["BAGI_ADB"] = str(work / "no-adb")
     print("making a project: running", flush=True)
     with editor(package, work, []) as server:
         make_project(server, project)
@@ -915,6 +914,7 @@ def main(argv: list[str] | None = None) -> int:
                 os.environ["BAGI_PACKAGE_USER_DIR"] = str(user)
                 os.environ["BAGI_EDITOR_DIR"] = str(work / "editor")
                 os.environ["BAGI_CI"] = app_smoke.stand_in_bagi_ci(work)
+                os.environ["BAGI_ADB"] = str(work / "no-adb")
                 # The program writes its engine.log where it starts, which `running` looks for in the user folder
                 check_data_only(app_smoke.Package(exe.parent, exe, player_smoke.ENGINE_DIR, "", user, bundle=False), work)
                 player_smoke.check_checkout_unchanged(checkout, "making and playing a project")

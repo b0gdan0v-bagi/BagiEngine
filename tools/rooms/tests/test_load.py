@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 # tools/rooms, where load.py and smoke.py are (the tests run from a start folder of their own)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -177,6 +178,31 @@ class LoadTest(unittest.TestCase):
     def test_a_server_that_does_not_exit_0_is_a_failure(self) -> None:
         FakeServer.exit_code = 3
         self.assertEqual(self.run_load()[0], load.EXIT_FAILED)
+
+    def test_on_windows_only_the_probe_trace_is_required_and_summarized(self) -> None:
+        FakeServer.write_trace = False
+        summaries = Summaries()
+        with mock.patch.object(sys, "platform", "win32"):
+            for name in (smoke.SERVER_NAME, smoke.PROBE_EXE_NAME):
+                smoke.preset_executable("test-preset", name, self.root).write_text("")
+            code, text = self.run_load(summaries=summaries)
+        self.assertEqual(code, load.EXIT_PASSED)
+        self.assertEqual([name for name, _ in summaries.calls], [load.PROBE_TRACE])
+        self.assertIn("server trace skipped", text)
+
+
+class TraceScenarioTest(unittest.TestCase):
+    def test_on_windows_the_smoke_says_that_the_server_trace_is_skipped(self) -> None:
+        FakeServer.refusal = None
+        out = io.StringIO()
+        with (
+            mock.patch.object(sys, "platform", "win32"),
+            mock.patch.object(smoke, "RoomServer", FakeServer),
+            mock.patch.object(smoke, "scenario_hand"),
+            contextlib.redirect_stdout(out),
+        ):
+            smoke.scenario_trace(Path("server"), None)
+        self.assertIn("server trace skipped", out.getvalue())
 
 
 class ArgumentTest(unittest.TestCase):

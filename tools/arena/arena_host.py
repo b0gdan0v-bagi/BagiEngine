@@ -199,7 +199,8 @@ def portion_options(system: str | None = None) -> dict:
 
 def kill_tree(process: subprocess.Popen, system: str | None = None, run: Callable | None = None,
               killpg: Callable[[int, int], None] | None = None) -> None:
-    """Ends `process`, started with `portion_options`, with everything it started, and waits for it."""
+    """Ends `process`, started with `portion_options`, with everything it started, and waits for it a bounded time: a process
+    that survives the kill is left behind."""
     bagi_process.kill_tree(process, KILL_SECONDS, _system(system), run, killpg)
 
 
@@ -214,7 +215,8 @@ class Finished:
 
 def run_portion(argv: list[str], cwd: Path, stop_requested: Callable[[], bool]) -> Finished | None:
     """Runs a portion's program to its end, or kills it with what it started and returns None once `stop_requested`, asked
-    every `POLL_SECONDS`, says so. However this returns or raises, the program has ended."""
+    every `POLL_SECONDS`, says so. However this returns or raises, the program is not left running, unless it survives the
+    kill: after the bounded wait of `kill_tree` it is left behind."""
     # Files, not pipes: nothing blocks on a full pipe while the program is only waited for.
     with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
         process = subprocess.Popen(argv, cwd=cwd, stdin=subprocess.DEVNULL, stdout=output, stderr=errors, **portion_options())

@@ -52,6 +52,12 @@ namespace BECore::Tests {
         EXPECT_EQ(ActionAfter(SwapchainStage::Present, SwapchainStatus::Failed), SwapchainAction::Fail);
     }
 
+    TEST(VulkanSwapchainPolicyTest, AFailedPresentRebuildsAndAFailedAcquireDoesNot) {
+        static_assert(MarksSwapchainDirty(SwapchainStage::Present, SwapchainAction::Fail));
+        EXPECT_TRUE(MarksSwapchainDirty(SwapchainStage::Present, ActionAfter(SwapchainStage::Present, ClassifyResult(VK_ERROR_OUT_OF_DEVICE_MEMORY))));
+        EXPECT_FALSE(MarksSwapchainDirty(SwapchainStage::Acquire, ActionAfter(SwapchainStage::Acquire, ClassifyResult(VK_ERROR_OUT_OF_DEVICE_MEMORY))));
+    }
+
     TEST(VulkanSwapchainPolicyTest, ALostSurfaceIsRemadeAndALostDeviceEndsDrawingAtBothStages) {
         for (const SwapchainStage stage : {SwapchainStage::Acquire, SwapchainStage::Present}) {
             EXPECT_EQ(ActionAfter(stage, SwapchainStatus::SurfaceLost), SwapchainAction::RemakeSurface);

@@ -18,6 +18,12 @@ namespace BECore {
     /// Removes a staging folder and all in it; a failure is a log line
     void RemoveStagingFolder(const Path& staging);
 
+    /**
+     * Removes every folder beside @p app that is named as MakeStagingFolder(app) names one: what a run that crashed or was killed left.
+     * A link of that name and a file stay. The caller knows that nobody uses those folders: no other process runs the program.
+     */
+    void RemoveLeftoverStagingFolders(const Path& app);
+
     /// A downloaded build and the installed app it is to replace
     struct AppUpdatePackage {
         Path app;            ///< the installed bundle

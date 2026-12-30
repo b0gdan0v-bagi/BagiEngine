@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "schema"))
 
 from bagi_control_client import BagiControlClient  # noqa: E402
 from app_process import DEFAULT_STARTUP_TIMEOUT, AppLaunchError, AppProcess, build_app_command, free_port, launch_app  # noqa: E402
-from schema_to_luals import APP_LIBRARY, INPUT_LIBRARY, NODE_LIBRARY, SCRIPT_CALLS_LIBRARY, STORE_LIBRARY, TURN_LIBRARY, VARS_LIBRARY, class_block  # noqa: E402
+from schema_to_luals import APP_LIBRARY, INPUT_LIBRARY, NODE_LIBRARY, SCRIPT_CALLS_LIBRARY, STORE_LIBRARY, TURN_LIBRARY, VARS_LIBRARY, class_block, struct_classes  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  # noqa: E402
 
 ENGINE_ROOT = Path(__file__).resolve().parents[3]
@@ -119,6 +119,7 @@ def chain_of(name: str, types: dict) -> list[dict]:
 
 def check_annotations(client: BagiControlClient) -> None:
     types = {entry["name"]: entry for entry in client.call("schema")["types"]}
+    structs = struct_classes(types)
     names = sorted(types)
     compared = 0
     for start in range(0, len(names), GUIDE_BATCH):
@@ -129,7 +130,7 @@ def check_annotations(client: BagiControlClient) -> None:
             text = answer["result"]["text"]
             if text.endswith(CUT_NOTE):
                 continue
-            expected = "\n".join(class_block(entry, types) for entry in chain_of(name, types))
+            expected = "\n".join(class_block(entry, types, structs) for entry in chain_of(name, types))
             check(text == expected, f"script_guide of {name} differs from schema_to_luals.py:\n{text}\n--- expected ---\n{expected}")
             compared += 1
     check(compared > 0, "script_guide gave no annotation to compare")

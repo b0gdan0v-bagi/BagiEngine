@@ -97,7 +97,10 @@ namespace BECore {
             writer.BeginObject();
             WriteJsonMembers(writer, *asset, {"extras"});
             const Optional<JsonView> extras = asset->Find("extras");
-            if (extras && HasOtherMembers(*extras, kGltfLodRecordKey)) {
+            if (extras && !extras->IsObject()) {
+                writer.Key("extras");
+                WriteJson(writer, *extras);
+            } else if (extras && HasOtherMembers(*extras, kGltfLodRecordKey)) {
                 writer.Key("extras");
                 writer.BeginObject();
                 WriteJsonMembers(writer, *extras, {kGltfLodRecordKey});

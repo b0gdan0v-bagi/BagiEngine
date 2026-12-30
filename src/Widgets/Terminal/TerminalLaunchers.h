@@ -108,10 +108,10 @@ namespace BECore {
     /// the command
     [[nodiscard]] std::expected<String, String> QuoteForCommandProcessor(StringView argument);
 
-    /// How to start a chat's program on Windows
+    /// How to start a chat's program
     struct TerminalStartLine {
         Vector<String> arguments;
-        /// `PtyOptions::verbatimArguments`
+        /// `PtyOptions::verbatimArguments`; only a Windows line sets it
         bool verbatimArguments = false;
         /// What the program needs beyond what every chat is given
         Vector<Pair<String, String>> environment;

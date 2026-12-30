@@ -9,9 +9,12 @@
 #include <BECore/Renderer/Render3D/MeshData.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
+#include <BECore/Terrain/TerrainGeometry.h>
+#include <BECore/Terrain/TerrainStrips.h>
 #include <BECore/Types/Types.h>
 #include <Common/FrameCapture.h>
 #include <Common/GpuEnvironmentCases.h>
+#include <Common/Require.h>
 #include <cmath>
 #include <cstdint>
 #include <gtest/gtest.h>
@@ -133,10 +136,9 @@ namespace BECore::Tests::GpuTerrain {
         }
 
         PixelBuffer Capture(const Material& surface) {
-            constexpr float kCasterHeight = 2.0f;
             scene.instances.clear();
             scene.instances.push_back(MeshInstance{ground.Get(), surface, Mat4::Identity()});
-            scene.instances.push_back(MeshInstance{caster.Get(), Material{}, Mat4::Translation({0.9f, kCasterHeight, -2.0f})});
+            scene.instances.push_back(MeshInstance{caster.Get(), Material{}, Mat4::Translation(casterPosition)});
             PassDesc pass;
             pass.colorLoadOp = PassLoadOp::Load;
             return CaptureFrame(backend, kBackground, [&] {
@@ -150,6 +152,7 @@ namespace BECore::Tests::GpuTerrain {
         Scene3D scene;
         IntrusivePtr<Mesh> ground;
         IntrusivePtr<Mesh> caster;
+        Vec3 casterPosition{0.9f, 2.0f, -2.0f};
     };
 
     /// Every spot of the terrain shows what the lit surface of its colour shows there; the terrain's picture is returned
@@ -191,6 +194,52 @@ namespace BECore::Tests::GpuTerrain {
         stage.scene.environment = sky.Describe(1.0f);
         const PixelBuffer underTheSky = ExpectTheLayersToBeLitAsSurfaces(stage, terrain);
         EXPECT_TRUE(DiffersClearly(ColorAt(underTheSky, shadowed), ColorAt(fogged, shadowed)));
+    }
+
+    /**
+     * @brief The skirt under a lit edge is lit as without shadows, and the one under a shadowed edge is shadowed
+     *
+     * The camera looks at the near side of flat ground from below its level, so the skirt there fills the middle of the picture alone; a bed cut into
+     * the middle of the tile makes it deep enough to see. The sun stands behind the far side: the ground hides every point below it from the sun.
+     */
+    inline void ExpectASkirtToTakeTheShadowOfTheEdgeAboveIt(IRenderer& backend) {
+        ASSERT_NE(backend.GetGpuDevice(), nullptr);
+        constexpr uint32_t kSamples = 17;
+        constexpr float kBedDepth = 3.0f;
+        const Spot underLitEdge{32, kSide / 2};
+        const Spot underShadowedEdge{96, kSide / 2};
+
+        TerrainStrip bed;
+        bed.points = {{-kHalf, 0.0f, 0.0f}, {kHalf, 0.0f, 0.0f}};
+        bed.width = 1.0f;
+        bed.depth = kBedDepth;
+        bed.shoulder = 0.0f;
+        const HeightField flat = Require(HeightField::FromSamples(Vector<float>(size_t{kSamples} * kSamples, 0.0f), kSamples, {2.0f * kHalf, 2.0f * kHalf}));
+        const HeightField field = CarveTerrainStrips(flat, {&bed, 1});
+
+        Stage stage(backend);
+        stage.ground = Mesh::Create(*backend.GetGpuDevice(), MakeTerrainChunk(field, MakeTerrainChunkGrid(field, kSamples - 1), 0, 0, 0));
+        stage.scene.camera.position = {0.0f, -kBedDepth * 0.5f, kHalf + kEyeHeight};
+        stage.scene.camera.target = {0.0f, -kBedDepth * 0.5f, kHalf};
+        stage.scene.camera.up = {0.0f, 1.0f, 0.0f};
+        stage.scene.light.direction = {0.0f, -1.0f, 1.0f};
+        // Over the near edge toward the sun, above the second spot
+        stage.casterPosition = {2.0f, 1.0f, kHalf - 1.0f};
+
+        const IntrusivePtr<MaterialResource> material = MakeGroundMaterial(backend);
+        Material terrain;
+        material->Apply(terrain);
+        // The layered family and the engine's own lit surface are two builds of the vertex stage
+        for (const Material& surface : {terrain, Material{}}) {
+            stage.scene.light.shadow = {};
+            const PixelBuffer unshadowed = stage.Capture(surface);
+            stage.CastShadows();
+            const PixelBuffer shadowed = stage.Capture(surface);
+
+            EXPECT_TRUE(DiffersClearly(ColorAt(unshadowed, underLitEdge), kBackground)) << "no skirt in the picture";
+            ExpectPixel(shadowed, underLitEdge.x, underLitEdge.y, ColorAt(unshadowed, underLitEdge));
+            EXPECT_TRUE(DiffersClearly(ColorAt(shadowed, underShadowedEdge), ColorAt(unshadowed, underShadowedEdge)));
+        }
     }
 
 }  // namespace BECore::Tests::GpuTerrain

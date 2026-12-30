@@ -84,11 +84,8 @@ namespace BECore::Tests {
 #if BE_SINGLE_THREAD
             GTEST_SKIP() << "needs worker threads (BE_SINGLE_THREAD)";
 #endif
-            if (!HasDummyVideoDriver()) {
-                GTEST_SKIP() << kNoDummyVideoDriverSkip;
-            }
-            if (!HasSoftwareRenderDriver()) {
-                GTEST_SKIP() << kNoSoftwareRenderDriverSkip;
+            if (const char* const skip = HeadlessSoftwareRendererSkip()) {
+                GTEST_SKIP() << skip;
             }
             _window = New<SDLMainWindow>();
             _window->SetHeadless(true);

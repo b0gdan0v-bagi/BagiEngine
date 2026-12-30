@@ -10,10 +10,18 @@
 
 namespace BECore {
 
+    /**
+     * @brief Marks the foot of a wall that takes the shadow of the vertex above it
+     *
+     * The one exception to a unit normal: a normal at least this long is the foot of such a wall (MakeTerrainChunk), and what its length has beyond
+     * this is the way up to that vertex, in the model's space. The lit vertex stage reads it (`Lit3D.slang`). No authored normal comes near it
+     */
+    constexpr float kWallFootNormalLength = 16.0f;
+
     /// One vertex of a 3D mesh. The attribute locations below are what the vertex shader declares (the lit shader of the build).
     struct Vertex3D {
         Vec3 position;
-        Vec3 normal;  ///< unit, in the model's space
+        Vec3 normal;  ///< unit, in the model's space, but for a wall's foot (kWallFootNormalLength)
         Vec2 uv;      ///< (0, 0) is the top left of the texture
     };
 

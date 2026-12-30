@@ -185,13 +185,32 @@ void Skin(VertexInput input, inout float3 position, inout float3 normal) {
 }
 #endif
 
+#ifndef SKINNED
+// kWallFootNormalLength of Vertex3D.h
+static const float kWallFootNormalLength = 16.0;
+
+// Makes the normal of a wall's foot unit and returns the way up from it to the vertex above, 0 for any other vertex
+float TakeWallDrop(inout float3 normal) {
+    const float normalLength = length(normal);
+    float drop = 0.0;
+    if (normalLength >= kWallFootNormalLength) {
+        drop = normalLength - kWallFootNormalLength;
+        normal /= normalLength;
+    }
+    return drop;
+}
+#endif
+
 [shader("vertex")]
 VertexOutput vsMain(VertexInput input) {
     VertexOutput output;
     float3 position = input.position;
     float3 normal = input.normal;
+    float wallDrop = 0.0;
 #ifdef SKINNED
     Skin(input, position, normal);
+#else
+    wallDrop = TakeWallDrop(normal);
 #endif
 #ifdef INSTANCED
     float4 world = input.model0 * position.x + input.model1 * position.y + input.model2 * position.z + input.model3;
@@ -204,7 +223,8 @@ VertexOutput vsMain(VertexInput input) {
 #endif
     output.position = mul(frame.lit.viewProjection, world);
 #ifdef SHADOWED
-    output.lightPosition = mul(frame.lightViewProjection, world);
+    // A wall takes the shadow of the ground at its top: the lookup from below it would find that ground in the way
+    output.lightPosition = mul(frame.lightViewProjection, world + input.model1 * wallDrop);
 #endif
     // The model matrix, not its inverse transpose: a non-uniform scale tilts the normal
 #ifdef INSTANCED

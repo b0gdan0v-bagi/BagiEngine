@@ -202,4 +202,43 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadFile(staging / "old.app" / "build.txt"), String("old"));
     }
 
+    TEST_F(AppInstallTest, RemovesTheStagingFoldersBesideTheAppAndNothingElse) {
+        const Path folder = _root / "apps";
+        const Path app = folder / "Editor.app";
+        WriteFile(app / "build.txt", "installed");
+
+        const auto made = MakeStagingFolder(app);
+        ASSERT_TRUE(made.has_value()) << made.error().c_str();
+        const Path swapped = folder / ".Editor.update-0123abcd";
+        WriteFile(swapped / "old.app" / "build.txt", "old");
+
+        const Path others[] = {folder / ".Other.update-0123abcd", folder / ".Editor.update-0123abc", folder / ".Editor.update-0123abcde", folder / ".Editor.update-0123abcg",
+                               folder / "Editor.update-0123abcd"};
+        for (const Path& other : others) {
+            WriteFile(other / "kept.txt", "kept");
+        }
+        const Path file = folder / ".Editor.update-89abcdef";
+        WriteFile(file, "a file");
+#if !defined(PLATFORM_WINDOWS)
+        const Path target = _root / "elsewhere";
+        WriteFile(target / "kept.txt", "kept");
+        const Path link = folder / ".Editor.update-00000000";
+        CreateSymlink(link, target);
+#endif
+
+        RemoveLeftoverStagingFolders(app);
+
+        EXPECT_FALSE(PathExists(*made));
+        EXPECT_FALSE(PathExists(swapped));
+        for (const Path& other : others) {
+            EXPECT_TRUE(PathExists(other / "kept.txt")) << other.CStr();
+        }
+        EXPECT_TRUE(IsFile(file));
+        EXPECT_EQ(ReadFile(app / "build.txt"), String("installed"));
+#if !defined(PLATFORM_WINDOWS)
+        EXPECT_TRUE(IsSymbolicLink(link));
+        EXPECT_TRUE(PathExists(target / "kept.txt"));
+#endif
+    }
+
 }  // namespace BECore::Tests

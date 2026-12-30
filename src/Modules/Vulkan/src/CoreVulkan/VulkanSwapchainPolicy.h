@@ -95,6 +95,21 @@ namespace BECore::VulkanSwapchainPolicy {
         }
     }
 
+    /// Whether the action after an acquire or a present marks the swapchain for a rebuild. A failed present does: its image stays
+    /// acquired and its wait semaphore may stay signaled, and only a rebuild releases both. A failed acquire gave neither.
+    [[nodiscard]] constexpr bool MarksSwapchainDirty(SwapchainStage stage, SwapchainAction action) {
+        switch (action) {
+            case SwapchainAction::ProceedAndRecreateLater:
+            case SwapchainAction::RecreateAndRetry:
+            case SwapchainAction::RemakeSurface:
+                return true;
+            case SwapchainAction::Fail:
+                return stage == SwapchainStage::Present;
+            default:
+                return false;
+        }
+    }
+
     /// True when the swapchain must be rebuilt before the next frame: the window's pixel size differs from
     /// `requested`, or something (a window event, a suboptimal result) marked it dirty. Never while minimized:
     /// there is nothing to build. `requested` is the pixel size the swapchain was last created for, not the extent the

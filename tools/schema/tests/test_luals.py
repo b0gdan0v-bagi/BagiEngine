@@ -127,9 +127,42 @@ def test_links_and_the_types_that_hold_them_follow_the_rule_of_the_host():
     assert "    ---@param from Branch\n    ---@return ScriptNode|nil\n    function World:Grow(from) end\n" in text
     for name in ("Owner", "Owners", "Pack", "Lost"):
         assert f":{name}(" not in text
-    assert "---@field node ScriptNode|nil\n" in text
-    assert "---@field trail ScriptNode[] # " in text
-    assert "---@field near ScriptNode|nil\n" in text
+    assert "---@field node? ScriptNode|nil\n" in text
+    assert "---@field trail? ScriptNode[]\n" in text
+    assert "---@field near? ScriptNode|nil\n" in text
+
+
+def test_the_fields_of_a_calls_struct_are_optional_keys_read_directly():
+    def held(name: str) -> dict:
+        return {"kind": "object", "object": name}
+
+    def listed(element: dict) -> dict:
+        return {"kind": "list", "element": element}
+
+    def entry(name: str, fields: dict, methods: list | None = None, parent: str | None = None) -> dict:
+        return {"name": name, "parent": parent, "fields": [{"name": key, "type": desc} for key, desc in fields.items()], "methods": methods or []}
+
+    text_list = listed({"kind": "string"})
+    methods = [
+        {"name": "Take", "callable": True, "params": [{"name": "order", "type": {"kind": "optional", "element": held("Order")}}], "result": {"kind": "void"}},
+        {"name": "Report", "callable": True, "params": [], "result": listed(held("Report"))},
+        {"name": "Hidden", "callable": False, "params": [{"name": "plain", "type": held("Plain")}], "result": {"kind": "void"}},
+    ]
+    types = [
+        entry("Order", {"tags": text_list, "lines": listed(held("Line"))}, parent="Ticket"),
+        entry("Ticket", {"notes": text_list}),
+        entry("Line", {"count": {"kind": "int32"}}),
+        entry("Report", {"rows": text_list}),
+        entry("Plain", {"items": text_list}),
+        entry("World", {"log": text_list}, methods),
+    ]
+
+    lines = lines_of(luals.build_stubs({"version": 1, "types": types}))
+
+    for line in ("---@field tags? string[]", "---@field lines? Line[]", "---@field notes? string[]", "---@field count? integer", "---@field rows? string[]"):
+        assert line in lines
+    for name in ("items", "log"):
+        assert f"---@field {name} string[] # not a value: read by path with bagi.get" in lines
 
 
 @pytest.mark.parametrize("line", ["---@class ScriptSelf", "function ScriptSelf:component(type, script) end", "function ScriptSelf:find(path, type, script) end", "function ScriptSelf:on(event, handler) end"])

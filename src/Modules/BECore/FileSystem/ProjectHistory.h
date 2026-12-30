@@ -66,13 +66,13 @@ namespace BECore {
      *
      * The store is `<folder>/.bagi-backup/history/`, which is never sent. A point names the files by path and content digest; a content is
      * kept once. Reads and writes files: its calls take as long as the changed files are large. What the records name is also kept in memory,
-     * so that a record is parsed once while its file does not move.
+     * so that a record is parsed once while its file does not move. An instance is used from one thread at a time.
      */
     class ProjectHistory {
     public:
         explicit ProjectHistory(Path folder, ProjectHistoryLimits limits = {});
         ~ProjectHistory();
-        /// A copy takes nothing of what was kept in memory, so it parses the records again
+        /// A copy keeps the folder, the limits and LeftOut(), not the parsed records, which it reads again
         ProjectHistory(const ProjectHistory& other);
         ProjectHistory& operator=(const ProjectHistory& other);
         ProjectHistory(ProjectHistory&&) noexcept;

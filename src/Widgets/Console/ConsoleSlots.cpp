@@ -145,7 +145,8 @@ namespace BECore {
                     }
                 }
                 const size_t lineEnd = record.message.find_first_of("\r\n");
-                const bool hasMoreLines = lineEnd != String::npos;
+                // A message that only ends with line breaks has nothing more to show
+                const bool hasMoreLines = lineEnd != String::npos && record.message.find_first_not_of("\r\n", lineEnd) != String::npos;
                 if (hasMoreLines) {
                     MessageTooltip(record.message, openable);
                 } else if (openable) {
@@ -177,7 +178,7 @@ namespace BECore {
                     TextColored(color, ShortName(record.level));
                 }
                 ImGui::SameLine();
-                TextColored(color, record.message.c_str(), record.message.c_str() + (hasMoreLines ? lineEnd : record.message.size()));
+                TextColored(color, record.message.c_str(), record.message.c_str() + (lineEnd != String::npos ? lineEnd : record.message.size()));
                 if (hasMoreLines) {
                     ImGui::SameLine();
                     TextColored(palette.textDisabled, kMoreMark);

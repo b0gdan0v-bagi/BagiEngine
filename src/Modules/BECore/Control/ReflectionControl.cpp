@@ -2,6 +2,7 @@
 
 #include <BECore/Control/ControlBuiltinAnswers.h>
 #include <BECore/Control/ControlCall.h>
+#include <BECore/Control/ControlNodeLinks.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/ControlRoots.h>
@@ -11,13 +12,9 @@
 #include <BECore/Control/JsonStreamSerializer.h>
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/SchemaExport.h>
-#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/MethodCall.h>
 #include <BECore/Reflection/PropertyAccess.h>
-#include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneEntryExample.h>
-#include <BECore/Scene/SceneManager.h>
-#include <BECore/Scene/SceneNode.h>
 
 namespace BECore {
 
@@ -162,20 +159,6 @@ namespace BECore {
         ControlError FromCallError(const CallError& error) {
             const StringView code = error.status == CallStatus::unknown_method ? ReflectionControlErrors::kUnknownFunction : EnumUtils<CallStatus>::ToString(error.status);
             return MakeControlError(code, error.message);
-        }
-
-        /// The node of a link argument, by the id `scene_tree` lists: one of any loaded scene that is not on its way out
-        SceneNode* FindLiveNode(uint64_t id) {
-            const SceneManager* const scenes = CoreManager::FindSceneManager();
-            if (scenes == nullptr) {
-                return nullptr;
-            }
-            for (const IntrusivePtr<Scene>& scene : scenes->GetScenes()) {
-                if (SceneNode* const node = FindNodeByRuntimeId(scene->GetRootNode(), id)) {
-                    return node->IsPendingRemoval() ? nullptr : node;
-                }
-            }
-            return nullptr;
         }
 
         void HandleCallMethod(ControlCall& call, const ControlService& service) {

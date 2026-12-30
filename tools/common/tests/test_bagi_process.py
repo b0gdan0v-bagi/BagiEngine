@@ -95,6 +95,23 @@ def test_a_group_that_is_gone_is_no_failure():
     assert not process.killed
 
 
+def refused(group, number):
+    raise PermissionError("operation not permitted")
+
+
+def test_a_refusal_for_an_ended_group_is_no_failure():
+    process = Process()
+    process.end()
+    assert bagi_process.kill_tree(process, BOUND, "Darwin", killpg=refused) is None
+    assert not process.killed
+
+
+def test_a_refusal_for_a_running_group_is_returned_though_the_process_is_then_killed():
+    process = Process()
+    assert isinstance(bagi_process.kill_tree(process, BOUND, "Darwin", killpg=refused), PermissionError)
+    assert process.killed
+
+
 def test_a_process_that_survives_is_left_behind_after_bounded_waits():
     process = Process(stubborn=True)
     bagi_process.kill_tree(process, BOUND, "Darwin", killpg=lambda group, number: None)

@@ -109,7 +109,12 @@ namespace BECore {
             }
             switch (item.state) {
                 case TodoOutboxState::Waiting:
-                    if (item.store.empty() || item.store != address) {
+                    if (address.empty()) {
+                        row.text = "Waiting for a sign-in";
+                        row.style = PanelTextStyle::Warning;
+                        break;
+                    }
+                    if (item.store != address) {
                         row.text = Format("Waiting, filed for {}: Send now sends it to the store you are signed in to", item.store.empty() ? StringView("no store") : StringView(item.store));
                         row.style = PanelTextStyle::Warning;
                         break;
@@ -461,7 +466,8 @@ namespace BECore {
             const std::expected<Optional<TodoLogin>, String> cli = ImportTodoCliLogin(_cliLoginPath);
             if (cli && *cli && !session.IsRejectedToken((*cli)->token)) {
                 const std::expected<String, String> checked = typed ? CheckTodoAddress(_view.loginAddress) : std::expected<String, String>(String());
-                if (checked && (!typed || *checked == (*cli)->url)) {
+                const bool sameStore = typed ? checked && *checked == (*cli)->url : !rejected || (*cli)->url == session.GetStoreAddress();
+                if (sameStore) {
                     UseCliLogin(**cli);
                     return;
                 }
@@ -845,8 +851,8 @@ namespace BECore {
         }
         _dirty = true;
         _sendBlockedAt.reset();
-        if (session.GetState() == TodoState::NoSignIn || session.IsBusy() || !SendItem(id)) {
-            // A later frame sends it; the delay after an offline try is for the loop, not for the person
+        if (session.GetState() == TodoState::NoSignIn || session.IsBusy() || !SendItem(target)) {
+            // A later frame sends a row of this store (signed out, a row of no store waits for another click); the delay after an offline try is for the loop, not for the person
             _hasTried = false;
         }
     }

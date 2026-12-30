@@ -34,7 +34,6 @@ namespace BECore {
         constexpr StringView kNoBuildsLine = "No project was sent to builds yet";
         /// The program's progress and end are looked for this often: a line of progress does not wake the loop
         constexpr std::chrono::milliseconds kPollPeriod{200};
-        /// Of `YYYY-MM-DDTHH:MM`, which starts the time a build names
         constexpr float kPercent = 100.0f;
 
         /// What a row of this computer says about its side; nothing where nothing is known
@@ -169,13 +168,14 @@ namespace BECore {
     void ProjectsPanelModel::Open() {
         _view.error.clear();
         _view.open = true;
-        ReadLocal();
+        static_cast<void>(ReadLocal());
         CheckLocal();
         ShowSides();
         ReadBuilds();
     }
 
-    void ProjectsPanelModel::ReadLocal() {
+    bool ProjectsPanelModel::ReadLocal() {
+        bool unchecked = false;
         Vector<LocalProject> read;
         String unread;
         for (LibraryProject& project : Library().List(&unread)) {
@@ -186,12 +186,15 @@ namespace BECore {
             if (record && kept != _local.end() && kept->project.record && kept->project.record->files == record->files && kept->project.record->stamp == record->stamp) {
                 entry.edits = kept->edits;
                 entry.checking = kept->checking;
+            } else if (record) {
+                unchecked = true;
             }
         }
         _local = std::move(read);
         if (!unread.empty()) {
             ShowError(std::move(unread));
         }
+        return unchecked;
     }
 
     void ProjectsPanelModel::CheckLocal() {
@@ -368,7 +371,10 @@ namespace BECore {
             row.note = Utf8::OneLineText(build.note);
             row.engineVersion = Utf8::OneLineText(build.engineVersion);
         }
-        ReadLocal();
+        // A send that ended under the open dialog wrote a new record
+        if (ReadLocal() && _view.open) {
+            CheckLocal();
+        }
         ShowSides();
     }
 
@@ -489,7 +495,7 @@ namespace BECore {
         }
         _view.ready = String(fetched->View());
         _view.status = Format("The project is in '{}'", fetched->View());
-        ReadLocal();
+        static_cast<void>(ReadLocal());
         if (_view.open) {
             CheckLocal();
         }

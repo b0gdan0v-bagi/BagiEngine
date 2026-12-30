@@ -276,7 +276,7 @@ def test_a_failed_cook_keeps_the_old_windows_app(tmp_path, fail_call, reason):
     assert tree(tmp_path) == before
 
 
-@pytest.mark.parametrize("name", ["CON", "con", "Nul.game", "AUX .old", "PRN", "COM1", "lpt9.x"])
+@pytest.mark.parametrize("name", ["CON", "con", "Nul.game", "AUX .old", "PRN", "COM1", "lpt9.x", "COM¹", "lpt³.x"])
 def test_a_project_named_as_a_windows_device_can_be_no_windows_app(tmp_path, name):
     project = data_project.read_project(make_project(tmp_path / "data", name=name))
 

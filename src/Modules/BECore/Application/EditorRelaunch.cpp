@@ -45,11 +45,6 @@ namespace BECore {
             return argument;
         }
 
-        bool IsFile(StringView path) {
-            const auto info = GetFileInfo(path);
-            return info && info->kind == FileKind::File;
-        }
-
         Optional<String> ReadText(JsonView object, StringView key) {
             Optional<String> text = GetParamString(object, key);
             return text && !text->empty() ? std::move(text) : std::nullopt;
@@ -104,13 +99,13 @@ namespace BECore {
 
     String AbsoluteProgramPath(StringView programPath) {
         if (auto path = AbsolutePath(programPath); path && !programPath.empty()) {
-            if (IsFile(*path)) {
+            if (IsRegularFile(*path)) {
                 return std::move(*path);
             }
 #if defined(_WIN32)
             // A Windows shell starts a program by its name without the suffix and hands that name over
             path->append(".exe");
-            if (IsFile(*path)) {
+            if (IsRegularFile(*path)) {
                 return std::move(*path);
             }
 #endif

@@ -245,6 +245,7 @@ namespace BECore {
         _isInitialized = false;
         _wasCaptured = false;
         _deliveredPresses = 0;
+        _capturePresses.clear();
         _fingers = FingerPointers();
     }
 
@@ -486,6 +487,12 @@ namespace BECore {
             const SDL_MouseButtonFlags bit = SDL_BUTTON_MASK(button.button);
             _deliveredPresses = reaches ? _deliveredPresses | bit : _deliveredPresses & ~bit;
         }
+        if (const auto press = FindCapturePress(button); press != _capturePresses.end()) {
+            _capturePresses.erase(press);
+        }
+        if (captured) {
+            _capturePresses.push_back(CapturePress{button});
+        }
         if (reaches) {
             CoreManager::GetUIInput().DispatchMouseButtonDown(captured ? PointingAtNothing(button) : InOutputPixels(button));
         }
@@ -493,6 +500,15 @@ namespace BECore {
 
     // A duplicate of a finger releases too: the editor viewport presses with the id of the synthesized touch, and no other event releases that
     void SDLEventsProvider::ConvertMouseButtonUp(const SDL_MouseButtonEvent& button) {
+        // The capture may have ended in this very pass
+        ReleaseEndedCapturePresses();
+        if (const auto press = FindCapturePress(button); press != _capturePresses.end()) {
+            const bool released = press->released;
+            _capturePresses.erase(press);
+            if (released) {
+                return;
+            }
+        }
         // Not every press was dispatched here: the editor viewport presses on its own while ImGui has the mouse, and that press is its to end
         const bool delivered = !IsDuplicateOfFinger(button.which) && (_deliveredPresses & SDL_BUTTON_MASK(button.button)) != 0;
         if (IsCaptured(button.which)) {
@@ -509,6 +525,28 @@ namespace BECore {
             CoreManager::GetUIInput().CancelPress(button.which, button.button);
         }
         ReleaseMouseButton(button.button, button.which);
+    }
+
+    Vector<SDLEventsProvider::CapturePress>::iterator SDLEventsProvider::FindCapturePress(const SDL_MouseButtonEvent& button) {
+        return eastl::find_if(_capturePresses.begin(), _capturePresses.end(), [&button](const CapturePress& press) { return press.down.which == button.which && press.down.button == button.button; });
+    }
+
+    void SDLEventsProvider::ReleaseEndedCapturePresses() {
+        if (CoreManager::GetCursorCapture().IsInEffect()) {
+            return;
+        }
+        // By index: app code hears the up and may bring events back into this provider
+        for (size_t i = 0; i < _capturePresses.size(); ++i) {
+            if (_capturePresses[i].released) {
+                continue;
+            }
+            _capturePresses[i].released = true;
+            SDL_MouseButtonEvent up = PointingAtNothing(_capturePresses[i].down);
+            up.type = SDL_EVENT_MOUSE_BUTTON_UP;
+            up.down = false;
+            up.timestamp = SDL_GetTicksNS();
+            CoreManager::GetUIInput().DispatchMouseButtonUp(up);
+        }
     }
 
     // The movement is in window units, so the same movement of the hand turns the same whatever the pixel density
@@ -532,6 +570,7 @@ namespace BECore {
     }
 
     void SDLEventsProvider::ApplyCursorCapture() {
+        ReleaseEndedCapturePresses();
         const bool inEffect = CoreManager::GetCursorCapture().IsInEffect();
         if (inEffect && !_wasCaptured) {
             // The cursor points at nothing from here on, so no element keeps the look of one under it

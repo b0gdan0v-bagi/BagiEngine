@@ -103,10 +103,10 @@ namespace BECore {
             return static_cast<float>(_output.GetTarget() ? _output.GetTarget()->GetHeight() : _height);
         }
 
-        /// The device of a started backend, else null. It is a WebGlDevice
         [[nodiscard]] bool MeasuresGpuTime() const override {
             return _frameTimer.IsAvailable();
         }
+        /// The device of a started backend, else null. It is a WebGlDevice
         [[nodiscard]] IGpuDevice* GetGpuDevice() override {
             return _gpuDevice.Get();
         }
@@ -199,6 +199,7 @@ namespace BECore {
         void OnImGuiInit();
         void OnImGuiNewFrame();
         void OnImGuiRender();
+        void OnImGuiShutdown();
         void ShutdownImGui();
         [[nodiscard]] CaptureResult ReadCapture();
 

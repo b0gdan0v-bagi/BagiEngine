@@ -164,6 +164,30 @@ def test_half_a_key_is_refused_and_not_made_whole(tmp_path, present, missing):
     assert tree(folder) == {present: b"the old one"}
 
 
+@pytest.mark.skipif(os.name == "nt", reason="making a link needs a right of its own on Windows")
+def test_links_to_a_key_on_a_missing_disk_are_a_key_and_not_replaced(tmp_path):
+    folder = tmp_path / "key"
+    folder.mkdir()
+    for name in ("key.pk8", "cert.pem"):
+        (folder / name).symlink_to(tmp_path / "unmounted" / name)
+
+    assert make(folder) == android_signing.existing_key(folder)
+
+    assert all((folder / name).is_symlink() for name in ("key.pk8", "cert.pem"))
+
+
+@pytest.mark.skipif(os.name == "nt" or getattr(os, "geteuid", lambda: 0)() == 0, reason="needs file modes that hold for this user")
+def test_a_key_folder_that_cannot_be_looked_into_is_refused(tmp_path):
+    folder = tmp_path / "key"
+    folder.mkdir()
+    folder.chmod(0)
+    try:
+        with pytest.raises(PackageError, match="cannot look for your signing key"):
+            android_signing.existing_key(folder)
+    finally:
+        folder.chmod(0o700)
+
+
 def test_a_folder_that_holds_other_things_takes_no_new_key(tmp_path):
     folder = tmp_path / "key"
     write(folder / "notes.txt", "mine")

@@ -247,8 +247,8 @@ set(ENGINE_TEST_SHARDS 16 CACHE STRING "ctest entries (gtest shards) per gtest e
 if(NOT ENGINE_TEST_SHARDS MATCHES "^[1-9][0-9]*$")
     message(FATAL_ERROR "ENGINE_TEST_SHARDS must be a positive integer, not '${ENGINE_TEST_SHARDS}'")
 endif()
-# The ctest limit of every entry that starts an app, an app's own included: only a hang may reach it, so it stays above the sum of a
-# script's own limits, whose failure names the cause where ctest's does not
+# The ctest limit of every entry that starts an app, an app's own included: only a hang may reach it, so it stays above a slow passing
+# run plus one hung step, whose own limit then fails first and names the cause where ctest's does not
 set(BE_APP_TEST_TIMEOUT 600)
 
 if(ENGINE_BUILD_TESTS OR ENGINE_WEB_GL_TESTS OR ENGINE_WEB_GPU_TESTS)
@@ -579,6 +579,27 @@ function(be_deploy_runtime_libs TARGET_NAME)
     endif()
 endfunction()
 
+# ctest <Name>ThirdPartyNotices: the file be_add_third_party_notices wrote for <Name> still says what the tables say
+function(be_add_notices_test NAME APP_NOTICES)
+    cmake_parse_arguments(ARG "PER_TARGET" "" "" ${ARGN})
+    if(NOT ENGINE_BUILD_TESTS OR NOT Python3_FOUND)
+        return()
+    endif()
+    set(_PER_TARGET "")
+    if(ARG_PER_TARGET)
+        set(_PER_TARGET PER_TARGET)
+    endif()
+    be_third_party_notices_file(_NOTICES_FILE ${NAME} ${_PER_TARGET})
+    # Skips (77) while the executable has not been built, like the control smoke test
+    set(_NOTICES_VERIFY ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/third_party_notices_bundle.py verify
+        --root ${BAGI_ENGINE_DIR} --bundle "${_NOTICES_FILE}" --skip-missing ${BE_NOTICES_PLATFORM_ARGS})
+    if(APP_NOTICES)
+        list(APPEND _NOTICES_VERIFY --app-notices "${APP_NOTICES}")
+    endif()
+    add_test(NAME ${NAME}ThirdPartyNotices COMMAND ${_NOTICES_VERIFY})
+    set_tests_properties(${NAME}ThirdPartyNotices PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 LABELS smoke)
+endfunction()
+
 # be_add_headless_executable(<Name> SOURCES <files>... [LINK <targets>...] [NOTICES <file>])
 # A console program on the engine core, with no window and no Application (the room server): its own main(), the engine
 # core with WHOLE_ARCHIVE (be_link_engine without WITH_RUNTIME: no renderer, no SDL runtime) and AppsModule. LINK adds the
@@ -617,6 +638,7 @@ function(be_add_headless_executable NAME)
         set(_NOTICES_ARGS APP_NOTICES "${_APP_NOTICES}")
     endif()
     be_add_third_party_notices(${NAME} PER_TARGET ${_NOTICES_ARGS})
+    be_add_notices_test(${NAME} "${_APP_NOTICES}" PER_TARGET)
 endfunction()
 
 # be_add_native_programs(<target> GENERATOR <tool target> [ARGS <args>...] [DEPENDS <files>...])
@@ -1102,17 +1124,8 @@ function(be_add_app_executable NAME)
         set(_NOTICES_ARGS APP_NOTICES "${_APP_NOTICES}")
     endif()
     be_add_third_party_notices(${NAME} ${_NOTICES_ARGS})
+    be_add_notices_test(${NAME} "${_APP_NOTICES}")
     if(ENGINE_BUILD_TESTS AND Python3_FOUND)
-        # Skips (77) while the executable has not been built, like the control smoke test
-        be_third_party_notices_file(_NOTICES_FILE ${NAME})
-        set(_NOTICES_VERIFY ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/third_party_notices_bundle.py verify
-            --root ${BAGI_ENGINE_DIR} --bundle "${_NOTICES_FILE}" --skip-missing ${BE_NOTICES_PLATFORM_ARGS})
-        if(_APP_NOTICES)
-            list(APPEND _NOTICES_VERIFY --app-notices "${_APP_NOTICES}")
-        endif()
-        add_test(NAME ${NAME}ThirdPartyNotices COMMAND ${_NOTICES_VERIFY})
-        set_tests_properties(${NAME}ThirdPartyNotices PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 LABELS smoke)
-
         if(_CHANGELOG_VERSION)
             add_test(NAME ${NAME}ChangelogCheck COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/changelog/changelog.py
                 check --root "${_APP_ROOT_ABSOLUTE}")
@@ -1277,9 +1290,8 @@ if(ENGINE_BUILD_TESTS)
     # The smoke test runs beside the unit tests of the parallel ctest run: it takes a free port by itself (a port
     # that is taken in the moment between the probe and the bind makes smoke.py retry once on a new one) and
     # touches no file the unit tests use. The RESOURCE_LOCK only keeps two smoke tests of one ctest run apart;
-    # it is not RUN_SERIAL, which would stop every other test while it runs. The default TIMEOUT is BE_APP_TEST_TIMEOUT: a
-    # stuck game is cut off by the script's own startup and shutdown limits, which report why, and only a hung script
-    # reaches ctest's.
+    # it is not RUN_SERIAL, which would stop every other test while it runs. The default TIMEOUT is BE_APP_TEST_TIMEOUT, above
+    # a slow passing run plus one hung step: a stuck game is cut off by the limit of that step, which reports why.
     # A script too long for one entry is registered once per part: NAME_SUFFIX makes the entry
     # <ExeTarget>ControlSmoke.<suffix>, ARGS go to the script after --exe, TIMEOUT (seconds) replaces the default.
     function(be_add_app_control_tests EXE_TARGET)

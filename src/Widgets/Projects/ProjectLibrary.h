@@ -42,7 +42,7 @@ namespace BECore {
             return _projectsFolder;
         }
 
-        /// Whether a list of folders is kept: without one a `Record` call is always refused
+        /// Whether a list of folders is kept: without one `RecordOpened` is always refused
         [[nodiscard]] bool KeepsList() const {
             return !_userDirectory.Empty();
         }
@@ -59,7 +59,8 @@ namespace BECore {
         /// Puts @p folder first
         [[nodiscard]] std::expected<void, String> RecordOpened(const Path& folder);
 
-        /// Writes @p record into the folder @p folder and puts it first
+        /// Writes @p record into the folder @p folder and puts it first. The error is that of the folder's record alone: a list that cannot be written
+        /// is only logged
         [[nodiscard]] std::expected<void, String> RecordBuild(const Path& folder, const ProjectBuildRecord& record);
 
     private:

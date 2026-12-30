@@ -830,7 +830,9 @@ def command_settle(root: Path, args: argparse.Namespace) -> int:
         stages = [stage_text(root, stage, version_path) for stage in (1, 2, 3)]
         merged = merge_derived_text(version_path, stages[0] or "", stages[1], stages[2]) if stages[1] and stages[2] else None
         if merged is None:
-            print(f"{version_path}: the two sides differ in more than the version, resolve it by hand", file=sys.stderr)
+            # An app's version file is the version alone, so there is nothing else in it to differ
+            reason = "a side is missing or is not a version x.y.z" if is_app(root) else "the two sides differ in more than the version"
+            print(f"{version_path}: {reason}, resolve it by hand", file=sys.stderr)
             return EXIT_REFUSED
         (root / version_path).write_bytes(merged.encode("utf-8"))
     loaded, problems = load_fragments(root)
@@ -1001,7 +1003,7 @@ def build_parser() -> argparse.ArgumentParser:
     add = command("add", "write the fragment of a draft, bump the version, regenerate CHANGELOG.md")
     add.add_argument("--draft", required=True)
     add.add_argument("--bump", required=True, choices=[MAJOR, MINOR, PATCH, AUTO])
-    add.add_argument("--version", help="the number `todo.py version next` gave this entry (default: the header plus the bump, for a repository without a store)")
+    add.add_argument("--version", help="the number `todo.py version next` gave this entry (default: the current version plus the bump, for a repository without a store)")
     add.add_argument("--date", help="YYYY-MM-DD (default: today)")
     add.add_argument("--content-version", type=int, help="kContentVersion to compare the draft with (default: the one of --root); for the dry run before a merge")
     add.add_argument("--dry-run", action="store_true", help="write nothing, print what would be written")

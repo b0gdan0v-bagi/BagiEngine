@@ -8,6 +8,16 @@ namespace BECore {
 
     namespace {
 
+        // Opaque black, as on the other backends. The scissor test goes back to what it was: a target may be made inside a pass, whose draws
+        // it cuts
+        void ClearNewTarget(uint32_t framebuffer) {
+            const bool scissor = glIsEnabled(GL_SCISSOR_TEST) == GL_TRUE;
+            ClearWebGlColor(framebuffer, Vec4{0.0f, 0.0f, 0.0f, 1.0f});
+            if (scissor) {
+                glEnable(GL_SCISSOR_TEST);
+            }
+        }
+
         // The colour texture and its framebuffer, both or neither
         WebGlHandles MakeTargetHandles(uint32_t width, uint32_t height, ColorFormat format) {
             WebGlHandles handles;
@@ -17,6 +27,8 @@ namespace BECore {
             if (handles.framebuffer == 0) {
                 LOG_ERROR("WebGL: a render target of {} x {} could not be made", width, height);
                 handles.Release();
+            } else {
+                ClearNewTarget(handles.framebuffer);
             }
             return handles;
         }

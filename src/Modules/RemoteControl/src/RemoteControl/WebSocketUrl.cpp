@@ -1,7 +1,7 @@
 #include "WebSocketUrl.h"
 
 #include <BECore/Utils/AsciiText.h>
-#include <RemoteControl/HostAddress.h>
+#include <BECore/Utils/HostAddress.h>
 #include <RemoteControl/WebSocketHandshake.h>
 
 namespace BECore {

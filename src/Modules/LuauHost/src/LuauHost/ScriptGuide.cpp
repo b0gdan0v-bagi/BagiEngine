@@ -534,7 +534,56 @@ function bagi.charts.cell(name, column, row, value) end
             return line;
         }
 
-        String FieldLine(const TypeSchemaField& field, const TypeMap& types) {
+        /// The methods of a class that get a stub: a field wins over a method of the same name
+        Vector<const TypeSchemaMethod*> StubbedMethods(const TypeSchemaEntry& entry, const TypeMap& types) {
+            HashSet<StringView> fieldNames;
+            for (const TypeSchemaEntry* const owner : Chain(entry.name.View(), types)) {
+                for (const TypeSchemaField& field : owner->fields) {
+                    fieldNames.insert(field.name.View());
+                }
+            }
+            Vector<const TypeSchemaMethod*> methods;
+            for (const TypeSchemaMethod& method : entry.methods) {
+                if (ScriptCanCall(method, types) && !fieldNames.contains(method.name.View()) && !IsLuaKeyword(method.name.View())) {
+                    methods.push_back(&method);
+                }
+            }
+            return methods;
+        }
+
+        /// The classes a stubbed call takes or gives as a table, through lists, optionals and structs, their ancestors too
+        HashSet<StringView> StructClasses(const TypeMap& types) {
+            Vector<const TypeSchemaDesc*> pending;
+            for (const auto& [name, entry] : types) {
+                for (const TypeSchemaMethod* const method : StubbedMethods(*entry, types)) {
+                    for (const TypeSchemaParam& param : method->params) {
+                        pending.push_back(param.type.Get());
+                    }
+                    pending.push_back(method->result.Get());
+                }
+            }
+            HashSet<StringView> found;
+            while (!pending.empty()) {
+                const TypeSchemaDesc& desc = *pending.back();
+                pending.pop_back();
+                const TypeKind kind = KindOf(desc);
+                if (kind == TypeKind::Optional || kind == TypeKind::List) {
+                    pending.push_back(desc.element.Get());
+                } else if (kind == TypeKind::Object) {
+                    for (const TypeSchemaEntry* const owner : Chain(desc.object->View(), types)) {
+                        if (found.insert(owner->name.View()).second) {
+                            for (const TypeSchemaField& field : owner->fields) {
+                                pending.push_back(field.type.Get());
+                            }
+                        }
+                    }
+                }
+            }
+            return found;
+        }
+
+        /// With @p inStruct the class is a call's table: a key may be left out, and a list is read directly
+        String FieldLine(const TypeSchemaField& field, const TypeMap& types, bool inStruct) {
             String notes;
             const auto note = [&notes](StringView text) {
                 notes += notes.empty() ? " # " : "; ";
@@ -547,7 +596,7 @@ function bagi.charts.cell(name, column, row, value) end
                 note("hidden: cannot be written");
             }
             const TypeKind held = KindOf(Held(*field.type.Get()));
-            if (held == TypeKind::List || held == TypeKind::Map || held == TypeKind::Pointer) {
+            if (!inStruct && (held == TypeKind::List || held == TypeKind::Map || held == TypeKind::Pointer)) {
                 note("not a value: read by path with bagi.get");
             }
             if (field.attributes.tooltip && !field.attributes.tooltip->View().empty()) {
@@ -557,7 +606,7 @@ function bagi.charts.cell(name, column, row, value) end
             if (IsTurn(*field.type.Get()) && !field.attributes.readonly.value_or(false)) {
                 Append(type, kTurnForms);
             }
-            return "---@field {} {}{}"_format(field.name.View(), type, notes);
+            return "---@field {}{} {}{}"_format(field.name.View(), inStruct ? "?" : "", type, notes);
         }
 
         void AppendMethodStub(Vector<String>& lines, StringView owner, const TypeSchemaMethod& method, const TypeMap& types) {
@@ -578,27 +627,18 @@ function bagi.charts.cell(name, column, row, value) end
             lines.push_back("function {}:{}({}) end"_format(owner, method.name.View(), names));
         }
 
-        String ClassBlock(const TypeSchemaEntry& entry, const TypeMap& types) {
+        String ClassBlock(const TypeSchemaEntry& entry, const TypeMap& types, const HashSet<StringView>& structs) {
             const StringView name = entry.name.View();
             Vector<String> annotations;
             annotations.push_back(entry.parent && types.contains(entry.parent->View()) ? "---@class {} : {}"_format(name, entry.parent->View()) : "---@class {}"_format(name));
             for (const TypeSchemaField& field : entry.fields) {
-                annotations.push_back(FieldLine(field, types));
+                annotations.push_back(FieldLine(field, types, structs.contains(name)));
             }
 
-            // A field wins over a method of the same name
-            HashSet<StringView> fieldNames;
-            for (const TypeSchemaEntry* const owner : Chain(name, types)) {
-                for (const TypeSchemaField& field : owner->fields) {
-                    fieldNames.insert(field.name.View());
-                }
-            }
             Vector<String> stubs;
-            for (const TypeSchemaMethod& method : entry.methods) {
-                if (ScriptCanCall(method, types) && !fieldNames.contains(method.name.View()) && !IsLuaKeyword(method.name.View())) {
-                    stubs.push_back({});
-                    AppendMethodStub(stubs, name, method, types);
-                }
+            for (const TypeSchemaMethod* const method : StubbedMethods(entry, types)) {
+                stubs.push_back({});
+                AppendMethodStub(stubs, name, *method, types);
             }
             if (name == kElementBase) {
                 stubs.push_back({});
@@ -736,7 +776,8 @@ function bagi.charts.cell(name, column, row, value) end
             return std::unexpected(
                 MakeControlError(ReflectionControlErrors::kUnknownType, Format("there is no type '{}' in this app; call script_guide with no type for the list", ShownClientText(type))));
         }
-        return Limited(StringUtils::Join(chain, "\n", [&types](const TypeSchemaEntry* entry) { return ClassBlock(*entry, types); }));
+        const HashSet<StringView> structs = StructClasses(types);
+        return Limited(StringUtils::Join(chain, "\n", [&types, &structs](const TypeSchemaEntry* entry) { return ClassBlock(*entry, types, structs); }));
     }
 
 }  // namespace BECore

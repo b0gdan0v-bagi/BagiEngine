@@ -559,7 +559,7 @@ namespace BECore::Tests {
                           "    function World:Grow(from) end\n"
                           "end\n");
         ASSERT_TRUE(fields.has_value());
-        EXPECT_EQ(*fields, "---@class Hit\n---@field node ScriptNode|nil\n---@field distance number\n");
+        EXPECT_EQ(*fields, "---@class Hit\n---@field node? ScriptNode|nil\n---@field distance? number\n");
     }
 
     TEST_F(ScriptGuideTest, AnUnknownTypeIsRefusedWithTheWayToTheList) {
@@ -589,6 +589,37 @@ namespace BECore::Tests {
         ASSERT_TRUE(text.has_value());
         EXPECT_LE(text->size(), kMaxScriptGuideBytes);
         EXPECT_TRUE(StringView(*text).ends_with(": width\n(cut here: ask script_guide for one type)\n"));
+    }
+
+    TEST_F(ScriptGuideTest, TheFieldsOfACallsStructAreOptionalKeysReadDirectly) {
+        const auto textList = [] { return Holding("list", Kind("string")); };
+        SchemaAnswer schema;
+        TypeSchemaEntry& order = Add(schema, "Order", "Ticket");
+        order.fields.push_back(Field("tags", textList()));
+        order.fields.push_back(Field("lines", Holding("list", Named("object", "Line"))));
+        Add(schema, "Ticket").fields.push_back(Field("notes", textList()));
+        Add(schema, "Line").fields.push_back(Field("count", Kind("int32")));
+        Add(schema, "Report").fields.push_back(Field("rows", textList()));
+        Add(schema, "Plain").fields.push_back(Field("items", textList()));
+        TypeSchemaEntry& world = Add(schema, "World");
+        world.fields.push_back(Field("log", textList()));
+        world.methods.push_back(Method("Take", {{"order", Holding("optional", Named("object", "Order"))}}, Kind("void")));
+        world.methods.push_back(Method("Report", {}, Holding("list", Named("object", "Report"))));
+        world.methods.push_back(Method("Hidden", {{"plain", Named("object", "Plain")}}, Kind("void"), false));
+
+        const auto block = [&schema](StringView type) {
+            const std::expected<String, ControlError> text = MakeScriptGuide(schema, type, {}, {});
+            return text ? *text : String();
+        };
+
+        const String orderBlocks = block("Order");
+        EXPECT_NE(orderBlocks.find("---@field tags? string[]\n---@field lines? Line[]\n"), String::npos) << orderBlocks.c_str();
+        EXPECT_NE(orderBlocks.find("---@field notes? string[]\n"), String::npos) << orderBlocks.c_str();
+        EXPECT_EQ(block("Line"), "---@class Line\n---@field count? integer\n");
+        EXPECT_EQ(block("Report"), "---@class Report\n---@field rows? string[]\n");
+        EXPECT_EQ(block("Plain"), "---@class Plain\n---@field items string[] # not a value: read by path with bagi.get\n");
+        const String worldBlock = block("World");
+        EXPECT_NE(worldBlock.find("---@field log string[] # not a value"), String::npos) << worldBlock.c_str();
     }
 
 }  // namespace BECore::Tests

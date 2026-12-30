@@ -802,8 +802,6 @@ class DriveUploadTest(SiteUploadTestCase):
 
         def fail_first(self, *args):
             if failures:
-                if self.sock is None:
-                    self.connect()
                 # nothing more comes on a connection the system gave up, so the read for an early answer must not wait for one
                 with contextlib.suppress(OSError):  # the server may have answered and closed it already
                     self.sock.shutdown(socket.SHUT_RDWR)

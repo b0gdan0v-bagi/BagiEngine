@@ -6,6 +6,7 @@
 #include <BECore/Model/GlbContainer.h>
 #include <BECore/Model/GltfImport.h>
 #include <BECore/Model/GltfLodWriter.h>
+#include <BECore/Model/GltfLods.h>
 #include <BECore/SyntheticTree.h>
 #include <Common/GlbBuilder.h>
 #include <Common/Printers.h>
@@ -273,6 +274,72 @@ namespace BECore::Tests {
         ExpectRefused(staleOnly, {}, "replace");
         const ModelLodFile cleared = Require(Make(staleOnly, {.levels = 1, .replace = true}));
         ExpectSameDocument(source, cleared.bytes);
+    }
+
+    TEST(GltfLodWriterTest, ReplaceKeepsAnAssetExtrasThatIsNoObject) {
+        const Vector<uint8_t> foreign = Edited(MakeForeignLodGlb(), R"("asset":{"version":"2.0")", R"("asset":{"version":"2.0","extras":"made by X")");
+        // The record has nowhere to go, so only the removal is possible
+        ExpectRefused(foreign, {.replace = true}, "asset.extras is not an object");
+
+        const ModelLodFile removed = Require(Make(foreign, {.levels = 1, .replace = true}));
+
+        const String json(Require(SplitGlb({removed.bytes.data(), removed.bytes.size()})).json);
+        EXPECT_TRUE(Contains(json, R"("extras":"made by X")")) << json.c_str();
+    }
+
+    TEST(GltfLodWriterTest, AChunkOfAnUnknownTypeIsCarriedThroughMakeAndRemove) {
+        const Vector<uint8_t> tree = MakeTreeGlb();
+        constexpr uint32_t kUnknownChunkType = 0x52485458;  // "XTHR"
+        constexpr uint32_t kPayload = 0xC0FFEE;
+        Vector<uint8_t> chunk;
+        AppendGlbChunk(chunk, kUnknownChunkType, &kPayload, sizeof(kPayload), 0);
+        GlbChunks chunks = Require(SplitGlb({tree.data(), tree.size()}));
+        chunks.others.push_back({chunk.data(), chunk.size()});
+        const Vector<uint8_t> source = JoinGlb(chunks);
+        const auto carried = [&chunk](const Vector<uint8_t>& file) {
+            const GlbChunks split = Require(SplitGlb({file.data(), file.size()}));
+            return split.others.size() == 1 && split.others.front().size() == chunk.size() && std::memcmp(split.others.front().data(), chunk.data(), chunk.size()) == 0;
+        };
+
+        const Vector<uint8_t> made = Require(Make(source)).bytes;
+
+        EXPECT_TRUE(carried(made));
+        EXPECT_TRUE(carried(Require(Make(made, {.levels = 1})).bytes));
+    }
+
+    TEST(GltfLodWriterTest, ANodeWhoseExtrasIsNoObjectGetsTheDefaultSizesWithAWarning) {
+        const Vector<uint8_t> source = Edited(MakeTreeGlb(), R"("extras":{"model":"oak"})", R"("extras":"oak")");
+
+        const ModelLodFile made = Require(Make(source, {.screenSizes = {0.5f, 0.2f, 0.1f}}));
+
+        ASSERT_EQ(made.warnings.size(), 1u);
+        EXPECT_TRUE(Contains(made.warnings.front(), "default screen sizes")) << made.warnings.front().c_str();
+        ASSERT_EQ(made.levels.size(), 3u);
+        EXPECT_FLOAT_EQ(made.levels[0].screenSize, kDefaultLodScreenSize);
+        EXPECT_FLOAT_EQ(made.levels[1].screenSize, kDefaultLodScreenSize * kDefaultLodScreenSizeRatio);
+        EXPECT_FLOAT_EQ(made.levels[2].screenSize, 0.0f);
+        const String json(Require(SplitGlb({made.bytes.data(), made.bytes.size()})).json);
+        EXPECT_TRUE(Contains(json, R"("extras":"oak")")) << json.c_str();
+    }
+
+    TEST(GltfLodWriterTest, TheMaterialVariantsStayOnThePrimitivesOfEveryLevel) {
+        const Vector<uint8_t> source = Edited(MakeTreeGlb(), R"("material":0})", R"("material":0,"extensions":{"KHR_materials_variants":{"mappings":[{"material":1,"variants":[0]}]}}})");
+
+        const Vector<uint8_t> made = Require(Make(source)).bytes;
+
+        JsonTape tape;
+        const auto chunks = SplitGlb({made.data(), made.size()});
+        ASSERT_TRUE(chunks.has_value());
+        ASSERT_TRUE(tape.Parse(chunks->json).has_value());
+        size_t meshes = 0;
+        for (const JsonView mesh : JsonView(tape, 0).Find("meshes")->Items()) {
+            ++meshes;
+            const JsonView primitive = *mesh.Find("primitives")->Items().begin();
+            const Optional<JsonView> extensions = primitive.Find("extensions");
+            ASSERT_TRUE(extensions.has_value()) << meshes;
+            EXPECT_TRUE(extensions->Find("KHR_materials_variants").has_value()) << meshes;
+        }
+        EXPECT_EQ(meshes, 3u);
     }
 
     TEST(GltfLodWriterTest, ReplaceDoesNotTakeAFileThatDoesNotImport) {
