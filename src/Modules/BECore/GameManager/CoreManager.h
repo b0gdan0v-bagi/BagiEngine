@@ -61,6 +61,8 @@ namespace BECore {
     class UIFileDocumentSource;
     class XmlShapeDocumentSource;
     class MaterialDocumentSource;
+    template <typename TSource>
+    class RegisteredDocumentSource;
     class SceneEditHistory;
     class SceneManager;
     class ScriptStore;
@@ -504,18 +506,11 @@ namespace BECore {
         UniquePtr<ScenarioControl> _scenarios;                    // over _scenarioHost and _controlService
         UniquePtr<SceneDocumentSource> _sceneDocuments;           // after the services it refers to; made with the control methods
         UniquePtr<ContentDocumentsHandle> _sceneDocumentsHandle;  // after its source, and so after ContentDocuments
-        UniquePtr<NodeFileDocumentSource> _nodeFileDocuments;     // after the services it refers to; made with the control methods
-        UniquePtr<ContentDocumentsHandle> _nodeFileDocumentsHandle;
-        UniquePtr<EditorDocumentsHandle> _nodeFileRowsHandle;  // both handles after their source
-        UniquePtr<UIFileDocumentSource> _uiFileDocuments;      // after the services it refers to; made with the control methods
-        UniquePtr<ContentDocumentsHandle> _uiFileDocumentsHandle;
-        UniquePtr<EditorDocumentsHandle> _uiFileRowsHandle;    // both handles after their source
-        UniquePtr<XmlShapeDocumentSource> _xmlShapeDocuments;  // after the services it refers to; made with the control methods
-        UniquePtr<ContentDocumentsHandle> _xmlShapeDocumentsHandle;
-        UniquePtr<EditorDocumentsHandle> _xmlShapeRowsHandle;  // both handles after their source
-        UniquePtr<MaterialDocumentSource> _materialDocuments;  // after the services it refers to; made with the control methods
-        UniquePtr<ContentDocumentsHandle> _materialDocumentsHandle;
-        UniquePtr<EditorDocumentsHandle> _materialRowsHandle;  // both handles after their source
+        // Each with its registrations; after the services they refer to, made with the control methods
+        UniquePtr<RegisteredDocumentSource<NodeFileDocumentSource>> _nodeFileDocuments;
+        UniquePtr<RegisteredDocumentSource<UIFileDocumentSource>> _uiFileDocuments;
+        UniquePtr<RegisteredDocumentSource<XmlShapeDocumentSource>> _xmlShapeDocuments;
+        UniquePtr<RegisteredDocumentSource<MaterialDocumentSource>> _materialDocuments;
     };
 
 }  // namespace BECore

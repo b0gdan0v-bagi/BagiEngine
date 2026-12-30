@@ -1,7 +1,8 @@
-// The list of a source's open documents, over a document of the test's own.
+// The list of a source's open documents and the holder of a source's registrations, over a document and a source of the test's own.
 
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Widgets/OpenDocumentList.h>
+#include <BECore/Widgets/RegisteredDocumentSource.h>
 #include <Common/Printers.h>
 #include <gtest/gtest.h>
 
@@ -36,6 +37,31 @@ namespace BECore::Tests {
                 EditorDocumentState state;
                 state.id = name;
                 return state;
+            }
+        };
+
+        class ProbeSource final : public ContentDocumentSource {
+        public:
+            EditorDocumentKind GetKind() const override {
+                return EditorDocumentKind::Material;
+            }
+
+            void AppendFiles(Vector<EditorDocumentState>& /*out*/) override {}
+
+            std::expected<ContentDocument*, ControlError> Open(StringView /*path*/) override {
+                return nullptr;
+            }
+
+            ContentDocument* Find(StringView /*id*/) override {
+                return nullptr;
+            }
+
+            void AppendNewKinds(Vector<NewContentKind>& /*out*/) override {}
+
+            void AppendUnsaved(Vector<EditorDocumentState>& out) const {
+                EditorDocumentState state;
+                state.id = "probe";
+                out.push_back(std::move(state));
             }
         };
 
@@ -110,6 +136,20 @@ namespace BECore::Tests {
             _list.AppendUnlisted({listed}, rows);
 
             EXPECT_EQ(Ids(rows), (Vector<String>{"c", "a"}));
+        }
+
+        TEST(RegisteredDocumentSourceTest, TheSourceIsRegisteredInBothRegistriesWhileItsHolderLives) {
+            ContentDocuments contentDocuments;
+            EditorDocuments editorDocuments;
+            {
+                const RegisteredDocumentSource<ProbeSource> registered(MakeUnique<ProbeSource>(), contentDocuments, editorDocuments);
+
+                EXPECT_TRUE(contentDocuments.Supports(EditorDocumentKind::Material));
+                EXPECT_EQ(editorDocuments.Collect().size(), 1u);
+            }
+
+            EXPECT_FALSE(contentDocuments.Supports(EditorDocumentKind::Material));
+            EXPECT_TRUE(editorDocuments.Collect().empty());
         }
 
     }  // namespace

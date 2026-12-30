@@ -105,6 +105,7 @@
 #include <BECore/Widgets/EditorDocumentRows.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <BECore/Widgets/EditorStateControl.h>
+#include <BECore/Widgets/RegisteredDocumentSource.h>
 #include <BECore/Widgets/WidgetManager.h>
 #include <BECore/Widgets/XmlShapeDocumentSource.h>
 #include <Events/EventsProviderManager.h>
@@ -200,7 +201,7 @@ namespace BECore {
         _modelHotReload->StopWatching();
         _textureHotReload->StopWatching();
         _uiDocumentHotReload->StopWatching();
-        _materialDocuments->StopWatching();
+        (*_materialDocuments)->StopWatching();
         _shaderReloader->Stop();  // waits for a compile that runs, so before the task system goes
         _fileWatcher->Stop();
         TaskManager::GetInstance().Shutdown(PassKey<CoreManager>{});
@@ -320,24 +321,15 @@ namespace BECore {
         _sceneDocuments = MakeUnique<SceneDocumentSource>(activeScene, authoring, *_sceneEditHistory, [] { return &GetConfigManager(); }, *_controlService, listScenes);
         _sceneDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_sceneDocuments));
         // Before the node files: a material under config/ that does not read would look like a broken node file to them
-        _materialDocuments = MakeUnique<MaterialDocumentSource>(*_fileSystem, *_shaderLibrary, *_resourceManager);
-        _materialDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_materialDocuments));
-        _materialRowsHandle = MakeUnique<EditorDocumentsHandle>(
-            _editorDocuments->Add([source = _materialDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }, SaverOf(*_materialDocuments, *_editorDocuments)));
-        _nodeFileDocuments = MakeUnique<NodeFileDocumentSource>(*_fileSystem, [] { return &GetConfigManager(); }, activeScene);
-        _nodeFileDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_nodeFileDocuments));
-        // No panel holds these documents, so their unsaved edits reach editor_state from here
-        _nodeFileRowsHandle = MakeUnique<EditorDocumentsHandle>(
-            _editorDocuments->Add([source = _nodeFileDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }, SaverOf(*_nodeFileDocuments, *_editorDocuments)));
-        _uiFileDocuments = MakeUnique<UIFileDocumentSource>(*_fileSystem, *_resourceManager, activeScene);
-        _uiFileDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_uiFileDocuments));
-        _uiFileRowsHandle = MakeUnique<EditorDocumentsHandle>(
-            _editorDocuments->Add([source = _uiFileDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }, SaverOf(*_uiFileDocuments, *_editorDocuments)));
+        _materialDocuments =
+            MakeUnique<RegisteredDocumentSource<MaterialDocumentSource>>(MakeUnique<MaterialDocumentSource>(*_fileSystem, *_shaderLibrary, *_resourceManager), *_contentDocuments, *_editorDocuments);
+        _nodeFileDocuments = MakeUnique<RegisteredDocumentSource<NodeFileDocumentSource>>(
+            MakeUnique<NodeFileDocumentSource>(*_fileSystem, [] { return &GetConfigManager(); }, activeScene), *_contentDocuments, *_editorDocuments);
+        _uiFileDocuments =
+            MakeUnique<RegisteredDocumentSource<UIFileDocumentSource>>(MakeUnique<UIFileDocumentSource>(*_fileSystem, *_resourceManager, activeScene), *_contentDocuments, *_editorDocuments);
         // Ahead of the Config Editor's source, which leaves the files of the shape registry to this one
-        _xmlShapeDocuments = MakeUnique<XmlShapeDocumentSource>(*_fileSystem, XmlShapeRegistry::GetInstance(), [] { return &GetConfigManager(); });
-        _xmlShapeDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_xmlShapeDocuments));
-        _xmlShapeRowsHandle = MakeUnique<EditorDocumentsHandle>(
-            _editorDocuments->Add([source = _xmlShapeDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }, SaverOf(*_xmlShapeDocuments, *_editorDocuments)));
+        _xmlShapeDocuments = MakeUnique<RegisteredDocumentSource<XmlShapeDocumentSource>>(
+            MakeUnique<XmlShapeDocumentSource>(*_fileSystem, XmlShapeRegistry::GetInstance(), [] { return &GetConfigManager(); }), *_contentDocuments, *_editorDocuments);
         RegisterPlayControl(*_controlService, *_playSession, *_time, [] { return GetWidgetManager().GetMode(); }, [this] { return CollectUnsavedAppDocuments(*_editorDocuments); });
         _scenarioHost = MakeUnique<EngineScenarioHost>([] { return GetWidgetManager().GetMode(); });
         _scenarios = MakeUnique<ScenarioControl>(*_controlService, *_scenarioHost, *_fileSystem);
@@ -360,7 +352,7 @@ namespace BECore {
             _modelHotReload->StartWatching(*_fileWatcher);
             _textureHotReload->StartWatching(*_fileWatcher);
             _uiDocumentHotReload->StartWatching(*_fileWatcher);
-            _materialDocuments->StartWatching(*_fileWatcher);
+            (*_materialDocuments)->StartWatching(*_fileWatcher);
             _shaderReloader->StartWatching(*_fileWatcher);
         }
     }
@@ -570,7 +562,7 @@ namespace BECore {
         _modelHotReload->StopWatching();
         _textureHotReload->StopWatching();
         _uiDocumentHotReload->StopWatching();
-        _materialDocuments->StopWatching();
+        (*_materialDocuments)->StopWatching();
         _shaderReloader->Stop();  // waits for a compile that runs, so before the task system goes
         _fileWatcher->Stop();
         TaskManager::GetInstance().Shutdown(PassKey<CoreManager>{});
