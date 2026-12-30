@@ -58,6 +58,8 @@ namespace BECore {
 
         /// The users a refusal lists; the rest are counted
         constexpr size_t kMaxListedUsers = 8;
+        /// The names of a folder's other files an answer lists: a folder may hold any number, the whole of which is `skippedCount`
+        constexpr size_t kMaxListedSkipped = 50;
 
         constexpr StringView kAssetsRoot = "assets/";
         constexpr StringView kModelExtension = ".glb";
@@ -392,7 +394,8 @@ namespace BECore {
             }
             if (!skipped.empty()) {
                 answer.skipped.emplace();
-                for (const String& name : skipped) {
+                answer.skippedCount = skipped.size();
+                for (const String& name : skipped.first(eastl::min(skipped.size(), kMaxListedSkipped))) {
                     answer.skipped->push_back(TextView(StringView(name)));
                 }
             }
