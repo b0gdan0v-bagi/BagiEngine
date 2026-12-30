@@ -52,11 +52,12 @@ be_link_content_roots(BagiEngineTestSupport ENGINE "${_ENGINE_CONTENT_ROOT}")
 # The directory above Common/ is public so tests can include <Common/EngineEnvironment.h>.
 get_filename_component(TESTS_DIR "${CMAKE_CURRENT_SOURCE_DIR}" DIRECTORY)
 target_include_directories(BagiEngineTestSupport PUBLIC ${TESTS_DIR} ${CMAKE_BINARY_DIR})
-# CookedPicture.h includes the encoder's header, and AppFakeUpdate.h reaches the socket header through the updater's; check_headers.py
-# compiles them with the flags of this library. The paths alone: a test that includes one links TextureCookModule or RemoteControlModule
+# CookedPicture.h includes the encoder's header, AppFakeUpdate.h reaches the socket header through the updater's, and EditorCommandRecorder.h
+# the collider handles through the editor commands; check_headers.py compiles them with the flags of this library. The paths alone: a test that includes one links TextureCookModule or RemoteControlModule
 target_include_directories(BagiEngineTestSupport PRIVATE
     ${BAGI_ENGINE_DIR}/src/Modules/TextureCook/src
     ${BAGI_ENGINE_DIR}/src/Modules/RemoteControl/src
+    ${BAGI_ENGINE_DIR}/src/Modules/Physics/src
 )
 
 # SDLModule: headers of this folder reach its headers, and check_headers.py compiles them with the flags of this library
