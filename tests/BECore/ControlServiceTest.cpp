@@ -1533,6 +1533,17 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(ControlServiceTest, ANullScreenshotSizeIsNoSize) {
+        RegisterScreenshotControl(service);
+
+        Post(MakeRequestText(1, "screenshot", R"({"maxSize":null})"));
+        service.Drain();
+
+        // With no renderer here the call gets past its params and fails at the capture
+        ASSERT_EQ(responses.size(), 1u);
+        EXPECT_EQ(responses[0].ErrorCode(), "capture_failed");
+    }
+
     TEST_F(ControlServiceTest, StatusReportsWhetherTheClockIsManual) {
         RegisterControlBuiltins(service);
 

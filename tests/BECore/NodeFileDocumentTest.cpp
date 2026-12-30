@@ -1,6 +1,8 @@
 // A node file as a document: read, written by address, undone and saved with no scene and no control service, over a content root of the test's own.
 
 #include <BECore/Config/ContentVersion.h>
+#include <BECore/Config/XmlDocument.h>
+#include <BECore/Config/XmlNode.h>
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/FileSystem/FileSystem.h>
@@ -926,6 +928,29 @@ namespace BECore::Tests {
         EXPECT_EQ(saved.error().code, "save_failed");
         EXPECT_TRUE(_document->HasUnsavedEdits());
         EXPECT_EQ(ReadFile(File()), _original);
+    }
+
+    TEST_F(NodeFileDocumentTest, ASaveThatWouldBeOverTheSizeLimitIsRefused) {
+        const auto padded = [this](size_t padding) {
+            const String comment = Format("\n  <!--{}-->\n  <components>", String(padding, 'x'));
+            return Replaced(_original, "\n  <components>", comment);
+        };
+        XmlDocument measured;
+        ASSERT_TRUE(measured.LoadFromString(padded(0)));
+        // Short of the limit by less than the edit below adds
+        const size_t padding = ReaderLimits::kMaxXmlDocumentBytes - 2 - XmlDocument::CanonicalSize(measured.GetRoot().GetPugiNode());
+        const String text = padded(padding);
+        ASSERT_LE(text.size(), ReaderLimits::kMaxXmlDocumentBytes);
+        WriteFile(File(), text);
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_EQ(Write(At("x", kTransform), Number(1234567)), "");
+
+        const auto saved = _document->Save();
+
+        ASSERT_FALSE(saved.has_value());
+        EXPECT_NE(saved.error().message.find("would be over"), String::npos) << saved.error().message.c_str();
+        EXPECT_TRUE(_document->HasUnsavedEdits());
+        EXPECT_TRUE(ReadFile(File()) == text) << "the file was written";
     }
 
     TEST_F(NodeFileDocumentTest, BytesPutBackThroughALinkKeepTheLink) {
