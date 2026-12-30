@@ -14,8 +14,6 @@ namespace BECore::Tests {
     namespace {
 
         // Neither file's name is the document's: a bindings document has any stem, and the root element is what finds it
-        constexpr StringView kDemoStem = "DemoRules";
-        constexpr StringView kSampleStem = "SampleRules";
         constexpr StringView kDemoFile = "DemoRules.xml";
         constexpr StringView kSampleFile = "SampleRules.xml";
         constexpr StringView kDemo = "config:DemoRules";

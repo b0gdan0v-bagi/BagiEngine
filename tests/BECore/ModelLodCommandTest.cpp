@@ -22,33 +22,6 @@ namespace BECore::Tests {
             return ParseModelLodArguments(list);
         }
 
-        /// A flat square of `kCells` cells each way, enough triangles to thin out
-        Vector<uint8_t> Grid() {
-            constexpr uint16_t kCells = 8;
-            Vector<float> positions;
-            Vector<uint16_t> indices;
-            for (uint16_t y = 0; y <= kCells; ++y) {
-                for (uint16_t x = 0; x <= kCells; ++x) {
-                    for (const float value : {static_cast<float>(x), static_cast<float>(y), 0.0f}) {
-                        positions.push_back(value);
-                    }
-                }
-            }
-            for (uint16_t y = 0; y < kCells; ++y) {
-                for (uint16_t x = 0; x < kCells; ++x) {
-                    const auto corner = static_cast<uint16_t>(y * (kCells + 1) + x);
-                    const auto above = static_cast<uint16_t>(corner + kCells + 1);
-                    for (const uint16_t index : {corner, static_cast<uint16_t>(corner + 1), static_cast<uint16_t>(above + 1), corner, static_cast<uint16_t>(above + 1), above}) {
-                        indices.push_back(index);
-                    }
-                }
-            }
-            GlbBuilder glb;
-            const uint32_t position = glb.Accessor<float>("VEC3", Span<const float>(positions.data(), positions.size()));
-            const uint32_t index = glb.Accessor<uint16_t>("SCALAR", Span<const uint16_t>(indices.data(), indices.size()));
-            return glb.Build(Format(R"("meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}},"indices":{}}}]}}],"nodes":[{{"mesh":0}}])", position, index));
-        }
-
         String WriteModel(const TestTempFolder& folder, const Vector<uint8_t>& bytes) {
             return folder.Write("model.glb", String(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
         }
@@ -88,7 +61,7 @@ namespace BECore::Tests {
 
     TEST(ModelLodCommandTest, AFileWrittenOverItsSourceHasTheLevelsTheAnswerAndTheCheckSay) {
         const TestTempFolder folder("ModelLod");
-        const String path = WriteModel(folder, Grid());
+        const String path = WriteModel(folder, MakeGridGlb());
 
         const auto made = MakeModelLodsFile({path, path, {}});
         ASSERT_TRUE(made.has_value()) << made.error().c_str();
@@ -117,7 +90,7 @@ namespace BECore::Tests {
 
     TEST(ModelLodCommandTest, ARefusalWritesNothingAndAFileThatCannotBeReadHasNoVerdict) {
         const TestTempFolder folder("ModelLod");
-        const String path = WriteModel(folder, Grid());
+        const String path = WriteModel(folder, MakeGridGlb());
         const String output = folder.PathOf("out.glb");
         ModelLodSettings ascending;
         ascending.ratios = {0.2f, 0.5f};

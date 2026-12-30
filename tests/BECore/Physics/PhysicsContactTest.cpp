@@ -1,5 +1,6 @@
 // What a step of a physics scene saw of contacts: the arrays of the world, who they name, and the event sent to reporting colliders
 
+#include <BECore/Physics/PhysicsContactTestSupport.h>
 #include <BECore/Physics/PhysicsSceneTestSupport.h>
 #include <Common/Printers.h>
 #include <Physics/Components/Chain2DColliderComponent.h>
@@ -73,25 +74,9 @@ namespace BECore::Tests {
                 FAIL() << "no contact of the kind " << EnumUtils<PhysicsContactKind>::ToString(kind).data() << " in " << most << " steps";
             }
 
-            static String NameOf(const PhysicsContactSide& side) {
-                return side.node ? String(side.node->GetName().CStr()) : String();
-            }
-
             /// The one contact of @p kind, its sides named @p first and @p second whichever way round
             PhysicsContact Only(PhysicsContactKind kind, StringView first, StringView second) const {
-                const Span<const PhysicsContact> contacts = Contacts(kind);
-                EXPECT_EQ(contacts.size(), 1u);
-                if (contacts.empty()) {
-                    return {};
-                }
-                PhysicsContact contact = contacts[0];
-                if (NameOf(contact.a) != first) {
-                    eastl::swap(contact.a, contact.b);
-                    contact.normal = {-contact.normal.x, -contact.normal.y, -contact.normal.z};
-                }
-                EXPECT_EQ(NameOf(contact.a), first);
-                EXPECT_EQ(NameOf(contact.b), second);
-                return contact;
+                return OnlyContact(Contacts(kind), first, second);
             }
         };
 

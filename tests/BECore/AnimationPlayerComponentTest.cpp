@@ -43,9 +43,8 @@ namespace BECore::Tests {
         // Frame times and key times are powers of two, so the sums and the interpolated numbers are exact
         constexpr float kFrame = 0.25f;
 
-        // `RampBody` writes the probe's `speed` from 0 to 8 in one second: two a frame. `SlowBody` goes to 4 in the same time.
+        // `kRampTracks` writes the probe's `speed` from 0 to 8 in one second: two a frame.
         constexpr const char* kRampTracks = R"(<tracks><track path="component/ClipProbe/speed" kind="Float"><keys><key time="0" value="0"/><key time="1" value="8"/></keys></track></tracks>)";
-        constexpr const char* kSlowTracks = R"(<tracks><track path="component/ClipProbe/speed" kind="Float"><keys><key time="0" value="0"/><key time="1" value="4"/></keys></track></tracks>)";
 
         String ClipText(const char* tracks, const char* attributes = "") {
             return Format("<clip {}>{}</clip>", attributes, tracks);

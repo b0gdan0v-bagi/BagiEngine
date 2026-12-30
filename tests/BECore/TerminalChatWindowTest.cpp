@@ -5,6 +5,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/SceneEditorHostProbe.h>
 #include <BECore/ScopedEditorHost.h>
+#include <BECore/TerminalViewText.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
@@ -43,18 +44,6 @@ namespace BECore::Tests {
         StringView ShownLabel(StringView label) {
             const size_t id = label.find("##");
             return id == StringView::npos ? label : label.substr(0, id);
-        }
-
-        String ScreenText(const TerminalView& view) {
-            String text;
-            for (uint16_t row = 0; row < view.GetRowCount(); ++row) {
-                const TerminalRowView line = view.GetRow(row);
-                for (const TerminalRun& run : line.runs) {
-                    text.append(line.text.data() + run.textOffset, run.textBytes);
-                    text.push_back(' ');
-                }
-            }
-            return text;
         }
 
         class Recorder : public SubscriptionHolder {
@@ -162,7 +151,7 @@ namespace BECore::Tests {
 
         static bool ScreenHas(TerminalChatId id, StringView part) {
             TerminalSession* const session = HostChats().GetSession(id);
-            return session != nullptr && Contains(ScreenText(session->GetView()), part);
+            return session != nullptr && Contains(RunsText(session->GetView()), part);
         }
 
         /// Puts the windows one under the other so that no window covers a button of another
@@ -252,7 +241,7 @@ namespace BECore::Tests {
 
         ASSERT_NO_FATAL_FAILURE(ClickIcon("###chat1", "##insertAsset"));
 
-        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(first, "assets/ball.png"); })) << ScreenText(Require(_widget->GetChats().GetSession(first)).GetView()).c_str();
+        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(first, "assets/ball.png"); })) << RunsText(Require(_widget->GetChats().GetSession(first)).GetView()).c_str();
         EXPECT_FALSE(ScreenHas(second, "assets/ball.png")) << "a window's button reaches its own program only";
     }
 
@@ -470,13 +459,13 @@ namespace BECore::Tests {
 
         ASSERT_NO_FATAL_FAILURE(ClickIcon("###chat1", "##insertNode"));
         EXPECT_TRUE(FramesUntil([&] { return ScreenHas(first, "three"); }));
-        EXPECT_TRUE(ScreenHas(first, "/one two three")) << ScreenText(Require(HostChats().GetSession(first)).GetView()).c_str();
+        EXPECT_TRUE(ScreenHas(first, "/one two three")) << RunsText(Require(HostChats().GetSession(first)).GetView()).c_str();
 
         TodoStartAgentRequestEvent::Emit(String("four\rfive"));
         Settle();
         const TerminalChatId second = _widget->GetChats().GetView(1).id;
         ASSERT_TRUE(FramesUntil([&] { return ScreenHas(second, "five"); }));
-        EXPECT_TRUE(ScreenHas(second, "four five")) << ScreenText(Require(HostChats().GetSession(second)).GetView()).c_str();
+        EXPECT_TRUE(ScreenHas(second, "four five")) << RunsText(Require(HostChats().GetSession(second)).GetView()).c_str();
     }
 
     TEST_F(TerminalChatWindowTest, AStartAgentWithNoEntryIdIsAToastAndOpensNothing) {
@@ -513,7 +502,7 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(Model(id).RunCommand("terminal.insertAsset", ""));
 
-        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(id, "assets/ball.png"); })) << ScreenText(Require(_widget->GetChats().GetSession(id)).GetView()).c_str();
+        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(id, "assets/ball.png"); })) << RunsText(Require(_widget->GetChats().GetSession(id)).GetView()).c_str();
     }
 
     TEST_F(TerminalChatWindowTest, ANewWindowDocksBesideThePreviousOne) {

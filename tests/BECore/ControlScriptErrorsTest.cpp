@@ -61,10 +61,6 @@ namespace BECore::Tests {
                 return RawOf(ControlReply(reply).Result(), "scriptErrors");
             }
 
-            static String WarningsOf(const String& reply) {
-                return RawOf(ControlReply(reply).Result(), "scriptWarnings");
-            }
-
             ControlService _service;
             IntrusivePtr<ControlClient> _client = _service.OpenLocalClient("one");
             Vector<String> _replies;

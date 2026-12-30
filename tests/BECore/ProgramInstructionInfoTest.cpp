@@ -38,7 +38,6 @@ namespace BECore::Tests {
         constexpr uint8_t kPreloadSecond = 0x55;
         constexpr uint8_t kEnumFieldBytes = sizeof(uint32_t);
         constexpr uint32_t kTableEntries = 3;
-        constexpr uint32_t kBoolRange = 1;
 
         /// A register that a kernel reads as a value of a type, or as the element of a list (the register then holds the address of an image of the field)
         struct Operand {

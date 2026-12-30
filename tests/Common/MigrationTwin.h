@@ -208,11 +208,6 @@ namespace BECore::Tests::MigrationTwin {
             return true;
         }
 
-        void Unload() {
-            EngineEnvironment::UseSceneManager({});
-            _manager.Reset();
-        }
-
         /// The sprite of every image component, whatever its name, is the texture of the test: the icon quad is then in the draw
         void GiveTheIconsATexture(const String& xml) {
             for (const String& sceneName : SceneNames(xml)) {
