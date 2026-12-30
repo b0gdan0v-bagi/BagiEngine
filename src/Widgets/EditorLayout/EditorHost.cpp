@@ -62,6 +62,20 @@ namespace BECore {
             StringView reason;
         };
 
+        constexpr StringView kNoTodoTransportReason = "The Todo tab cannot reach the todo store from a browser page\n"
+                                                      "or a phone yet: it has no transport there.";
+        constexpr StringView kNoMcpSocketReason = "A browser page or a phone serves no MCP:\n"
+                                                  "the server needs a socket to listen on.";
+        constexpr StringView kUncheckedStateDumpReason = "State dump files were not checked on a browser page\n"
+                                                         "or a phone, so they are off there.";
+
+        /// The rows of kNotInBrowser with a cause of their own, matched like it
+        constexpr UnofferedRow kNotInBrowserBecause[] = {
+            {"view.todo", kNoTodoTransportReason},         {"todo.", kNoTodoTransportReason},   {"workspace.agents", kNoTodoTransportReason},
+            {"view.mcpConnect", kNoMcpSocketReason},       {"mcpConnect.", kNoMcpSocketReason}, {"play.saveState", kUncheckedStateDumpReason},
+            {"play.loadState", kUncheckedStateDumpReason},
+        };
+
         /// What a phone cannot do on top of kNotInBrowser, each row with why
         constexpr UnofferedRow kNotOnPhone[] = {
             {"mode.toggle", "Play mode has no ImGui, so on a phone only a keyboard\nwould lead back from it."},
@@ -99,9 +113,13 @@ namespace BECore {
         constexpr StringView kNotInBrowserReason = "A browser page or a phone cannot do this: it needs a program,\n"
                                                    "a file watch or a file to take away.";
 
+        bool IsNamedBy(StringView entry, StringView commandId) {
+            return entry.ends_with('.') ? commandId.starts_with(entry) : commandId == entry;
+        }
+
         template <size_t N>
         bool IsListed(const StringView (&table)[N], StringView commandId) {
-            return std::ranges::any_of(table, [commandId](StringView entry) { return entry.ends_with('.') ? commandId.starts_with(entry) : commandId == entry; });
+            return std::ranges::any_of(table, [commandId](StringView entry) { return IsNamedBy(entry, commandId); });
         }
 
         Optional<bool>& TemplatesOfTest() {
@@ -237,7 +255,11 @@ namespace BECore {
             return ShipsTemplates() ? kNoExportToolReason : kNoExportNoProjectsReason;
         }
         if (IsListed(kNotInBrowser, commandId)) {
-            return IsListed(kNeedsExportScript, commandId) ? kNoExportHereReason : kNotInBrowserReason;
+            if (IsListed(kNeedsExportScript, commandId)) {
+                return kNoExportHereReason;
+            }
+            const auto because = std::ranges::find_if(kNotInBrowserBecause, [commandId](const UnofferedRow& row) { return IsNamedBy(row.id, commandId); });
+            return because != std::end(kNotInBrowserBecause) ? because->reason : kNotInBrowserReason;
         }
         if (host == EditorHostKind::Phone) {
             const auto refused = std::ranges::find(kNotOnPhone, commandId, &UnofferedRow::id);
