@@ -135,6 +135,15 @@ namespace BECore::Tests {
         EXPECT_FALSE(_slot.GetShot().has_value());
     }
 
+    TEST_F(ViewportControlShotTest, ANullMemberIsOneLeftOut) {
+        for (const StringView params : {R"({"ui":null})", R"({"node":null,"view":null,"position":null,"target":null})"}) {
+            Post(params);
+
+            ASSERT_TRUE(_slot.IsWaiting()) << params.data();
+            EXPECT_FALSE(_slot.GetShot().has_value()) << params.data();
+        }
+    }
+
     TEST_F(ViewportControlShotTest, TheRequestCarriesTheShot) {
         Post(R"({"node":"Card","ui":false})");
 

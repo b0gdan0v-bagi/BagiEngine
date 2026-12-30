@@ -54,6 +54,9 @@ namespace BECore {
          */
         [[nodiscard]] std::expected<void, ControlError> RestoreFileText(StringView text);
 
+        /// The reason for a file whose bytes @p text failed to parse with @p parsed, its line named: for a DescribeParseError() and a reader of the same format
+        [[nodiscard]] static String DescribeParseFailure(StringView text, const pugi::xml_parse_result& parsed);
+
         /// The history of the writes, after a Refresh(): a change of the file has dropped its steps
         [[nodiscard]] std::expected<CommandHistory*, ControlError> GetHistory() final;
 
@@ -94,6 +97,9 @@ namespace BECore {
         [[nodiscard]] StringView GetForm() const {
             return _current;
         }
+
+        /// The file of the virtual path @p path as FindFile() answers it, for a format whose document is a file of the mount points
+        [[nodiscard]] std::expected<Path, String> FindMountedFile(StringView path) const;
 
         /// Parses a normal form, which the format wrote, into @p out
         static void ParseForm(pugi::xml_document& out, StringView form);

@@ -135,6 +135,21 @@ namespace BECore::Tests {
         EXPECT_EQ(_source->Find("config:Cfg"), nullptr);
     }
 
+    TEST_F(XmlShapeDocumentSourceTest, ACloseTakesACleanDocumentAloneAndItsRowStaysListed) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        const auto opened = _source->Open("config/Cfg.xml");
+        ASSERT_TRUE(opened && *opened != nullptr);
+        ASSERT_TRUE((*opened)->Set(At("name"), Text("y")));
+
+        EXPECT_FALSE(_source->Close("config:Cfg"));
+        ASSERT_TRUE((*opened)->Save());
+        EXPECT_FALSE(_source->Close("uiDocument:Cfg"));
+        EXPECT_TRUE(_source->Close("config:Cfg"));
+
+        EXPECT_EQ(_source->Find("config:Cfg"), nullptr);
+        EXPECT_EQ(Rows(), (Vector<String>{"config:Cfg config/Cfg.xml"}));
+    }
+
     TEST_F(XmlShapeDocumentSourceTest, TheUnsavedRowIsThereWhileTheDocumentIsDirtyAndGoneAfterASave) {
         ASSERT_NO_FATAL_FAILURE(Start());
         ContentDocument* const document = _source->Open("config/Cfg.xml").value();

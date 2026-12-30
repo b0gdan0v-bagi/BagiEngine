@@ -4,7 +4,7 @@
     <item name="scenes" model="ScenesPanelModel"/>
   </sources>
   <elements>
-    <element type="PanelDropdown" id="switcher" icon="layers" text="No scene" textBind="scenes.label" openRequestBind="scenes.openRequest" openCommand="scene.listOpened" enableWhen="scenes.hasRows" tooltip="Scenes: open, make or delete one">
+    <element type="PanelDropdown" id="switcher" icon="layers" text="No scene" textBind="scenes.label" openRequestBind="scenes.openRequest" openCommand="scene.listOpened" enableWhen="scenes.rows" tooltip="Scenes: open, make or delete one">
       <elements>
         <element type="PanelTable" id="rows" source="scenes.rows" scrollRows="10">
           <columns>
@@ -19,9 +19,9 @@
         <element type="PanelSeparator" id="newLine" title="New scene"/>
         <element type="PanelInput" id="newName" bind="scenes.newName" hint="Name" width="18" submitCommand="scene.new"/>
         <element type="PanelInput" id="templateRef" bind="scenes.templateRef" hint="Template node file (optional)" width="18" submitCommand="scene.new" tooltip="The ref of a node file, such as nodes/Hud: the new scene starts with an instance of it"/>
-        <element type="PanelText" id="templateError" bind="scenes.templateError" style="Error" wrap="true" visible="scenes.hasTemplateError"/>
+        <element type="PanelText" id="templateError" bind="scenes.templateError" style="Error" wrap="true" visible="scenes.templateError"/>
         <element type="PanelButton" id="create" icon="plus" text="Create" command="scene.new" enableWhen="scenes.canCreate" tooltip="Makes an empty scene, opens it and saves it into SceneConfig.xml"/>
-        <element type="PanelText" id="error" bind="scenes.error" style="Error" wrap="true" visible="scenes.hasError"/>
+        <element type="PanelText" id="error" bind="scenes.error" style="Error" wrap="true" visible="scenes.error"/>
       </elements>
     </element>
     <element type="PanelPopup" id="unsaved" title="Unsaved changes" open="scenes.confirmOpen" closeCommand="scene.openCancel">

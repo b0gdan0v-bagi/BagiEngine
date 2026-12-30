@@ -83,7 +83,7 @@ namespace BECore {
 
     std::expected<ArtGenModelWritten, String> WriteModelIntoAssets(const Path& sourceFile, const Path& provenance, const Path& assetsDir, StringView name) {
         if (!IsValidSpriteName(name)) {
-            return std::unexpected(Format("'{}' is not a model name (1 to {} of A-Z a-z 0-9 _ -)", name, kMaxSpriteNameLength));
+            return std::unexpected(Format("'{}' is not a model name (1 to {} of A-Z a-z 0-9 _ -, no Windows device name)", name, kMaxSpriteNameLength));
         }
         auto bytes = ReadFileBytes(sourceFile);
         if (!bytes) {

@@ -60,10 +60,6 @@ namespace BECore {
             return lines.LineAt(eastl::max(offset, ptrdiff_t{0}));
         }
 
-        String DescribeScreenParseError(StringView text, const pugi::xml_parse_result& parsed) {
-            return Format("it does not parse: line {}: {}", LineOfOffset(XmlLineIndex(text), parsed.offset), parsed.description());
-        }
-
         /// ReadScreenText() of the parsed @p root of @p text
         Vector<String> ReadScreenRoot(pugi::xml_node root, StringView text, UIScreenContent& out) {
             PlacingDeserializer deserializer;
@@ -311,7 +307,7 @@ namespace BECore {
         pugi::xml_document document;
         const pugi::xml_parse_result parsed = document.load_buffer(text.data(), text.size(), pugi::parse_default, pugi::encoding_utf8);
         if (!parsed) {
-            return Vector<String>{DescribeScreenParseError(text, parsed)};
+            return Vector<String>{UIFileDocument::DescribeParseFailure(text, parsed)};
         }
         return ReadScreenRoot(document.document_element(), text, out);
     }
@@ -334,17 +330,13 @@ namespace BECore {
     }
 
     std::expected<Path, String> UIFileDocument::FindFile() const {
-        Path file = GetFileSystem().ResolvePath(_path.ToStringView());
-        if (file.Empty()) {
-            return std::unexpected(String("the file does not exist"));
-        }
-        return file;
+        return FindMountedFile(_path.ToStringView());
     }
 
     String UIFileDocument::DescribeParseError(StringView text) const {
         pugi::xml_document document;
         const pugi::xml_parse_result parsed = document.load_buffer(text.data(), text.size(), pugi::parse_default, pugi::encoding_utf8);
-        return DescribeScreenParseError(text, parsed);
+        return DescribeParseFailure(text, parsed);
     }
 
     std::expected<String, String> UIFileDocument::LoadForm(pugi::xml_node root, StringView text) const {

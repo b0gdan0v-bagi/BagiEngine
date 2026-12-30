@@ -9,6 +9,7 @@
 #include <Common/FreshText.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <SDL3/SDL_stdinc.h>
 
 namespace BECore::Tests {
 
@@ -145,6 +146,8 @@ namespace BECore::Tests {
         pugi::xml_node row = document.GetRoot().GetPugiNode().first_child();
         row.attribute("x").set_value("edited");
 
+        // SDL copies the whole environment on its first use, two blocks a variable: that cost is the shell's, not the save's
+        static_cast<void>(SDL_GetEnvironment());
         bool saved = false;
         const AllocCount counts = CountAllocations([&] { saved = document.SaveToFile(path); });
 

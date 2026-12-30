@@ -25,6 +25,9 @@
 #include <Widgets/Projects/SendProjectPanelModel.h>
 #include <Widgets/RemoteEditor/AttachPanelModel.h>
 #include <Widgets/Scenarios/ScenariosPanelModel.h>
+#include <Widgets/SceneEditor/FieldHelpPanelModel.h>
+#include <Widgets/SceneEditor/SceneEditorPanelModel.h>
+#include <Widgets/SceneEditor/ScenesPanelModel.h>
 #include <Widgets/Shaders/ShadersPanelModel.h>
 #include <Widgets/StringTable/StringTablePanelModel.h>
 #include <Widgets/Terminal/TerminalChatModel.h>
@@ -34,6 +37,7 @@
 #include <Widgets/Todo/TodoEntriesModel.h>
 #include <Widgets/Todo/TodoPanelModel.h>
 #include <Widgets/Todo/TodoWorkersModel.h>
+#include <Widgets/Viewport/ViewportToolbarModel.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -198,6 +202,12 @@ namespace BECore::Tests {
         ExpectAlias("hasSaveError", &SpriteLibraryPanelView::saveError);
         ExpectAlias("hasDropMessage", &SpriteLibraryPanelView::dropMessage);
         ExpectAlias("hasStatus", &SpriteAtlasView::status);
+        ExpectAlias("hasRows", &ScenesView::rows);
+        ExpectAlias("hasTemplateError", &ScenesView::templateError);
+        ExpectAlias("hasError", &ScenesView::error);
+        ExpectAlias("hasRows", &FieldHelpPanelView::rows);
+        ExpectAlias("hasRefusal", &SceneEditorPanelView::refusalText);
+        ExpectAlias("hasCanvases", &ViewportToolbarView::canvases);
         ExpectAlias("hasPairs", &ThemeEditorPanelView::pairs);
     }
 

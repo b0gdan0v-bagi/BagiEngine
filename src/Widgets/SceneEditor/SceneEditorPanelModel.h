@@ -43,8 +43,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool structureReadOnly = false;
         /// What Add Component does, or why it is refused
         BE_REFLECT_FIELD String addComponentTooltip = kAddComponentTooltip;
-        /// An attached program refused the last edit
-        BE_REFLECT_FIELD bool hasRefusal = false;
+        /// Why an attached program refused the last edit; empty when it did not
         BE_REFLECT_FIELD String refusalText;
         BE_REFLECT_FIELD String name;
         BE_REFLECT_FIELD int32_t layer = 0;

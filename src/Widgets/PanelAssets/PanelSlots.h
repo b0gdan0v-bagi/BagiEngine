@@ -2,46 +2,17 @@
 
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
+#include <BECore/Utils/NamedRegistry.h>
 #include <BECore/Utils/Singleton.h>
-#include <cstdint>
 
 namespace BECore {
-
-    class PanelSlots;
 
     /// Draws one slot inside the window the interpreter has begun
     using PanelSlotDraw = MoveOnlyFunction<void()>;
 
-    /**
-     * @brief The registration of one slot: unregisters it when destroyed
-     *
-     * Move-only; it must not outlive the registry. A name registered again replaces the drawer and invalidates the older handle of that name.
-     */
-    class PanelSlotHandle {
-    public:
-        PanelSlotHandle() = default;
-        ~PanelSlotHandle();
-
-        PanelSlotHandle(const PanelSlotHandle&) = delete;
-        PanelSlotHandle& operator=(const PanelSlotHandle&) = delete;
-        PanelSlotHandle(PanelSlotHandle&& other) noexcept;
-        PanelSlotHandle& operator=(PanelSlotHandle&& other) noexcept;
-
-        /// Unregisters now (a no-op for an empty handle or one that a later registration replaced)
-        void Reset();
-
-        [[nodiscard]] explicit operator bool() const {
-            return _owner != nullptr;
-        }
-
-    private:
-        friend class PanelSlots;
-        PanelSlotHandle(PanelSlots& owner, String name, uint64_t token) : _owner(&owner), _name(std::move(name)), _token(token) {}
-
-        PanelSlots* _owner = nullptr;
-        String _name;
-        uint64_t _token = 0;
-    };
+    /// The registration of one slot (`NamedRegistry::Handle`): unregisters it when destroyed and must not outlive the registry. A name registered again
+    /// replaces the drawer and invalidates the older handle of that name
+    using PanelSlotHandle = NamedRegistry<PanelSlotDraw>::Handle;
 
     /**
      * @brief The hand-written drawers a `PanelSlot` element of an asset calls by name
@@ -60,17 +31,7 @@ namespace BECore {
         [[nodiscard]] PanelSlotDraw* Find(StringView name);
 
     private:
-        friend class PanelSlotHandle;
-
-        struct Entry {
-            PanelSlotDraw draw;
-            uint64_t token = 0;
-        };
-
-        void Unregister(StringView name, uint64_t token);
-
-        Map<String, Entry> _slots;
-        uint64_t _nextToken = 1;
+        NamedRegistry<PanelSlotDraw> _slots{"PanelSlots"};
     };
 
 }  // namespace BECore

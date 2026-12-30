@@ -4,10 +4,10 @@
 #include <BECore/PoolString/PoolStringMap.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
-#include <BECore/Utils/Singleton.h>
 #include <Events/ConfigEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/ConfigEditor/ConfigDocumentSession.h>
+#include <Widgets/EditorLayout/SingleRegistry.h>
 #include <cstdint>
 #include <expected>
 
@@ -147,28 +147,9 @@ namespace BECore {
 
     class ConfigDocumentStoreRegistry;
 
-    /// The registration of a store; it is unregistered when the handle ends. Move-only. A store registered after replaces this one, whose handle then unregisters nothing
-    class ConfigDocumentStoreHandle {
-    public:
-        ConfigDocumentStoreHandle() = default;
-        ~ConfigDocumentStoreHandle() {
-            Reset();
-        }
-
-        ConfigDocumentStoreHandle(const ConfigDocumentStoreHandle&) = delete;
-        ConfigDocumentStoreHandle& operator=(const ConfigDocumentStoreHandle&) = delete;
-        ConfigDocumentStoreHandle(ConfigDocumentStoreHandle&& other) noexcept : _token(eastl::exchange(other._token, 0)) {}
-        ConfigDocumentStoreHandle& operator=(ConfigDocumentStoreHandle&& other) noexcept;
-
-        /// Unregisters now
-        void Reset();
-
-    private:
-        friend class ConfigDocumentStoreRegistry;
-        explicit ConfigDocumentStoreHandle(uint32_t token) : _token(token) {}
-
-        uint32_t _token = 0;
-    };
+    /// The registration of a store (`RegistrationHandle` in EditorLayout/SingleRegistry.h). A store registered after replaces this one, whose handle then
+    /// unregisters nothing
+    using ConfigDocumentStoreHandle = RegistrationHandle<ConfigDocumentStoreRegistry>;
 
     /**
      * @brief The store of the Config Editor, found by whoever else edits configs
@@ -176,26 +157,11 @@ namespace BECore {
      * The panel's model registers its store for its lifetime; another editor asks in each call and keeps neither the store nor a session of it. Main
      * thread only.
      */
-    class ConfigDocumentStoreRegistry : public Singleton<ConfigDocumentStoreRegistry> {
+    class ConfigDocumentStoreRegistry : public SingleRegistry<ConfigDocumentStoreRegistry, ConfigDocumentStore> {
     public:
+        static constexpr StringView kReplacedWarning = "[ConfigDocumentStore] a store is registered again, the new one replaces the old one";
+
         ConfigDocumentStoreRegistry() = default;
-
-        /// Makes @p store the one that is found; it must outlive the handle. A store registered before is replaced (logged once)
-        [[nodiscard]] ConfigDocumentStoreHandle Register(ConfigDocumentStore& store);
-
-        /// The registered store, or null
-        [[nodiscard]] ConfigDocumentStore* Get() const {
-            return _store;
-        }
-
-    private:
-        friend class ConfigDocumentStoreHandle;
-
-        void Unregister(uint32_t token);
-
-        ConfigDocumentStore* _store = nullptr;
-        uint32_t _token = 0;
-        uint32_t _lastToken = 0;
     };
 
 }  // namespace BECore

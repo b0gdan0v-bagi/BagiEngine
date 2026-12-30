@@ -54,9 +54,9 @@
             <element type="PanelCheckbox" id="physicsBounds" bind="tb.physicsBounds" text="Bounding boxes" visible="tb.physics"/>
             <element type="PanelCheckbox" id="physicsContacts" bind="tb.physicsContacts" text="Contacts" visible="tb.physics"/>
             <element type="PanelCheckbox" id="physicsJoints" bind="tb.physicsJoints" text="Joints" visible="tb.physics"/>
-            <element type="PanelSeparator" id="canvasesLine" visible="tb.hasCanvases"/>
-            <element type="PanelText" id="canvasesTitle" text="Canvases" style="Disabled" visible="tb.hasCanvases"/>
-            <element type="PanelTable" id="canvases" source="tb.canvases" header="false" visible="tb.hasCanvases">
+            <element type="PanelSeparator" id="canvasesLine" visible="tb.canvases"/>
+            <element type="PanelText" id="canvasesTitle" text="Canvases" style="Disabled" visible="tb.canvases"/>
+            <element type="PanelTable" id="canvases" source="tb.canvases" header="false" visible="tb.canvases">
               <columns>
                 <item type="Checkbox" id="enabled" field="enabled" labelField="name"/>
               </columns>

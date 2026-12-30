@@ -103,9 +103,8 @@ namespace BECore {
         if (StringView(_shownRefusalCode) != inspected.refusalCode || StringView(_shownRefusalMessage) != inspected.refusalMessage) {
             _shownRefusalCode.assign(inspected.refusalCode.data(), inspected.refusalCode.size());
             _shownRefusalMessage.assign(inspected.refusalMessage.data(), inspected.refusalMessage.size());
-            _view.hasRefusal = !_shownRefusalCode.empty() || !_shownRefusalMessage.empty();
             _view.refusalText.clear();
-            if (_view.hasRefusal) {
+            if (!_shownRefusalCode.empty() || !_shownRefusalMessage.empty()) {
                 AppendFormat(_view.refusalText, "Refused: {} ({})", _shownRefusalMessage, _shownRefusalCode);
             }
         }

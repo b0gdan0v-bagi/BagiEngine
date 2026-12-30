@@ -17,7 +17,6 @@ namespace BECore {
         constexpr uint32_t kKillGraceMs = 500;
         constexpr size_t kMaxHeaderLineBytes = 64 * 1024;
         constexpr size_t kMaxHeaderBytes = 256 * 1024;
-        constexpr char kDelete = 0x7F;
         /// Starts the head of a response, so a dump of several is told apart
         constexpr StringView kStatusLineStart = "HTTP/";
 
@@ -25,7 +24,7 @@ namespace BECore {
         std::expected<void, String> AppendQuoted(String& config, StringView value) {
             config.push_back('"');
             for (const char symbol : value) {
-                if ((symbol >= 0 && symbol < ' ') || symbol == kDelete) {
+                if (AsciiText::IsControl(symbol)) {
                     return std::unexpected(String("a request holds a control character"));
                 }
                 if (symbol == '"' || symbol == '\\') {

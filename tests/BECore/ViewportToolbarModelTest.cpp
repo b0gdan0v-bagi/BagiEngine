@@ -553,7 +553,6 @@ namespace BECore::Tests {
     TEST_F(ViewportToolbarModelTest, TheCanvasRowsFollowThePublishedCanvasesAndASwitchDisablesItsNode) {
         PublishCanvasesOf(Plain());
         const ViewportToolbarView& view = _model->GetView();
-        EXPECT_TRUE(view.hasCanvases);
         ASSERT_EQ(view.canvases.size(), 2u);
         EXPECT_EQ(view.canvases[0].name, "Hud");
         EXPECT_EQ(view.canvases[1].name, "Menu");
@@ -613,7 +612,7 @@ namespace BECore::Tests {
         ASSERT_FALSE(_model->IsCanvasEnabled(CanvasNode(0)));
 
         PublishCanvasesOf(Active());
-        EXPECT_FALSE(_model->GetView().hasCanvases);
+        EXPECT_TRUE(_model->GetView().canvases.empty());
         EXPECT_TRUE(_model->IsCanvasEnabled(CanvasNode(0)));
 
         PublishCanvasesOf(Plain());

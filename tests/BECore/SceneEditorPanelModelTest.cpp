@@ -156,18 +156,16 @@ namespace BECore::Tests {
 
     TEST_F(SceneEditorPanelModelTest, ARefusedEditIsToldWithItsCodeAndMessageUntilTheHostDropsIt) {
         _host.SelectOne(kFirstNode);
-        ASSERT_FALSE(Updated().hasRefusal);
+        ASSERT_TRUE(Updated().refusalText.empty());
 
         _host.inspected.refusalCode = "interning";
         _host.inspected.refusalMessage = "the program does not know the text";
         const SceneEditorPanelView& view = Updated();
-        EXPECT_TRUE(view.hasRefusal);
         EXPECT_EQ(StringView(view.refusalText), "Refused: the program does not know the text (interning)");
 
         _host.inspected.refusalCode = {};
         _host.inspected.refusalMessage = {};
-        EXPECT_FALSE(Updated().hasRefusal);
-        EXPECT_TRUE(view.refusalText.empty());
+        EXPECT_TRUE(Updated().refusalText.empty());
     }
 
     TEST_F(SceneEditorPanelModelTest, ALockedNodeTakesNoEditAndTheViewGoesBackToItsName) {

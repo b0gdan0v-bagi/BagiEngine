@@ -229,9 +229,18 @@ namespace BECore::Tests {
 
         variables.clear();
         variables["USERPROFILE"] = "C:/Users/person";
+#ifdef _WIN32
         EXPECT_EQ(resolve(), Path("C:/Users/person/.config/bagitodo/login.json"));
         variables["XDG_CONFIG_HOME"] = "";
         EXPECT_EQ(resolve(), Path("C:/Users/person/.config/bagitodo/login.json"));
+        // As `Path.home()` of the CLI: a `HOME` that a Unix-like shell added does not count
+        variables["HOME"] = "/home/person";
+        EXPECT_EQ(resolve(), Path("C:/Users/person/.config/bagitodo/login.json"));
+#else
+        EXPECT_TRUE(resolve().Empty());
+        variables["XDG_CONFIG_HOME"] = "";
+        EXPECT_TRUE(resolve().Empty());
+#endif
     }
 
     TEST_F(TodoLoginTest, ImportReadsTheCliFileAndWritesNothing) {

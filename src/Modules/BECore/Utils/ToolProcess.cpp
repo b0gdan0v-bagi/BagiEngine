@@ -2,6 +2,7 @@
 
 #include <BECore/File/File.h>
 #include <BECore/Utils/ChildProcess.h>
+#include <BECore/Utils/Environment.h>
 #include <BECore/Utils/WindowsProcess.h>
 #include <BECore/Utils/WindowsProcessText.h>
 #include <SDL3/SDL_iostream.h>
@@ -348,11 +349,7 @@ namespace BECore {
     }
 
     Optional<String> TakeEnvironmentVariable(const char* name) {
-        const char* const value = SDL_getenv_unsafe(name);
-        if (value == nullptr) {
-            return std::nullopt;
-        }
-        String taken(value);
+        Optional<String> taken = ReadEnvironmentVariable(name);
         // Takes it out of SDL's own copy of the environment too, which SDL_CreateProcess hands to a program
         SDL_unsetenv_unsafe(name);
         return taken;
@@ -363,13 +360,13 @@ namespace BECore {
             return std::nullopt;
         }
         Vector<String> candidates;
-        if (const char* sdk = SDL_getenv(kVulkanSdkVariable); sdk != nullptr && sdk[0] != '\0') {
+        if (const Optional<String> sdk = ReadEnvironmentVariable(kVulkanSdkVariable)) {
 #if defined(SDL_PLATFORM_WINDOWS)
-            const Path candidate = Path(StringView(sdk)) / "Bin" / Format("{}.exe", name);
+            const Path candidate = Path(StringView(*sdk)) / "Bin" / Format("{}.exe", name);
 #else
-            const Path candidate = Path(StringView(sdk)) / "bin" / name;
+            const Path candidate = Path(StringView(*sdk)) / "bin" / name;
 #endif
-            if (const auto info = GetFileInfo(candidate.View()); info && info->kind == FileKind::File) {
+            if (IsRegularFile(candidate.View())) {
                 candidates.emplace_back(candidate.View());
             }
         }

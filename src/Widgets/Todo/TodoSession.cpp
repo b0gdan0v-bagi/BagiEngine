@@ -1,5 +1,6 @@
 #include "TodoSession.h"
 
+#include <BECore/Text/UrlText.h>
 #include <Widgets/Todo/TodoChangeSignal.h>
 #include <Widgets/Todo/TodoStoreJson.h>
 #include <Widgets/Todo/TodoText.h>
@@ -136,7 +137,7 @@ namespace BECore {
                 break;
             }
         }
-        Begin(TodoStep::Events, TodoMethod::Get, Format("{}/{}/events", kEntriesPath, PercentEncodeTodoText(id)), {}, {});
+        Begin(TodoStep::Events, TodoMethod::Get, Format("{}/{}/events", kEntriesPath, PercentEncode(id)), {}, {});
         return true;
     }
 

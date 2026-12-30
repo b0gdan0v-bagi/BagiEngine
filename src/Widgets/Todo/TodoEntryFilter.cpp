@@ -1,5 +1,6 @@
 #include "TodoEntryFilter.h"
 
+#include <BECore/Text/UrlText.h>
 #include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
@@ -26,7 +27,7 @@ namespace BECore {
             const size_t last = text.size() - needle.size();
             for (size_t start = 0; start <= last; ++start) {
                 size_t i = 0;
-                while (i < needle.size() && LowerTodoAscii(text[start + i]) == needle[i]) {
+                while (i < needle.size() && AsciiText::ToLower(text[start + i]) == needle[i]) {
                     ++i;
                 }
                 if (i == needle.size()) {
@@ -68,9 +69,9 @@ namespace BECore {
     Vector<uint32_t> FilterTodoEntries(const Vector<TodoEntry>& entries, const TodoEntryQuery& query, const TodoEntryFocus& focus) {
         Vector<uint32_t> rows;
         rows.reserve(entries.size());
-        String needle(TrimTodoText(query.search));
+        String needle(AsciiText::TrimWhitespace(query.search));
         for (char& symbol : needle) {
-            symbol = LowerTodoAscii(symbol);
+            symbol = AsciiText::ToLower(symbol);
         }
         for (uint32_t index = 0; index < entries.size(); ++index) {
             const TodoEntry& entry = entries[index];
@@ -162,7 +163,7 @@ namespace BECore {
         }
         String url = Format("{}{}", *checked, kDashboardPath);
         if (!area.empty()) {
-            url += Format("?area={}", PercentEncodeTodoText(area));
+            url += Format("?area={}", PercentEncode(area));
         }
         return url;
     }

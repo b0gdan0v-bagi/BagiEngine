@@ -5,6 +5,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/ToolProcess.h>
 #include <Events/ApplicationEvents.h>
 #include <Generated/NewAppPanelModel.gen.hpp>
@@ -145,13 +146,13 @@ namespace BECore {
             ShowError("This program has no template to copy");
             return;
         }
-        const Path folder(TrimmedSpaces(_view.folder));
+        const Path folder(AsciiText::Trim(_view.folder, " "));
         // A relative path would start at the working folder, which the person does not see
         if (!folder.IsAbsolute()) {
             ShowError(Format("{}, or choose one", kNeedsFullPath));
             return;
         }
-        const StringView name = TrimmedSpaces(_view.name);
+        const StringView name = AsciiText::Trim(_view.name, " ");
         if (const auto made = CreateProjectFromTemplate(_templates[static_cast<size_t>(_view.templateIndex)].folder, folder, name); !made) {
             ShowError(made.error());
             return;
@@ -257,7 +258,7 @@ namespace BECore {
             const bool known = _describedIndex >= 0 && static_cast<size_t>(_describedIndex) < _templates.size();
             _view.description = known ? _templates[static_cast<size_t>(_describedIndex)].description : String();
         }
-        _view.canCreate = !_templates.empty() && !TrimmedSpaces(_view.name).empty() && !TrimmedSpaces(_view.folder).empty();
+        _view.canCreate = !_templates.empty() && !AsciiText::Trim(_view.name, " ").empty() && !AsciiText::Trim(_view.folder, " ").empty();
     }
 
     void NewAppPanelModel::SuggestFolder() {

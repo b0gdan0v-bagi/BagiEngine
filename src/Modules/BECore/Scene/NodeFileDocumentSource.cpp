@@ -28,8 +28,7 @@ namespace BECore {
         /// Whether @p path is a file of the config mount point as the disk spells it: a file system that ignores case would take a client's other spelling
         bool IsListedFile(const FileSystem& fileSystem, StringView path) {
             const Array<StringView, 1> extensions{kNodeFileExtension};
-            const Vector<PoolString> files = fileSystem.EnumerateFiles(MountPoints::config, extensions);
-            return eastl::any_of(files.begin(), files.end(), [path](PoolString file) { return file.ToStringView() == path; });
+            return FindListedFile(fileSystem.EnumerateFiles(MountPoints::config, extensions), path).has_value();
         }
 
         /// Whether the file at @p file may be a node file: its document element says so, or it does not parse and so cannot say
@@ -42,7 +41,7 @@ namespace BECore {
     }  // namespace
 
     NodeFileDocumentSource::NodeFileDocumentSource(const FileSystem& fileSystem, ConfigManagerProvider configs, SceneProvider activeScene)
-        : _fileSystem(fileSystem), _configs(std::move(configs)), _activeScene(std::move(activeScene)) {}
+        : _fileSystem(fileSystem), _configs(std::move(configs)), _activeScene(std::move(activeScene)), _documents([](const NodeFileDocument& document) { return document.GetRef().ToStringView(); }) {}
 
     NodeFileDocumentSource::~NodeFileDocumentSource() = default;
 
@@ -60,7 +59,7 @@ namespace BECore {
                 if (ref.empty()) {
                     continue;
                 }
-                if (const NodeFileDocument* const open = FindOpen(ref)) {
+                if (const NodeFileDocument* const open = _documents.Find(ref)) {
                     out.push_back(open->GetInfo());
                     listed.push_back(open);
                     continue;
@@ -71,11 +70,7 @@ namespace BECore {
             }
         }
         // One the manager does not know: made after the start, or behind another file of its stem
-        for (const auto& document : _documents) {
-            if (eastl::find(listed.begin(), listed.end(), document.get()) == listed.end()) {
-                out.push_back(document->GetInfo());
-            }
-        }
+        _documents.AppendUnlisted(listed, out);
     }
 
     std::expected<ContentDocument*, ControlError> NodeFileDocumentSource::Open(StringView path) {
@@ -83,22 +78,17 @@ namespace BECore {
         if (ref.empty()) {
             return nullptr;
         }
-        if (NodeFileDocument* const open = FindOpen(ref)) {
+        if (NodeFileDocument* const open = _documents.Find(ref)) {
             return open;
         }
         if (!IsListedFile(_fileSystem, path) || !MayBeNodeFile(_fileSystem.ResolvePath(path))) {
             return nullptr;
         }
         // The name of a file on the disk, so the pool takes it
-        auto document = MakeUnique<NodeFileDocument>(_fileSystem, PoolString::Intern(ref), [this](PoolString file) {
+        return _documents.Add(MakeUnique<NodeFileDocument>(_fileSystem, PoolString::Intern(ref), [this](PoolString file) {
             Scene* const scene = _activeScene ? _activeScene() : nullptr;
             return scene != nullptr ? CountNodeInstances(*scene, file) : size_t{0};
-        });
-        if (auto read = document->Refresh(); !read) {
-            return std::unexpected(std::move(read.error()));
-        }
-        _documents.push_back(std::move(document));
-        return _documents.back().get();
+        }));
     }
 
     void NodeFileDocumentSource::AppendNewKinds(Vector<NewContentKind>& out) {
@@ -115,7 +105,7 @@ namespace BECore {
         }
         const StringView ref = RefOfPath(path);
         // An open document outlives its file, with the edits a new one would drop
-        if (FindOpen(ref) != nullptr || _fileSystem.Exists(path)) {
+        if (_documents.Find(ref) != nullptr || _fileSystem.Exists(path)) {
             return RefuseTakenPath(path);
         }
         const std::expected<PoolString, String> free = ValidateNewNodeFileRef(_fileSystem, ref);
@@ -136,30 +126,16 @@ namespace BECore {
 
     ContentDocument* NodeFileDocumentSource::Find(StringView id) {
         const Optional<StringView> ref = DocumentIdName(EditorDocumentKind::NodeFile, id);
-        return ref ? FindOpen(*ref) : nullptr;
+        return ref ? _documents.Find(*ref) : nullptr;
     }
 
     bool NodeFileDocumentSource::Close(StringView id) {
         const Optional<StringView> ref = DocumentIdName(EditorDocumentKind::NodeFile, id);
-        const NodeFileDocument* const open = ref ? FindOpen(*ref) : nullptr;
-        if (open == nullptr || open->HasUnsavedEdits()) {
-            return false;
-        }
-        _documents.erase(eastl::find_if(_documents.begin(), _documents.end(), [open](const auto& document) { return document.get() == open; }));
-        return true;
+        return ref && _documents.Close(*ref);
     }
 
     void NodeFileDocumentSource::AppendUnsaved(Vector<EditorDocumentState>& out) const {
-        for (const auto& document : _documents) {
-            if (document->HasUnsavedEdits()) {
-                out.push_back(document->GetInfo());
-            }
-        }
-    }
-
-    NodeFileDocument* NodeFileDocumentSource::FindOpen(StringView ref) const {
-        const auto found = eastl::find_if(_documents.begin(), _documents.end(), [ref](const auto& document) { return document->GetRef().ToStringView() == ref; });
-        return found != _documents.end() ? found->get() : nullptr;
+        _documents.AppendUnsaved(out);
     }
 
 }  // namespace BECore

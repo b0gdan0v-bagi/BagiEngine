@@ -349,9 +349,7 @@ namespace BECore {
                     return std::unexpected(size.error());
                 }
                 ListedFile file{name, {}, *size, {}};
-                for (const uint8_t byte : hasher.Finish()) {
-                    file.sha256 += Format("{:02x}", byte);
-                }
+                file.sha256 = Sha256Hex(hasher.Finish());
                 return file;
             }
 

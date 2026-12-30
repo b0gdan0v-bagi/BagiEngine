@@ -13,6 +13,7 @@
 #include <Generated/FieldHelpPanelModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Feedback/ToastEvents.h>
+#include <Widgets/PanelAssets/ViewField.h>
 #include <Widgets/SceneEditor/FieldHelpEvents.h>
 #include <Widgets/SceneEditor/FieldTooltips.h>
 
@@ -23,10 +24,6 @@ namespace BECore {
         /// The longest description a cell of the table shows
         constexpr size_t kMaxSummaryBytes = 72;
         constexpr StringView kMore = "...";
-
-        void Assign(String& out, StringView text) {
-            out.assign(text.data(), text.size());
-        }
 
         StringView SourceWord(FieldHelpSource source) {
             switch (source) {
@@ -54,7 +51,7 @@ namespace BECore {
                 }
                 size = next;
             }
-            Assign(out, line.substr(0, size));
+            SetIfChanged(out, line.substr(0, size));
             if (size < text.size()) {
                 out.append(kMore.data(), kMore.size());
             }
@@ -186,7 +183,7 @@ namespace BECore {
         }
         _selected = desc->name;
         _view.hasSelection = true;
-        Assign(_view.selectedField, _selected);
+        SetIfChanged(_view.selectedField, _selected);
         for (FieldHelpRow& row : _view.rows) {
             row.selected = StringView(row.name.data(), row.name.size()) == _selected;
         }
@@ -207,7 +204,7 @@ namespace BECore {
         if (_selected.empty()) {
             return;
         }
-        Assign(_draft, _help.Find(ChosenClass(), _selected).text);
+        SetIfChanged(_draft, _help.Find(ChosenClass(), _selected).text);
         _view.description = _draft;
         _heldBy = _help.HolderOf(ChosenClass(), _selected);
         _createdIn.reset();
@@ -290,20 +287,19 @@ namespace BECore {
                     _view.rows.emplace_back();
                 }
                 FieldHelpRow& row = _view.rows[count++];
-                Assign(row.name, field.name);
+                SetIfChanged(row.name, field.name);
                 row.type.clear();
                 AppendTypeWords(row.type, *field.type);
                 row.range = RangeWords(field.attributes);
-                Assign(row.defaultText, _defaults.DefaultText(meta, field.name).value_or(StringView{}));
+                SetIfChanged(row.defaultText, _defaults.DefaultText(meta, field.name).value_or(StringView{}));
                 const FieldHelpAnswer answer = _help.Find(meta.typeName, field.name);
                 AssignSummary(row.description, answer.text);
-                Assign(row.fullDescription, answer.text);
-                Assign(row.source, SourceWord(answer.source));
+                SetIfChanged(row.fullDescription, answer.text);
+                SetIfChanged(row.source, SourceWord(answer.source));
                 row.selected = field.name == _selected;
             }
         }
         _view.rows.resize(count);
-        _view.hasRows = count > 0;
         _builtVersion = _help.GetVersion();
         _rowsStale = false;
     }

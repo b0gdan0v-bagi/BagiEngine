@@ -15,9 +15,6 @@ namespace BECore {
         constexpr StringView kReadMethod = "editor_panels";
         constexpr StringView kSetMethod = "editor_panel_set";
 
-        constexpr uint64_t kFnvOffset = 14695981039346656037ULL;
-        constexpr uint64_t kFnvPrime = 1099511628211ULL;
-
         /// What the handlers share: one surface, so its compiled paths are made once. Each registered handler owns a copy of the pointer
         struct PanelControlState : RefCounted {
             PanelControlSurface surface;
@@ -43,12 +40,7 @@ namespace BECore {
         }
 
         String VersionOf(StringView text) {
-            uint64_t hash = kFnvOffset;
-            for (const char c : text) {
-                hash ^= static_cast<uint8_t>(c);
-                hash *= kFnvPrime;
-            }
-            return Format("{:016x}", hash);
+            return Format("{:016x}", StringUtils::GetHash(text));
         }
 
         /// A text value as an answer carries it: cut at @p cap, `clipped` told by the caller

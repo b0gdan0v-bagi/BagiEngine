@@ -39,7 +39,7 @@ namespace BECore {
         /// The person's name as the store gave it: control characters as blanks, cut at a character, trimmed; "unknown" when nothing is left
         String CleanName(StringView raw) {
             const String name = Utf8::OneLineText(raw, kMaxTodoLabelBytes);
-            const StringView trimmed = TrimTodoText(name);
+            const StringView trimmed = AsciiText::TrimWhitespace(name);
             return trimmed.empty() ? String(kTodoSignInUnknownName) : String(trimmed);
         }
 
@@ -284,7 +284,7 @@ namespace BECore {
         if (!IsRunning()) {
             return;
         }
-        const StringView shown = TrimTodoText(CutTodoText(text, kMaxTodoRefusalBytes));
+        const StringView shown = AsciiText::TrimWhitespace(CutTodoText(text, kMaxTodoRefusalBytes));
         Fail(shown.empty() ? String("the store did not answer") : String(shown));
     }
 
@@ -316,7 +316,7 @@ namespace BECore {
         if (_phase != TodoSignInPhase::Done) {
             return;
         }
-        const StringView shown = TrimTodoText(CutTodoText(text, kMaxTodoRefusalBytes));
+        const StringView shown = AsciiText::TrimWhitespace(CutTodoText(text, kMaxTodoRefusalBytes));
         Fail(Format("the sign-in could not be saved: {}", shown.empty() ? StringView("the file could not be written") : shown));
     }
 

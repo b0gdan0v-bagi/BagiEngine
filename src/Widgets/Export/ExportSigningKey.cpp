@@ -1,9 +1,10 @@
 #include "ExportSigningKey.h"
 
 #include <BECore/File/File.h>
+#include <BECore/File/HomeFolder.h>
 #include <BECore/Utils/Base64.h>
+#include <BECore/Utils/Environment.h>
 #include <BECore/Utils/ScopeGuard.h>
-#include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_time.h>
 #include <SDL3/SDL_timer.h>
 #include <Widgets/Export/ExportOutput.h>
@@ -370,21 +371,13 @@ namespace BECore {
     }  // namespace
 
     Path GetExportKeyFolder() {
-        const auto variable = [](const char* name) {
-            const char* const value = SDL_getenv(name);
-            return value != nullptr ? StringView(value) : StringView();
-        };
-#ifdef PLATFORM_WINDOWS
-        const StringView home = variable("USERPROFILE");
-#else
-        const StringView home = variable("HOME");
-#endif
-        const StringView set = variable(String(kExportKeyDirVariable).c_str());
+        const auto variable = [](const char* name) { return ReadEnvironmentVariable(name).value_or(String()); };
+        const String profile = variable("USERPROFILE");
+        const String posixHome = variable("HOME");
+        const Path home = HomeFolder([&](StringView name) -> StringView { return name == "USERPROFILE" ? profile : posixHome; });
+        const String set = variable(String(kExportKeyDirVariable).c_str());
         if (!set.empty()) {
-            Path folder(set);
-            if (!home.empty() && (set == "~" || set.starts_with("~/"))) {
-                folder = set.size() > 1 ? Path(home) / set.substr(2) : Path(home);
-            }
+            Path folder = ExpandHome(set, home);
             if (!folder.IsAbsolute()) {
                 if (const auto current = CurrentDirectory()) {
                     folder = Path(*current) / folder;
@@ -393,9 +386,9 @@ namespace BECore {
             return WithoutTrailingSeparator(CanonicalOr(folder));
         }
 #ifdef PLATFORM_WINDOWS
-        const StringView appData = variable("APPDATA");
+        const String appData = variable("APPDATA");
         if (!appData.empty()) {
-            return Path(appData) / kKeyFolder;
+            return Path(StringView(appData)) / kKeyFolder;
         }
         constexpr StringView kData = "AppData/Roaming";
 #elif defined(PLATFORM_MACOS)
@@ -403,7 +396,7 @@ namespace BECore {
 #else
         constexpr StringView kData = ".local/share";
 #endif
-        return home.empty() ? Path() : Path(home) / kData / kKeyFolder;
+        return home.Empty() ? Path() : home / kData / kKeyFolder;
     }
 
     std::expected<bool, String> HasExportSigningKey(const Path& folder) {

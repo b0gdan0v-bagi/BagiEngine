@@ -105,7 +105,8 @@ namespace BECore {
     };
 
     /// The set name or job name from a subject: "White Knight!" -> "white_knight". Lowercase letters and digits, one `_` between words,
-    /// cut at 64; empty when the subject has no letter or digit
+    /// cut at 64; empty when the subject has no letter or digit. A Windows device name
+    /// gets a suffix, so what is suggested is a sprite name
     [[nodiscard]] String ArtGenNameFromSubject(StringView subject);
 
     /**

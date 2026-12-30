@@ -37,47 +37,35 @@ namespace BECore {
     }  // namespace
 
     UIFileDocumentSource::UIFileDocumentSource(const FileSystem& fileSystem, ResourceManager& resources, SceneProvider activeScene)
-        : _fileSystem(fileSystem), _resources(resources), _activeScene(std::move(activeScene)) {}
+        : _fileSystem(fileSystem), _resources(resources), _activeScene(std::move(activeScene)), _documents([](const UIFileDocument& document) { return document.GetPath().ToStringView(); }) {}
 
     UIFileDocumentSource::~UIFileDocumentSource() = default;
 
     void UIFileDocumentSource::AppendFiles(Vector<EditorDocumentState>& out) {
         Vector<const UIFileDocument*> listed;
         for (const PoolString path : ListScreens()) {
-            if (const UIFileDocument* const open = FindOpen(path.ToStringView())) {
+            if (const UIFileDocument* const open = _documents.Find(path.ToStringView())) {
                 out.push_back(open->GetInfo());
                 listed.push_back(open);
             } else {
                 out.push_back(MakeUIFileDocument(_fileSystem, path, false));
             }
         }
-        // One whose file is gone since it was opened
-        for (const auto& document : _documents) {
-            if (eastl::find(listed.begin(), listed.end(), document.get()) == listed.end()) {
-                out.push_back(document->GetInfo());
-            }
-        }
+        _documents.AppendUnlisted(listed, out);
     }
 
     std::expected<ContentDocument*, ControlError> UIFileDocumentSource::Open(StringView path) {
         if (!path.ends_with(kScreenExtension)) {
             return nullptr;
         }
-        if (UIFileDocument* const open = FindOpen(path)) {
+        if (UIFileDocument* const open = _documents.Find(path)) {
             return open;
         }
-        // A client's spelling is compared with the disk's: a file system that ignores case would take another one
-        const Vector<PoolString> screens = ListScreens();
-        const auto file = eastl::find_if(screens.begin(), screens.end(), [path](PoolString screen) { return screen.ToStringView() == path; });
-        if (file == screens.end()) {
+        const Optional<PoolString> file = FindListedFile(ListScreens(), path);
+        if (!file) {
             return nullptr;
         }
-        auto document = MakeUnique<UIFileDocument>(_fileSystem, *file, [this](PoolString saved, Vector<String>& notes) { OnSaved(saved, notes); });
-        if (auto read = document->Refresh(); !read) {
-            return std::unexpected(std::move(read.error()));
-        }
-        _documents.push_back(std::move(document));
-        return _documents.back().get();
+        return _documents.Add(MakeUnique<UIFileDocument>(_fileSystem, *file, [this](PoolString saved, Vector<String>& notes) { OnSaved(saved, notes); }));
     }
 
     void UIFileDocumentSource::AppendNewKinds(Vector<NewContentKind>& out) {
@@ -97,7 +85,7 @@ namespace BECore {
             return std::unexpected(fits.error());
         }
         // An open document outlives its file, with the edits a new one would drop
-        if (FindOpen(path) != nullptr || _fileSystem.Exists(path)) {
+        if (_documents.Find(path) != nullptr || _fileSystem.Exists(path)) {
             return RefuseTakenPath(path);
         }
         return WriteNewContentFile(_fileSystem, path, kNewScreenText, [this, path] { return Open(path); });
@@ -105,25 +93,16 @@ namespace BECore {
 
     ContentDocument* UIFileDocumentSource::Find(StringView id) {
         const Optional<StringView> path = DocumentIdName(EditorDocumentKind::UIDocument, id);
-        return path ? FindOpen(*path) : nullptr;
+        return path ? _documents.Find(*path) : nullptr;
     }
 
     bool UIFileDocumentSource::Close(StringView id) {
         const Optional<StringView> path = DocumentIdName(EditorDocumentKind::UIDocument, id);
-        const UIFileDocument* const open = path ? FindOpen(*path) : nullptr;
-        if (open == nullptr || open->HasUnsavedEdits()) {
-            return false;
-        }
-        _documents.erase(eastl::find_if(_documents.begin(), _documents.end(), [open](const auto& document) { return document.get() == open; }));
-        return true;
+        return path && _documents.Close(*path);
     }
 
     void UIFileDocumentSource::AppendUnsaved(Vector<EditorDocumentState>& out) const {
-        for (const auto& document : _documents) {
-            if (document->HasUnsavedEdits()) {
-                out.push_back(document->GetInfo());
-            }
-        }
+        _documents.AppendUnsaved(out);
     }
 
     Vector<PoolString> UIFileDocumentSource::ListScreens() const {
@@ -132,11 +111,6 @@ namespace BECore {
         Vector<PoolString> files = _fileSystem.EnumerateFiles(MountPoints::assets, extensions);
         files.erase(eastl::remove_if(files.begin(), files.end(), [](PoolString file) { return !file.ToStringView().ends_with(kScreenExtension); }), files.end());
         return files;
-    }
-
-    UIFileDocument* UIFileDocumentSource::FindOpen(StringView path) const {
-        const auto found = eastl::find_if(_documents.begin(), _documents.end(), [path](const auto& document) { return document->GetPath().ToStringView() == path; });
-        return found != _documents.end() ? found->get() : nullptr;
     }
 
     void UIFileDocumentSource::OnSaved(PoolString path, Vector<String>& notes) {

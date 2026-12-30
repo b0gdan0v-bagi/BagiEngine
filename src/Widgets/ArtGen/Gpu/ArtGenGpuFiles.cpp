@@ -7,6 +7,7 @@
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
 #include <BECore/Utils/AsciiText.h>
+#include <BECore/Utils/Sha256.h>
 #include <Widgets/ArtGen/Sets/ArtGenSet.h>
 
 namespace BECore {
@@ -53,14 +54,6 @@ namespace BECore {
         return seed && *seed >= 0 ? seed : std::nullopt;
     }
 
-    String ArtGenGpuHexOf(const Sha256Digest& digest) {
-        String text;
-        for (const uint8_t byte : digest) {
-            text += Format("{:02x}", byte);
-        }
-        return text;
-    }
-
     Vector<ArtGenGpuFile> SelectArtGenGpuFiles(ArtGenGpuOrder& order, FunctionRef<void(const ArtGenGpuFile&, StringView)> onSkipped) {
         const bool models = std::any_of(order.files.begin(), order.files.end(), [](const ArtGenGpuFile& file) { return ArtGenGpuKindOfFile(file.name) == kKindModel; });
         Vector<ArtGenGpuFile> files;
@@ -97,14 +90,14 @@ namespace BECore {
                 return false;
             }
             if (*read == 0) {
-                return ArtGenGpuHexOf(hasher.Finish()) == sha256;
+                return Sha256Hex(hasher.Finish()) == sha256;
             }
             hasher.Update(Span<const uint8_t>(chunk.data(), *read));
         }
     }
 
     bool ArtGenGpuBytesMatch(const ArtGenGpuFile& file, Span<const uint8_t> bytes) {
-        return bytes.size() == file.size && ArtGenGpuHexOf(Sha256(bytes)) == file.sha256;
+        return bytes.size() == file.size && Sha256Hex(Sha256(bytes)) == file.sha256;
     }
 
     std::expected<void, String> WriteArtGenGpuBytes(const Path& folder, const ArtGenGpuFile& file, Span<const uint8_t> bytes) {

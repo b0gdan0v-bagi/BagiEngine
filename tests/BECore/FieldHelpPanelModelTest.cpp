@@ -166,7 +166,7 @@ namespace BECore::Tests {
         WriteFile(GameFile(), HelpFile(Entry(kProbe, "count", "first&#10;second")));
         ASSERT_NO_FATAL_FAILURE(Start());
 
-        EXPECT_TRUE(View().hasRows);
+        EXPECT_FALSE(View().rows.empty());
         const FieldHelpRow& speed = Row("speed");
         EXPECT_EQ(speed.type, "float");
         EXPECT_EQ(speed.range, "0 .. 10");

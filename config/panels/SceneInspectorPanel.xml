@@ -4,7 +4,7 @@
     <item name="scene" model="SceneEditorPanelModel"/>
   </sources>
   <elements>
-    <element type="PanelText" id="refusal" bind="scene.refusalText" style="Error" wrap="true" visible="scene.hasRefusal"/>
+    <element type="PanelText" id="refusal" bind="scene.refusalText" style="Error" wrap="true" visible="scene.refusalText"/>
     <element type="PanelEmptyState" id="noSelection" icon="mouse-pointer-click" text="Select a node to inspect" visible="!scene.hasSelection"/>
     <element type="PanelText" id="multiSelection" bind="scene.multiText" style="Disabled" visible="scene.multiSelection"/>
     <element type="PanelText" id="locked" icon="lock" text="Locked in the editor" style="Disabled" visible="scene.locked"/>
