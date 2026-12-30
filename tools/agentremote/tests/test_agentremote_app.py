@@ -1,5 +1,6 @@
 """The gateway (agentremote_app.py) under uvicorn, with an MCP client and with bare requests, over fake control servers."""
 
+import http.client
 import json
 import logging
 import re
@@ -9,6 +10,7 @@ import threading
 import time
 from pathlib import Path
 from unittest import mock
+from urllib.parse import urlsplit
 
 import pytest
 from fake_control_server import FakeControlServer, FakeError
@@ -206,9 +208,13 @@ def test_a_hung_editor_holds_the_slots_of_its_own_token_even_after_the_client_le
     url = serve_app(agentremote_app.create_app(store.verify, calls_per_token=1, calls_in_all=2))
     hung.hold = True
 
-    with pytest.raises(httpx2.TimeoutException):
-        post(url, stuck, timeout=2.0)
+    # Sent without waiting for the answer, so that the client leaves only once the call is in the editor
+    address = urlsplit(url)
+    left = http.client.HTTPConnection(address.netloc, timeout=TIMEOUT_S)
+    headers = {"accept": ACCEPT, "content-type": "application/json", "authorization": f"Bearer {stuck}"}
+    left.request("POST", address.path, json.dumps(call_body("scene_tree")), headers)
     assert hung.entered.acquire(timeout=TIMEOUT_S)
+    left.close()
 
     refused = post(url, stuck)
     assert (refused.status_code, refused.headers["retry-after"]) == (429, "1")
