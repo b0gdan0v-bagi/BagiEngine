@@ -12,6 +12,7 @@
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/ScopedShippedConfig.h>
 #include <Common/TempPath.h>
@@ -30,8 +31,6 @@
 #include <Widgets/EditorLayout/PanelShell/PanelCatalog.h>
 #include <Widgets/EditorLayout/PanelShell/PanelShellModel.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -86,7 +85,7 @@ namespace BECore::Tests {
     }  // namespace
 
     /// The real layout widget over a folder of its own in an ImGui context with no backend: the layout commands and the stored choice, with no second widget made
-    class EditorLayoutSwitchTest : public ::testing::Test {
+    class EditorLayoutSwitchTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -105,10 +104,7 @@ namespace BECore::Tests {
         void TearDown() override {
             _widget.Reset();
             EngineEnvironment::UseSceneManager({});
-            if (ImGui::GetCurrentContext() != nullptr) {
-                ImGui::DestroyContext();
-            }
-            SetActiveImGuiFonts({});
+            StopImGui();
             SetDefaultEditorLayout(_defaultLayout);
             SetActiveEditorLayout(_defaultLayout);
             _variable.reset();
@@ -116,43 +112,36 @@ namespace BECore::Tests {
         }
 
         void Start() {
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = ImVec2(1280.0f, 720.0f);
-            io.IniFilename = nullptr;
-            io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
+            StartImGui({.displaySize = ImVec2(1280.0f, 720.0f), .configFlags = ImGuiConfigFlags_DockingEnable, .itemIndex = false});
             _widget = New<EditorLayoutWidget>();
             XmlDeserializer deserializer;
             ASSERT_TRUE(_widget->Initialize(deserializer));
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
-            // What ImGuiWidget does before its NewFrame: a change of layout is put in force there
+        /// What ImGuiWidget does before its NewFrame: a change of layout is put in force there
+        void OnBeforeNewFrame() override {
             RenderEvents::ImGuiNewFrameEvent::Emit();
-            ImGui::NewFrame();
+        }
+
+        void OnDraw() override {
             _widget->Update();
-            ImGui::Render();
+            if (!_probed.has_value()) {
+                return;
+            }
+            ImGuiWindowFlags flags = ImGuiWindowFlags_None;
+            _probeDrawn = BeginPhonePage(*_probed, PhoneWindowRole::Page, flags);
+            if (_probeDrawn) {
+                ImGui::Begin("##Probe", nullptr, flags);
+                ImGui::End();
+            }
         }
 
         /// Whether the window of the docked panel @p id is drawn in a frame of the widget: what BeginPhonePage says in the frame after its Update
         bool IsDrawnAsPage(PoolString id) {
-            ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
-            RenderEvents::ImGuiNewFrameEvent::Emit();
-            ImGui::NewFrame();
-            _widget->Update();
-            ImGuiWindowFlags flags = ImGuiWindowFlags_None;
-            const bool drawn = BeginPhonePage(id, PhoneWindowRole::Page, flags);
-            if (drawn) {
-                ImGui::Begin("##Probe", nullptr, flags);
-                ImGui::End();
-            }
-            ImGui::Render();
-            return drawn;
+            _probed = id;
+            Frame();
+            _probed.reset();
+            return _probeDrawn;
         }
 
         /// Whether the host window submitted its dock space in the last frame (ImGui keeps the node of one that is no longer submitted)
@@ -181,8 +170,8 @@ namespace BECore::Tests {
         Path _directory;
         Optional<ScopedEditorVariable> _variable;
         EditorLayoutKind _defaultLayout = EditorLayoutKind::Desktop;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
+        Optional<PoolString> _probed;
+        bool _probeDrawn = false;
         IntrusivePtr<EditorLayoutWidget> _widget;
     };
 

@@ -8,6 +8,7 @@
 #include <BECore/ScopedEditorHost.h>
 #include <BECore/ScopedEditorVariable.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/LockedFile.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
@@ -23,8 +24,6 @@
 #include <Widgets/EditorLayout/LayoutStore.h>
 #include <Widgets/EditorLayout/PanelShell/PanelShellModel.h>
 #include <Widgets/Feedback/ToastEvents.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -33,9 +32,6 @@
 namespace BECore::Tests {
 
     namespace {
-
-        constexpr int kSettleFrames = 4;
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
 
         struct StateAsset {
             const char* id;
@@ -82,7 +78,7 @@ namespace BECore::Tests {
     }  // namespace
 
     /// The state of the panels beside the windows of the real layout widget: what a saved layout carries, and what the folder of an older build is told
-    class EditorLayoutStateTest : public ::testing::Test {
+    class EditorLayoutStateTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -114,15 +110,7 @@ namespace BECore::Tests {
         }
 
         void Start(const char* iniFile = nullptr) {
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = ImVec2(1280.0f, 720.0f);
-            io.IniFilename = iniFile;
-            io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
+            StartImGui({.displaySize = ImVec2(1280.0f, 720.0f), .configFlags = ImGuiConfigFlags_DockingEnable, .itemIndex = false, .iniFile = iniFile});
             _widget = New<EditorLayoutWidget>();
             XmlDeserializer deserializer;
             ASSERT_TRUE(_widget->Initialize(deserializer));
@@ -141,26 +129,17 @@ namespace BECore::Tests {
             _panels.clear();
             _viewport.reset();
             _widget.Reset();
-            if (ImGui::GetCurrentContext() != nullptr) {
-                ImGui::DestroyContext();
-            }
-            SetActiveImGuiFonts({});
+            StopImGui();
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
+        void OnBeforeNewFrame() override {
             RenderEvents::ImGuiNewFrameEvent::Emit();
-            ImGui::NewFrame();
+        }
+
+        void OnDraw() override {
             _widget->Update();
             for (const IntrusivePtr<AssetPanelWidget>& panel : _panels) {
                 panel->Update();
-            }
-            ImGui::Render();
-        }
-
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
             }
         }
 
@@ -191,8 +170,6 @@ namespace BECore::Tests {
         const ScopedEditorHost _host{EditorHostKind::Desktop};
         const ScopedEngineTools _tools{true};
         EditorLayoutKind _defaultLayout = EditorLayoutKind::Desktop;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
         IntrusivePtr<EditorLayoutWidget> _widget;
         Optional<ViewportFlag> _viewport;
         Vector<IntrusivePtr<AssetPanelWidget>> _panels;

@@ -4,7 +4,6 @@
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/MainWindow/MainWindowManager.h>
 #include <BECore/RefCounted/New.h>
@@ -17,6 +16,7 @@
 #include <Common/AppFakeUpdate.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/RecordingTextWindow.h>
 #include <Common/TempPath.h>
@@ -31,9 +31,7 @@
 #include <Widgets/EditorLayout/PageLeaveGuard.h>
 #include <Widgets/EditorLayout/ReleaseCheck.h>
 #include <Widgets/Feedback/ToastEvents.h>
-#include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTextInput.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/Projects/ProjectOpen.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -83,7 +81,7 @@ namespace BECore::Tests {
     }  // namespace
 
     /// The real layout widget in an ImGui context with no backend, over one document of its own that is unsaved as the case says
-    class EditorLeaveTest : public ::testing::Test {
+    class EditorLeaveTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -96,16 +94,7 @@ namespace BECore::Tests {
             ScopedEditorVariable::Set(_directory.CStr());
             EngineEnvironment::UseSceneManager(New<SceneManager>());
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = ImVec2(1280.0f, 720.0f);
-            io.IniFilename = nullptr;
-            io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui({.displaySize = ImVec2(1280.0f, 720.0f), .configFlags = ImGuiConfigFlags_DockingEnable, .clickSettleFrames = kPopupFrames});
 
             _document = CoreManager::GetEditorDocuments().Add(
                 [this](Vector<EditorDocumentState>& documents) {
@@ -143,10 +132,8 @@ namespace BECore::Tests {
             WidgetManager& widgets = CoreManager::GetWidgetManager();
             widgets.RequestMode(widgets.GetMode());
             SetPageLeaveAllowed(false);
-            _index.Disarm();
             EngineEnvironment::UseSceneManager({});
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             _variable.reset();
             RemoveDirectory(_directory);
         }
@@ -184,11 +171,12 @@ namespace BECore::Tests {
             ASSERT_TRUE(CoreManager::GetWidgetManager().ApplyPendingMode());
         }
 
-        /// The widget, then what a panel that comes after it draws: a modal that opens when its owner starts to want it and is closed by it
-        void Frame() {
-            ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
+        void OnBeforeNewFrame() override {
             RenderEvents::ImGuiNewFrameEvent::Emit();
-            ImGui::NewFrame();
+        }
+
+        /// The widget, then what a panel that comes after it draws: a modal that opens when its owner starts to want it and is closed by it
+        void OnDraw() override {
             _widget->Update();
             ImGui::Begin("Owner");
             if (std::exchange(_focusField, false)) {
@@ -211,14 +199,13 @@ namespace BECore::Tests {
                 ImGui::EndPopup();
             }
             ImGui::End();
-            ImGui::Render();
         }
 
         /// Enough frames for popups to close, the question to open and take its size
+        static constexpr int kPopupFrames = 6;
+
         void Settle() {
-            for (int frame = 0; frame < 6; ++frame) {
-                Frame();
-            }
+            ImGuiHarness::Settle(kPopupFrames);
         }
 
         /// Puts the caret into the field of the panel after the widget and types @p text, which the field has not committed yet
@@ -245,24 +232,13 @@ namespace BECore::Tests {
         }
 
         const ImGuiItemRecord* FindButton(StringView label) const {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.MatchesLabel(label) && StringView(item.window).ends_with(kQuestion)) {
-                    return &item;
-                }
-            }
-            return nullptr;
+            return Only([label](const ImGuiItemRecord& item) { return item.MatchesLabel(label) && StringView(item.window).ends_with(kQuestion); }, label);
         }
 
         void Click(StringView label) {
             const ImGuiItemRecord* const item = FindButton(label);
             ASSERT_NE(item, nullptr) << String(label).c_str();
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(item->CenterX(), item->CenterY());
-            Frame();
-            io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
-            Frame();
-            io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
-            Settle();
+            ClickItem(*item);
         }
 
         [[nodiscard]] bool NothingLeft() const {
@@ -272,9 +248,6 @@ namespace BECore::Tests {
         Path _directory;
         Optional<RunMode> _modeBefore;  ///< set by a case that switches the run mode
         Optional<ScopedEditorVariable> _variable;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
         IntrusivePtr<EditorLayoutWidget> _widget;
         IntrusivePtr<IMainWindow> _window;
         EditorDocumentsHandle _document;
