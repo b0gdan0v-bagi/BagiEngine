@@ -3,31 +3,16 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
-#include <Events/SubscriptionHolder.h>
+#include <Common/ToastRecorder.h>
 #include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/AppDocuments/AppDocumentsModel.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
 
     namespace {
-
-        class ToastRecorder : public SubscriptionHolder {
-        public:
-            ToastRecorder() {
-                Subscribe<EditorToastEvent, &ToastRecorder::OnToast>(this);
-            }
-
-            Vector<String> texts;
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                texts.push_back(event.text);
-            }
-        };
 
         class AppDocumentsModelTest : public ::testing::Test {
         protected:
@@ -95,12 +80,13 @@ namespace BECore::Tests {
     }
 
     TEST_F(AppDocumentsModelTest, ARefusalWithNoDialogIsAToast) {
-        ToastRecorder toasts;
+        const ToastRecorder toasts;
         Command(EditorCommandIds::kDocumentOpen, "number/missing");
         Command(EditorCommandIds::kDocumentOpen, "nothing/first");
         Command(EditorCommandIds::kDocumentNew, "nothing");
 
-        EXPECT_EQ(toasts.texts.size(), 3u);
+        EXPECT_EQ(toasts.recorded.size(), 3u);
+        EXPECT_EQ(toasts.Count(ToastLevel::Warning), 3u);
         EXPECT_EQ(AppDocuments::GetInstance().GetActive(), nullptr);
     }
 

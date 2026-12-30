@@ -1,19 +1,17 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
-#include <BECore/RefCounted/New.h>
 #include <BECore/ReleaseServicesProbe.h>
 #include <BECore/Utils/ChildProcess.h>
 #include <BECore/Utils/EngineVersion.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/ToastRecorder.h>
 #include <Common/Wait.h>
-#include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/MainMenuModel.h>
 #include <Widgets/EditorLayout/ReleaseCheck.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -42,20 +40,6 @@ namespace BECore::Tests {
             settings.build = build;
             return settings;
         }
-
-        class ToastRecorder : public SubscriptionHolder {
-        public:
-            ToastRecorder() {
-                Subscribe<EditorToastEvent, &ToastRecorder::OnToast>(this);
-            }
-
-            Vector<String> texts;
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                texts.push_back(event.text);
-            }
-        };
 
     }  // namespace
 
@@ -159,8 +143,9 @@ namespace BECore::Tests {
         _services->answer = BuildAnswer(kEngineVersion, "101");
         Check().Update();
         ASSERT_NE(Check().GetOffer(), nullptr);
-        ASSERT_EQ(_toasts.texts.size(), 1u);
-        EXPECT_NE(_toasts.texts[0].find("(build 101)"), String::npos);
+        ASSERT_EQ(_toasts.recorded.size(), 1u);
+        EXPECT_EQ(_toasts.recorded[0].level, ToastLevel::Info);
+        EXPECT_NE(_toasts.recorded[0].text.find("(build 101)"), String::npos);
     }
 
     TEST_F(ReleaseCheckTest, TheAddressIsAskedOnceAndANewerReleaseIsToldOnce) {
@@ -175,9 +160,10 @@ namespace BECore::Tests {
         Check().Update();
         ASSERT_EQ(_services->asked.size(), 1u);
         ASSERT_NE(Check().GetOffer(), nullptr);
-        ASSERT_EQ(_toasts.texts.size(), 1u);
-        EXPECT_NE(_toasts.texts[0].find(NextPatch()), String::npos);
-        EXPECT_NE(_toasts.texts[0].find(kLink.data()), String::npos);
+        ASSERT_EQ(_toasts.recorded.size(), 1u);
+        EXPECT_EQ(_toasts.recorded[0].level, ToastLevel::Info);
+        EXPECT_NE(_toasts.recorded[0].text.find(NextPatch()), String::npos);
+        EXPECT_NE(_toasts.recorded[0].text.find(kLink.data()), String::npos);
         EXPECT_TRUE(_services->opened.empty());
         Check().OpenOffer();
         ASSERT_EQ(_services->opened.size(), 1u);
@@ -189,7 +175,7 @@ namespace BECore::Tests {
         _services->answer = std::unexpected(String("curl ended with 22"));
         Check().Update();
         EXPECT_EQ(Check().GetOffer(), nullptr);
-        EXPECT_TRUE(_toasts.texts.empty());
+        EXPECT_TRUE(_toasts.recorded.empty());
     }
 
     TEST_F(ReleaseCheckTest, AnAddressOfAnotherSchemeIsNeverAsked) {

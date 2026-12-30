@@ -5,12 +5,11 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Events/SubscriptionHolder.h>
+#include <Common/ToastRecorder.h>
 #include <Widgets/EditorLayout/EditorFileLock.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/PanelShell/PanelShellModel.h>
 #include <Widgets/Export/Upload/ExportUploadChoice.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -25,20 +24,6 @@ namespace BECore::Tests {
             static const Vector<PanelCatalogEntry> panels = {Listed(kConsole, PanelPlace::Bottom, 5), Listed(kFiles, PanelPlace::Left, 2), Listed(kHistory, PanelPlace::Window)};
             return panels;
         }
-
-        class ToastRecorder : public SubscriptionHolder {
-        public:
-            ToastRecorder() {
-                Subscribe<EditorToastEvent, &ToastRecorder::OnToast>(this);
-            }
-
-            Vector<String> texts;
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                texts.push_back(event.text);
-            }
-        };
 
         bool Contains(StringView text, StringView part) {
             return text.find(part) != StringView::npos;
@@ -172,22 +157,24 @@ namespace BECore::Tests {
         }
         EditorSettings settings(_folder.Root());
         settings.Load(Try(0));
-        EXPECT_TRUE(_toasts.texts.empty()) << "nobody listens yet at a load";
+        EXPECT_TRUE(_toasts.recorded.empty()) << "nobody listens yet at a load";
 
         static_cast<void>(settings.Retry(Try(0)));
         EXPECT_FALSE(settings.SavePreferences(Try(0)));
         static_cast<void>(settings.Retry(Try(1)));
         static_cast<void>(settings.Retry(Try(2)));
 
-        ASSERT_EQ(_toasts.texts.size(), 1u);
-        EXPECT_TRUE(Contains(_toasts.texts[0], kPreferencesFileName)) << _toasts.texts[0].c_str();
+        ASSERT_EQ(_toasts.recorded.size(), 1u);
+        EXPECT_EQ(_toasts.recorded[0].level, ToastLevel::Warning);
+        EXPECT_TRUE(Contains(_toasts.recorded[0].text, kPreferencesFileName)) << _toasts.recorded[0].text.c_str();
 
         lock.Unlock();
         static_cast<void>(settings.Retry(Try(3)));
         LockedFile again(file);
         EXPECT_FALSE(settings.SavePreferences(Try(4)));
         static_cast<void>(settings.Retry(Try(4)));
-        EXPECT_EQ(_toasts.texts.size(), 2u) << "a new trouble is told again";
+        EXPECT_EQ(_toasts.recorded.size(), 2u) << "a new trouble is told again";
+        EXPECT_EQ(_toasts.Count(ToastLevel::Warning), 2u);
     }
 
     TEST_F(UserFileRetryTest, PanelsHeldAtLoadAreNoFirstStartAndTheFileDiffersOnlyByWhatWasMoved) {

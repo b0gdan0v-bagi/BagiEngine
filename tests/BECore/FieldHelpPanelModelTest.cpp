@@ -9,10 +9,9 @@
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/ToastRecorder.h>
 #include <Events/ConfigEvents.h>
-#include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/SceneEditor/FieldHelpEvents.h>
 #include <Widgets/SceneEditor/FieldHelpPanelModel.h>
 #include <gtest/gtest.h>
@@ -38,19 +37,14 @@ namespace BECore::Tests {
         struct HelpEvents : SubscriptionHolder {
             HelpEvents() {
                 Subscribe<FieldHelpSavedEvent, &HelpEvents::OnSaved>(this);
-                Subscribe<EditorToastEvent, &HelpEvents::OnToast>(this);
             }
 
             void OnSaved(const FieldHelpSavedEvent& /*event*/) {
                 ++saved;
             }
 
-            void OnToast(const EditorToastEvent& event) {
-                toasts.push_back(event.text);
-            }
-
             int saved = 0;
-            Vector<String> toasts;
+            ToastRecorder toasts;
         };
 
         class FieldHelpPanelModelTest : public ::testing::Test {
@@ -276,7 +270,7 @@ namespace BECore::Tests {
         ExpectOnDisk("count", "how many", FieldHelpSource::App);
         Save();
         EXPECT_EQ(_events.saved, 1) << "there was nothing to write";
-        EXPECT_TRUE(_events.toasts.empty());
+        EXPECT_TRUE(_events.toasts.recorded.empty());
     }
 
     TEST_F(FieldHelpPanelModelTest, AnUnsavedFileIsADocumentOfTheEditor) {
@@ -346,8 +340,9 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(View().dirty);
         EXPECT_EQ(_events.saved, 0);
-        ASSERT_EQ(_events.toasts.size(), 1u);
-        EXPECT_NE(_events.toasts.front().find("AppFieldHelpConfig.xml"), String::npos) << _events.toasts.front().c_str();
+        ASSERT_EQ(_events.toasts.recorded.size(), 1u);
+        EXPECT_EQ(_events.toasts.recorded.front().level, ToastLevel::Error);
+        EXPECT_NE(_events.toasts.recorded.front().text.find("AppFieldHelpConfig.xml"), String::npos) << _events.toasts.recorded.front().text.c_str();
         EXPECT_EQ(ReadFile(GameFile()), broken);
     }
 
@@ -392,8 +387,9 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(View().dirty);
         EXPECT_FALSE(PathExists(GameFile()));
-        ASSERT_EQ(_events.toasts.size(), 1u);
-        EXPECT_NE(_events.toasts.front().find("unsaved edits"), String::npos) << _events.toasts.front().c_str();
+        ASSERT_EQ(_events.toasts.recorded.size(), 1u);
+        EXPECT_EQ(_events.toasts.recorded.front().level, ToastLevel::Error);
+        EXPECT_NE(_events.toasts.recorded.front().text.find("unsaved edits"), String::npos) << _events.toasts.recorded.front().text.c_str();
 
         // The model's own row, which is dirty, does not refuse it
         dirty = false;

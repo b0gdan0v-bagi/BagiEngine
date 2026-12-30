@@ -16,10 +16,9 @@
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/ToastRecorder.h>
 #include <Common/UITestSupport.h>
-#include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/ThemeEditor/ThemeEditorPanelModel.h>
 #include <gtest/gtest.h>
 
@@ -49,18 +48,6 @@ namespace BECore::Tests {
         constexpr Color kRed{255, 0, 0, 255};
         constexpr Color kBlue{0, 0, 255, 255};
         constexpr int kSteadyFrames = 10;
-
-        struct Toasts : SubscriptionHolder {
-            Toasts() {
-                Subscribe<EditorToastEvent, &Toasts::OnToast>(this);
-            }
-
-            void OnToast(const EditorToastEvent& event) {
-                texts.push_back(event.text);
-            }
-
-            Vector<String> texts;
-        };
 
         bool Equal(Optional<Color> a, const Color& b) {
             return a && ColorsEqual(*a, b);
@@ -208,16 +195,17 @@ namespace BECore::Tests {
 
         TEST_F(ThemeEditorPanelModelTest, TheSetColorCommandTakesATokenAndAColour) {
             StartWithFile();
-            const Toasts toasts;
+            const ToastRecorder toasts;
 
             Run(EditorCommandIds::kThemeEditorSetColor, "plate #112233");
             EXPECT_TRUE(Equal(Running("night"_intern, "plate"), Color{0x11, 0x22, 0x33, 255}));
-            EXPECT_TRUE(toasts.texts.empty());
+            EXPECT_TRUE(toasts.recorded.empty());
 
             Run(EditorCommandIds::kThemeEditorSetColor, "plate nonsense");
             Run(EditorCommandIds::kThemeEditorSetColor, "nobody #112233");
             Run(EditorCommandIds::kThemeEditorSetColor, "plate");
-            EXPECT_EQ(toasts.texts.size(), 3u);
+            EXPECT_EQ(toasts.recorded.size(), 3u);
+            EXPECT_EQ(toasts.Count(ToastLevel::Error), 3u);
         }
 
         TEST_F(ThemeEditorPanelModelTest, TheShownThemeIsTheCurrentOneAndTheGamesSwitchIsFollowed) {
@@ -250,7 +238,7 @@ namespace BECore::Tests {
 
         TEST_F(ThemeEditorPanelModelTest, DuplicateRefusesABadOrUsedNameWithAMessage) {
             StartWithFile();
-            const Toasts toasts;
+            const ToastRecorder toasts;
 
             View().newThemeName = "day";
             Run(EditorCommandIds::kThemeEditorDuplicate);
@@ -259,7 +247,8 @@ namespace BECore::Tests {
             View().newThemeName = "";
             Run(EditorCommandIds::kThemeEditorDuplicate);
 
-            EXPECT_EQ(toasts.texts.size(), 3u);
+            EXPECT_EQ(toasts.recorded.size(), 3u);
+            EXPECT_EQ(toasts.Count(ToastLevel::Error), 3u);
             EXPECT_EQ(View().themes.size(), 2u);
             EXPECT_FALSE(View().dirty);
             EXPECT_EQ(View().newThemeName, "") << "the name stays for the person to fix";
@@ -318,10 +307,10 @@ namespace BECore::Tests {
             EXPECT_TRUE(Equal(Running("night"_intern, "plate"), kRed));
             EXPECT_EQ(View().themes, (Vector<String>{"night", "day", "copy"}));
 
-            const Toasts toasts;
+            const ToastRecorder toasts;
             Run(EditorCommandIds::kThemeEditorSave);
             EXPECT_EQ(ReadFile(ThemeFile()), expected);
-            EXPECT_TRUE(toasts.texts.empty());
+            EXPECT_TRUE(toasts.recorded.empty());
         }
 
         TEST_F(ThemeEditorPanelModelTest, SaveRefusesToWriteOverAChangeItHasNotRead) {
@@ -330,13 +319,14 @@ namespace BECore::Tests {
             String other{kFile};
             other.replace(other.find("the demo"), 8, "THE DEMO");
             WriteFile(ThemeFile(), other);
-            const Toasts toasts;
+            const ToastRecorder toasts;
 
             Run(EditorCommandIds::kThemeEditorSave);
 
             EXPECT_EQ(ReadFile(ThemeFile()), other);
             EXPECT_TRUE(View().dirty);
-            EXPECT_EQ(toasts.texts.size(), 1u);
+            EXPECT_EQ(toasts.recorded.size(), 1u);
+            EXPECT_EQ(toasts.Count(ToastLevel::Error), 1u);
         }
 
         TEST_F(ThemeEditorPanelModelTest, SaveWaitsWhileAnotherEditorHasUnsavedEditsOfTheFile) {
@@ -350,13 +340,14 @@ namespace BECore::Tests {
                 themes.path = "config/UIThemes.xml";
                 out.push_back(eastl::move(themes));
             });
-            const Toasts toasts;
+            const ToastRecorder toasts;
 
             Run(EditorCommandIds::kThemeEditorSave);
 
             EXPECT_EQ(ReadFile(ThemeFile()), kFile);
             EXPECT_TRUE(View().dirty);
-            EXPECT_EQ(toasts.texts.size(), 1u);
+            EXPECT_EQ(toasts.recorded.size(), 1u);
+            EXPECT_EQ(toasts.Count(ToastLevel::Error), 1u);
 
             other.Reset();
             Run(EditorCommandIds::kThemeEditorSave);
@@ -396,7 +387,7 @@ namespace BECore::Tests {
                 EXPECT_TRUE(Equal(_model->GetDocument().GetColor("night"_intern, "plate"), kRed));
                 EXPECT_TRUE(Equal(Running("night"_intern, "plate"), kRed));
             };
-            const Toasts toasts;
+            const ToastRecorder toasts;
 
             const String wrongRoot = "<Themes/>\n";
             WriteFile(ThemeFile(), wrongRoot);
@@ -410,7 +401,8 @@ namespace BECore::Tests {
             expectKept();
             Run(EditorCommandIds::kThemeEditorSave);
             EXPECT_FALSE(PathExists(ThemeFile()));
-            EXPECT_EQ(toasts.texts.size(), 2u);
+            EXPECT_EQ(toasts.recorded.size(), 2u);
+            EXPECT_EQ(toasts.Count(ToastLevel::Error), 2u);
 
             WriteFile(ThemeFile(), kFile);
             ASSERT_TRUE(_configs.ReloadConfig("UIThemes"_intern));

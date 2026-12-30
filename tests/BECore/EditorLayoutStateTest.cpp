@@ -2,7 +2,6 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/RefCounted/New.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/ScopedEditorHost.h>
@@ -15,6 +14,7 @@
 #include <Common/ScopedShippedConfig.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/ToastRecorder.h>
 #include <Events/RenderEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
@@ -23,7 +23,6 @@
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/LayoutStore.h>
 #include <Widgets/EditorLayout/PanelShell/PanelShellModel.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -59,20 +58,6 @@ namespace BECore::Tests {
         private:
             bool _open = true;
             EditorPanelHandle _handle;
-        };
-
-        class ToastRecorder : public SubscriptionHolder {
-        public:
-            ToastRecorder() {
-                Subscribe<EditorToastEvent, &ToastRecorder::OnToast>(this);
-            }
-
-            Vector<String> texts;
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                texts.push_back(event.text);
-            }
         };
 
     }  // namespace
@@ -189,7 +174,11 @@ namespace BECore::Tests {
         lock.Unlock();
 
         EXPECT_EQ(ImGui::GetIO().IniFilename, nullptr);
-        EXPECT_EQ(eastl::count_if(toasts.texts.begin(), toasts.texts.end(), [](const String& text) { return text.find("imgui.ini") != String::npos; }), 1);
+        const auto aboutIni = [](const RecordedToast& toast) { return toast.text.find("imgui.ini") != String::npos; };
+        const auto found = eastl::find_if(toasts.recorded.begin(), toasts.recorded.end(), aboutIni);
+        EXPECT_EQ(eastl::count_if(toasts.recorded.begin(), toasts.recorded.end(), aboutIni), 1);
+        ASSERT_NE(found, toasts.recorded.end());
+        EXPECT_EQ(found->level, ToastLevel::Warning);
         Stop();
         EXPECT_EQ(ReadFile(ini), stored);
     }
@@ -239,7 +228,8 @@ namespace BECore::Tests {
         EXPECT_EQ(String(ImGui::SaveIniSettingsToMemory()), screen);
         EXPECT_FALSE(IsOpen("Console"));
         EXPECT_TRUE(IsOpen("Profiler"));
-        EXPECT_EQ(toasts.texts.size(), 1u);
+        EXPECT_EQ(toasts.recorded.size(), 1u);
+        EXPECT_EQ(toasts.Count(ToastLevel::Warning), 1u);
         EXPECT_EQ(log.Count(LogLevel::Warning, {"'old'", "before panels moved to tabs"}), 1u);
     }
 
@@ -250,11 +240,13 @@ namespace BECore::Tests {
         ToastRecorder toasts;
 
         ASSERT_NO_FATAL_FAILURE(Start());
-        EXPECT_EQ(toasts.texts.size(), 1u);
+        EXPECT_EQ(toasts.recorded.size(), 1u);
+        EXPECT_EQ(toasts.Count(ToastLevel::Info), 1u);
         Stop();
         ASSERT_NO_FATAL_FAILURE(Start());
 
-        EXPECT_EQ(toasts.texts.size(), 1u);
+        EXPECT_EQ(toasts.recorded.size(), 1u);
+        EXPECT_EQ(toasts.Count(ToastLevel::Info), 1u);
         EXPECT_TRUE(IsFile(_directory / kPanelsFileName));
         EXPECT_EQ(ReadFile(_directory / "workspaces.json"), "{}");
     }
