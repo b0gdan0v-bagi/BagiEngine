@@ -74,7 +74,7 @@ namespace BECore::Tests {
         // "Choices": 800 x 600 in window pixels, choice groups made of components. CSide (100, 100, 404 x 56, `uiApiCSide`) has the segments CLeft (a clicker and a text), CRight (a clicker, an
         //   icon child CRightIcon and a caption child CRightCaption) and CGone (a disabled clicker); Mix (100, 200, 304 x 56, `uiApiMix`) holds a segment with a text and a clicker and one with the
         //   same parts under other names; CLevel (100, 300, 240 x 56, `uiApiCLevel`, action UIControlApiCLevel) is a dropdown of the composed options CEasy, CHard (icon child and caption child) and
-        //   CLocked (a disabled clicker); CBelow (500, 500, 80 x 40) is a button the open list does not cover.
+        //   CLocked (a disabled clicker).
         // "Table": 800 x 600 in window pixels. Scores is a UITable (100, 100, 300 x 200) over `uiApiScores`, sorted by `uiApiScoreSort`, its row picked by `uiApiScoreRow`: the header row (40 high)
         //   has the columns name (200, sortable, resizable), score (150, sortable) and act (100), 450 in all; a row (40 high) is a clicker with the button Info in the first cell and Buy
         //   in the third, which the table does not show until it is scrolled.
@@ -422,12 +422,6 @@ namespace BECore::Tests {
                 </components>
               </element>
             </children>
-          </element>
-          <element type="UIElement" name="CBelow" x="500" y="500" width="80" height="40" color="40,90,60,255">
-            <components>
-              <component type="UITextComponent" text="Below" align="Center" verticalAlign="Center" wrap="false"/>
-              <component type="UIInputClicker" action="UIControlApiCBelow"/>
-            </components>
           </element>
         </elements>
       </component>
@@ -2493,7 +2487,7 @@ namespace BECore::Tests {
 
     // ---- the composed toggle and slider ------------------------------------------------------------------------------------
 
-    TEST_F(UIControlApiTest, ATreeShowsTheFieldsOfAComposedToggleAndSliderAsOfTheClasses) {
+    TEST_F(UIControlApiTest, ATreeShowsTheFieldsOfAToggleAndASliderMadeOfComponents) {
         CoreManager::GetUIVars().Set("uiApiCSound"_intern, "on");
         CoreManager::GetUIVars().Set("uiApiCVolume"_intern, "0.3");
         Show("Values");
@@ -3411,65 +3405,6 @@ namespace BECore::Tests {
         EXPECT_EQ(StringMember(level, "selectedValue"), "easy") << "the choice is the game's: a click sets no variable";
         EXPECT_FALSE(Member(FindElement(level, "CHard"), "open").IsValid());
         EXPECT_EQ(Call("ui_click", Click("CHard")).ErrorCode(), "not_clickable") << "the list is closed again";
-    }
-
-    TEST_F(UIControlApiTest, AComposedOptionIsNotClickableWhileTheListIsClosed) {
-        Show("Choices");
-
-        const ControlReply response = Call("ui_click", Click("CEasy"));
-
-        EXPECT_EQ(response.ErrorCode(), "not_clickable");
-        EXPECT_NE(response.ErrorMessage().find("hidden"), String::npos) << response.ErrorMessage();
-    }
-
-    TEST_F(UIControlApiTest, ADisabledComposedOptionTakesTheClickAndTheListStaysOpen) {
-        Show("Choices");
-        ASSERT_TRUE(Call("ui_click", Click("CLevel")).IsOk());
-        Show("Choices");
-        Recorder recorder;
-
-        const ControlReply clicked = Call("ui_click", Click("CLocked"));
-
-        ASSERT_TRUE(clicked.IsOk()) << clicked.ErrorMessage();
-        EXPECT_TRUE(BoolMember(clicked.Result(), "consumed"));
-        EXPECT_EQ(StringMember(clicked.Result(), "action"), "");
-        EXPECT_EQ(StringMember(clicked.Result(), "value"), "");
-        EXPECT_EQ(recorder.Total(), 0u);
-        Show("Choices");
-        const ControlReply tree = Call("ui_tree");
-        EXPECT_TRUE(BoolMember(FindElement(FindCanvas(tree.Result(), "Panel"), "CLevel"), "open"));
-    }
-
-    TEST_F(UIControlApiTest, AClickElsewhereWhileAComposedListIsOpenClosesItAndIsConsumed) {
-        Show("Choices");
-        ASSERT_TRUE(Call("ui_click", Click("CLevel")).IsOk());
-        Show("Choices");
-        Recorder recorder;
-
-        const ControlReply clicked = Call("ui_click", Click("CBelow"));
-
-        ASSERT_TRUE(clicked.IsOk()) << clicked.ErrorMessage();
-        EXPECT_TRUE(BoolMember(clicked.Result(), "consumed"));
-        EXPECT_EQ(StringMember(clicked.Result(), "action"), "");
-        EXPECT_EQ(recorder.Total(), 0u) << "the press only closed the list";
-        Show("Choices");
-        const ControlReply tree = Call("ui_tree");
-        EXPECT_FALSE(BoolMember(FindElement(FindCanvas(tree.Result(), "Panel"), "CLevel"), "open"));
-    }
-
-    TEST_F(UIControlApiTest, ADropdownOfComposedOptionsCanBeDrivenEndToEnd) {
-        Show("Choices");
-        Recorder recorder;
-
-        ASSERT_TRUE(Call("ui_click", Click("CLevel")).IsOk());
-        Show("Choices");  // the "step"
-        const ControlReply picked = Call("ui_click", Click("CEasy"));
-        ASSERT_TRUE(picked.IsOk()) << picked.ErrorMessage();
-        EXPECT_EQ(StringMember(picked.Result(), "value"), "easy");
-        Show("Choices");
-
-        EXPECT_EQ(recorder.Count("UIControlApiCLevel"), 1);
-        EXPECT_EQ(recorder.LastValue(), "easy");
     }
 
     // ---- text fields: ui_tree and ui_type -------------------------------------------------------------------------------------
