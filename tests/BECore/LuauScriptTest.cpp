@@ -8,6 +8,7 @@
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/TestText.h>
 #include <Common/Wait.h>
 #include <LuauHost/LuauVm.h>
 #include <gtest/gtest.h>
@@ -18,10 +19,6 @@ namespace BECore::Tests {
     using namespace ScriptTestData;
 
     namespace {
-
-        bool Has(const String& text, StringView part) {
-            return StringView(text.data(), text.size()).find(part) != StringView::npos;
-        }
 
         bool Starts(const String& text, StringView part) {
             return StringView(text.data(), text.size()).substr(0, part.size()) == part;
@@ -93,7 +90,7 @@ namespace BECore::Tests {
 
     TEST_F(LuauScriptTest, AChunkThatGivesNoClassIsAnErrorWithItsPlace) {
         const String number = LoadFailure("return 5");
-        EXPECT_TRUE(Starts(number, "script: ") && Has(number, "number")) << number.c_str();
+        EXPECT_TRUE(Starts(number, "script: ") && Contains(number, "number")) << number.c_str();
         const String nothing = LoadFailure("local a = 1");
         EXPECT_TRUE(Starts(nothing, "script: ")) << nothing.c_str();
         const String syntax = LoadFailure("local T = {}\nfunction T:start(");
@@ -118,18 +115,18 @@ namespace BECore::Tests {
 
         const String plain = Failure(self, "plain");
         EXPECT_TRUE(Starts(plain, "script:2: boom\n")) << plain.c_str();
-        EXPECT_TRUE(Has(plain, "script:4")) << "the caller is in the stack: " << plain.c_str();
+        EXPECT_TRUE(Contains(plain, "script:4")) << "the caller is in the stack: " << plain.c_str();
         // A value that is no string, and one with no position, get the line that raised them
         const String table = Failure(self, "table");
-        EXPECT_TRUE(Starts(table, "script:6: ") && Has(table, "table")) << table.c_str();
+        EXPECT_TRUE(Starts(table, "script:6: ") && Contains(table, "table")) << table.c_str();
         const String nothing = Failure(self, "nothing");
-        EXPECT_TRUE(Starts(nothing, "script:7: ") && Has(nothing, "nil")) << nothing.c_str();
+        EXPECT_TRUE(Starts(nothing, "script:7: ") && Contains(nothing, "nil")) << nothing.c_str();
         const String bare = Failure(self, "bare");
         EXPECT_TRUE(Starts(bare, "script:8: bare")) << bare.c_str();
         const String refused = Failure(self, "refused");
         EXPECT_TRUE(Starts(refused, "script:9: unknown_root: ")) << refused.c_str();
         const String yields = Failure(self, "yields");
-        EXPECT_TRUE(Has(yields, "yield")) << yields.c_str();
+        EXPECT_TRUE(Contains(yields, "yield")) << yields.c_str();
     }
 
     TEST_F(LuauScriptTest, InstancesKeepTheirOwnStateAndLeaveTheClassAlone) {
@@ -160,7 +157,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(Require(_vm.HasMethod(self, "update")));
         EXPECT_FALSE(Require(_vm.HasMethod(self, "speed"))) << "a field is no method";
         const String missing = Failure(self, "update");
-        EXPECT_TRUE(Has(missing, "no method 'update'")) << missing.c_str();
+        EXPECT_TRUE(Contains(missing, "no method 'update'")) << missing.c_str();
 
         const LuauRef hostile = Instance(Class("return setmetatable({}, { __index = function() error('no members') end })"));
         EXPECT_FALSE(_vm.HasMethod(hostile, "start").has_value());
@@ -320,7 +317,7 @@ namespace BECore::Tests {
             }
         });
         Call(self, "again");
-        EXPECT_TRUE(Has(deepest, "stack overflow")) << deepest.c_str();
+        EXPECT_TRUE(Contains(deepest, "stack overflow")) << deepest.c_str();
     }
 
     TEST_F(LuauScriptTest, ASteadyMethodCallAllocatesNothing) {

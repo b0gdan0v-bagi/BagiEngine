@@ -9,6 +9,7 @@
 #include <Common/Printers.h>
 #include <Common/ReflectedRoundTrip.h>
 #include <Common/Require.h>
+#include <Common/TestText.h>
 #include <Common/Wait.h>
 #include <gtest/gtest.h>
 
@@ -25,10 +26,6 @@ namespace BECore::Tests {
 
         constexpr int32_t kInt32Min = std::numeric_limits<int32_t>::min();
         constexpr int32_t kInt32Max = std::numeric_limits<int32_t>::max();
-
-        bool HasText(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
 
         ValueTableSet FireballTables() {
             ValueTableSet tables;
@@ -105,11 +102,11 @@ namespace BECore::Tests {
         scope.UseTables(tables);
         ValueFormulaDocument document;
         const String reports = LoadDocument(R"x(<damage expr="ByLevel('Crit', cast.level)"/>)x", document);
-        EXPECT_TRUE(HasText(reports, "damage")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "table 'Crit'")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "entry 1")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "12.5")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, kDocumentName)) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "damage")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "table 'Crit'")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "entry 1")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "12.5")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, kDocumentName)) << reports.c_str();
         EXPECT_EQ(document.damage.Kind(), ValueKind::Const);
         EXPECT_EQ(document.damage.GetConst(), 7) << "a failed load leaves the field as it was";
 
@@ -133,9 +130,9 @@ namespace BECore::Tests {
         ValueWorld world;
         const auto big = CompileUnder<int32_t>(world, &tables, "ByLevel('Big', cast.level)");
         ASSERT_FALSE(big.has_value());
-        EXPECT_TRUE(HasText(big.error().message, "table 'Big'")) << big.error().message.c_str();
-        EXPECT_TRUE(HasText(big.error().message, "entry 1")) << big.error().message.c_str();
-        EXPECT_TRUE(HasText(big.error().message, "range")) << big.error().message.c_str();
+        EXPECT_TRUE(Contains(big.error().message, "table 'Big'")) << big.error().message.c_str();
+        EXPECT_TRUE(Contains(big.error().message, "entry 1")) << big.error().message.c_str();
+        EXPECT_TRUE(Contains(big.error().message, "range")) << big.error().message.c_str();
         EXPECT_FALSE(CompileUnder<int64_t>(world, &tables, "ByLevel('Huge', cast.level)").has_value());
         EXPECT_FALSE(CompileUnder<int32_t>(world, &tables, "ByLevel('Nan', cast.level)").has_value());
         const auto wide = CompileUnder<int64_t>(world, &tables, "ByLevel('Wide', cast.level)");
@@ -171,12 +168,12 @@ namespace BECore::Tests {
         const auto vector = CompileUnder<Vec3>(world, &tables, "ByLevel('FireballDamage', cast.level)");
         ASSERT_FALSE(vector.has_value());
         EXPECT_EQ(vector.error().column, 1U);
-        EXPECT_TRUE(HasText(vector.error().message, "a named table holds numbers")) << vector.error().message.c_str();
-        EXPECT_TRUE(HasText(vector.error().message, "at(i, ...)")) << vector.error().message.c_str();
+        EXPECT_TRUE(Contains(vector.error().message, "a named table holds numbers")) << vector.error().message.c_str();
+        EXPECT_TRUE(Contains(vector.error().message, "at(i, ...)")) << vector.error().message.c_str();
         EXPECT_FALSE(CompileUnder<bool>(world, &tables, "ByLevel('FireballDamage', cast.level)").has_value());
         const auto element = CompileUnder<ValueElement>(world, &tables, "ByLevel('FireballDamage', cast.level)");
         ASSERT_FALSE(element.has_value());
-        EXPECT_TRUE(HasText(element.error().message, "a named table holds numbers")) << element.error().message.c_str();
+        EXPECT_TRUE(Contains(element.error().message, "a named table holds numbers")) << element.error().message.c_str();
         EXPECT_FALSE(CompileUnder<PoolString>(world, &tables, "ByLevel('FireballDamage', cast.level)").has_value());
     }
 
@@ -184,8 +181,8 @@ namespace BECore::Tests {
         ValueWorld world;
         const auto none = CompileUnder<int32_t>(world, nullptr, "ByLevel('FireballDamage', cast.level)");
         ASSERT_FALSE(none.has_value());
-        EXPECT_TRUE(HasText(none.error().message, "no tables are declared where this formula is read")) << none.error().message.c_str();
-        EXPECT_TRUE(HasText(none.error().message, "FireballDamage")) << none.error().message.c_str();
+        EXPECT_TRUE(Contains(none.error().message, "no tables are declared where this formula is read")) << none.error().message.c_str();
+        EXPECT_TRUE(Contains(none.error().message, "FireballDamage")) << none.error().message.c_str();
 
         ValueTableSet tables = FireballTables();
         tables.Add("Empty", {});
@@ -197,17 +194,17 @@ namespace BECore::Tests {
         const auto unknown = CompileUnder<int32_t>(world, &tables, typo);
         ASSERT_FALSE(unknown.has_value());
         EXPECT_EQ(unknown.error().column, 9U);
-        EXPECT_TRUE(HasText(unknown.error().message, "no table 'FireballDamge'")) << unknown.error().message.c_str();
-        EXPECT_TRUE(HasText(unknown.error().message, "FireballDamage")) << unknown.error().message.c_str();
-        EXPECT_TRUE(HasText(unknown.error().message, "Frost")) << unknown.error().message.c_str();
+        EXPECT_TRUE(Contains(unknown.error().message, "no table 'FireballDamge'")) << unknown.error().message.c_str();
+        EXPECT_TRUE(Contains(unknown.error().message, "FireballDamage")) << unknown.error().message.c_str();
+        EXPECT_TRUE(Contains(unknown.error().message, "Frost")) << unknown.error().message.c_str();
 
         const auto empty = CompileUnder<int32_t>(world, &tables, "ByLevel('Empty', cast.level)");
         ASSERT_FALSE(empty.has_value());
-        EXPECT_TRUE(HasText(empty.error().message, "table 'Empty' is empty")) << empty.error().message.c_str();
+        EXPECT_TRUE(Contains(empty.error().message, "table 'Empty' is empty")) << empty.error().message.c_str();
         const auto over = CompileUnder<int32_t>(world, &tables, "ByLevel('Long', cast.level)");
         ASSERT_FALSE(over.has_value());
-        EXPECT_TRUE(HasText(over.error().message, "table 'Long'")) << over.error().message.c_str();
-        EXPECT_TRUE(HasText(over.error().message, Format("at most {}", kMaxTableEntries))) << over.error().message.c_str();
+        EXPECT_TRUE(Contains(over.error().message, "table 'Long'")) << over.error().message.c_str();
+        EXPECT_TRUE(Contains(over.error().message, Format("at most {}", kMaxTableEntries))) << over.error().message.c_str();
         EXPECT_TRUE(CompileUnder<int32_t>(world, &tables, "ByLevel('Max', cast.level)").has_value());
     }
 
@@ -218,7 +215,7 @@ namespace BECore::Tests {
             const auto value = CompileUnder<int32_t>(world, &tables, text);
             ASSERT_FALSE(value.has_value()) << String(text).c_str();
             EXPECT_EQ(value.error().column, column) << String(text).c_str() << ": " << value.error().message.c_str();
-            EXPECT_TRUE(HasText(value.error().message, words)) << String(text).c_str() << ": " << value.error().message.c_str();
+            EXPECT_TRUE(Contains(value.error().message, words)) << String(text).c_str() << ": " << value.error().message.c_str();
         };
         expect("ByLevel(cast.level)", 1, "takes the name of a table and an index");
         expect("ByLevel('FireballDamage')", 1, "takes the name of a table and an index");
@@ -262,8 +259,8 @@ namespace BECore::Tests {
         const ValueLinkScope scope(kDocumentName);
         ValueFormulaDocument document;
         const String reports = LoadDocument(R"x(<damage expr="ByLevel('FireballDamage', cast.level)"/>)x", document);
-        EXPECT_TRUE(HasText(reports, "no tables are declared where this formula is read")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, kDocumentName)) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "no tables are declared where this formula is read")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, kDocumentName)) << reports.c_str();
     }
 
     TEST(ValueTablesTest, TwoThreadsEachSeeTheirOwnProvider) {

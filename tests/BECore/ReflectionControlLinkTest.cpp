@@ -14,6 +14,7 @@
 #include <Common/JsonDoc.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/TestText.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -21,10 +22,6 @@ namespace BECore::Tests {
     using MethodLinkData::LinkTool;
 
     namespace {
-
-        bool Contains(const String& text, StringView part) {
-            return StringView(text.data(), text.size()).find(part) != StringView::npos;
-        }
 
         /// `call_method` over a root that takes and gives links, with two loaded scenes to name nodes in
         class ReflectionControlLinkTest : public ::testing::Test {

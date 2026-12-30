@@ -1,4 +1,5 @@
 #include <Common/Printers.h>
+#include <Common/TestText.h>
 #include <Widgets/Todo/TodoSignIn.h>
 #include <Widgets/Todo/TodoStoreTypes.h>
 
@@ -10,10 +11,6 @@ namespace BECore::Tests {
         constexpr StringView kToken = "token-of-the-person-abcdef";
         constexpr StringView kAddress = "https://todo.example.org";
         constexpr StringView kPage = "https://todo.example.org/login?code=ABCD-EFGH";
-
-        bool Has(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
 
         /// A start answer whose members can be replaced one by one: an empty member is left out
         struct StartAnswer {
@@ -55,9 +52,9 @@ namespace BECore::Tests {
         void ExpectStartError(const String& body, StringView key) {
             const auto parsed = ParseTodoLoginStart(body);
             ASSERT_FALSE(parsed.has_value()) << body;
-            EXPECT_TRUE(Has(parsed.error(), key)) << parsed.error();
-            EXPECT_FALSE(Has(parsed.error(), kSecret)) << parsed.error();
-            EXPECT_FALSE(Has(parsed.error(), kPage)) << parsed.error();
+            EXPECT_TRUE(Contains(parsed.error(), key)) << parsed.error();
+            EXPECT_FALSE(Contains(parsed.error(), kSecret)) << parsed.error();
+            EXPECT_FALSE(Contains(parsed.error(), kPage)) << parsed.error();
         }
 
         // ---- the flow -------------------------------------------------------------------------------------------------------------
@@ -80,11 +77,11 @@ namespace BECore::Tests {
         }
 
         void ExpectNoSecret(const TodoSignInFlow& flow) {
-            EXPECT_FALSE(Has(flow.GetText(), kSecret)) << flow.GetText();
-            EXPECT_FALSE(Has(flow.GetText(), kToken)) << flow.GetText();
+            EXPECT_FALSE(Contains(flow.GetText(), kSecret)) << flow.GetText();
+            EXPECT_FALSE(Contains(flow.GetText(), kToken)) << flow.GetText();
             const String printed = Format("{}", flow);
-            EXPECT_FALSE(Has(printed, kSecret)) << printed;
-            EXPECT_FALSE(Has(printed, kToken)) << printed;
+            EXPECT_FALSE(Contains(printed, kSecret)) << printed;
+            EXPECT_FALSE(Contains(printed, kToken)) << printed;
         }
 
     }  // namespace
@@ -287,7 +284,7 @@ namespace BECore::Tests {
         const TodoLoginPoll over = ParseTodoLoginPoll(200, TokenAnswer(huge, "Ada"));
         EXPECT_EQ(over.kind, TodoLoginPollKind::Failed);
         EXPECT_TRUE(over.token.Empty());
-        EXPECT_FALSE(Has(over.text, huge));
+        EXPECT_FALSE(Contains(over.text, huge));
         EXPECT_EQ(ParseTodoLoginPoll(200, TokenAnswer(String(kMaxTodoTokenBytes, 't'), "Ada")).kind, TodoLoginPollKind::Allowed);
     }
 
@@ -465,7 +462,7 @@ namespace BECore::Tests {
             EXPECT_TRUE(flow.GetPage().empty());
             EXPECT_FALSE(flow.ShouldOpenPage());
             EXPECT_EQ(flow.GetCode(), "ABCD-EFGH");
-            EXPECT_TRUE(Has(flow.GetText(), "not trusted")) << flow.GetText();
+            EXPECT_TRUE(Contains(flow.GetText(), "not trusted")) << flow.GetText();
         }
     }
 
@@ -477,7 +474,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(flow.ShouldPoll(kStart + 600)) << "no poll once the code is over";
         flow.Expire(kStart + 600);
         EXPECT_EQ(flow.GetPhase(), TodoSignInPhase::Failed);
-        EXPECT_TRUE(Has(flow.GetText(), "expired")) << flow.GetText();
+        EXPECT_TRUE(Contains(flow.GetText(), "expired")) << flow.GetText();
         EXPECT_TRUE(flow.GetCode().empty());
         EXPECT_TRUE(flow.MakePollBody().empty());
         ExpectNoSecret(flow);
@@ -489,7 +486,7 @@ namespace BECore::Tests {
         EXPECT_EQ(flow.GetPhase(), TodoSignInPhase::Polling) << "the poll on its way is answered first";
         flow.OnPolled(200, kPending, kStart + 1000);
         EXPECT_EQ(flow.GetPhase(), TodoSignInPhase::Failed);
-        EXPECT_TRUE(Has(flow.GetText(), "expired"));
+        EXPECT_TRUE(Contains(flow.GetText(), "expired"));
     }
 
     TEST(TodoSignInTest, FlowTakesATokenThatArrivesJustBeforeTheEnd) {
@@ -537,14 +534,14 @@ namespace BECore::Tests {
             }
             flow.OnTransportFailure("no route to the store");
             EXPECT_EQ(flow.GetPhase(), TodoSignInPhase::Failed);
-            EXPECT_TRUE(Has(flow.GetText(), "no route to the store")) << flow.GetText();
+            EXPECT_TRUE(Contains(flow.GetText(), "no route to the store")) << flow.GetText();
             EXPECT_TRUE(flow.MakePollBody().empty());
         }
         TodoSignInFlow silent;
         ASSERT_TRUE(silent.Begin(kAddress).has_value());
         silent.OnTransportFailure("");
         EXPECT_EQ(silent.GetPhase(), TodoSignInPhase::Failed);
-        EXPECT_TRUE(Has(silent.GetText(), "did not answer")) << silent.GetText();
+        EXPECT_TRUE(Contains(silent.GetText(), "did not answer")) << silent.GetText();
     }
 
     TEST(TodoSignInTest, TransportFailureOfAFlowThatIsNotRunningChangesNothing) {
@@ -592,7 +589,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(flow.Begin(kAddress).has_value());
         flow.OnStarted(403, R"({"detail":"sign-in is switched off"})", kStart);
         EXPECT_EQ(flow.GetPhase(), TodoSignInPhase::Failed);
-        EXPECT_TRUE(Has(flow.GetText(), "sign-in is switched off")) << flow.GetText();
+        EXPECT_TRUE(Contains(flow.GetText(), "sign-in is switched off")) << flow.GetText();
     }
 
     TEST(TodoSignInTest, StartFailureWithAPageOfHtmlNamesTheStatusOnly) {
@@ -600,8 +597,8 @@ namespace BECore::Tests {
         ASSERT_TRUE(flow.Begin(kAddress).has_value());
         flow.OnStarted(502, "<html><body>Bad gateway <script>x()</script></body></html>", kStart);
         EXPECT_EQ(flow.GetPhase(), TodoSignInPhase::Failed);
-        EXPECT_TRUE(Has(flow.GetText(), "502")) << flow.GetText();
-        EXPECT_FALSE(Has(flow.GetText(), "html"));
+        EXPECT_TRUE(Contains(flow.GetText(), "502")) << flow.GetText();
+        EXPECT_FALSE(Contains(flow.GetText(), "html"));
     }
 
     TEST(TodoSignInTest, StartAnswerThatDoesNotParseEndsTheFlowWithoutQuotingIt) {
@@ -619,7 +616,7 @@ namespace BECore::Tests {
         TodoSignInFlow flow = Polling();
         flow.OnPolled(403, R"({"detail":"the code was denied"})", kStart + 6);
         EXPECT_EQ(flow.GetPhase(), TodoSignInPhase::Failed);
-        EXPECT_TRUE(Has(flow.GetText(), "the code was denied")) << flow.GetText();
+        EXPECT_TRUE(Contains(flow.GetText(), "the code was denied")) << flow.GetText();
         EXPECT_FALSE(flow.TakeLogin().has_value());
     }
 
@@ -646,13 +643,13 @@ namespace BECore::Tests {
     TEST(TodoSignInTest, FormattedFlowAndCodeNeverShowTheSecret) {
         TodoSignInFlow flow = Started();
         ExpectNoSecret(flow);
-        EXPECT_TRUE(Has(Format("{}", flow), "<token>"));
+        EXPECT_TRUE(Contains(Format("{}", flow), "<token>"));
 
         const auto parsed = ParseTodoLoginStart(StartAnswer().Text());
         ASSERT_TRUE(parsed.has_value());
         const String printed = Format("{}", *parsed);
-        EXPECT_FALSE(Has(printed, kSecret)) << printed;
-        EXPECT_TRUE(Has(printed, "<token>")) << printed;
+        EXPECT_FALSE(Contains(printed, kSecret)) << printed;
+        EXPECT_TRUE(Contains(printed, "<token>")) << printed;
     }
 
     TEST(TodoSignInTest, PollIsOnlyDueInWaiting) {
@@ -674,8 +671,8 @@ namespace BECore::Tests {
         flow.OnSaveFailed("todo-login.json could not be written");
 
         EXPECT_EQ(flow.GetPhase(), TodoSignInPhase::Failed);
-        EXPECT_TRUE(Has(flow.GetText(), "could not be saved")) << flow.GetText();
-        EXPECT_TRUE(Has(flow.GetText(), "todo-login.json")) << flow.GetText();
+        EXPECT_TRUE(Contains(flow.GetText(), "could not be saved")) << flow.GetText();
+        EXPECT_TRUE(Contains(flow.GetText(), "todo-login.json")) << flow.GetText();
         EXPECT_FALSE(flow.TakeLogin().has_value());
         ExpectNoSecret(flow);
 

@@ -13,6 +13,7 @@
 #include <BECore/Values/ValueTables.h>
 #include <Common/Printers.h>
 #include <Common/ReflectedRoundTrip.h>
+#include <Common/TestText.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -31,10 +32,6 @@ namespace BECore::Tests {
 
         // `caster.attack * 2` as a tree, in the element form of XML
         constexpr StringView kAttackTimesTwo = R"(<tree type="CalcBinary" op="Mul"><left type="CalcRead" path="caster.attack"/><right type="CalcNumber" text="2"/></tree>)";
-
-        bool HasText(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
 
         /// Loads `<root><State>@p children</State></root>` into @p target; the caller has the link scope open. Every error and warning, one text
         template <typename Struct>
@@ -217,8 +214,8 @@ namespace BECore::Tests {
             ASSERT_TRUE(LoadXml(Format("{}<damage>{}</damage>", kContext, kAttackTimesTwo), document).empty());
         }
         const String saved = SaveXml(document);
-        EXPECT_TRUE(HasText(saved, "expr=\"caster.attack * 2\"")) << saved.c_str();
-        EXPECT_FALSE(HasText(saved, "tree")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "expr=\"caster.attack * 2\"")) << saved.c_str();
+        EXPECT_FALSE(Contains(saved, "tree")) << saved.c_str();
 
         ValueFormulaDocument loaded;
         const ValueLinkScope scope(kDocumentName);
@@ -255,7 +252,7 @@ namespace BECore::Tests {
 
         // Saved in XML and loaded again it is the same Value: the tree is gone, the text stays
         const String saved = SaveXml(document);
-        EXPECT_TRUE(HasText(saved, "expr=\"caster.attack * 2\"")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "expr=\"caster.attack * 2\"")) << saved.c_str();
         ValueFormulaDocument reloaded;
         EXPECT_TRUE(LoadSavedXml(saved, reloaded).empty());
         EXPECT_EQ(reloaded.damage, document.damage);
@@ -300,8 +297,8 @@ namespace BECore::Tests {
             ValueFormulaDocument document;
             const ValueLinkScope scope(kDocumentName);
             const String reports = LoadXml(Format("{}{}", kContext, refusal.children), document);
-            EXPECT_TRUE(HasText(reports, refusal.path)) << reports.c_str();
-            EXPECT_TRUE(HasText(reports, refusal.words)) << reports.c_str();
+            EXPECT_TRUE(Contains(reports, refusal.path)) << reports.c_str();
+            EXPECT_TRUE(Contains(reports, refusal.words)) << reports.c_str();
             EXPECT_EQ(ProgramPool::Count(), pooled);
             EXPECT_TRUE(document.damage.IsConst());
             EXPECT_EQ(document.damage.GetConst(), kDefaultDamage);
@@ -326,7 +323,7 @@ namespace BECore::Tests {
         ValueFormulaDocument document;
         const ValueLinkScope scope(kDocumentName);
         const String reports = LoadXml(Format("<damage>{}</damage>", kAttackTimesTwo), document);
-        EXPECT_TRUE(HasText(reports, "No context is declared")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "No context is declared")) << reports.c_str();
         EXPECT_TRUE(document.damage.IsConst());
     }
 
@@ -338,8 +335,8 @@ namespace BECore::Tests {
         ValueFormulaDocument document;
         const ValueLinkScope scope(kDocumentName);
         const String reports = LoadXml(Format("{}<damage>{}</damage>", kContext, R"(<trea type="CalcRead" path="caster.attack"/>)"), document, DiagnosticsMode::Warn);
-        EXPECT_TRUE(HasText(reports, "trea")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "did you mean 'tree'")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "trea")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "did you mean 'tree'")) << reports.c_str();
     }
 
     TEST(ValueTreeLoadTest, ATreeNestedPastTheReaderLimitIsTheReadersError) {
@@ -356,9 +353,9 @@ namespace BECore::Tests {
         ValueFormulaDocument document;
         const ValueLinkScope scope(kDocumentName);
         const String reports = LoadXml(Format("{}<damage>{}</damage>", kContext, UnaryChain(kLevelsOverTheTree, "tree")), document);
-        EXPECT_TRUE(HasText(reports, "State.damage.tree")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "levels high")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "(at tree.operand.operand")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "State.damage.tree")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "levels high")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "(at tree.operand.operand")) << reports.c_str();
         EXPECT_EQ(ProgramPool::Count(), pooled);
         EXPECT_TRUE(document.damage.IsConst());
     }

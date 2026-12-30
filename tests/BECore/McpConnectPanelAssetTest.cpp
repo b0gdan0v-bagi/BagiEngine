@@ -9,6 +9,7 @@
 #include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <Common/ToastRecorder.h>
 #include <Events/ApplicationEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -34,10 +35,6 @@ namespace BECore::Tests {
 
         bool IsKnownCommand(StringView name) {
             return FindEditorCommand(name) != nullptr;
-        }
-
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
         }
 
         /// What the panel's buttons send: toasts and the server requests

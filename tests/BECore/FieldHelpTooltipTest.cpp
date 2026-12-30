@@ -11,6 +11,7 @@
 #include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/TestText.h>
 #include <Widgets/SceneEditor/ComponentDefaults.h>
 #include <Widgets/SceneEditor/ComponentInspectors.h>
 #include <Widgets/SceneEditor/FieldHelp.h>
@@ -75,10 +76,6 @@ namespace BECore::Tests {
 
             void Describe(StringView component, StringView field, StringView text) {
                 _help.Set(FieldHelpFile::Engine, component, field, text);
-            }
-
-            static bool Contains(const String& text, StringView part) {
-                return text.find(part.data(), 0, part.size()) != String::npos;
             }
 
             FieldHelp _help;

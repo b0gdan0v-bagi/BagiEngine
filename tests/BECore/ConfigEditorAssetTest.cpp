@@ -10,6 +10,7 @@
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <Generated/ConfigEditorTestModel.gen.hpp>
 #include <Widgets/AssetInspector/AssetInspectorHost.h>
 #include <Widgets/AssetInspector/ConfigAssetInspector.h>
@@ -46,10 +47,6 @@ namespace BECore::Tests {
 
         Path ShippedAssetFile() {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "ConfigEditorPanel.xml";
-        }
-
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
         }
 
     }  // namespace

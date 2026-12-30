@@ -2,6 +2,7 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
+#include <Common/TestText.h>
 #include <Widgets/ArtGen/Gpu/ArtGenGpuLogin.h>
 #ifndef _WIN32
 #include <sys/stat.h>
@@ -12,10 +13,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr StringView kSecret = "s3cr3t-gpu-token";
-
-        bool Holds(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
 
         class ArtGenGpuLoginTest : public ::testing::Test {
         protected:
@@ -60,7 +57,7 @@ namespace BECore::Tests {
         const ArtGenGpuLogin read = Require(Require(ReadArtGenGpuLogin(User())));
         ASSERT_TRUE(WriteArtGenGpuLogin(User(), read).has_value());
         const String text = Require(ReadTextFile((User() / kArtGenGpuLoginFile).View(), kMaxArtGenGpuLoginFileBytes));
-        EXPECT_TRUE(Holds(text, "\"later\"")) << text.c_str();
+        EXPECT_TRUE(Contains(text, "\"later\"")) << text.c_str();
     }
 
     TEST_F(ArtGenGpuLoginTest, AFileOthersCanReadIsRefused) {
@@ -71,8 +68,8 @@ namespace BECore::Tests {
         ASSERT_EQ(::chmod(String((User() / kArtGenGpuLoginFile).View()).c_str(), 0644), 0);
         const auto read = ReadArtGenGpuLogin(User());
         ASSERT_FALSE(read.has_value());
-        EXPECT_TRUE(Holds(read.error(), kArtGenGpuLoginFile));
-        EXPECT_FALSE(Holds(read.error(), kSecret));
+        EXPECT_TRUE(Contains(read.error(), kArtGenGpuLoginFile));
+        EXPECT_FALSE(Contains(read.error(), kSecret));
 #endif
     }
 
@@ -83,7 +80,7 @@ namespace BECore::Tests {
             PutFile(text);
             const auto read = ReadArtGenGpuLogin(User());
             ASSERT_FALSE(read.has_value()) << text.c_str();
-            EXPECT_FALSE(Holds(read.error(), kSecret)) << read.error().c_str();
+            EXPECT_FALSE(Contains(read.error(), kSecret)) << read.error().c_str();
         }
     }
 
@@ -91,7 +88,7 @@ namespace BECore::Tests {
         for (const StringView url : {"http://build.example.org", "http://192.168.0.10:8080", "http://localhost.example.org", "https://build.example.org/api", "build.example.org"}) {
             const auto written = WriteArtGenGpuLogin(User(), Login(url));
             ASSERT_FALSE(written.has_value()) << String(url).c_str();
-            EXPECT_FALSE(Holds(written.error(), kSecret));
+            EXPECT_FALSE(Contains(written.error(), kSecret));
         }
         EXPECT_FALSE(WriteArtGenGpuLogin(User(), Login("https://build.example.org", "two\nlines")).has_value());
         EXPECT_TRUE(WriteArtGenGpuLogin(User(), Login("http://localhost:8080")).has_value());
@@ -105,8 +102,8 @@ namespace BECore::Tests {
 
     TEST_F(ArtGenGpuLoginTest, AFormattedSignInNeverHoldsTheToken) {
         const String shown = Format("{}", Login("https://build.example.org"));
-        EXPECT_TRUE(Holds(shown, "https://build.example.org"));
-        EXPECT_FALSE(Holds(shown, kSecret));
+        EXPECT_TRUE(Contains(shown, "https://build.example.org"));
+        EXPECT_FALSE(Contains(shown, kSecret));
     }
 
 }  // namespace BECore::Tests

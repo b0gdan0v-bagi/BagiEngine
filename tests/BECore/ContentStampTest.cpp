@@ -4,6 +4,7 @@
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Reflection/SchemaHash.h>
 #include <Common/BinaryStreams.h>
+#include <Common/TestText.h>
 #include <Generated/ContentStampTest.gen.hpp>
 #include <gtest/gtest.h>
 
@@ -58,10 +59,6 @@ namespace BECore::Tests {
             EXPECT_FALSE(stamp.has_value());
             EXPECT_FALSE(reader.HasErrors()) << "a refused stamp leaves the reader clean";
             return stamp.has_value() ? String() : stamp.error();
-        }
-
-        bool Contains(const String& text, StringView part) {
-            return StringView(text).find(part) != StringView::npos;
         }
 
     }  // namespace

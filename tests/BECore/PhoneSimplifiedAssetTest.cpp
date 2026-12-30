@@ -5,6 +5,7 @@
 #include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorLayoutSource.h>
 #include <Widgets/EditorLayout/PhonePanelTable.h>
@@ -32,10 +33,6 @@ namespace BECore::Tests {
 
         bool IsKnownCommand(StringView name) {
             return FindEditorCommand(name) != nullptr;
-        }
-
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
         }
 
         /// The shipped asset under the real predicates: an issue fails the test

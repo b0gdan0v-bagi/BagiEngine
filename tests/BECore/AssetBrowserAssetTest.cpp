@@ -14,6 +14,7 @@
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <Generated/AssetBrowserTestModel.gen.hpp>
 #include <Widgets/AssetBrowser/AssetDetail.h>
 #include <Widgets/AssetBrowser/AssetDrag.h>
@@ -50,10 +51,6 @@ namespace BECore::Tests {
 
         Path ShippedAssetFile() {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "AssetBrowserPanel.xml";
-        }
-
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
         }
 
         /// A picture that needs no renderer and has a texture id of its own, so a test finds it in the draw data

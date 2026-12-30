@@ -36,10 +36,6 @@ namespace BECore::Tests {
             return LoadSavedXml(Format("<root><State>{}</State></root>", children), target);
         }
 
-        bool HasText(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
-
         /// Two boards behind the two levels of `kContext`
         struct TwoBoards {
             ContextDecl declaration;
@@ -125,7 +121,7 @@ namespace BECore::Tests {
             ASSERT_TRUE(LoadXml(Format("{}{}", kContext, kFormulas), document).empty());
         }
         const String saved = SaveXml(document);
-        EXPECT_TRUE(HasText(saved, "<blocked expr=\"and_mask(caster.walls, shift(cast.walls, East))\"")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "<blocked expr=\"and_mask(caster.walls, shift(cast.walls, East))\"")) << saved.c_str();
 
         DomainDocument fromXml;
         {
@@ -184,8 +180,8 @@ namespace BECore::Tests {
         ASSERT_TRUE(document.blocked.IsConst());
         EXPECT_EQ(document.blocked.GetConst(), (DomainBits256{{1, 2, 3, 4}}));
         const String saved = SaveXml(document);
-        EXPECT_TRUE(HasText(saved, "w3=\"4\"")) << saved.c_str();
-        EXPECT_FALSE(HasText(saved, "<blocked expr")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "w3=\"4\"")) << saved.c_str();
+        EXPECT_FALSE(Contains(saved, "<blocked expr")) << saved.c_str();
         DomainDocument again;
         const ValueLinkScope scope(kDocumentName);
         EXPECT_TRUE(LoadSavedXml(saved, again).empty());
@@ -208,8 +204,8 @@ namespace BECore::Tests {
         EXPECT_EQ(document.reach.Evaluate(boards.context), boards.caster.walls);
 
         const String saved = SaveXml(document);
-        EXPECT_FALSE(HasText(saved, "<blocked expr")) << saved.c_str();
-        EXPECT_TRUE(HasText(saved, "<reach from=\"caster.walls\"")) << saved.c_str();
+        EXPECT_FALSE(Contains(saved, "<blocked expr")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "<reach from=\"caster.walls\"")) << saved.c_str();
         DomainDocument again;
         const ValueLinkScope scope(kDocumentName);
         EXPECT_TRUE(LoadSavedXml(saved, again).empty());
@@ -241,9 +237,9 @@ namespace BECore::Tests {
             DomainDocument document;
             const ValueLinkScope scope(kDocumentName);
             const String reports = LoadXml(Format("{}{}", kContext, mistake.children), document);
-            EXPECT_TRUE(HasText(reports, mistake.path)) << String(mistake.children).c_str() << ": " << reports.c_str();
-            EXPECT_TRUE(HasText(reports, mistake.words)) << String(mistake.children).c_str() << ": " << reports.c_str();
-            EXPECT_TRUE(HasText(reports, "(document 'units/board.xml')")) << reports.c_str();
+            EXPECT_TRUE(Contains(reports, mistake.path)) << String(mistake.children).c_str() << ": " << reports.c_str();
+            EXPECT_TRUE(Contains(reports, mistake.words)) << String(mistake.children).c_str() << ": " << reports.c_str();
+            EXPECT_TRUE(Contains(reports, "(document 'units/board.xml')")) << reports.c_str();
             ExpectDefaults(document);
             EXPECT_TRUE(document.loose.IsConst());
         }

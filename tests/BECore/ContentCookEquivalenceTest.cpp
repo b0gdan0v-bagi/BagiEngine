@@ -10,6 +10,7 @@
 #include <Common/ContentBinaryFiles.h>
 #include <Common/CookTestSupport.h>
 #include <Common/Printers.h>
+#include <Common/TestText.h>
 #include <Generated/ContentCookEquivalenceTest.gen.hpp>
 
 namespace BECore::Tests {
@@ -17,10 +18,6 @@ namespace BECore::Tests {
     using namespace CookEquivalenceData;
 
     namespace {
-
-        bool Contains(const String& text, StringView part) {
-            return text.find(part.data(), 0, part.size()) != String::npos;
-        }
 
         constexpr StringView kDocumentXml = R"(<EquivDocument kind="fire" maybe="3" count="5" title="doc">
   <context caster="EquivStats"/>

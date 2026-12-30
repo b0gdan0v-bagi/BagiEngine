@@ -13,6 +13,7 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <Widgets/SceneEditor/SceneDialogEvents.h>
@@ -35,10 +36,6 @@ namespace BECore::Tests {
 
         Path ShippedFile(StringView asset) {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / Path(Format("{}.xml", asset));
-        }
-
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
         }
 
     }  // namespace

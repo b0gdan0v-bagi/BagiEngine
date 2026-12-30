@@ -1,16 +1,11 @@
+#include <Common/TestText.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Terminal/TerminalInsert.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
 
-    namespace {
-
-        bool Has(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
-
-    }  // namespace
+    namespace {}  // namespace
 
     TEST(TerminalInsertTest, TheContextHasTheSelectionAndNoLogAndStaysWithinTheCap) {
         TodoContextInput input;
@@ -21,10 +16,10 @@ namespace BECore::Tests {
 
         const String context = BuildInsertContext(input, kTerminalInsertContextMaxBytes);
 
-        EXPECT_TRUE(Has(context, "\"node\":\"Root/Ball\""));
-        EXPECT_TRUE(Has(context, "\"asset\":\"config/Thing.xml\""));
-        EXPECT_TRUE(Has(context, "\"scene\":\"Main\""));
-        EXPECT_FALSE(Has(context, "\"log\"")) << context.c_str();
+        EXPECT_TRUE(Contains(context, "\"node\":\"Root/Ball\""));
+        EXPECT_TRUE(Contains(context, "\"asset\":\"config/Thing.xml\""));
+        EXPECT_TRUE(Contains(context, "\"scene\":\"Main\""));
+        EXPECT_FALSE(Contains(context, "\"log\"")) << context.c_str();
         EXPECT_LE(context.size(), kTerminalInsertContextMaxBytes);
 
         input.log.clear();

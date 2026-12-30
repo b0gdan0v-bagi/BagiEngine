@@ -10,6 +10,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
+#include <Common/TestText.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Todo/TodoContextControl.h>
@@ -33,10 +34,6 @@ namespace BECore::Tests {
             PixelBuffer image{2, 2, {}};
             image.rgba.resize(2 * 2 * 4);
             return image;
-        }
-
-        bool Has(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
         }
 
         class TodoContextControlTest : public ::testing::Test {
@@ -142,7 +139,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(String(reply.Result().Raw()), queued);
         for (StringView key : {"\"asset\":", "\"node\":", "\"scene\":", "\"screenshot\":", "\"log\":", "\"branch\":", "\"commit\":"}) {
-            EXPECT_TRUE(Has(queued, key)) << String(key).c_str();
+            EXPECT_TRUE(Contains(queued, key)) << String(key).c_str();
         }
     }
 
@@ -160,11 +157,11 @@ namespace BECore::Tests {
     TEST_F(TodoContextControlTest, TheSelectionIsReadAtTheCallNotAtTheLastEvent) {
         OpenModel();
         SelectNode("Root/A");
-        EXPECT_TRUE(Has(Call().Result().Raw(), "Root/A"));
+        EXPECT_TRUE(Contains(Call().Result().Raw(), "Root/A"));
 
         SelectNode("Root/B");
 
-        EXPECT_TRUE(Has(Call().Result().Raw(), "Root/B"));
+        EXPECT_TRUE(Contains(Call().Result().Raw(), "Root/B"));
     }
 
     TEST_F(TodoContextControlTest, TheAnswerHoldsNoTokenOfTheSignIn) {
@@ -174,14 +171,14 @@ namespace BECore::Tests {
         const ControlReply reply = Call();
 
         ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
-        EXPECT_FALSE(Has(reply.Result().Raw(), kTodoTestToken));
+        EXPECT_FALSE(Contains(reply.Result().Raw(), kTodoTestToken));
         // The branch is the checkout's own name and may hold any word
         for (const JsonMember member : reply.Result().Members()) {
             const Optional<StringView> key = member.key.Text();
             ASSERT_TRUE(key.has_value());
-            EXPECT_FALSE(Has(*key, "token")) << String(*key).c_str();
+            EXPECT_FALSE(Contains(*key, "token")) << String(*key).c_str();
             if (*key != "branch") {
-                EXPECT_FALSE(Has(member.value.Raw(), "token")) << String(*key).c_str();
+                EXPECT_FALSE(Contains(member.value.Raw(), "token")) << String(*key).c_str();
             }
         }
     }
@@ -219,7 +216,7 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
         EXPECT_EQ(String(reply.Result().Raw()), source.GatherJson());
-        EXPECT_TRUE(Has(reply.Result().Raw(), "config/X.xml"));
+        EXPECT_TRUE(Contains(reply.Result().Raw(), "config/X.xml"));
     }
 
 }  // namespace BECore::Tests

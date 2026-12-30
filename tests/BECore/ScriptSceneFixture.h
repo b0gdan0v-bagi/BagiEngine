@@ -11,6 +11,7 @@
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <LuauHost/ScriptComponent.h>
 #include <gtest/gtest.h>
 
@@ -51,7 +52,7 @@ end
         }
 
         static bool Has(const String& text, StringView part) {
-            return StringView(text.data(), text.size()).find(part) != StringView::npos;
+            return Contains(StringView(text.data(), text.size()), part);
         }
 
         /// The script file @p name: the prelude, @p body and `return S`

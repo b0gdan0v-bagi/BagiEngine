@@ -3,6 +3,7 @@
 #include <Common/LoopbackHttpServer.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/TestText.h>
 #include <Common/Wait.h>
 #include <Widgets/ArtGen/Gpu/ArtGenGpuWire.h>
 #include <gtest/gtest.h>
@@ -43,10 +44,6 @@ namespace BECore::Tests {
             return reply.value_or(ArtGenGpuReply{});
         }
 
-        bool Holds(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
-
 #endif  // BE_WITH_REMOTE_CONTROL
 
     }  // namespace
@@ -67,8 +64,8 @@ namespace BECore::Tests {
         EXPECT_TRUE(WaitUntil([] { return FrameWake::IsRequested(); }));
 
         const String& request = server.Finish();
-        EXPECT_TRUE(Holds(request, "GET /api/art/v1/status HTTP/1.1\r\n")) << request.c_str();
-        EXPECT_TRUE(Holds(request, Format("Authorization: Bearer {}\r\n", kArtGenGpuTestToken))) << request.c_str();
+        EXPECT_TRUE(Contains(request, "GET /api/art/v1/status HTTP/1.1\r\n")) << request.c_str();
+        EXPECT_TRUE(Contains(request, Format("Authorization: Bearer {}\r\n", kArtGenGpuTestToken))) << request.c_str();
     }
 
     TEST(ArtGenGpuTransportTest, APostSendsItsBodyAndARefusalIsAnAnswer) {
@@ -84,7 +81,7 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadArtGenGpuRefusal(reply.body), "no such preset");
 
         const String& sent = server.Finish();
-        EXPECT_TRUE(Holds(sent, "Content-Type: application/json\r\n")) << sent.c_str();
+        EXPECT_TRUE(Contains(sent, "Content-Type: application/json\r\n")) << sent.c_str();
         EXPECT_TRUE(StringView(sent).ends_with("\r\n\r\n{\"key\":\"k\"}")) << sent.c_str();
     }
 
@@ -114,7 +111,7 @@ namespace BECore::Tests {
         const ArtGenGpuReply reply = Wait(*transport);
         EXPECT_EQ(reply.failure, ArtGenGpuFailure::Offline);
         EXPECT_EQ(reply.status, 0);
-        EXPECT_FALSE(Holds(reply.text, kArtGenGpuTestToken));
+        EXPECT_FALSE(Contains(reply.text, kArtGenGpuTestToken));
     }
 
     TEST(ArtGenGpuTransportTest, ACancelEndsTheRequestInFlight) {

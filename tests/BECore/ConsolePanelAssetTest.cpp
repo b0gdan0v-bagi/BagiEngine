@@ -4,6 +4,7 @@
 #include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <Widgets/Console/ConsolePanelModel.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/PanelAssets/PanelInterpreter.h>
@@ -30,10 +31,6 @@ namespace BECore::Tests {
 
         bool IsKnownCommand(StringView name) {
             return FindEditorCommand(name) != nullptr;
-        }
-
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
         }
 
         void AddLine(LogHistory& history, LogLevel level, StringView message, StringView file) {

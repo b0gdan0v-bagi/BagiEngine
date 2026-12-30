@@ -7,6 +7,7 @@
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/ScopedContentMount.h>
+#include <Common/TestText.h>
 #include <Common/UIInputEvents.h>
 #include <Widgets/AssetInspector/UIDocumentAssetInspector.h>
 #include <Widgets/AssetInspector/UIDocumentPreview.h>
@@ -70,10 +71,6 @@ namespace BECore::Tests {
             EXPECT_NEAR(rect->y, y, kTolerance);
             EXPECT_NEAR(rect->w, w, kTolerance);
             EXPECT_NEAR(rect->h, h, kTolerance);
-        }
-
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
         }
 
     }  // namespace

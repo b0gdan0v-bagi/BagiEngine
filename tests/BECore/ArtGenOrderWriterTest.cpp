@@ -5,6 +5,7 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
+#include <Common/TestText.h>
 #include <Widgets/ArtGen/Gpu/ArtGenOrderPictures.h>
 #include <Widgets/ArtGen/Gpu/ArtGenOrderPng.h>
 #include <Widgets/ArtGen/Gpu/ArtGenOrderWriter.h>
@@ -16,10 +17,6 @@
 namespace BECore::Tests {
 
     namespace {
-
-        bool Holds(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
 
         Path EngineArtGen() {
             return Path(__FILE__).Parent().Parent().Parent() / "tools" / "artgen";
@@ -137,9 +134,9 @@ namespace BECore::Tests {
         Put("art/a.png", Picture());
         ArtGenOrderRequest request = Request("sprite");
         const String plain = Require(WriteArtGenOrder(request));
-        EXPECT_FALSE(Holds(plain, "\"presets\""));
-        EXPECT_FALSE(Holds(plain, "\"workflows\""));
-        EXPECT_FALSE(Holds(plain, "\"files\""));
+        EXPECT_FALSE(Contains(plain, "\"presets\""));
+        EXPECT_FALSE(Contains(plain, "\"workflows\""));
+        EXPECT_FALSE(Contains(plain, "\"files\""));
 
         request.reference = ArtGenReference{String("init"), String("art/a.png"), std::nullopt, {}};
         const JsonDoc body(StringView(Body(Require(WriteArtGenOrder(request)))));
@@ -162,7 +159,7 @@ namespace BECore::Tests {
         const auto reference = Require(Require(Require(body.Root().Find("presets")).Find("model")).Find("reference"));
         EXPECT_EQ(Require(Require(reference.Find("mode")).Text()), "source");
         EXPECT_EQ(Require(Require(Require(body.Root().Find("files")).Find("art/idol.png")).Text()), whole);
-        EXPECT_FALSE(Holds(ordered, "\"workflows\""));
+        EXPECT_FALSE(Contains(ordered, "\"workflows\""));
 
         // The preset's own reference, and a project's workflow for it
         for (const char* file : {"trellis2_model_source.json", "trellis2_model_source.inputs.json"}) {
@@ -194,23 +191,23 @@ namespace BECore::Tests {
             request.reference = ArtGenReference{String(mode), String("art/a.png"), std::nullopt, {}};
             return Refusal(request);
         };
-        EXPECT_TRUE(Holds(refusal("sprite", "source"), "makes no 3D model"));
-        EXPECT_TRUE(Holds(refusal("sfx", "source"), "makes no 3D model"));
-        EXPECT_TRUE(Holds(refusal("sfx", "init"), "makes no picture"));
-        EXPECT_TRUE(Holds(refusal("model", "init"), "takes only a 'source' picture"));
+        EXPECT_TRUE(Contains(refusal("sprite", "source"), "makes no 3D model"));
+        EXPECT_TRUE(Contains(refusal("sfx", "source"), "makes no 3D model"));
+        EXPECT_TRUE(Contains(refusal("sfx", "init"), "makes no picture"));
+        EXPECT_TRUE(Contains(refusal("model", "init"), "takes only a 'source' picture"));
 
         // A preset's own reference is held to the same
         PutPreset("wrong", R"(,"reference":{"mode":"source","image":"art/a.png"})");
-        EXPECT_TRUE(Holds(Refusal(Request("wrong")), "makes no 3D model"));
+        EXPECT_TRUE(Contains(Refusal(Request("wrong")), "makes no 3D model"));
     }
 
     TEST_F(ArtGenOrderWriterTest, ASeedTravelsOnlyWhenTheRunHasOne) {
         ArtGenOrderRequest request = Request("sprite");
-        EXPECT_FALSE(Holds(Require(WriteArtGenOrder(request)), "\"seed\""));
+        EXPECT_FALSE(Contains(Require(WriteArtGenOrder(request)), "\"seed\""));
         request.seed = 0;
-        EXPECT_TRUE(Holds(Require(WriteArtGenOrder(request)), "\"seed\":0"));
+        EXPECT_TRUE(Contains(Require(WriteArtGenOrder(request)), "\"seed\":0"));
         request.seed = -1;
-        EXPECT_TRUE(Holds(Refusal(request), "seed"));
+        EXPECT_TRUE(Contains(Refusal(request), "seed"));
     }
 
     TEST_F(ArtGenOrderWriterTest, ABigPictureIsMadeSmallerUntilTheOrderFits) {
@@ -220,7 +217,7 @@ namespace BECore::Tests {
 
         const String order = Require(WriteArtGenOrder(request));
         EXPECT_LE(order.size(), kMaxArtGenOrderBytes);
-        EXPECT_TRUE(Holds(order, "\"art/big.png\":\"iVBOR"));
+        EXPECT_TRUE(Contains(order, "\"art/big.png\":\"iVBOR"));
     }
 
     TEST_F(ArtGenOrderWriterTest, ABigPictureIsEncodedInFullOnlyWhereItCanFitAndOnceForTheNextOrder) {
@@ -260,8 +257,8 @@ namespace BECore::Tests {
         ArtGenOrderRequest request = Request("sprite");
         request.reference = ArtGenReference{String("init"), String("art/noise.png"), std::nullopt, {}};
         const String refusal = Refusal(request);
-        EXPECT_TRUE(Holds(refusal, "left to make smaller"));
-        EXPECT_TRUE(Holds(refusal, "art/noise.png 256x256"));
+        EXPECT_TRUE(Contains(refusal, "left to make smaller"));
+        EXPECT_TRUE(Contains(refusal, "art/noise.png 256x256"));
     }
 
     // A workflow of the project replaces the engine's of the same name, so it travels also when only the map of an engine one reaches it
@@ -283,22 +280,22 @@ namespace BECore::Tests {
 
         ArtGenOrderRequest run = Request("sprite");
         run.reference = ArtGenReference{String("init"), outside, std::nullopt, {}};
-        EXPECT_TRUE(Holds(Refusal(run), "not inside the project"));
+        EXPECT_TRUE(Contains(Refusal(run), "not inside the project"));
         run.reference->image = "//host/share/a.png";
-        EXPECT_TRUE(Holds(Refusal(run), "network"));
+        EXPECT_TRUE(Contains(Refusal(run), "network"));
         // Windows takes either separator. A device spelling of a picture of the project stands for a share here: no test reaches a host
         Put("art/kept.png", Picture());
         const String kept = String((App() / "art" / "kept.png").View());
         for (const StringView prefix : {StringView("/\\?\\"), StringView("\\/?/")}) {
             run.reference->image = Format("{}{}", prefix, kept);
-            EXPECT_TRUE(Holds(Refusal(run), "network")) << String(prefix).c_str();
+            EXPECT_TRUE(Contains(Refusal(run), "network")) << String(prefix).c_str();
         }
         run.reference->image = "../outside.png";
-        EXPECT_TRUE(Holds(Refusal(run), "cannot go into an order"));
+        EXPECT_TRUE(Contains(Refusal(run), "cannot go into an order"));
 
         for (const StringView image : {StringView(outside), StringView("../outside.png"), StringView("art/../../outside.png")}) {
             PutPreset("p", Format(R"(,"reference":{{"mode":"init","image":"{}"}})", image));
-            EXPECT_TRUE(Holds(Refusal(Request("p")), "cannot go into an order")) << String(image).c_str();
+            EXPECT_TRUE(Contains(Refusal(Request("p")), "cannot go into an order")) << String(image).c_str();
         }
     }
 
@@ -312,13 +309,13 @@ namespace BECore::Tests {
 
         ArtGenOrderRequest request = Request("sprite");
         request.reference = ArtGenReference{String("init"), String("art/link.png"), std::nullopt, {}};
-        EXPECT_TRUE(Holds(Refusal(request), "leads out of the project"));
+        EXPECT_TRUE(Contains(Refusal(request), "leads out of the project"));
         request.reference->image = String((App() / "art" / "link.png").View());
-        EXPECT_TRUE(Holds(Refusal(request), "not inside the project"));
+        EXPECT_TRUE(Contains(Refusal(request), "not inside the project"));
 
         ASSERT_TRUE(CreateDirectories((App() / "artgen" / "presets").View()).has_value());
         ASSERT_EQ(symlink((outside / "secret.json").CStr(), (App() / "artgen" / "presets" / "stolen.json").CStr()), 0);
-        EXPECT_TRUE(Holds(Refusal(Request("stolen")), "leads out of the project"));
+        EXPECT_TRUE(Contains(Refusal(Request("stolen")), "leads out of the project"));
     }
 #endif
 
@@ -326,34 +323,34 @@ namespace BECore::Tests {
         Put("art/text.png", "just text");
         ArtGenOrderRequest request = Request("sprite");
         request.reference = ArtGenReference{String("init"), String("art/text.png"), std::nullopt, {}};
-        EXPECT_TRUE(Holds(Refusal(request), "no PNG or JPEG"));
+        EXPECT_TRUE(Contains(Refusal(request), "no PNG or JPEG"));
     }
 
     TEST_F(ArtGenOrderWriterTest, APresetTheMachineCannotRunIsRefused) {
-        EXPECT_TRUE(Holds(Refusal(Request("sprite_gemini")), "gemini"));
-        EXPECT_TRUE(Holds(Refusal(Request("nothing")), "no preset 'nothing'"));
-        EXPECT_TRUE(Holds(Refusal(Request("../sprite")), "no preset name"));
+        EXPECT_TRUE(Contains(Refusal(Request("sprite_gemini")), "gemini"));
+        EXPECT_TRUE(Contains(Refusal(Request("nothing")), "no preset 'nothing'"));
+        EXPECT_TRUE(Contains(Refusal(Request("../sprite")), "no preset name"));
         PutPreset("broken", R"(,"size":[0])");
-        EXPECT_TRUE(Holds(Refusal(Request("broken")), "size"));
+        EXPECT_TRUE(Contains(Refusal(Request("broken")), "size"));
         Put("artgen/presets/climbing.json", R"({"preset":1,"workflow":"../../x","prompt":"p"})");
-        EXPECT_TRUE(Holds(Refusal(Request("climbing")), "no usable workflow"));
+        EXPECT_TRUE(Contains(Refusal(Request("climbing")), "no usable workflow"));
     }
 
     TEST_F(ArtGenOrderWriterTest, TheObjectsAreHeldToTheRulesOfTheReader) {
         ArtGenOrderRequest request = Request("sprite");
         request.items.front().text = " \t ";
-        EXPECT_TRUE(Holds(Refusal(request), "is empty"));
+        EXPECT_TRUE(Contains(Refusal(request), "is empty"));
         request.items.front().text = "a\x01gem";
-        EXPECT_TRUE(Holds(Refusal(request), "control character"));
+        EXPECT_TRUE(Contains(Refusal(request), "control character"));
         request.items.front().text = String(501, 'a');
-        EXPECT_TRUE(Holds(Refusal(request), "501 characters"));
+        EXPECT_TRUE(Contains(Refusal(request), "501 characters"));
 
         request.items = {{String("gem"), String("a gem"), String()}, {String("Gem"), String("a gem"), String()}};
-        EXPECT_TRUE(Holds(Refusal(request), "listed twice"));
+        EXPECT_TRUE(Contains(Refusal(request), "listed twice"));
         request.items = {{String("a/b"), String("a gem"), String()}};
-        EXPECT_TRUE(Holds(Refusal(request), "name of an object"));
+        EXPECT_TRUE(Contains(Refusal(request), "name of an object"));
         request.items.clear();
-        EXPECT_TRUE(Holds(Refusal(request), "needs a subject"));
+        EXPECT_TRUE(Contains(Refusal(request), "needs a subject"));
     }
 
     TEST_F(ArtGenOrderWriterTest, MorePicturesThanAnOrderHoldsAreRefused) {
@@ -364,7 +361,7 @@ namespace BECore::Tests {
             Put(Format("artgen/sketches/{}.png", name), Picture());
             request.items.push_back({name, String("a gem"), String()});
         }
-        EXPECT_TRUE(Holds(Refusal(request), "more than 64 pictures"));
+        EXPECT_TRUE(Contains(Refusal(request), "more than 64 pictures"));
     }
 
 }  // namespace BECore::Tests

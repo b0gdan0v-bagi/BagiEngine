@@ -15,6 +15,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/TestShell.h>
+#include <Common/TestText.h>
 #include <Common/ToastRecorder.h>
 #include <Common/Wait.h>
 #include <Events/ApplicationEvents.h>
@@ -59,10 +60,6 @@ namespace BECore::Tests {
 
         bool IsKnownCommand(StringView name) {
             return FindEditorCommand(name) != nullptr;
-        }
-
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
         }
 
         /// The part of an ImGui label that the person reads: before the first `##`

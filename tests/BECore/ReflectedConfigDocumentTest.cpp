@@ -76,10 +76,6 @@ namespace BECore::Tests {
             return opened ? String() : opened.error();
         }
 
-        bool Mentions(const String& text, const char* part) {
-            return text.find(part) != String::npos;
-        }
-
         /// What the owner of a history does with it: every command goes to @p document
         EditResult StepTo(CommandHistory& history, ReflectedConfigDocument& document, size_t position) {
             return history.JumpTo(position, [&document](IEditCommand& command, EditSide side) { return document.ApplyEdit(static_cast<ConfigEditCommand&>(command), side); });
@@ -229,7 +225,7 @@ namespace BECore::Tests {
         const auto changed = document.ChangeType(0, 0, TypeOf("LogHistorySink"));
 
         ASSERT_FALSE(changed.has_value());
-        EXPECT_TRUE(Mentions(changed.error(), "many")) << changed.error().c_str();
+        EXPECT_TRUE(Contains(changed.error(), "many")) << changed.error().c_str();
         EXPECT_EQ(At(At(document.GetLists(), 0).elements, 0).type->Name(), "ConsoleSink");
         EXPECT_FALSE(document.IsDirty());
     }
@@ -251,17 +247,17 @@ namespace BECore::Tests {
 
     TEST(ReflectedConfigDocumentTest, AConfigItCannotHoldIsRefusedWithTheReason) {
         const String unknown = Refusal("LoggerConfig", R"(<root><sinks><sink type="Console"/></sinks></root>)");
-        EXPECT_TRUE(Mentions(unknown, "unknown type 'Console'")) << unknown.c_str();
+        EXPECT_TRUE(Contains(unknown, "unknown type 'Console'")) << unknown.c_str();
 
         const String untyped = Refusal("LoggerConfig", R"(<root><sinks><sink priority="1"/></sinks></root>)");
-        EXPECT_TRUE(Mentions(untyped, "no 'type'")) << untyped.c_str();
+        EXPECT_TRUE(Contains(untyped, "no 'type'")) << untyped.c_str();
 
         // A disabled element is read too, and strictly
         const String malformed = Refusal("LoggerConfig", R"(<root><sinks><sink type="ConsoleSink" enabled="false" priority="high"/></sinks></root>)");
-        EXPECT_TRUE(Mentions(malformed, "sinks[0]") && Mentions(malformed, "high")) << malformed.c_str();
+        EXPECT_TRUE(Contains(malformed, "sinks[0]") && Contains(malformed, "high")) << malformed.c_str();
 
         const String rootValue = Refusal("ApplicationConfig", R"(<root mode="Editr"/>)");
-        EXPECT_TRUE(Mentions(rootValue, "Editr")) << rootValue.c_str();
+        EXPECT_TRUE(Contains(rootValue, "Editr")) << rootValue.c_str();
 
         EXPECT_FALSE(Refusal("SceneConfig", "<root/>").empty());
         EXPECT_FALSE(Refusal("TextureLibrary", "<root/>").empty());
@@ -838,12 +834,12 @@ namespace BECore::Tests {
             opened->NoteChange();
             opened->Apply();
 
-            EXPECT_TRUE(Mentions(dom.Text(), R"(<list><row width="7")")) << dom.Text().c_str();
-            EXPECT_FALSE(Mentions(dom.Text(), "<list><item")) << dom.Text().c_str();
+            EXPECT_TRUE(Contains(dom.Text(), R"(<list><row width="7")")) << dom.Text().c_str();
+            EXPECT_FALSE(Contains(dom.Text(), "<list><item")) << dom.Text().c_str();
             // A list the registry does not name keeps the name the reflected write gives
-            EXPECT_TRUE(Mentions(dom.Text(), R"(<marks><item value="2"/></marks>)")) << dom.Text().c_str();
-            EXPECT_TRUE(Mentions(dom.Text(), "<!-- kept -->")) << dom.Text().c_str();
-            EXPECT_TRUE(Mentions(dom.Text(), R"(limit="4")")) << dom.Text().c_str();
+            EXPECT_TRUE(Contains(dom.Text(), R"(<marks><item value="2"/></marks>)")) << dom.Text().c_str();
+            EXPECT_TRUE(Contains(dom.Text(), "<!-- kept -->")) << dom.Text().c_str();
+            EXPECT_TRUE(Contains(dom.Text(), R"(limit="4")")) << dom.Text().c_str();
         }
     }
 
@@ -856,18 +852,18 @@ namespace BECore::Tests {
         RowsOf(*opened).list.push_back(Row(5));
         opened->NoteChange();
         opened->Apply();
-        EXPECT_TRUE(Mentions(dom.Text(), R"(<list><row width="1" height="2"/><row width="5")")) << dom.Text().c_str();
+        EXPECT_TRUE(Contains(dom.Text(), R"(<list><row width="1" height="2"/><row width="5")")) << dom.Text().c_str();
 
         RowsOf(*opened).list.clear();
         opened->NoteChange();
         opened->Apply();
-        EXPECT_FALSE(Mentions(dom.Text(), "<row")) << dom.Text().c_str();
-        EXPECT_FALSE(Mentions(dom.Text(), "<item")) << dom.Text().c_str();
+        EXPECT_FALSE(Contains(dom.Text(), "<row")) << dom.Text().c_str();
+        EXPECT_FALSE(Contains(dom.Text(), "<item")) << dom.Text().c_str();
 
         RowsOf(*opened).list.push_back(Row(9));
         opened->NoteChange();
         opened->Apply();
-        EXPECT_TRUE(Mentions(dom.Text(), R"(<list><row width="9")")) << dom.Text().c_str();
+        EXPECT_TRUE(Contains(dom.Text(), R"(<list><row width="9")")) << dom.Text().c_str();
     }
 
     TEST(ReflectedConfigDocumentTest, AnUndoAndARedoOfAnInsertIntoAnEmptyListWriteTheSameFile) {
@@ -884,7 +880,7 @@ namespace BECore::Tests {
         document.NoteChange();
         document.Apply();
         const String inserted = dom.Text();
-        ASSERT_TRUE(Mentions(inserted, R"(<list><row width="3")")) << inserted.c_str();
+        ASSERT_TRUE(Contains(inserted, R"(<list><row width="3")")) << inserted.c_str();
 
         EXPECT_EQ(Undo(history, document), EditResult::Applied);
         document.Apply();

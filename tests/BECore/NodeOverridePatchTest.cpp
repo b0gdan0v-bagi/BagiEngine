@@ -3,6 +3,7 @@
 #include <BECore/Scene/Overrides/NodeOverridePath.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/TestText.h>
 
 namespace BECore::Tests {
 
@@ -43,10 +44,6 @@ namespace BECore::Tests {
             Vector<String> warnings;
             ApplyNodePatches(target.document_element(), source.document_element(), warnings);
             return warnings;
-        }
-
-        bool Mentions(const String& text, StringView part) {
-            return StringView{text}.find(part) != StringView::npos;
         }
 
     }  // namespace
@@ -179,8 +176,8 @@ namespace BECore::Tests {
 <patch-set at-path="elements[A]" x="3"/>)");
 
         ASSERT_EQ(warnings.size(), 8u);
-        EXPECT_TRUE(Mentions(warnings[0], "elements[Gone]")) << warnings[0].c_str();
-        EXPECT_TRUE(Mentions(warnings[7], "'Gone'")) << warnings[7].c_str();
+        EXPECT_TRUE(Contains(warnings[0], "elements[Gone]")) << warnings[0].c_str();
+        EXPECT_TRUE(Contains(warnings[7], "'Gone'")) << warnings[7].c_str();
         // Only the item with the missing anchor and the last patch changed anything
         EXPECT_EQ(TextOf(canvas), Normalized(R"(<component visible="true"><elements><element name="A" x="3"/><element name="C"/></elements><twin/><twin/></component>)"));
     }
@@ -214,7 +211,7 @@ namespace BECore::Tests {
 
             String error;
             EXPECT_FALSE(CheckNodePatches(mixed.document_element(), error)) << patch;
-            EXPECT_TRUE(Mentions(error, "patch-")) << patch << ": " << error.c_str();
+            EXPECT_TRUE(Contains(error, "patch-")) << patch << ": " << error.c_str();
 
             Vector<String> warnings;
             ApplyNodePatches(canvas.document_element(), alone.document_element(), warnings);

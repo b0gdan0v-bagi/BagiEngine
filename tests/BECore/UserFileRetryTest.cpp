@@ -5,6 +5,7 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <Common/ToastRecorder.h>
 #include <Widgets/EditorLayout/EditorFileLock.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
@@ -23,10 +24,6 @@ namespace BECore::Tests {
         const Vector<PanelCatalogEntry>& Panels() {
             static const Vector<PanelCatalogEntry> panels = {Listed(kConsole, PanelPlace::Bottom, 5), Listed(kFiles, PanelPlace::Left, 2), Listed(kHistory, PanelPlace::Window)};
             return panels;
-        }
-
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
         }
 
     }  // namespace

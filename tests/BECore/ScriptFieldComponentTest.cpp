@@ -31,6 +31,7 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <LuauHost/ScriptComponent.h>
 #include <gtest/gtest.h>
 
@@ -159,10 +160,6 @@ namespace BECore::Tests {
                 return Require(Require(FindNodeBelow(_scene->GetRootNode(), node)).GetComponent<ScriptComponent>());
             }
 
-            static bool Has(const String& text, StringView part) {
-                return StringView(text.data(), text.size()).find(part) != StringView::npos;
-            }
-
             Path _content;
             FileSystem _fileSystem;
             ConfigManager _configs{_fileSystem};
@@ -179,10 +176,10 @@ namespace BECore::Tests {
             ASSERT_NO_FATAL_FAILURE(Reload());
 
             const String file = SavedFile();
-            EXPECT_TRUE(Has(file, "speed")) << file.c_str();
-            EXPECT_FALSE(Has(file, "greeting")) << file.c_str();
-            EXPECT_FALSE(Has(file, "declared")) << file.c_str();
-            EXPECT_FALSE(Has(file, "warning")) << file.c_str();
+            EXPECT_TRUE(Contains(file, "speed")) << file.c_str();
+            EXPECT_FALSE(Contains(file, "greeting")) << file.c_str();
+            EXPECT_FALSE(Contains(file, "declared")) << file.c_str();
+            EXPECT_FALSE(Contains(file, "warning")) << file.c_str();
             EXPECT_EQ(Get("A", "values.speed"), "120.0");
             EXPECT_EQ(Get("A", "values.greeting"), R"("halt")");
         }
@@ -192,8 +189,8 @@ namespace BECore::Tests {
 
             const ControlReply all = Fields("A");
             const String declared = RawOf(MemberOf(all.Result(), "fields"), "declared");
-            EXPECT_TRUE(Has(declared, R"({"name":"speed","set":false,"type":"number","value":"80"})")) << declared.c_str();
-            EXPECT_TRUE(Has(declared, R"("name":"tint","set":false,"type":"color","value":"#FF8800")")) << declared.c_str();
+            EXPECT_TRUE(Contains(declared, R"({"name":"speed","set":false,"type":"number","value":"80"})")) << declared.c_str();
+            EXPECT_TRUE(Contains(declared, R"("name":"tint","set":false,"type":"color","value":"#FF8800")")) << declared.c_str();
 
             EXPECT_EQ(Set("A", "values.nope", "1").ErrorCode(), "not_found");
             EXPECT_EQ(Set("A", "values.range", "600").ErrorCode(), "out_of_range");
@@ -205,7 +202,7 @@ namespace BECore::Tests {
             EXPECT_EQ(Get("A", "values.offset.y"), "16.0");
             EXPECT_EQ(Get("A", "values.tint.g"), "255");
             const String after = RawOf(MemberOf(Fields("A").Result(), "fields"), "declared");
-            EXPECT_TRUE(Has(after, R"("name":"offset","set":true,"type":"vector","value":"3,16,0")")) << after.c_str();
+            EXPECT_TRUE(Contains(after, R"("name":"offset","set":true,"type":"vector","value":"3,16,0")")) << after.c_str();
         }
 
         TEST_F(ScriptFieldComponentTest, TheDeclaredListHasTheLimitsAndAVectorIsSetByTheTextItShows) {
@@ -217,9 +214,9 @@ namespace BECore::Tests {
             ASSERT_NO_FATAL_FAILURE(Start(NodeXml("A")));
 
             const String declared = RawOf(MemberOf(Fields("A").Result(), "fields"), "declared");
-            EXPECT_TRUE(Has(declared, R"({"max":500.0,"min":0.0,"name":"speed","set":false,"tooltip":"units per second","type":"number","value":"80"})")) << declared.c_str();
-            EXPECT_TRUE(Has(declared, R"({"name":"door","optional":true,"set":false,"type":"node","value":""})")) << declared.c_str();
-            EXPECT_TRUE(Has(declared, R"({"name":"offset","set":false,"type":"vector","value":"0,16,0"})")) << declared.c_str();
+            EXPECT_TRUE(Contains(declared, R"({"max":500.0,"min":0.0,"name":"speed","set":false,"tooltip":"units per second","type":"number","value":"80"})")) << declared.c_str();
+            EXPECT_TRUE(Contains(declared, R"({"name":"door","optional":true,"set":false,"type":"node","value":""})")) << declared.c_str();
+            EXPECT_TRUE(Contains(declared, R"({"name":"offset","set":false,"type":"vector","value":"0,16,0"})")) << declared.c_str();
 
             const ControlReply written = Set("A", "values.offset", R"("1,2,3")");
 
@@ -240,9 +237,9 @@ namespace BECore::Tests {
             const ControlReply number = add(R"([{"name":"speed","value":80}])");
 
             EXPECT_EQ(object.ErrorCode(), "bad_snapshot");
-            EXPECT_TRUE(Has(object.ErrorMessage(), R"(a list of values, such as [{"name": "speed", "value": "80"}])")) << object.ErrorMessage().c_str();
+            EXPECT_TRUE(Contains(object.ErrorMessage(), R"(a list of values, such as [{"name": "speed", "value": "80"}])")) << object.ErrorMessage().c_str();
             EXPECT_EQ(number.ErrorCode(), "bad_snapshot");
-            EXPECT_TRUE(Has(number.ErrorMessage(), "every value is written as a text")) << number.ErrorMessage().c_str();
+            EXPECT_TRUE(Contains(number.ErrorMessage(), "every value is written as a text")) << number.ErrorMessage().c_str();
         }
 
         TEST_F(ScriptFieldComponentTest, AComponentGivenItsScriptAtRunTimeTakesValues) {
@@ -293,8 +290,8 @@ namespace BECore::Tests {
             EXPECT_EQ(Get("A", "values.speed"), "7.0");
 
             const String steps = RawOf(history.Result(), "steps");
-            EXPECT_TRUE(Has(steps, R"("path":"values")")) << steps.c_str();
-            EXPECT_FALSE(Has(steps, "declared")) << steps.c_str();
+            EXPECT_TRUE(Contains(steps, R"("path":"values")")) << steps.c_str();
+            EXPECT_FALSE(Contains(steps, "declared")) << steps.c_str();
         }
 
         TEST_F(ScriptFieldComponentTest, ADuplicateHasValuesOfItsOwn) {
@@ -318,7 +315,7 @@ namespace BECore::Tests {
             ASSERT_NO_FATAL_FAILURE(Reload());
 
             const String file = SavedFile();
-            EXPECT_TRUE(Has(file, R"(ref="nodes/Guard")")) << file.c_str();
+            EXPECT_TRUE(Contains(file, R"(ref="nodes/Guard")")) << file.c_str();
             EXPECT_EQ(Get("Guard", "values.speed"), "20.0");
             EXPECT_EQ(Get("Holder/Guard", "values.speed"), "10.0");
         }
@@ -345,7 +342,7 @@ namespace BECore::Tests {
 
         TEST_F(ScriptFieldComponentTest, ARenamedOrRetypedFieldKeepsItsStoredValueAndSaysSo) {
             ASSERT_NO_FATAL_FAILURE(Start(NodeXml("A", Format("{}{}", Entry("speed", "number", "5"), Entry("greeting", "string", "hi")))));
-            EXPECT_FALSE(Has(RawOf(MemberOf(Fields("A").Result(), "fields"), "warning"), "speed"));
+            EXPECT_FALSE(Contains(RawOf(MemberOf(Fields("A").Result(), "fields"), "warning"), "speed"));
             _manager.Reset();
             WriteScript("patrol.luau", R"lua(pace = 80, greeting = 3,)lua");
             ASSERT_NO_FATAL_FAILURE(Load());
@@ -353,8 +350,8 @@ namespace BECore::Tests {
             EXPECT_EQ(Get("A", "values.pace"), "80.0");
             EXPECT_EQ(Get("A", "values.greeting"), "3.0");
             const String warning = Get("A", "warning");
-            EXPECT_TRUE(Has(warning, "value '5' (number) of field 'speed' is kept and not used: the script declares no such field")) << warning.c_str();
-            EXPECT_TRUE(Has(warning, "value 'hi' (string) of field 'greeting' is kept and not used: the field is a number now")) << warning.c_str();
+            EXPECT_TRUE(Contains(warning, "value '5' (number) of field 'speed' is kept and not used: the script declares no such field")) << warning.c_str();
+            EXPECT_TRUE(Contains(warning, "value 'hi' (string) of field 'greeting' is kept and not used: the field is a number now")) << warning.c_str();
 
             ASSERT_NO_FATAL_FAILURE(Reload());
             EXPECT_EQ(Script("A")._values.GetEntries().size(), 2u);
@@ -372,14 +369,14 @@ namespace BECore::Tests {
 
             for (const StringView node : {StringView("Gone"), StringView("Torn")}) {
                 const String warning = Get(node, "warning");
-                EXPECT_TRUE(Has(warning, "field 'speed' is kept and not used: the declarations of the script could not be read")) << warning.c_str();
+                EXPECT_TRUE(Contains(warning, "field 'speed' is kept and not used: the declarations of the script could not be read")) << warning.c_str();
             }
 
             _manager.Reset();
             WriteScript("torn.luau", "other = 1,");
             ASSERT_NO_FATAL_FAILURE(Load());
             const String mended = Get("Torn", "warning");
-            EXPECT_TRUE(Has(mended, "the script declares no such field")) << mended.c_str();
+            EXPECT_TRUE(Contains(mended, "the script declares no such field")) << mended.c_str();
         }
 
         /// The names of what an inspector draws: hidden fields are not shown to it

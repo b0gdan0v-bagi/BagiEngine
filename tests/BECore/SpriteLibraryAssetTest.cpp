@@ -15,6 +15,7 @@
 #include <Common/RecordingRenderer.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <Generated/SpriteLibraryTestModel.gen.hpp>
 #include <Widgets/ArtGen/ArtGenDrag.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -61,10 +62,6 @@ namespace BECore::Tests {
 
         Path ShippedAssetFile() {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "SpriteLibraryPanel.xml";
-        }
-
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
         }
 
         SpriteEntry EntryOf(StringView name, StringView path) {

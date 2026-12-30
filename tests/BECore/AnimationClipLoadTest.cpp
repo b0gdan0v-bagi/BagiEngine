@@ -18,6 +18,7 @@
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <cmath>
 #include <gtest/gtest.h>
 #include <limits>
@@ -68,10 +69,6 @@ namespace BECore::Tests {
 </Clip>)";
 
         constexpr StringView kName = "ClipLoadTestClip";
-
-        bool Says(const String& problem, StringView words) {
-            return StringView(problem).find(words) != StringView::npos;
-        }
 
         String Lines(const Vector<String>& problems) {
             String text;
@@ -153,7 +150,7 @@ namespace BECore::Tests {
                 return {};
             }
             for (const String& problem : loaded.error()) {
-                EXPECT_TRUE(Says(problem, "Clip 'ClipLoadTestClip': ")) << problem.c_str();
+                EXPECT_TRUE(Contains(problem, "Clip 'ClipLoadTestClip': ")) << problem.c_str();
             }
             return loaded.error();
         }
@@ -464,7 +461,7 @@ namespace BECore::Tests {
         events += "</events></Clip>";
         const Vector<String> manyEvents = RefusalOf(events);
         ASSERT_EQ(manyEvents.size(), 1U) << Lines(manyEvents).c_str();
-        EXPECT_TRUE(Says(manyEvents[0], "257 events, at most 256")) << manyEvents[0].c_str();
+        EXPECT_TRUE(Contains(manyEvents[0], "257 events, at most 256")) << manyEvents[0].c_str();
 
         String subTracks = "<Clip><subTracks>";
         for (size_t i = 0; i <= ClipLimits::kMaxSubTracks; ++i) {
@@ -473,49 +470,49 @@ namespace BECore::Tests {
         subTracks += "</subTracks></Clip>";
         const Vector<String> manySubTracks = RefusalOf(subTracks);
         ASSERT_EQ(manySubTracks.size(), 1U) << Lines(manySubTracks).c_str();
-        EXPECT_TRUE(Says(manySubTracks[0], "33 sub-tracks, at most 32")) << manySubTracks[0].c_str();
+        EXPECT_TRUE(Contains(manySubTracks[0], "33 sub-tracks, at most 32")) << manySubTracks[0].c_str();
 
         const Vector<String> nameless = RefusalOf(R"(<Clip><events><event time="1"/></events></Clip>)");
         ASSERT_EQ(nameless.size(), 1U) << Lines(nameless).c_str();
-        EXPECT_TRUE(Says(nameless[0], "event 0 has no name")) << nameless[0].c_str();
+        EXPECT_TRUE(Contains(nameless[0], "event 0 has no name")) << nameless[0].c_str();
 
         const Vector<String> longName = RefusalOf(Format(R"(<Clip><events><event name="{}"/></events></Clip>)", String(ClipLimits::kMaxEventNameBytes + 1, 'n')));
         ASSERT_EQ(longName.size(), 1U) << Lines(longName).c_str();
-        EXPECT_TRUE(Says(longName[0], "event 0 has a name of 65 bytes, at most 64")) << longName[0].c_str();
+        EXPECT_TRUE(Contains(longName[0], "event 0 has a name of 65 bytes, at most 64")) << longName[0].c_str();
 
         const Vector<String> noClip = RefusalOf(R"(<Clip><subTracks><subTrack start="1"/></subTracks></Clip>)");
         ASSERT_EQ(noClip.size(), 1U) << Lines(noClip).c_str();
-        EXPECT_TRUE(Says(noClip[0], "sub-track 0 has no clip name")) << noClip[0].c_str();
+        EXPECT_TRUE(Contains(noClip[0], "sub-track 0 has no clip name")) << noClip[0].c_str();
 
         const Vector<String> longClip = RefusalOf(Format(R"(<Clip><subTracks><subTrack clip="{}"/></subTracks></Clip>)", String(ClipLimits::kMaxClipNameBytes + 1, 'c')));
         ASSERT_EQ(longClip.size(), 1U) << Lines(longClip).c_str();
-        EXPECT_TRUE(Says(longClip[0], "sub-track 0 has a clip name of 257 bytes, at most 256")) << longClip[0].c_str();
+        EXPECT_TRUE(Contains(longClip[0], "sub-track 0 has a clip name of 257 bytes, at most 256")) << longClip[0].c_str();
 
         const Vector<String> speed = RefusalOf(R"(<Clip><subTracks><subTrack clip="c" speed="0"/><subTrack clip="c" speed="1000"/><subTrack clip="c" speed="2"/></subTracks></Clip>)");
         ASSERT_EQ(speed.size(), 2U) << Lines(speed).c_str();
-        EXPECT_TRUE(Says(speed[0], "sub-track 0 has a speed of 0")) << speed[0].c_str();
-        EXPECT_TRUE(Says(speed[1], "sub-track 1 has a speed of 1000")) << speed[1].c_str();
+        EXPECT_TRUE(Contains(speed[0], "sub-track 0 has a speed of 0")) << speed[0].c_str();
+        EXPECT_TRUE(Contains(speed[1], "sub-track 1 has a speed of 1000")) << speed[1].c_str();
 
         const Vector<String> kind = RefusalOf(R"(<Clip><subTracks><subTrack clip="c" kind="Bogus"/></subTracks></Clip>)");
         ASSERT_EQ(kind.size(), 1U) << Lines(kind).c_str();
-        EXPECT_TRUE(Says(kind[0], "subTracks[0].kind")) << kind[0].c_str();
+        EXPECT_TRUE(Contains(kind[0], "subTracks[0].kind")) << kind[0].c_str();
 
         const Vector<String> particle =
             RefusalOf(R"(<Clip><subTracks><subTrack kind="Particle" target="child/A"/><subTrack kind="Particle" length="-1"/><subTrack kind="Particle" length="1"/></subTracks></Clip>)");
         ASSERT_EQ(particle.size(), 2U) << Lines(particle).c_str();
-        EXPECT_TRUE(Says(particle[0], "sub-track 0 is a particle effect with a length of 0")) << particle[0].c_str();
-        EXPECT_TRUE(Says(particle[1], "sub-track 1 is a particle effect with a length of -1")) << particle[1].c_str();
+        EXPECT_TRUE(Contains(particle[0], "sub-track 0 is a particle effect with a length of 0")) << particle[0].c_str();
+        EXPECT_TRUE(Contains(particle[1], "sub-track 1 is a particle effect with a length of -1")) << particle[1].c_str();
 
         const Vector<String> sound = RefusalOf(R"(<Clip><subTracks><subTrack kind="Sound"/><subTrack kind="Sound" target="a.wav"/></subTracks></Clip>)");
         ASSERT_EQ(sound.size(), 1U) << Lines(sound).c_str();
-        EXPECT_TRUE(Says(sound[0], "sub-track 0 is a sound with no target")) << sound[0].c_str();
+        EXPECT_TRUE(Contains(sound[0], "sub-track 0 is a sound with no target")) << sound[0].c_str();
 
         const String longTarget(ClipLimits::kMaxTargetBytes + 1, 't');
         const Vector<String> target =
             RefusalOf(Format(R"(<Clip><subTracks><subTrack kind="Sound" target="{}"/><subTrack kind="Particle" length="1" target="{}"/></subTracks></Clip>)", longTarget, longTarget));
         ASSERT_EQ(target.size(), 2U) << Lines(target).c_str();
-        EXPECT_TRUE(Says(target[0], "sub-track 0 has a target of 257 bytes, at most 256")) << target[0].c_str();
-        EXPECT_TRUE(Says(target[1], "sub-track 1 has a target of 257 bytes, at most 256")) << target[1].c_str();
+        EXPECT_TRUE(Contains(target[0], "sub-track 0 has a target of 257 bytes, at most 256")) << target[0].c_str();
+        EXPECT_TRUE(Contains(target[1], "sub-track 1 has a target of 257 bytes, at most 256")) << target[1].c_str();
 
         // A particle or sound sub-track names no clip and has no speed to check
         EXPECT_TRUE(LoadXml(R"(<Clip><subTracks><subTrack kind="Particle" length="1" speed="0"/></subTracks></Clip>)").has_value());
@@ -524,27 +521,27 @@ namespace BECore::Tests {
     TEST_F(AnimationClipLoadTest, AWrongDocumentElementIsRefused) {
         const Vector<String> problems = RefusalOf("<Bindings/>");
         ASSERT_EQ(problems.size(), 1U) << Lines(problems).c_str();
-        EXPECT_TRUE(Says(problems[0], "the document element is 'Bindings', not 'Clip'")) << problems[0].c_str();
+        EXPECT_TRUE(Contains(problems[0], "the document element is 'Bindings', not 'Clip'")) << problems[0].c_str();
     }
 
     TEST_F(AnimationClipLoadTest, AnUnknownKindABadNumberAndAnUnknownKeyEachNameTheClip) {
         const Vector<String> kind = RefusalOf(R"(<Clip><tracks><track path="a" kind="Quat"><keys><key time="0"/></keys></track></tracks></Clip>)");
         ASSERT_EQ(kind.size(), 1U) << Lines(kind).c_str();
-        EXPECT_TRUE(Says(kind[0], "tracks[0].kind")) << kind[0].c_str();
+        EXPECT_TRUE(Contains(kind[0], "tracks[0].kind")) << kind[0].c_str();
 
         const Vector<String> number = RefusalOf(R"(<Clip><tracks><track path="a" kind="Float"><keys><key time="soon" value="1"/></keys></track></tracks></Clip>)");
         ASSERT_EQ(number.size(), 1U) << Lines(number).c_str();
-        EXPECT_TRUE(Says(number[0], "time")) << number[0].c_str();
+        EXPECT_TRUE(Contains(number[0], "time")) << number[0].c_str();
 
         const Vector<String> key = RefusalOf(R"(<Clip repat="3"><tracks/></Clip>)");
         ASSERT_EQ(key.size(), 1U) << Lines(key).c_str();
-        EXPECT_TRUE(Says(key[0], "repat")) << key[0].c_str();
+        EXPECT_TRUE(Contains(key[0], "repat")) << key[0].c_str();
     }
 
     TEST_F(AnimationClipLoadTest, AMessageThatQuotesTheFileIsOneShortLine) {
         const Vector<String> lines = RefusalOf("<Clip><tracks><track path=\"a&#10;b&#1;\" kind=\"Float\"/></tracks></Clip>");
         ASSERT_EQ(lines.size(), 1U) << Lines(lines).c_str();
-        EXPECT_TRUE(Says(lines[0], "track 0 ('a?b?') has no key")) << lines[0].c_str();
+        EXPECT_TRUE(Contains(lines[0], "track 0 ('a?b?') has no key")) << lines[0].c_str();
 
         const Vector<String> longLines = RefusalOf(Format(R"(<Clip><tracks><track path="a" kind="{}"/></tracks></Clip>)", String(ClipLimits::kMaxProblemBytes * 2, 'p')));
         ASSERT_FALSE(longLines.empty());
@@ -572,7 +569,7 @@ namespace BECore::Tests {
     TEST_F(AnimationClipLoadTest, ATrackWithNoKeyAndOneOverTheLimitsAreRefused) {
         const Vector<String> empty = RefusalOf(R"(<Clip><tracks><track path="a/b" kind="Float"/></tracks></Clip>)");
         ASSERT_EQ(empty.size(), 1U) << Lines(empty).c_str();
-        EXPECT_TRUE(Says(empty[0], "track 0 ('a/b') has no key")) << empty[0].c_str();
+        EXPECT_TRUE(Contains(empty[0], "track 0 ('a/b') has no key")) << empty[0].c_str();
 
         String xml = R"(<Clip><tracks><track path="a" kind="Float"><keys>)";
         for (size_t i = 0; i <= ClipLimits::kMaxKeysPerTrack; ++i) {
@@ -581,7 +578,7 @@ namespace BECore::Tests {
         xml += "</keys></track></tracks></Clip>";
         const Vector<String> keys = RefusalOf(xml);
         ASSERT_EQ(keys.size(), 1U) << Lines(keys).c_str();
-        EXPECT_TRUE(Says(keys[0], "at most")) << keys[0].c_str();
+        EXPECT_TRUE(Contains(keys[0], "at most")) << keys[0].c_str();
     }
 
     TEST_F(AnimationClipLoadTest, AMissingConfigIsARefusalAndOneErrorInTheLog) {
@@ -589,7 +586,7 @@ namespace BECore::Tests {
         const auto missing = Load("NoSuchClip");
         ASSERT_FALSE(missing.has_value());
         ASSERT_EQ(missing.error().size(), 1U);
-        EXPECT_TRUE(Says(missing.error()[0], "Clip 'NoSuchClip': there is no such config")) << missing.error()[0].c_str();
+        EXPECT_TRUE(Contains(missing.error()[0], "Clip 'NoSuchClip': there is no such config")) << missing.error()[0].c_str();
         LogEvent::Flush();
         EXPECT_EQ(log.Count(LogLevel::Error, {"Clip 'NoSuchClip'"}), 1U);
     }
@@ -606,7 +603,7 @@ namespace BECore::Tests {
         EXPECT_EQ(quiet.error(), loaded);
         const auto missing = ReadQuietly("NoSuchClip");
         ASSERT_FALSE(missing.has_value());
-        EXPECT_TRUE(Says(At(missing.error(), 0), "Clip 'NoSuchClip': there is no such config"));
+        EXPECT_TRUE(Contains(At(missing.error(), 0), "Clip 'NoSuchClip': there is no such config"));
         const auto good = ReadQuietly("ClipLoadTestGood");
         ASSERT_TRUE(good.has_value());
         EXPECT_EQ(good->repeat, 2);
@@ -618,7 +615,7 @@ namespace BECore::Tests {
         const auto loaded = LoadBin(StampedContentBytes(ParticleEffect::GetStaticTypeName(), ParticleEffect()));
         ASSERT_FALSE(loaded.has_value());
         ASSERT_EQ(loaded.error().size(), 1U);
-        EXPECT_TRUE(Says(loaded.error()[0], "the cooked config holds a 'ParticleEffect', not a 'AnimationClip'")) << loaded.error()[0].c_str();
+        EXPECT_TRUE(Contains(loaded.error()[0], "the cooked config holds a 'ParticleEffect', not a 'AnimationClip'")) << loaded.error()[0].c_str();
     }
 
     TEST_F(AnimationClipLoadTest, TheExampleClipIsTheOneTheDocQuotes) {

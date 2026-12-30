@@ -31,6 +31,7 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <EASTL/sort.h>
 #include <gtest/gtest.h>
 
@@ -156,10 +157,6 @@ namespace BECore::Tests {
 
             String Text(StringView name) const {
                 return ReadFile(NodeFile(name));
-            }
-
-            static bool Has(const String& text, StringView part) {
-                return text.find(part.data(), 0, part.size()) != String::npos;
             }
 
             SceneNode& Node(StringView name) const {
@@ -325,7 +322,7 @@ namespace BECore::Tests {
 
             static bool Mentions(const Vector<String>& lines, StringView text) {
                 for (const String& line : lines) {
-                    if (Has(line, text)) {
+                    if (Contains(line, text)) {
                         return true;
                     }
                 }
@@ -517,7 +514,7 @@ namespace BECore::Tests {
             EXPECT_TRUE(result.error.empty()) << result.error.c_str();
             EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
             EXPECT_EQ(result.files, Vector<String>{"nodes/Badge"});
-            EXPECT_TRUE(Has(Text("Badge"), "ClickableComponent"));
+            EXPECT_TRUE(Contains(Text("Badge"), "ClickableComponent"));
             EXPECT_NE(Node("Two").GetComponent<ClickableComponent>(), nullptr);
             EXPECT_NE(Node("Mine").GetComponent<ClickableComponent>(), nullptr);
             EXPECT_TRUE(Labels(one).empty());
@@ -549,12 +546,12 @@ namespace BECore::Tests {
             EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
             // A rewrite of the file would add a note of its own
             ASSERT_EQ(result.notes.size(), 1u) << "the file is patched, not rewritten";
-            EXPECT_TRUE(Has(result.notes.front(), "instance 'Mine' of 'nodes/Badge' keeps its values: ")) << result.notes.front().c_str();
+            EXPECT_TRUE(Contains(result.notes.front(), "instance 'Mine' of 'nodes/Badge' keeps its values: ")) << result.notes.front().c_str();
             const String text = Text("Badge");
-            EXPECT_FALSE(Has(text, "QuadRendererComponent"));
-            EXPECT_FALSE(Has(text, "the tint")) << "the comment above it goes with it";
-            EXPECT_TRUE(Has(text, "where it stands"));
-            EXPECT_TRUE(Has(text, "a dot"));
+            EXPECT_FALSE(Contains(text, "QuadRendererComponent"));
+            EXPECT_FALSE(Contains(text, "the tint")) << "the comment above it goes with it";
+            EXPECT_TRUE(Contains(text, "where it stands"));
+            EXPECT_TRUE(Contains(text, "a dot"));
             EXPECT_EQ(ComponentTypes(Node("Two")), (Vector<String>{"TransformComponent", "ClipRectComponent"}));
             EXPECT_EQ(XOf(Node("Mine")), kMineX) << "what an instance overrides besides stays";
             SceneNode& mine = Node("Mine");
@@ -571,7 +568,7 @@ namespace BECore::Tests {
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(twins));
 
             EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
-            EXPECT_TRUE(Has(Text("Twins"), "Extra"));
+            EXPECT_TRUE(Contains(Text("Twins"), "Extra"));
             EXPECT_EQ(ComponentTypes(Node("TwinsTwo")), (Vector<String>{"TransformComponent", "UICanvasComponent", "ClipRectComponent"}));
             EXPECT_EQ(ElementNames(CanvasOf(Node("TwinsTwo"))._elements), (Vector<String>{"Same", "Same", "Extra"}));
             EXPECT_TRUE(Labels(twins).empty());
@@ -602,7 +599,7 @@ namespace BECore::Tests {
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(one));
 
             EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
-            EXPECT_TRUE(Has(Text("Badge"), R"(<node ref="nodes/Leaf" name="Tag")"));
+            EXPECT_TRUE(Contains(Text("Badge"), R"(<node ref="nodes/Leaf" name="Tag")"));
             EXPECT_EQ(XOf(Below(Node("Two"), "Tag")), 7.0f);
         }
 
@@ -613,8 +610,8 @@ namespace BECore::Tests {
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(one));
 
             EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
-            EXPECT_FALSE(Has(Text("Badge"), R"(name="Dot")"));
-            EXPECT_FALSE(Has(Text("Badge"), "a dot")) << "the comment above it goes with it";
+            EXPECT_FALSE(Contains(Text("Badge"), R"(name="Dot")"));
+            EXPECT_FALSE(Contains(Text("Badge"), "a dot")) << "the comment above it goes with it";
             EXPECT_EQ(ChildNames(Node("Two")), Vector<String>{"Pin"});
         }
 
@@ -669,7 +666,7 @@ namespace BECore::Tests {
 
             EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
             EXPECT_EQ(ChildNames(Node("Two")), (Vector<String>{"Dot", "Pin"}));
-            EXPECT_TRUE(Has(Text("Badge"), "a dot")) << "the first one, and its comment, stay";
+            EXPECT_TRUE(Contains(Text("Badge"), "a dot")) << "the first one, and its comment, stay";
         }
 
         TEST_F(PrefabApplyStructureTest, ARemovedChildIsKeptInTheFileWhenItsNamesakesMakeAnotherLookRemoved) {
@@ -696,8 +693,8 @@ namespace BECore::Tests {
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(pair));
 
             EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
-            EXPECT_TRUE(Has(Text("Pair"), R"(layer="1")"));
-            EXPECT_FALSE(Has(Text("Pair"), R"(layer="2")"));
+            EXPECT_TRUE(Contains(Text("Pair"), R"(layer="1")"));
+            EXPECT_FALSE(Contains(Text("Pair"), R"(layer="2")"));
         }
 
         TEST_F(PrefabApplyStructureTest, BothNamesakeChildrenRemovedLeaveTheFileAndNoRecord) {
@@ -708,7 +705,7 @@ namespace BECore::Tests {
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(pair));
 
             EXPECT_EQ(result.applied, 2u) << DescribeResult(result).c_str();
-            EXPECT_FALSE(Has(Text("Pair"), R"(name="K")"));
+            EXPECT_FALSE(Contains(Text("Pair"), R"(name="K")"));
             EXPECT_EQ(CoreManager::GetSceneEditHistory().GetJournal().Count(), 0u);
         }
 
@@ -769,8 +766,8 @@ namespace BECore::Tests {
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(child));
 
             EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
-            EXPECT_TRUE(Has(Text("Row"), R"(layer="4")"));
-            EXPECT_FALSE(Has(Text("Row"), R"(layer="2")"));
+            EXPECT_TRUE(Contains(Text("Row"), R"(layer="4")"));
+            EXPECT_FALSE(Contains(Text("Row"), R"(layer="2")"));
         }
 
         TEST_F(PrefabApplyStructureTest, ElementsAddedAtTheFrontInTheMiddleAndBelowAnElementAreWrittenWhereverTheFileHasTheOthers) {
@@ -849,9 +846,9 @@ namespace BECore::Tests {
             ASSERT_NE(document, nullptr);
             EXPECT_EQ(document->PeekHistory().GetStepCount(), 5u);
             EXPECT_FALSE(document->HasUnsavedEdits());
-            EXPECT_TRUE(Has(Text("Badge"), R"(<component type="TransformComponent" y="0" x="50" />)"));
-            EXPECT_TRUE(Has(Text("Badge"), "where it stands"));
-            EXPECT_TRUE(Has(Text("Badge"), "the tint"));
+            EXPECT_TRUE(Contains(Text("Badge"), R"(<component type="TransformComponent" y="0" x="50" />)"));
+            EXPECT_TRUE(Contains(Text("Badge"), "where it stands"));
+            EXPECT_TRUE(Contains(Text("Badge"), "the tint"));
             EXPECT_TRUE(Labels(one).empty());
             EXPECT_EQ(XOf(Node("Two")), kNewX);
             EXPECT_EQ(ChildNames(Node("Two")), (Vector<String>{"Pin", "Star"}));
@@ -868,8 +865,8 @@ namespace BECore::Tests {
             EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
             ASSERT_EQ(result.skipped.size(), 1u);
             EXPECT_TRUE(Mentions(result.skipped, "another node file")) << DescribeResult(result).c_str();
-            EXPECT_TRUE(Has(Text("Panel"), "ClickableComponent"));
-            EXPECT_FALSE(Has(Text("Leaf"), "ClickableComponent"));
+            EXPECT_TRUE(Contains(Text("Panel"), "ClickableComponent"));
+            EXPECT_FALSE(Contains(Text("Leaf"), "ClickableComponent"));
         }
 
         TEST_F(PrefabApplyStructureTest, AnInstanceAddedInTheSceneIsTheBaseOfItsOwnItemsAndTheyGoIntoItsOwnFile) {
@@ -883,8 +880,8 @@ namespace BECore::Tests {
 
             EXPECT_EQ(result.applied, 2u) << DescribeResult(result).c_str();
             EXPECT_EQ(result.files, Vector<String>{"nodes/Leaf"});
-            EXPECT_TRUE(Has(Text("Leaf"), "ClickableComponent"));
-            EXPECT_TRUE(Has(Text("Leaf"), R"(x="50")"));
+            EXPECT_TRUE(Contains(Text("Leaf"), "ClickableComponent"));
+            EXPECT_TRUE(Contains(Text("Leaf"), R"(x="50")"));
             EXPECT_EQ(Text("Badge"), badge);
         }
 
@@ -1018,7 +1015,7 @@ namespace BECore::Tests {
 
             const PrefabUndoResult early = Undo(first);
 
-            EXPECT_TRUE(Has(early.error, "changed since"));
+            EXPECT_TRUE(Contains(early.error, "changed since"));
             EXPECT_EQ(Text("Badge"), afterSecond) << "nothing changed";
             ASSERT_FALSE(first.undo.Empty());
             EXPECT_TRUE(Undo(second).error.empty());
@@ -1038,7 +1035,7 @@ namespace BECore::Tests {
 
             const PrefabUndoResult undone = Undo(applied);
 
-            EXPECT_TRUE(Has(undone.error, "changed since")) << undone.error.c_str();
+            EXPECT_TRUE(Contains(undone.error, "changed since")) << undone.error.c_str();
             EXPECT_EQ(Fingerprint(), fingerprint);
             EXPECT_FALSE(applied.undo.Empty()) << "the record stays for the caller to drop";
         }
@@ -1062,7 +1059,7 @@ namespace BECore::Tests {
             };
             ASSERT_TRUE(document->ChangeForm({}, setLayer, "Layer").has_value());
             const PrefabUndoResult refused = Undo(applied);
-            EXPECT_TRUE(Has(refused.error, "changed since")) << refused.error.c_str();
+            EXPECT_TRUE(Contains(refused.error, "changed since")) << refused.error.c_str();
             ASSERT_FALSE(applied.undo.Empty());
             ASSERT_TRUE(document->Undo().has_value());
 

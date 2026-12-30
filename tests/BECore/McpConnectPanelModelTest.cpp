@@ -12,6 +12,7 @@
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <Common/ToastRecorder.h>
 #include <Events/ApplicationEvents.h>
 #include <RemoteControl/McpServer.h>
@@ -54,10 +55,6 @@ namespace BECore::Tests {
             int starts = 0;
             int stops = 0;
         };
-
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
 
     }  // namespace
 

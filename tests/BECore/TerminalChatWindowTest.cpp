@@ -12,6 +12,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/TestShell.h>
+#include <Common/TestText.h>
 #include <Common/ToastRecorder.h>
 #include <Common/Wait.h>
 #include <Events/ApplicationEvents.h>
@@ -38,10 +39,6 @@ namespace BECore::Tests {
         constexpr StringView kToken = "secret-token";
         constexpr StringView kAssetConfig = "TerminalChatPanel";
         constexpr StringView kEchoProgram = "stty -echo -icanon; echo ready; exec cat -v";
-
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
 
         StringView ShownLabel(StringView label) {
             const size_t id = label.find("##");

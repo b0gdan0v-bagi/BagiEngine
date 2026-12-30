@@ -16,6 +16,7 @@
 #include <Common/ReflectedRoundTrip.h>
 #include <Common/Require.h>
 #include <Common/SerializedText.h>
+#include <Common/TestText.h>
 #include <Generated/ValueListMahjongTypes.gen.hpp>
 #include <gtest/gtest.h>
 #include <numeric>
@@ -124,10 +125,6 @@ namespace BECore::Tests {
             return out;
         }
 
-        bool HasText(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
-
         /// Loads `<root><State>@p children</State></root>` into @p target; the caller has the link scope open. Every error and warning, one text
         String LoadXml(StringView children, ValueListMahjongDocument& target) {
             return LoadSavedXml(Format("<root><State>{}</State></root>", children), target);
@@ -200,10 +197,10 @@ namespace BECore::Tests {
         void ExpectColumn(const String& reports, StringView field, StringView formula, StringView at, StringView words) {
             const size_t position = formula.find(at);
             ASSERT_NE(position, StringView::npos) << String(at).c_str();
-            EXPECT_TRUE(HasText(reports, Format("State.{}.expr", field))) << String(formula).c_str() << ": " << reports.c_str();
-            EXPECT_TRUE(HasText(reports, Format("column {}: ", position + 1))) << String(formula).c_str() << ": " << reports.c_str();
-            EXPECT_TRUE(HasText(reports, words)) << String(formula).c_str() << ": " << reports.c_str();
-            EXPECT_TRUE(HasText(reports, "(document 'scoring/hand.xml')")) << String(formula).c_str() << ": " << reports.c_str();
+            EXPECT_TRUE(Contains(reports, Format("State.{}.expr", field))) << String(formula).c_str() << ": " << reports.c_str();
+            EXPECT_TRUE(Contains(reports, Format("column {}: ", position + 1))) << String(formula).c_str() << ": " << reports.c_str();
+            EXPECT_TRUE(Contains(reports, words)) << String(formula).c_str() << ": " << reports.c_str();
+            EXPECT_TRUE(Contains(reports, "(document 'scoring/hand.xml')")) << String(formula).c_str() << ": " << reports.c_str();
         }
 
         /// @p depth folds in the body of one another (a fold over the sets, then over the tiles of one of them, and again over the sets)
@@ -246,8 +243,8 @@ namespace BECore::Tests {
         document.Serialize(serializer);
         serializer.EndObject();
         const String saved = serializer.SaveToString();
-        EXPECT_TRUE(HasText(saved, Format("expr=\"{}\"", Escaped(kWin)))) << saved.c_str();
-        EXPECT_TRUE(HasText(saved, Format("expr=\"{}\"", Escaped(kPure)))) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, Format("expr=\"{}\"", Escaped(kWin)))) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, Format("expr=\"{}\"", Escaped(kPure)))) << saved.c_str();
 
         ValueListMahjongDocument loaded;
         const ValueLinkScope scope(kDocumentName);
@@ -326,9 +323,9 @@ namespace BECore::Tests {
         const String reports = LoadField("tiles", kFormula, document);
         const size_t inner = kFormula.find("s, s.dragon");
         ASSERT_NE(inner, StringView::npos);
-        EXPECT_TRUE(HasText(reports, Format("column {}: ", inner + 1))) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "already the element")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "(document 'scoring/hand.xml')")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, Format("column {}: ", inner + 1))) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "already the element")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "(document 'scoring/hand.xml')")) << reports.c_str();
     }
 
     TEST(ValueListLoadTest, HostileTextsOverListsAreErrorsAndLeaveTheFieldAndThePool) {
@@ -348,7 +345,7 @@ namespace BECore::Tests {
             const ValueLinkScope scope(kDocumentName);
             const String reports = LoadField("tiles", text, document);
             EXPECT_FALSE(reports.empty()) << "no error for a text of " << text.size() << " bytes";
-            EXPECT_TRUE(HasText(reports, "column ") || HasText(reports, "limit") || HasText(reports, "long")) << reports.c_str();
+            EXPECT_TRUE(Contains(reports, "column ") || Contains(reports, "limit") || Contains(reports, "long")) << reports.c_str();
             ExpectUntouched(document);
         }
         EXPECT_EQ(ProgramPool::Count(), pool);

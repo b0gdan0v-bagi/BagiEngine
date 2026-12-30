@@ -1,6 +1,7 @@
 #include <BECore/MainWindow/WindowSimulation.h>
 #include <Common/FakeMainWindow.h>
 #include <Common/Printers.h>
+#include <Common/TestText.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -29,10 +30,6 @@ namespace BECore::Tests {
             return result ? String() : result.error();
         }
 
-        bool Mentions(const String& message, const char* field) {
-            return message.find(field) != String::npos;
-        }
-
     }  // namespace
 
     TEST(WindowSimulationTest, SizeIsCheckedAtItsEdges) {
@@ -41,16 +38,16 @@ namespace BECore::Tests {
             EXPECT_TRUE(Accepts(Make(100, accepted))) << "height " << accepted;
         }
         for (const int refused : {-1, 0, WindowLimits::kMinSize - 1, WindowLimits::kMaxSize + 1}) {
-            EXPECT_TRUE(Mentions(Refusal(Make(refused, 100)), "width")) << "width " << refused;
-            EXPECT_TRUE(Mentions(Refusal(Make(100, refused)), "height")) << "height " << refused;
+            EXPECT_TRUE(Contains(Refusal(Make(refused, 100)), "width")) << "width " << refused;
+            EXPECT_TRUE(Contains(Refusal(Make(100, refused)), "height")) << "height " << refused;
         }
     }
 
     TEST(WindowSimulationTest, RefusalSaysTheRange) {
         const String message = Refusal(Make(63, 100));
-        EXPECT_TRUE(Mentions(message, "64")) << message;
-        EXPECT_TRUE(Mentions(message, "4096")) << message;
-        EXPECT_TRUE(Mentions(message, "63")) << message;
+        EXPECT_TRUE(Contains(message, "64")) << message;
+        EXPECT_TRUE(Contains(message, "4096")) << message;
+        EXPECT_TRUE(Contains(message, "63")) << message;
     }
 
     TEST(WindowSimulationTest, DensityIsCheckedAtItsEdges) {
@@ -58,7 +55,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(Accepts(Make(200, 200, 1.0f)));
         EXPECT_TRUE(Accepts(Make(200, 200, WindowLimits::kMaxDensity)));
         for (const float refused : {0.49f, 4.01f, 0.0f, -1.0f, kNaN, kInf, -kInf}) {
-            EXPECT_TRUE(Mentions(Refusal(Make(200, 200, refused)), "density")) << "density " << refused;
+            EXPECT_TRUE(Contains(Refusal(Make(200, 200, refused)), "density")) << "density " << refused;
         }
     }
 
@@ -69,9 +66,9 @@ namespace BECore::Tests {
         EXPECT_TRUE(Accepts(Make(2048, 2048, 4.0f)));
 
         EXPECT_EQ(SimulatedOutputPixels(2731, 3.0f), 8193);
-        EXPECT_TRUE(Mentions(Refusal(Make(2731, 64, 3.0f)), "width"));
-        EXPECT_TRUE(Mentions(Refusal(Make(64, 2731, 3.0f)), "height"));
-        EXPECT_TRUE(Mentions(Refusal(Make(2731, 64, 3.0f)), "8192"));
+        EXPECT_TRUE(Contains(Refusal(Make(2731, 64, 3.0f)), "width"));
+        EXPECT_TRUE(Contains(Refusal(Make(64, 2731, 3.0f)), "height"));
+        EXPECT_TRUE(Contains(Refusal(Make(2731, 64, 3.0f)), "8192"));
     }
 
     TEST(WindowSimulationTest, OutputPixelsRoundToTheNearest) {
@@ -85,14 +82,14 @@ namespace BECore::Tests {
         EXPECT_TRUE(Accepts(Make(200, 200, 1.0f, {0.0f, 0.0f, 0.0f, 0.0f})));
         EXPECT_TRUE(Accepts(Make(200, 200, 1.0f, {40.0f, 10.0f, 20.0f, 30.0f})));
 
-        EXPECT_TRUE(Mentions(Refusal(Make(200, 200, 1.0f, {-1.0f, 0.0f, 0.0f, 0.0f})), "top"));
-        EXPECT_TRUE(Mentions(Refusal(Make(200, 200, 1.0f, {0.0f, -0.5f, 0.0f, 0.0f})), "right"));
-        EXPECT_TRUE(Mentions(Refusal(Make(200, 200, 1.0f, {0.0f, 0.0f, -1.0f, 0.0f})), "bottom"));
-        EXPECT_TRUE(Mentions(Refusal(Make(200, 200, 1.0f, {0.0f, 0.0f, 0.0f, -1.0f})), "left"));
-        EXPECT_TRUE(Mentions(Refusal(Make(200, 200, 1.0f, {kNaN, 0.0f, 0.0f, 0.0f})), "top"));
-        EXPECT_TRUE(Mentions(Refusal(Make(200, 200, 1.0f, {0.0f, kNaN, 0.0f, 0.0f})), "right"));
-        EXPECT_TRUE(Mentions(Refusal(Make(200, 200, 1.0f, {0.0f, 0.0f, kInf, 0.0f})), "bottom"));
-        EXPECT_TRUE(Mentions(Refusal(Make(200, 200, 1.0f, {0.0f, 0.0f, 0.0f, kInf})), "left"));
+        EXPECT_TRUE(Contains(Refusal(Make(200, 200, 1.0f, {-1.0f, 0.0f, 0.0f, 0.0f})), "top"));
+        EXPECT_TRUE(Contains(Refusal(Make(200, 200, 1.0f, {0.0f, -0.5f, 0.0f, 0.0f})), "right"));
+        EXPECT_TRUE(Contains(Refusal(Make(200, 200, 1.0f, {0.0f, 0.0f, -1.0f, 0.0f})), "bottom"));
+        EXPECT_TRUE(Contains(Refusal(Make(200, 200, 1.0f, {0.0f, 0.0f, 0.0f, -1.0f})), "left"));
+        EXPECT_TRUE(Contains(Refusal(Make(200, 200, 1.0f, {kNaN, 0.0f, 0.0f, 0.0f})), "top"));
+        EXPECT_TRUE(Contains(Refusal(Make(200, 200, 1.0f, {0.0f, kNaN, 0.0f, 0.0f})), "right"));
+        EXPECT_TRUE(Contains(Refusal(Make(200, 200, 1.0f, {0.0f, 0.0f, kInf, 0.0f})), "bottom"));
+        EXPECT_TRUE(Contains(Refusal(Make(200, 200, 1.0f, {0.0f, 0.0f, 0.0f, kInf})), "left"));
     }
 
     TEST(WindowSimulationTest, InsetsNeverFillTheWindow) {
@@ -100,10 +97,10 @@ namespace BECore::Tests {
         EXPECT_TRUE(Accepts(Make(200, 100, 1.0f, {0.0f, 100.0f, 0.0f, 99.0f})));
         EXPECT_TRUE(Accepts(Make(200, 100, 1.0f, {50.0f, 0.0f, 49.0f, 0.0f})));
 
-        EXPECT_TRUE(Mentions(Refusal(Make(200, 100, 1.0f, {0.0f, 100.0f, 0.0f, 100.0f})), "left + safeArea.right"));
-        EXPECT_TRUE(Mentions(Refusal(Make(200, 100, 1.0f, {50.0f, 0.0f, 50.0f, 0.0f})), "top + safeArea.bottom"));
-        EXPECT_TRUE(Mentions(Refusal(Make(200, 100, 1.0f, {0.0f, 200.0f, 0.0f, 0.0f})), "left + safeArea.right"));
-        EXPECT_TRUE(Mentions(Refusal(Make(200, 100, 1.0f, {500.0f, 0.0f, 0.0f, 0.0f})), "top + safeArea.bottom"));
+        EXPECT_TRUE(Contains(Refusal(Make(200, 100, 1.0f, {0.0f, 100.0f, 0.0f, 100.0f})), "left + safeArea.right"));
+        EXPECT_TRUE(Contains(Refusal(Make(200, 100, 1.0f, {50.0f, 0.0f, 50.0f, 0.0f})), "top + safeArea.bottom"));
+        EXPECT_TRUE(Contains(Refusal(Make(200, 100, 1.0f, {0.0f, 200.0f, 0.0f, 0.0f})), "left + safeArea.right"));
+        EXPECT_TRUE(Contains(Refusal(Make(200, 100, 1.0f, {500.0f, 0.0f, 0.0f, 0.0f})), "top + safeArea.bottom"));
     }
 
     TEST(WindowSimulationTest, SafeRectIsTheWindowMinusTheInsets) {
@@ -136,7 +133,7 @@ namespace BECore::Tests {
 
         const auto result = window.Simulate(Make(200, 200));
         ASSERT_FALSE(result.has_value());
-        EXPECT_TRUE(Mentions(result.error(), "cannot be simulated")) << result.error();
+        EXPECT_TRUE(Contains(result.error(), "cannot be simulated")) << result.error();
 
         // Nothing changed
         EXPECT_EQ(window.GetWidth(), 320);
