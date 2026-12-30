@@ -28,6 +28,10 @@ namespace BECore {
         void OnTargetAttached() override;
         [[nodiscard]] bool ContainsOutputPoint(float outputX, float outputY) const override;
         bool OnPointerPress(const PointerEvent& event) override;
+
+    private:
+        /// Puts a non-empty _actionName into the ActionsLibrary
+        void RegisterAction();
     };
 
 }  // namespace BECore

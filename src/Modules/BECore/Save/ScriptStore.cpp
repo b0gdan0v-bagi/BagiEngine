@@ -150,6 +150,16 @@ namespace BECore {
             return Format("packed-{:016x}", StringUtils::GetHash(name));
         }
 
+        String ChooseSlot(const ScriptStoreSurroundings& surroundings) {
+            if (!surroundings.packedName.empty()) {
+                return PackedProjectSlot(surroundings.packedName);
+            }
+            if (!surroundings.projectFolder.Empty()) {
+                return ProjectSlot(surroundings.projectFolder);
+            }
+            return String(kSharedSlot);
+        }
+
     }  // namespace
 
     ScriptStoreLocation ResolveScriptStoreLocation(const ScriptStoreSurroundings& surroundings, FunctionRef<Path(const char* application)> userDirectory) {
@@ -157,8 +167,7 @@ namespace BECore {
         if (surroundings.sessionRun) {
             return {};
         }
-        const bool hasProject = !surroundings.projectFolder.Empty();
-        String slot = !surroundings.packedName.empty() ? PackedProjectSlot(surroundings.packedName) : hasProject ? ProjectSlot(surroundings.projectFolder) : String(kSharedSlot);
+        String slot = ChooseSlot(surroundings);
         if (!surroundings.webDirectory.Empty()) {
             return {surroundings.webDirectory, std::move(slot)};
         }
@@ -167,7 +176,7 @@ namespace BECore {
             return {surroundings.contentOverlay / kFolder, std::move(slot)};
         }
         // One project keeps its values whichever program opens it: the player and the editor
-        const String application = hasProject ? String(kEditorUserApplication) : PackageApplicationName(PathFilename(surroundings.programPath));
+        const String application = surroundings.projectFolder.Empty() ? PackageApplicationName(PathFilename(surroundings.programPath)) : String(kEditorUserApplication);
         const Path folder = userDirectory(application.c_str());
         if (folder.Empty()) {
             LOG_WARNING("ScriptStore: the system gives no per-user folder, the values of scripts are lost when the program ends");

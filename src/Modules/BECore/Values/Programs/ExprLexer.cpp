@@ -16,10 +16,6 @@ namespace BECore {
         constexpr size_t kBytesPerToken = 3;
         constexpr size_t kTokenSlack = 2;
 
-        bool IsDigit(char c) {
-            return c >= '0' && c <= '9';
-        }
-
         bool IsSpace(char c) {
             return c == ' ' || c == '\t' || c == '\n' || c == '\r';
         }
@@ -146,7 +142,7 @@ namespace BECore {
 
             bool Next() {
                 const char c = _text[_position];
-                if (IsDigit(c) || (c == '.' && IsDigit(At(1)) && !EndsOperand())) {
+                if (AsciiText::IsDigit(c) || (c == '.' && AsciiText::IsDigit(At(1)) && !EndsOperand())) {
                     return Number();
                 }
                 if (AsciiText::IsIdentifierStart(c)) {
@@ -236,16 +232,16 @@ namespace BECore {
             bool Number() {
                 const size_t start = _position;
                 bool isFloat = false;
-                while (IsDigit(At(0))) {
+                while (AsciiText::IsDigit(At(0))) {
                     ++_position;
                 }
                 if (At(0) == '.') {
                     isFloat = true;
                     ++_position;
-                    if (!IsDigit(At(0))) {
+                    if (!AsciiText::IsDigit(At(0))) {
                         return FailHere(_position, Format("expected a digit after the decimal point, found {}", FoundAt(_position)));
                     }
-                    while (IsDigit(At(0))) {
+                    while (AsciiText::IsDigit(At(0))) {
                         ++_position;
                     }
                 }
@@ -255,10 +251,10 @@ namespace BECore {
                     if (At(0) == '+' || At(0) == '-') {
                         ++_position;
                     }
-                    if (!IsDigit(At(0))) {
+                    if (!AsciiText::IsDigit(At(0))) {
                         return FailHere(_position, Format("expected a digit in the exponent, found {}", FoundAt(_position)));
                     }
-                    while (IsDigit(At(0))) {
+                    while (AsciiText::IsDigit(At(0))) {
                         ++_position;
                     }
                 }
