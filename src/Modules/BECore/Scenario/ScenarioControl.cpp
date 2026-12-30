@@ -15,7 +15,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kFolder = "scenarios";
         constexpr StringView kExtension = ".jsonl";
         constexpr size_t kMaxNameBytes = 64;
 
@@ -82,13 +81,13 @@ namespace BECore {
 
     String ScenarioControl::GetWriteFolder() const {
         const Path& root = _files.GetContentOverlay().Empty() ? _files.GetRootPath() : _files.GetContentOverlay();
-        return String((root / kFolder).View());
+        return String((root / kScenarioFolder).View());
     }
 
     Vector<String> ScenarioControl::GetReadFolders() const {
         Vector<String> folders{GetWriteFolder()};
         if (!_files.GetContentOverlay().Empty()) {
-            folders.push_back(String((_files.GetRootPath() / kFolder).View()));
+            folders.push_back(String((_files.GetRootPath() / kScenarioFolder).View()));
         }
         return folders;
     }
@@ -180,7 +179,7 @@ namespace BECore {
         if (const std::expected<void, String> written = WriteFileAtomically(path, text); !written) {
             return std::unexpected(MakeControlError(ControlErrors::kInternalError, written.error()));
         }
-        _service.ReportFileTouch(path.View(), ControlFileChange::Saved);
+        _service.ReportFileTouch("{}/{}"_format(kScenarioFolder, FileNameOf(name)), ControlFileChange::PastUndo);
         ++_writeSerial;
         ScenarioWriteAnswer answer;
         answer.name.assign(name.begin(), name.end());
@@ -189,7 +188,7 @@ namespace BECore {
         return answer;
     }
 
-    std::expected<void, ControlError> ScenarioControl::Run(Optional<StringView> name, bool updateReferences) {
+    std::expected<void, ControlError> ScenarioControl::Run(Optional<StringView> name, bool updateReferences, IntrusivePtr<ControlClient> asker) {
         if (_recorder.IsRecording()) {
             return std::unexpected(MakeControlError(ScenarioErrors::kBusy, "a recording is under way"));
         }
@@ -208,7 +207,7 @@ namespace BECore {
                 return std::unexpected(MakeControlError(ScenarioControlErrors::kUnknownScenario, "the project has no scenario"));
             }
         }
-        std::expected<void, ControlError> started = _runner.Start(std::move(entries), updateReferences);
+        std::expected<void, ControlError> started = _runner.Start(std::move(entries), updateReferences, std::move(asker));
         if (started) {
             _job.NoteStarted();
         }
@@ -295,7 +294,7 @@ namespace BECore {
         if (*name) {
             wanted = StringView(**name);
         }
-        if (const std::expected<void, ControlError> started = Run(wanted, update->value_or(false)); !started) {
+        if (const std::expected<void, ControlError> started = Run(wanted, update->value_or(false), IntrusivePtr<ControlClient>(call.GetClient())); !started) {
             call.Fail(started.error());
             return;
         }

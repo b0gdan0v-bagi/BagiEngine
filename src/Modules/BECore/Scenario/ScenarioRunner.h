@@ -23,6 +23,9 @@ namespace BECore {
         inline constexpr StringView kBusy = "busy";
     }  // namespace ScenarioErrors
 
+    /// The folder of a project's scenarios, under its content root or its overlay: the virtual path of what a run or a write changes there
+    inline constexpr StringView kScenarioFolder = "scenarios";
+
     /// One scenario of a run
     struct ScenarioRunEntry {
         String name;
@@ -66,8 +69,8 @@ namespace BECore {
         }
 
         /// Starts a run over @p entries; `not_editor`, `playing` while a Play runs, `busy` while a run is under way. With @p updateReferences
-        /// the missing and changed reference pictures are written and no picture fails a line
-        [[nodiscard]] std::expected<void, ControlError> Start(Vector<ScenarioRunEntry> entries, bool updateReferences = false);
+        /// the missing and changed reference pictures are written, as file touches of @p asker (none: of nobody), and no picture fails a line
+        [[nodiscard]] std::expected<void, ControlError> Start(Vector<ScenarioRunEntry> entries, bool updateReferences = false, IntrusivePtr<ControlClient> asker = {});
 
         /// Ends the run after the line under way, which waits no more
         void Cancel();
@@ -139,6 +142,7 @@ namespace BECore {
         IScenarioHost& _host;
         IntrusivePtr<Link> _link;
         IntrusivePtr<ControlClient> _client;
+        IntrusivePtr<ControlClient> _asker;  // who asked for the run under way; the lines are posted by _client
 
         Vector<ScenarioRunEntry> _entries;
         ScenarioReport _report;

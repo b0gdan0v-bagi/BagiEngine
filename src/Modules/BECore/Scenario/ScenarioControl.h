@@ -58,7 +58,7 @@ namespace BECore {
         [[nodiscard]] Vector<ScenarioListing> List() const;
 
         /// Starts a run of the scenario @p name, of every one when there is none; `unknown_scenario` and what ScenarioRunner::Start refuses
-        [[nodiscard]] std::expected<void, ControlError> Run(Optional<StringView> name, bool updateReferences = false);
+        [[nodiscard]] std::expected<void, ControlError> Run(Optional<StringView> name, bool updateReferences = false, IntrusivePtr<ControlClient> asker = {});
 
         /// ScenarioRecorder::SetInputDoors()
         void SetInputDoors(UIInput& input, InputMap& keys) {

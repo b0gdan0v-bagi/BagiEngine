@@ -1,4 +1,5 @@
 #include <BECore/Control/ControlCall.h>
+#include <BECore/Control/ControlFileTouches.h>
 #include <BECore/Control/ControlJobs.h>
 #include <BECore/Control/ControlJobsControl.h>
 #include <BECore/Control/ControlParams.h>
@@ -101,7 +102,7 @@ namespace BECore::Tests {
 
             ControlReply Call(StringView method, StringView params = {}) {
                 Optional<String> answer;
-                service.Post(MakeRequestText(++lastId, method, params), [&answer](const String& text) { answer = text; });
+                service.Post(MakeRequestText(++lastId, method, params), [&answer](const String& text) { answer = text; }, client);
                 for (int i = 0; i < kMaxCycles && !answer; ++i) {
                     Cycle();
                 }
@@ -127,6 +128,7 @@ namespace BECore::Tests {
             TestTempFolder project{"ScenarioControlTest"};
             FileSystem files;
             ControlService service;
+            IntrusivePtr<ControlClient> client;  // who Call() is from; none is the engine's own call
             PlayingHost host;
             UniquePtr<ScenarioControl> scenarios;
             int64_t lastId = 0;
@@ -158,6 +160,20 @@ namespace BECore::Tests {
         const ControlReply one = Call("scenario_list", R"({"name":"b_walk"})");
         EXPECT_EQ(StringOf(MemberOf(one.View(), "result"), "text"), String(kPassing.begin(), kPassing.end()));
         EXPECT_EQ(ErrorCode(Call("scenario_list", R"({"name":"nothing"})")), "unknown_scenario");
+    }
+
+    TEST_F(ScenarioControlTest, AWriteIsReportedAsAFileTouchPastUndo) {
+        const TestTempFolder overlay{"ScenarioControlOverlay"};
+        ASSERT_TRUE(files.SetContentOverlay(overlay.Root()).has_value());
+        client = service.OpenLocalClient("agent");
+
+        Write("walk", kPassing);
+
+        ASSERT_EQ(service.FileTouches().Size(), 1u);
+        const ControlFileTouch& touch = service.FileTouches().At(0);
+        EXPECT_EQ(touch.path, "scenarios/walk.jsonl");
+        EXPECT_TRUE(touch.pastUndo);
+        EXPECT_FALSE(touch.savedOnly);
     }
 
     TEST_F(ScenarioControlTest, ARefusedWriteLeavesNoFile) {
@@ -239,8 +255,14 @@ namespace BECore::Tests {
         const auto stateOf = [](const ControlReply& status) { return StringOf(MemberOf(status.View(), "result"), "state"); };
 
         EXPECT_EQ(stateOf(run("{}")), "failed");
+        client = service.OpenLocalClient("agent");
         EXPECT_EQ(stateOf(run(R"({"update":true})")), "succeeded");
         EXPECT_TRUE(GetFileInfo(project.PathOf("scenarios/look/first.png")).has_value());
+        ASSERT_EQ(service.FileTouches().Size(), 1u);
+        const ControlFileTouch& touch = service.FileTouches().At(0);
+        EXPECT_EQ(touch.path, "scenarios/look/first.png");
+        EXPECT_TRUE(touch.pastUndo);
+        EXPECT_EQ(touch.client.Get(), client.Get());
         EXPECT_EQ(stateOf(run("{}")), "succeeded");
 
         shade = 20;
