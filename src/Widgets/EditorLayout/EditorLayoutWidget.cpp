@@ -45,7 +45,6 @@
 #include <Widgets/Feedback/ProjectHistorySession.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchHighlights.h>
-#include <Widgets/ImGuiLayoutText.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelBars.h>
 #include <Widgets/PanelAssets/PanelRootControl.h>
@@ -958,8 +957,7 @@ namespace BECore {
             EditorToastEvent::Emit(ToastLevel::Warning, Format("The layout '{}' {}", name, kRefused));
             return;
         }
-        // a layout saved before a window was renamed would float the window
-        _dock->LoadLayout(MigrateLegacyWindowNames(*text));
+        _dock->LoadLayout(*text);
     }
 
     std::expected<void, String> EditorLayoutWidget::SaveCurrentLayoutAs(StringView name) {

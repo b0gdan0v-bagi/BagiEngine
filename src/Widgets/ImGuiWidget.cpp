@@ -20,7 +20,6 @@
 #if BE_WITH_EDITOR
 #include <Widgets/EditorLayout/EditorConfig.h>
 #endif
-#include <Widgets/ImGuiLayoutText.h>
 #include <Widgets/ImGuiTheme.h>
 #include <backends/imgui_impl_sdl3.h>
 #include <imgui.h>
@@ -30,28 +29,7 @@ namespace BECore {
 
     namespace {
 
-        /// A dock layout of a few dozen windows is some KB; a larger file is not ours and is left to ImGui
-        constexpr size_t kMaxIniBytes = size_t{1} << 20;
-
         constexpr StringView kIniFileName = "imgui.ini";
-
-        /// Settings are keyed by the hash of a window's name, and the Config Editor became `Config Editor###ConfigEditor` when it turned into a panel asset: an
-        /// ini of the old build would float it (and keep it floating, ImGui writes the new section back). So the ini is renamed in memory before ImGui reads it.
-        void MigrateLegacyIniWindowNames(const Path& iniPath) {
-            if (!GetFileInfo(iniPath)) {
-                return;
-            }
-            const std::expected<String, String> text = ReadTextFile(iniPath, kMaxIniBytes);
-            if (!text) {
-                LOG_WARNING("ImGui: cannot read '{}': {}; the layout is left as it is", iniPath.View(), text.error());
-                return;
-            }
-            const String migrated = MigrateLegacyWindowNames(*text);
-            if (migrated == *text) {
-                return;
-            }
-            ImGui::LoadIniSettingsFromMemory(migrated.c_str(), migrated.size());
-        }
 
     }  // namespace
 
@@ -103,7 +81,6 @@ namespace BECore {
                 LOG_WARNING("ImGui: the window layout is not kept: {}", made.error());
             }
             io.IniFilename = _iniFilePath.CStr();
-            MigrateLegacyIniWindowNames(_iniFilePath);
         }
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
