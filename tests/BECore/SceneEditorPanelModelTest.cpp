@@ -161,13 +161,11 @@ namespace BECore::Tests {
         _host.inspected.refusalCode = "interning";
         _host.inspected.refusalMessage = "the program does not know the text";
         const SceneEditorPanelView& view = Updated();
-        EXPECT_FALSE(view.refusalText.empty());
         EXPECT_EQ(StringView(view.refusalText), "Refused: the program does not know the text (interning)");
 
         _host.inspected.refusalCode = {};
         _host.inspected.refusalMessage = {};
         EXPECT_TRUE(Updated().refusalText.empty());
-        EXPECT_TRUE(view.refusalText.empty());
     }
 
     TEST_F(SceneEditorPanelModelTest, ALockedNodeTakesNoEditAndTheViewGoesBackToItsName) {

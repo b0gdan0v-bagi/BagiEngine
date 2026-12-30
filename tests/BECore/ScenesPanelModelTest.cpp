@@ -206,7 +206,6 @@ namespace BECore::Tests {
 
     TEST_F(ScenesPanelModelTest, TheTableListsEveryLoadedSceneAndTheActiveOneCannotBeOpened) {
         ASSERT_EQ(View().rows.size(), 3u);
-        EXPECT_FALSE(View().rows.empty());
         EXPECT_TRUE(Require(Row("Main")).active);
         EXPECT_EQ(Require(Row("Main")).mark, "Open");
         EXPECT_TRUE(Require(Row("Menu")).mark.empty());
