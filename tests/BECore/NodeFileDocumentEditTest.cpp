@@ -2,12 +2,11 @@
 
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Control/ControlProperty.h>
-#include <BECore/Control/JsonTape.h>
-#include <BECore/Control/JsonWriter.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Scene/NodeFileDocument.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <Common/ContentDocumentFixture.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -56,21 +55,9 @@ namespace BECore::Tests {
         constexpr StringView kSkeleton = "SkeletonComponent";
         constexpr StringView kCanvas = "UICanvasComponent";
 
-        ContentAddress At(StringView path, StringView component = {}, StringView node = {}) {
-            ContentAddress address;
-            address.path = String(path);
-            if (!component.empty()) {
-                address.component = String(component);
-            }
-            if (!node.empty()) {
-                address.node = SceneNodeRef{String(node), 0};
-            }
-            return address;
-        }
-
     }  // namespace
 
-    class NodeFileDocumentEditTest : public ::testing::Test {
+    class NodeFileDocumentEditTest : public ContentDocumentFixture {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -88,6 +75,10 @@ namespace BECore::Tests {
             RemoveDirectory(_folder);
         }
 
+        XmlFileDocument& Document() override {
+            return *_document;
+        }
+
         Path File(StringView name) const {
             return _folder / "root" / "config" / "nodes" / Format("{}.xml", name).c_str();
         }
@@ -101,60 +92,6 @@ namespace BECore::Tests {
         void StartNesting() {
             WriteFile(File("Holder"), Format(kNesting, kContentVersion));
             Start("nodes/Holder");
-        }
-
-        /// The value as JSON, or the code of the refusal
-        String Read(const ContentAddress& address) {
-            const std::expected<PropertyValue, ControlError> value = _document->Get(address);
-            if (!value) {
-                return String(value.error().code);
-            }
-            String text;
-            JsonWriter writer(text);
-            WritePropertyValue(writer, *value);
-            return text;
-        }
-
-        String Snapshot(const ContentAddress& address) {
-            String text;
-            JsonWriter writer(text);
-            const std::expected<void, ControlError> written = _document->WriteSnapshot(address, writer);
-            return written ? text : String(written.error().code);
-        }
-
-        /// `changed` or `same` for a put that was taken, or the code of the refusal
-        String Put(const ContentAddress& address, StringView json) {
-            JsonTape tape;
-            EXPECT_TRUE(tape.Parse(json).has_value()) << String(json).c_str();
-            const std::expected<bool, ControlError> changed = _document->Put(address, JsonView(tape, 0));
-            return changed ? String(*changed ? "changed" : "same") : String(changed.error().code);
-        }
-
-        /// `<at> of <size>` of an insert that was taken, or the code of the refusal; @p json is the `value` when it is not empty
-        String Insert(const ContentAddress& address, Optional<size_t> at, StringView type = {}, StringView json = {}) {
-            JsonTape tape;
-            Optional<JsonView> element;
-            if (!json.empty()) {
-                EXPECT_TRUE(tape.Parse(json).has_value()) << String(json).c_str();
-                element = JsonView(tape, 0);
-            }
-            const std::expected<ListEditResult, ControlError> inserted = _document->ListInsert(address, at, type, element);
-            return inserted ? Format("{} of {}", inserted->at, inserted->size) : String(inserted.error().code);
-        }
-
-        String Remove(const ContentAddress& address, size_t at) {
-            const std::expected<ListEditResult, ControlError> removed = _document->ListRemove(address, at);
-            return removed ? Format("{} of {}", removed->at, removed->size) : String(removed.error().code);
-        }
-
-        /// The notes of a save that has to succeed
-        Vector<String> Save() {
-            std::expected<Vector<String>, ControlError> saved = _document->Save();
-            if (!saved) {
-                ADD_FAILURE() << saved.error().message.c_str();
-                return {};
-            }
-            return std::move(*saved);
         }
 
         size_t Steps() const {
