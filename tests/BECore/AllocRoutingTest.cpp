@@ -112,6 +112,7 @@ namespace BECore::Tests {
         ImGuiContext* context = ImGui::CreateContext();
         ImGuiIO& io = ImGui::GetIO();
         io.DisplaySize = ImVec2(640.0f, 480.0f);
+        io.IniFilename = nullptr;
         io.Fonts->Build();
         ImGui::NewFrame();
         ImGui::Render();

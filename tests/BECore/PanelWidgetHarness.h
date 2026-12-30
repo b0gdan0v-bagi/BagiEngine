@@ -6,6 +6,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/ScopedEditorVariable.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/RenderEvents.h>
@@ -15,8 +16,6 @@
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
 #include <Widgets/EditorLayout/PanelShell/PanelCatalog.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 
@@ -55,10 +54,8 @@ namespace BECore::Tests {
     };
 
     /// The real layout widget over a folder of its own in an ImGui context with no backend, with the panels `Notes` and `Sheet`
-    class PanelWidgetHarness : public ::testing::Test {
+    class PanelWidgetHarness : public ::testing::Test, public ImGuiHarness {
     protected:
-        static constexpr int kSettleFrames = 4;
-
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
         }
@@ -77,7 +74,6 @@ namespace BECore::Tests {
         void TearDown() override {
             Stop();
             EngineEnvironment::UseSceneManager({});
-            SetActiveImGuiFonts({});
             SetDefaultEditorLayout(_defaultLayout);
             SetActiveEditorLayout(_defaultLayout);
             _variable.reset();
@@ -86,15 +82,8 @@ namespace BECore::Tests {
 
         /// A new editor over the same folder
         void Start() {
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = ImVec2(1280.0f, 720.0f);
-            io.IniFilename = nullptr;
-            io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
+            // Without the index of the harness: the suites over this one arm their own
+            StartImGui({.displaySize = ImVec2(1280.0f, 720.0f), .configFlags = ImGuiConfigFlags_DockingEnable, .itemIndex = false});
             _notes.emplace("Notes"_intern);
             _sheet.emplace("Sheet"_intern);
             _widget = New<EditorLayoutWidget>();
@@ -107,20 +96,18 @@ namespace BECore::Tests {
             _widget.Reset();
             _notes.reset();
             _sheet.reset();
-            ImGui::DestroyContext();
+            StopImGui();
         }
 
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
-                RenderEvents::ImGuiNewFrameEvent::Emit();
-                ImGui::NewFrame();
-                _widget->Update();
-                _notes->Draw();
-                _sheet->Draw();
-                DrawMore();
-                ImGui::Render();
-            }
+        void OnBeforeNewFrame() override {
+            RenderEvents::ImGuiNewFrameEvent::Emit();
+        }
+
+        void OnDraw() override {
+            _widget->Update();
+            _notes->Draw();
+            _sheet->Draw();
+            DrawMore();
         }
 
         /// The panels a test adds, drawn after the harness's own
@@ -134,8 +121,6 @@ namespace BECore::Tests {
         Path _directory;
         Optional<ScopedEditorVariable> _variable;
         EditorLayoutKind _defaultLayout = EditorLayoutKind::Desktop;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
         Optional<WindowedPanel> _notes;
         Optional<WindowedPanel> _sheet;
         IntrusivePtr<EditorLayoutWidget> _widget;

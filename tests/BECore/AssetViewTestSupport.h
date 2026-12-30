@@ -3,20 +3,17 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Widgets/AssetInspector/AssetInspectorRegistry.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
-#include <imgui_internal.h>
 
 namespace BECore::Tests {
 
@@ -26,12 +23,11 @@ namespace BECore::Tests {
      * What an inspector loads comes from the engine's resource cache: a case puts it there (`Cache`). A change of a file is played by `ChangeFile`,
      * after whose eviction `_replacement`, when set, is what the file holds.
      */
-    class AssetViewTest : public ::testing::Test {
+    class AssetViewTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static constexpr float kViewWidth = 800.0f;
         static constexpr float kViewHeight = 880.0f;
         static constexpr float kFrameSeconds = 1.0f / 60.0f;
-        static constexpr int kSettleFrames = 4;
         static constexpr int kSteadyFrames = 8;
 
         static void SetUpTestSuite() {
@@ -49,15 +45,7 @@ namespace BECore::Tests {
             _fileSystem.AddContentRoot(_dir);
             _fileSystem.Initialize();
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = ImVec2(1280.0f, 900.0f);
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui({.frameSeconds = kFrameSeconds});
 
             _widget = New<AssetInspectorWidget>();
             _widget->GetHost().SetFileSystem(_fileSystem);
@@ -77,9 +65,7 @@ namespace BECore::Tests {
         void TearDown() override {
             _widget.Reset();
             _replacement.Reset();
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             for (const PoolString path : _cached) {
                 CoreManager::GetResourceManager().Evict(path.ToStringView());
             }
@@ -100,25 +86,9 @@ namespace BECore::Tests {
             }
         }
 
-        /// A frame of the editor as far as the widget sees it; with @p text what the frame wrote goes there
-        void Frame(String* text = nullptr) {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
-            if (text != nullptr) {
-                ImGui::LogBegin(ImGuiLogFlags_OutputBuffer, 0);
-            }
+        /// A frame of the editor as far as the widget sees it
+        void OnDraw() override {
             _widget->Update();
-            if (text != nullptr) {
-                *text = ImGui::GetCurrentContext()->LogBuffer.c_str();
-                ImGui::LogFinish();
-            }
-            ImGui::Render();
-        }
-
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
         }
 
         /// Opens the asset in a window tall enough to show all of it
@@ -151,33 +121,24 @@ namespace BECore::Tests {
             return text;
         }
 
+        /// Unlike `ImGuiHarness::Shows`: the text of the frame holds @p part, in an item or not
         bool Shows(StringView part) {
             return Shown().find(part.data(), 0, part.size()) != String::npos;
         }
 
-        /// Clicks the first visible item of the window of @p path whose label holds @p part
+        using ImGuiHarness::Click;
+
+        /// Clicks the one visible item of the window of @p path whose label holds @p part
         void Click(StringView path, StringView part) {
             const String title = Require(_widget->GetHost().Find(path)).title;
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && item.MatchesWindow(title) && item.label.find(part.data(), 0, part.size()) != String::npos) {
-                    ImGuiIO& io = ImGui::GetIO();
-                    io.AddMousePosEvent(item.CenterX(), item.CenterY());
-                    Frame();
-                    io.AddMouseButtonEvent(0, true);
-                    Frame();
-                    io.AddMouseButtonEvent(0, false);
-                    Settle();
-                    return;
-                }
-            }
-            ADD_FAILURE() << "no item '" << String(part).c_str() << "' in the window of " << String(path).c_str();
+            const ImGuiItemRecord* const item =
+                Only([&title, part](const ImGuiItemRecord& record) { return record.MatchesWindow(title) && LabelHolds(record, part); }, "labelled '{}' in the window of {}"_format(part, path));
+            ASSERT_NE(item, nullptr) << "no one item '" << String(part).c_str() << "' in the window of " << String(path).c_str();
+            ClickItem(*item);
         }
 
         Path _dir;
         FileSystem _fileSystem;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
         ControlService _service;
         AssetInspectorRegistry _registry;
         IntrusivePtr<AssetInspectorWidget> _widget;
