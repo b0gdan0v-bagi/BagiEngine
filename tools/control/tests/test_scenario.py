@@ -385,6 +385,7 @@ def test_a_reference_is_read_with_its_defaults():
         ({"png": 3}, "needs \"png\""),
         ({"png": "/abs/x.png"}, "relative to the scenario file"),
         ({"png": "C:\\x.png"}, "relative to the scenario file"),
+        ({"png": "other.jsonl"}, "has to end in .png"),
         ({"png": "x.png", "threshold": 256}, "threshold"),
         ({"png": "x.png", "threshold": -1}, "threshold"),
         ({"png": "x.png", "threshold": 1.5}, "threshold"),

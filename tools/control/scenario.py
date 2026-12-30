@@ -465,6 +465,8 @@ def _check_reference(reference: Any) -> None:
         raise ScenarioError("expect.reference needs \"png\", the reference picture as a path relative to the scenario file")
     if PurePosixPath(png).is_absolute() or PureWindowsPath(png).anchor:
         raise ScenarioError(f"expect.reference.png has to be relative to the scenario file, not {png!r}")
+    if not png.endswith(".png"):  # an update would overwrite a file of another kind
+        raise ScenarioError(f"expect.reference.png has to end in .png, not {png!r}")
     if "threshold" in reference and (not _is_int(reference["threshold"]) or not 0 <= reference["threshold"] <= MAX_THRESHOLD):
         raise ScenarioError(f"expect.reference.threshold has to be a whole number from 0 to {MAX_THRESHOLD}")
     max_share = reference.get("maxShare", 0)

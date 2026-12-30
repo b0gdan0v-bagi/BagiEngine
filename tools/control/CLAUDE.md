@@ -32,7 +32,7 @@ A session as JSON lines (UTF-8, blank lines skipped) replayed as a test; a broke
 - **`expect`** (all members optional, all must hold):
   - `error`: the code the call must answer. An unexpected error fails the line (except in `lenient` mode), so does a missing one.
   - `result` (the whole answer), `equal` (top-level members), `pointers` (RFC 6901 pointer to value; a missing path is "absent", not `null`). JSON equality: `true` is not `1`.
-  - `reference` (screenshot only): `{"png", "threshold"?, "maxShare"?, "region"?}`, `png` relative to the scenario; tolerance as in `tools/shots/CLAUDE.md`, "Comparing two pictures". Another size fails: nothing is scaled silently.
+  - `reference` (screenshot only): `{"png", "threshold"?, "maxShare"?, "region"?}`, `png` relative to the scenario and ending in `.png`; tolerance as in `tools/shots/CLAUDE.md`, "Comparing two pictures". Another size fails: nothing is scaled silently.
   - `versionStep`: `version` minus the last `version` seen earlier in the run, relative so a counter starting elsewhere breaks nothing.
   - `event`: `{"name", "equal"?, "timeout"?}`: a matching push arrives; it is consumed.
   - `logClean: true`: no Warning or above in the app's log since start.
