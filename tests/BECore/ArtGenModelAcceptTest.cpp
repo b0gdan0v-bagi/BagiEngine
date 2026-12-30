@@ -96,6 +96,26 @@ namespace BECore::Tests {
         EXPECT_EQ(Require(Require(accepted.Find("vertices")).AsDouble()), 6);
     }
 
+    TEST_F(ArtGenModelAcceptTest, TheTrianglesOfAModelWithLevelsAreLevelZeros) {
+        const float positions[] = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+        GlbBuilder glb;
+        const uint32_t full = glb.Accessor<float>("VEC3", Span<const float>(positions, 18));
+        const uint32_t low = glb.Accessor<float>("VEC3", Span<const float>(positions, 9));
+        const Vector<uint8_t> bytes =
+            glb.Build(Format(R"("extensionsUsed":["MSFT_lod"],"meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}}}}]}},{{"primitives":[{{"attributes":{{"POSITION":{}}}}}]}}],)"
+                             R"("nodes":[{{"mesh":0,"extensions":{{"MSFT_lod":{{"ids":[1]}}}}}},{{"mesh":1}}],"scenes":[{{"nodes":[0]}}],"scene":0)",
+                             full, low));
+        WriteFile(source, StringView(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+
+        const auto written = WriteModelIntoAssets(source, provenance, folder / "assets", "rook");
+
+        ASSERT_TRUE(written.has_value()) << written.error().c_str();
+        EXPECT_EQ(written->counts.triangles, 3u);
+        EXPECT_EQ(written->levelZeroTriangles, 2u);
+        const JsonDoc record(ReadFile(folder / "assets" / "artgen" / "rook.glb.artgen.json"));
+        EXPECT_EQ(Require(Require(Require(record.Root().Find("accepted")).Find("triangles")).AsDouble()), 2);
+    }
+
     TEST_F(ArtGenModelAcceptTest, ARefusedFileNameOrSourceWritesNothing) {
         const Vector<uint8_t> broken = GlbBuilder().Build(R"("extensionsRequired":["KHR_draco_mesh_compression"])");
         const Path refused = folder / "out" / "refused.glb";

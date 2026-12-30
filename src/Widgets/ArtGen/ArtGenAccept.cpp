@@ -342,7 +342,7 @@ namespace BECore {
             clipPath = target.clip;
         } else if (target.clip.empty() && !target.name.empty()) {
             if (!IsValidSpriteName(StringView(target.name))) {
-                return std::unexpected(Format("'{}' is not a sound name (1 to {} of A-Z a-z 0-9 _ -, no Windows device name)", target.name, kMaxSpriteNameLength));
+                return std::unexpected(Format("'{}' is not a sound name ({})", target.name, kSpriteNameRule));
             }
             clipPath = ArtGenGameFile(target.name, kKindAudio);
         } else {
@@ -507,7 +507,7 @@ namespace BECore {
 
     std::expected<ArtGenCopied, String> CopyVariantIntoAssets(const Path& png, const Path& provenance, const Path& assetsDir, StringView sprite, const ArtGenImagePlan& plan) {
         if (!IsValidSpriteName(sprite)) {
-            return std::unexpected(Format("'{}' is not a sprite name (1 to {} of A-Z a-z 0-9 _ -, no Windows device name)", sprite, kMaxSpriteNameLength));
+            return std::unexpected(Format("'{}' is not a sprite name ({})", sprite, kSpriteNameRule));
         }
         const StringView stem = plan.pictureStem.empty() ? sprite : StringView(plan.pictureStem);
         if (!IsValidSpriteName(stem)) {

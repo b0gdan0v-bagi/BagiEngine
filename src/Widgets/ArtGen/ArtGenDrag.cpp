@@ -24,7 +24,7 @@ namespace BECore {
         }
 
         String InvalidNameReason(StringView name) {
-            return Format("'{}' is not a sprite name: 1 to {} of A-Z a-z 0-9 _ -", name, kMaxSpriteNameLength);
+            return Format("'{}' is not a sprite name: {}", name, kSpriteNameRule);
         }
 
         /// Whether a new sprite named @p name would replace something: a sprite of the library, a picture a sprite draws, or a file of @p pictureFolder

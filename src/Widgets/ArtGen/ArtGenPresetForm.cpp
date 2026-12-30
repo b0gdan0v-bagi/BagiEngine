@@ -142,7 +142,7 @@ namespace BECore {
         if (FindParam(preset, "atlas")) {
             const auto group = GetParamString(preset, "atlas");
             if (!group || !IsValidSpriteName(StringView(*group))) {
-                return std::unexpected(String("\"atlas\" must be an atlas group name: 1 to 64 of A-Z a-z 0-9 _ -"));
+                return std::unexpected(Format("\"atlas\" must be an atlas group name: {}", kSpriteNameRule));
             }
         }
         if (const Optional<JsonView> reference = FindParam(preset, "reference")) {

@@ -20,6 +20,7 @@ namespace BECore {
         Path modelFile;
         Path provenanceFile;
         ModelCounts counts;
+        size_t levelZeroTriangles = 0;  ///< what a person is told: counts.triangles sums the levels of detail
     };
 
     /**

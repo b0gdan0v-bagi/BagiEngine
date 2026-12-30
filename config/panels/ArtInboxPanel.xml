@@ -50,7 +50,7 @@
       </elements>
     </element>
     <element type="PanelSeparator" id="acceptLine" title="Accept" visible="inbox.picked.has"/>
-    <element type="PanelInput" id="name" bind="inbox.picked.name" text="Name" visible="inbox.picked.has" tooltip="The sprite, sound or model the variant becomes in the project: 1 to 64 of A-Z a-z 0-9 _ -"/>
+    <element type="PanelInput" id="name" bind="inbox.picked.name" text="Name" visible="inbox.picked.has" tooltip="The sprite, sound or model the variant becomes in the project: 1 to 64 of A-Z a-z 0-9 _ -, no Windows device name"/>
     <element type="PanelCheckbox" id="useOnSelected" bind="inbox.picked.useOnSelected" text="Use on selected" enableWhen="inbox.picked.haveNode" visible="inbox.picked.has" tooltipBind="inbox.picked.useOnSelectedTip"/>
     <element type="PanelRow" id="acceptRow" visible="inbox.picked.has">
       <elements>

@@ -25,7 +25,7 @@ namespace BECore {
 
     std::expected<SpriteEntry, String> AcceptedSpriteEntryInGroup(const TextureLibrary& library, PoolString sprite, PoolString texturePath, uint32_t width, uint32_t height, StringView group) {
         if (!IsValidSpriteName(group)) {
-            return std::unexpected(Format("'{}' is not an atlas name (1 to {} of A-Z a-z 0-9 _ -, no Windows device name)", group, kMaxSpriteNameLength));
+            return std::unexpected(Format("'{}' is not an atlas name ({})", group, kSpriteNameRule));
         }
         const SpriteEntry* existing = library.GetSprite(sprite);
         const bool inGroup = existing != nullptr && existing->atlas.has_value() && existing->atlas->name.ToStringView() == group;

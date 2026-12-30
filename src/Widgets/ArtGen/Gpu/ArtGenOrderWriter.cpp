@@ -10,6 +10,7 @@
 #include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/Base64.h>
 #include <CoreSDL/ImageFile.h>
+#include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenPresetForm.h>
 #include <Widgets/ArtGen/Gpu/ArtGenGpuWire.h>
 #include <Widgets/ArtGen/Gpu/ArtGenOrderPictures.h>
@@ -330,7 +331,7 @@ namespace BECore {
                 }
             }
             if (!IsPresetName(name)) {
-                return std::unexpected(Format("'{}' is no preset name: 1 to 64 of A-Z a-z 0-9 _ -", name));
+                return std::unexpected(Format("'{}' is no preset name: {}", name, kSpriteNameRule));
             }
             auto preset = ReadPreset(folders, name, draft);
             if (!preset) {

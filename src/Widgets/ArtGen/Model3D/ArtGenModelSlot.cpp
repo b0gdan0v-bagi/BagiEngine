@@ -26,7 +26,8 @@ namespace BECore {
                 return row;
             }
             row.counts = CountModel(*model);
-            row.label = Format("{}  {} triangles, {} vertices, {} meshes, {} clips###model", variant.seed, row.counts.triangles, row.counts.vertices, row.counts.meshes, row.counts.clips);
+            row.label = Format("{}  {} triangles, {} vertices, {} meshes, {} clips###model", variant.seed, CountModelLevels(*model).front().triangles, row.counts.vertices, row.counts.meshes,
+                               row.counts.clips);
             return row;
         }
 

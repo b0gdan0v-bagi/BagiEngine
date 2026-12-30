@@ -1013,6 +1013,15 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(ArtGenSessionTest, ARefusalOfAWindowsDeviceNameNamesThatRule) {
+        const auto saved = session.SavePreset("con", kDraftPreset);
+        ASSERT_FALSE(saved.has_value());
+        EXPECT_NE(saved.error().find("no Windows device name"), String::npos) << saved.error().c_str();
+
+        const ControlReply enqueued = Call("artgen_enqueue", R"({"preset":"wood","set":"con","subjects":"a"})");
+        EXPECT_NE(enqueued.ErrorMessage().find("no Windows device name"), String::npos) << enqueued.ErrorMessage().c_str();
+    }
+
     TEST_F(ArtGenSessionTest, ADraftThatIsNotAPresetIsRefusedHere) {
         auto refused = session.RequestDraft("wood", JsonWithout(kDraftPreset, "/prompt"), "knight", 1, Optional<int64_t>());
         ASSERT_FALSE(refused.has_value());

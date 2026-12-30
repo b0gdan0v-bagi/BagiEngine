@@ -211,7 +211,7 @@ namespace BECore {
             set.name = request.name;
         }
         if (!IsValidSpriteName(set.name)) {
-            return std::unexpected(String("a set name is 1 to 64 of A-Z a-z 0-9 _ -"));
+            return std::unexpected(Format("a set name is {}", kSpriteNameRule));
         }
         if (taken(set.name)) {
             return std::unexpected(Format("a set named '{}' exists; give it another name", set.name));
@@ -237,7 +237,7 @@ namespace BECore {
         const String group = request.atlas ? *request.atlas : AtlasOf(StringView(set.presetData), StringView(set.preset));
         if (!group.empty()) {
             if (!IsValidSpriteName(group)) {
-                return std::unexpected(String("'atlas' is an atlas group name of 1 to 64 of A-Z a-z 0-9 _ -, or \"\" for none"));
+                return std::unexpected(Format("'atlas' is an atlas group name of {}, or \"\" for none", kSpriteNameRule));
             }
             if (set.kind != kKindImage) {
                 if (request.atlas) {

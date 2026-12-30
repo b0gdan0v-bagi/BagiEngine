@@ -434,7 +434,7 @@ namespace BECore {
 
     std::expected<String, String> ArtGenSession::SavePreset(StringView name, StringView presetText) {
         if (!IsValidSpriteName(name)) {
-            return std::unexpected(String("a preset name is 1 to 64 of A-Z a-z 0-9 _ -"));
+            return std::unexpected(Format("a preset name is {}", kSpriteNameRule));
         }
         JsonTape tape;
         if (!tape.Parse(presetText)) {

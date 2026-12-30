@@ -590,7 +590,7 @@ namespace BECore {
         if (IsGiven(params, "atlas")) {
             const auto name = GetParamString(params, "atlas");
             if (!name || (!name->empty() && !IsValidSpriteName(StringView(*name)))) {
-                return std::unexpected(InvalidParams("'atlas' must be an atlas group name (1 to 64 of A-Z a-z 0-9 _ -) or \"\" for none"));
+                return std::unexpected(InvalidParams(Format("'atlas' must be an atlas group name ({}) or \"\" for none", kSpriteNameRule)));
             }
             atlas = *name;
         }
@@ -632,7 +632,7 @@ namespace BECore {
         if (IsGiven(params, "set")) {
             const auto name = GetParamString(params, "set");
             if (!name || name->empty()) {
-                return std::unexpected(InvalidParams("'set' must be a name of 1 to 64 of A-Z a-z 0-9 _ -"));
+                return std::unexpected(InvalidParams(Format("'set' must be a name of {}", kSpriteNameRule)));
             }
             request.name = *name;
         }
@@ -653,7 +653,7 @@ namespace BECore {
         if (IsGiven(params, "atlas")) {
             const auto atlas = GetParamString(params, "atlas");
             if (!atlas || (!atlas->empty() && !IsValidSpriteName(StringView(*atlas)))) {
-                return std::unexpected(InvalidParams("'atlas' must be an atlas group name (1 to 64 of A-Z a-z 0-9 _ -) or \"\" for none"));
+                return std::unexpected(InvalidParams(Format("'atlas' must be an atlas group name ({}) or \"\" for none", kSpriteNameRule)));
             }
             request.atlas = *atlas;
         }

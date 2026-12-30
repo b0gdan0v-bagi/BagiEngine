@@ -287,7 +287,7 @@ namespace BECore {
         for (size_t index = 0; index < subjects.size(); ++index) {
             const ArtGenSubject& subject = subjects[index];
             if (!IsValidSpriteName(subject.name)) {
-                return std::unexpected(Format("subject {}: '{}' is not a valid name (1 to {} of A-Z a-z 0-9 _ -, no Windows device name)", index + 1, subject.name, kMaxSpriteNameLength));
+                return std::unexpected(Format("subject {}: '{}' is not a valid name ({})", index + 1, subject.name, kSpriteNameRule));
             }
             if (AsciiText::Trim(subject.subject, kSubjectBlanks).empty()) {
                 return std::unexpected(Format("subject {} ('{}') is empty", index + 1, subject.name));
@@ -382,7 +382,7 @@ namespace BECore {
                 return std::unexpected(Format("row {}: no letter or digit to name the job from; type a name", index + 1));
             }
             if (!IsValidSpriteName(subject.name)) {
-                return std::unexpected(Format("row {}: '{}' is not a valid name (1 to {} of A-Z a-z 0-9 _ -, no Windows device name)", index + 1, subject.name, kMaxSpriteNameLength));
+                return std::unexpected(Format("row {}: '{}' is not a valid name ({})", index + 1, subject.name, kSpriteNameRule));
             }
             for (size_t other = 0; other < subjects.size(); ++other) {
                 if (IsSameArtGenName(subjects[other].name, subject.name)) {
@@ -413,7 +413,8 @@ namespace BECore {
             return "Write a subject in a row above: a queued set clears them";
         }
         if (!setNameValid) {
-            return "The set name is 1 to 64 of A-Z a-z 0-9 _ -, no Windows device name";
+            static const String kSetNameRefusal = Format("The set name is {}", kSpriteNameRule);
+            return kSetNameRefusal.c_str();
         }
         return nullptr;
     }
