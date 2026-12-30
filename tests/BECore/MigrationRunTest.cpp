@@ -463,4 +463,23 @@ namespace BECore::Tests {
         EXPECT_FALSE(PathExists(_root / "mine" / Migrate::kMigrationBackupMarker));
     }
 
+    TEST_F(MigrationRunTest, ACheckOrOutRunWithATargetInAConfigFolderIsRefused) {
+        Write("config/old/SceneConfig.xml", kScene);
+        const Array<MigrationRunOptions, 6> refused{MigrationRunOptions{.check = true, .out = _root / "config"},
+                                                    MigrationRunOptions{.check = true, .backup = _root / "config"},
+                                                    MigrationRunOptions{.out = _root / "config"},
+                                                    MigrationRunOptions{.backup = _root / "config/old", .out = _base / "out"},
+                                                    MigrationRunOptions{.check = true, .out = _root / "config/old"},
+                                                    MigrationRunOptions{.out = _root / "config/new"}};
+
+        for (const MigrationRunOptions& options : refused) {
+            const MigrationRunReport report = Run(options);
+            EXPECT_EQ(report.exitCode, Migrate::kMigrationExitError) << report.output.c_str();
+            EXPECT_NE(report.errors.find("config` folder"), String::npos) << report.errors.c_str();
+        }
+
+        EXPECT_FALSE(PathExists(_root / "config/new"));
+        EXPECT_FALSE(PathExists(_base / "out"));
+    }
+
 }  // namespace BECore::Tests

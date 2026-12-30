@@ -162,18 +162,10 @@ namespace BECore::Migrate {
             return GetFileInfo((folder / kMigrationBackupMarker).View()).has_value();
         }
 
-        /**
-         * The folder to mark as the backup of a run that writes: nothing for one outside @p root or one the scan leaves out by name. An
-         * error for one the marker cannot protect or would protect too much.
-         */
-        std::expected<Optional<Path>, String> BackupToMark(const Path& root, const Path& backup) {
-            const auto resolved = WeaklyCanonicalPath(backup.View());
-            if (!resolved) {
-                return std::unexpected(resolved.error());
-            }
-            const Path folder(*resolved);
+        /// Nothing when the scan of @p root does not reach @p folder below it (the root, outside it, left out by name), else whether it is a `config` folder or in one
+        Optional<bool> ReachedInConfig(const Path& root, const Path& folder) {
             if (folder == root || !folder.IsUnder(root)) {
-                return Optional<Path>();
+                return std::nullopt;
             }
 
             Path parent = root;
@@ -185,13 +177,49 @@ namespace BECore::Migrate {
                 rest = slash == StringView::npos ? StringView() : rest.substr(slash + 1);
                 const bool isRoot = parent == root;
                 if (inConfig ? isRoot && IsSkippedAtContentRoot(name) : IsSkippedFolder(parent, isRoot, name)) {
-                    return Optional<Path>();
+                    return std::nullopt;
                 }
                 inConfig = inConfig || name == kContentFolder;
                 parent /= name;
             }
+            return inConfig;
+        }
 
-            if (inConfig) {
+        String RunTargetInConfig(const Path& folder) {
+            return Format("the backup or output folder {} is in a `config` folder: the run would leave the content in it out", folder.View());
+        }
+
+        /// The refusal of a run that writes no source and so has no backup folder to mark, for a target that is a `config` folder or in one
+        std::expected<void, String> CheckRunTarget(const Path& root, const Optional<Path>& target) {
+            if (!target) {
+                return {};
+            }
+            const auto resolved = WeaklyCanonicalPath(target->View());
+            if (!resolved) {
+                return std::unexpected(resolved.error());
+            }
+            if (ReachedInConfig(root, Path(*resolved)).value_or(false)) {
+                return std::unexpected(RunTargetInConfig(Path(*resolved)));
+            }
+            return {};
+        }
+
+        /**
+         * The folder to mark as the backup of a run that writes: nothing for one outside @p root or one the scan leaves out by name. An
+         * error for one the marker cannot protect or would protect too much.
+         */
+        std::expected<Optional<Path>, String> BackupToMark(const Path& root, const Path& backup) {
+            const auto resolved = WeaklyCanonicalPath(backup.View());
+            if (!resolved) {
+                return std::unexpected(resolved.error());
+            }
+            const Path folder(*resolved);
+            const Optional<bool> inConfig = ReachedInConfig(root, folder);
+            if (!inConfig) {
+                return Optional<Path>();
+            }
+
+            if (*inConfig) {
                 return std::unexpected(Format("the backup folder {} is in a `config` folder, which is searched whole: a later run would rewrite the originals", folder.View()));
             }
             if (IsDirectory(folder.View()) && !HoldsBackupMarker(folder)) {
@@ -290,7 +318,12 @@ namespace BECore::Migrate {
                     }
                     Path child = folder.path / *name;
                     const bool inConfig = folder.inConfig || StringView(*name) == kContentFolder;
-                    if (IsRunTarget(child, options) || (!inConfig && HoldsBackupMarker(child))) {
+                    const bool isTarget = IsRunTarget(child, options);
+                    // Reached by a name the check of the targets does not know, such as another case
+                    if (isTarget && inConfig) {
+                        return std::unexpected(RunTargetInConfig(child));
+                    }
+                    if (isTarget || (!inConfig && HoldsBackupMarker(child))) {
                         continue;
                     }
                     pending.push_back({std::move(child), relOf(*name), inConfig});
@@ -541,6 +574,14 @@ namespace BECore::Migrate {
                 return report;
             }
             mark = std::move(*planned);
+        } else {
+            for (const Optional<Path>* target : {&options.out, &options.backup}) {
+                if (const auto allowed = CheckRunTarget(Path(*folder), *target); !allowed) {
+                    AppendFormat(report.errors, "migrate: {}\n", allowed.error());
+                    report.exitCode = kMigrationExitError;
+                    return report;
+                }
+            }
         }
         auto scan = ScanFolder(Path(*folder), options);
         if (!scan) {
