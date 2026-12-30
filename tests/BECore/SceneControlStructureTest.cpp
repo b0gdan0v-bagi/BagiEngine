@@ -1,7 +1,6 @@
 // The control methods that edit the node tree of a scene: `scene_add_node`, `scene_remove_node`, `scene_move_node`, `scene_rename_node` and `scene_duplicate_node`.
 
 #include <BECore/Control/ControlTouches.h>
-#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Components/TransformComponent.h>
@@ -11,13 +10,12 @@
 #include <BECore/Scene/SceneControlStructure.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodePath.h>
+#include <BECore/SceneControlFixture.h>
 #include <Common/ControlTestSupport.h>
-#include <Common/EngineEnvironment.h>
 #include <Common/FreshText.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
-#include <Events/SceneEvents.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -32,46 +30,14 @@ namespace BECore::Tests {
 <node name="B"><children><node name="B1"><children><node name="Gem"/></children></node></children></node>
 <node name="C"/>)";
 
-        class StructureEvents : public SubscriptionHolder {
-        public:
-            StructureEvents() {
-                Subscribe<SceneEvents::SceneStructureEditedEvent, &StructureEvents::OnEdited>(this);
-            }
-
-            Vector<const Scene*> scenes;
-
-        private:
-            void OnEdited(const SceneEvents::SceneStructureEditedEvent& event) {
-                scenes.push_back(event.scene);
-            }
-        };
-
-        class SceneControlStructureTest : public ::testing::Test {
+        class SceneControlStructureTest : public SceneControlFixture {
         protected:
-            static void SetUpTestSuite() {
-                EngineEnvironment::EnsureCoreServices();
-            }
-
             void SetUp() override {
-                XmlDeserializer deserializer;
                 const String xml = SceneConfigText(kTreeNodes);
-                ASSERT_TRUE(deserializer.LoadFromString(xml.c_str()));
-                _manager = LoadTestScenes(deserializer);
-                ASSERT_FALSE(deserializer.HasErrors());
-                _manager->Initialize();
-                _scene = _manager->GetSceneByName("Main"_intern);
-                ASSERT_NE(_scene, nullptr);
-                _active = _scene;
+                ASSERT_NO_FATAL_FAILURE(LoadScenes(xml.c_str()));
                 RegisterSceneControl(_service, [this] { return _active; }, {}, &_history);
                 RegisterSceneStructureControl(_service, [this] { return _active; }, [this] { return _authoring; }, _history);
                 _client = _service.OpenLocalClient("tool");
-            }
-
-            ControlReply Call(StringView method, StringView params = {}) {
-                ControlReply reply;
-                _service.Post(MakeRequestText(1, method, params), [&reply](const String& text) { reply = ControlReply(StringView(text)); }, _client);
-                _service.Drain();
-                return reply;
             }
 
             /// Every node as `scene_tree` lists it: ids, paths, layers and component types
@@ -139,13 +105,7 @@ namespace BECore::Tests {
                 EXPECT_TRUE(events.scenes.empty());
             }
 
-            ControlService _service;
-            IntrusivePtr<SceneManager> _manager;
-            Scene* _scene = nullptr;
-            Scene* _active = nullptr;  // what the provider gives
             bool _authoring = true;
-            SceneEditHistory _history;
-            IntrusivePtr<ControlClient> _client;
         };
 
     }  // namespace

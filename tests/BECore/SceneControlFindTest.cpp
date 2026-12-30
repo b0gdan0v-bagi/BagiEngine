@@ -1,13 +1,12 @@
 // The control method `scene_find`: the nodes of the active scene by name, component and a field's value, over a scene loaded from a string.
 
-#include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlFind.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/SceneControlFixture.h>
 #include <Common/ControlTestSupport.h>
-#include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/SceneTestSupport.h>
 #include <gtest/gtest.h>
@@ -32,28 +31,13 @@ namespace BECore::Tests {
   <component type="TransformComponent" x="6"/>
 </components></node>)";
 
-        class SceneControlFindTest : public ::testing::Test {
+        class SceneControlFindTest : public SceneControlFixture {
         protected:
-            static void SetUpTestSuite() {
-                EngineEnvironment::EnsureCoreServices();
-            }
-
             void SetUp() override {
-                XmlDeserializer deserializer;
                 const String xml = SceneConfigText(kNodes);
-                ASSERT_TRUE(deserializer.LoadFromString(xml.c_str()));
-                _manager = LoadTestScenes(deserializer);
-                ASSERT_FALSE(deserializer.HasErrors());
-                _manager->Initialize();
-                _scene = _manager->GetSceneByName("Main"_intern);
-                ASSERT_NE(_scene, nullptr);
-                _active = _scene;
+                ASSERT_NO_FATAL_FAILURE(LoadScenes(xml.c_str()));
                 RegisterSceneControl(_service, [this] { return _active; });
                 RegisterSceneFindControl(_service, [this] { return _active; });
-            }
-
-            ControlReply Call(StringView method, StringView params = {}) {
-                return CallControlText(_service, 1, method, params);
             }
 
             /// The `path` of every node `scene_find` lists for @p params, in its order
@@ -66,11 +50,6 @@ namespace BECore::Tests {
                 }
                 return paths;
             }
-
-            ControlService _service;
-            IntrusivePtr<SceneManager> _manager;
-            Scene* _scene = nullptr;
-            Scene* _active = nullptr;  // what the provider gives
         };
 
     }  // namespace

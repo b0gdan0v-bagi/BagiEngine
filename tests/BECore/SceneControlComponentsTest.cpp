@@ -2,22 +2,19 @@
 // `scene_move_component`.
 
 #include <BECore/Control/ControlTouches.h>
-#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/AbstractFactory.h>
-#include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodePath.h>
+#include <BECore/SceneControlFixture.h>
 #include <Common/ControlTestSupport.h>
-#include <Common/EngineEnvironment.h>
 #include <Common/FreshText.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
-#include <Events/SceneEvents.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -45,46 +42,14 @@ namespace BECore::Tests {
         /// A component of another test of this executable that asserts a canvas beside it
         constexpr StringView kNeedsACanvas = "UIDerivedScreen";
 
-        class StructureEvents : public SubscriptionHolder {
-        public:
-            StructureEvents() {
-                Subscribe<SceneEvents::SceneStructureEditedEvent, &StructureEvents::OnEdited>(this);
-            }
-
-            Vector<const Scene*> scenes;
-
-        private:
-            void OnEdited(const SceneEvents::SceneStructureEditedEvent& event) {
-                scenes.push_back(event.scene);
-            }
-        };
-
-        class SceneControlComponentsTest : public ::testing::Test {
+        class SceneControlComponentsTest : public SceneControlFixture {
         protected:
-            static void SetUpTestSuite() {
-                EngineEnvironment::EnsureCoreServices();
-            }
-
             void SetUp() override {
-                XmlDeserializer deserializer;
                 const String xml = SceneConfigText(kComponentNodes);
-                ASSERT_TRUE(deserializer.LoadFromString(xml.c_str()));
-                _manager = LoadTestScenes(deserializer);
-                ASSERT_FALSE(deserializer.HasErrors());
-                _manager->Initialize();
-                _scene = _manager->GetSceneByName("Main"_intern);
-                ASSERT_NE(_scene, nullptr);
-                _active = _scene;
+                ASSERT_NO_FATAL_FAILURE(LoadScenes(xml.c_str()));
                 RegisterSceneControl(_service, [this] { return _active; }, {}, &_history);
                 RegisterSceneComponentsControl(_service, [this] { return _active; }, _history);
                 _client = _service.OpenLocalClient("tool");
-            }
-
-            ControlReply Call(StringView method, StringView params = {}) {
-                ControlReply reply;
-                _service.Post(MakeRequestText(1, method, params), [&reply](const String& text) { reply = ControlReply(StringView(text)); }, _client);
-                _service.Drain();
-                return reply;
             }
 
             SceneNode& Node(StringView path) {
@@ -112,13 +77,6 @@ namespace BECore::Tests {
                 }
                 return objects;
             }
-
-            ControlService _service;
-            IntrusivePtr<SceneManager> _manager;
-            Scene* _scene = nullptr;
-            Scene* _active = nullptr;  // what the provider gives
-            SceneEditHistory _history;
-            IntrusivePtr<ControlClient> _client;
         };
 
     }  // namespace

@@ -131,10 +131,7 @@ namespace BECore::Tests {
         }
 
         ControlReply Call(StringView method, StringView params = {}) {
-            ControlReply reply;
-            _service.Post(MakeRequestText(1, method, params), [&reply](const String& text) { reply = ControlReply(StringView(text)); }, _client);
-            _service.Drain();
-            return reply;
+            return CallControlText(_service, 1, method, params, _client);
         }
 
         /// The `snapshot` of the node at @p path, of the scene when it is empty
