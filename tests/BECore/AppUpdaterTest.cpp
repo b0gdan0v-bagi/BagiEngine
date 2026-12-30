@@ -191,6 +191,29 @@ namespace BECore::Tests {
         EXPECT_TRUE(PathExists(install->staging));
     }
 
+    TEST_F(AppUpdaterTest, TheLeftoversOfAnEarlierRunGoOnlyFromAReplaceableCopyThatRunsAlone) {
+        const Path leftover = _root / "apps" / ".Editor.update-0123abcd";
+        WriteFile(leftover / "old.app" / "build.txt", "older");
+        const auto offerAgain = [this] {
+            AppUpdater::DestroyInstance();
+            StartWith(AppUpdateState::NeedsSignIn);
+        };
+
+        _world.runsTwice = true;
+        ASSERT_NO_FATAL_FAILURE(offerAgain());
+        EXPECT_TRUE(PathExists(leftover)) << "it may be the other copy's";
+
+        _world.runsTwice = false;
+        _world.refusal = "move the app to another folder";
+        ASSERT_NO_FATAL_FAILURE(offerAgain());
+        EXPECT_TRUE(PathExists(leftover));
+
+        _world.refusal.clear();
+        ASSERT_NO_FATAL_FAILURE(offerAgain());
+        EXPECT_FALSE(PathExists(leftover));
+        EXPECT_EQ(ReadFile(_world.app / "build.txt"), String("old"));
+    }
+
     TEST_F(AppUpdaterTest, ACopyThatCannotBeReplacedSaysWhyAndStartsNothing) {
         _world.refusal = "move the app";
         ASSERT_NO_FATAL_FAILURE(StartWith(AppUpdateState::NeedsSignIn));

@@ -22,6 +22,7 @@ A refusal removes the staging folder.
 - `.<name>.update-<random>/` beside the app: on its volume, so the swap is two renames and never a copy that can stop half way. The system temp folder may be another volume.
 - `SwapApp` moves the app to `old.app` in it and the candidate to the app's path. A failed second rename puts the old app back; when that fails too (`oldAppStaged`), the folder holds the only copy and must not be removed.
 - A running program still loads files of its bundle by path, so the swap waits until nothing reads it.
+- A crash or a kill leaves the folder, with a whole app in it. The inspection of a replaceable copy removes those of its own name beside it (`RemoveLeftoverStagingFolders`), only while no other process runs the program: it may hold a checked build in one.
 
 ## Signing in
 

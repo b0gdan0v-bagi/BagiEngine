@@ -18,11 +18,24 @@ namespace BECore {
         constexpr StringView kIdentifierKey = "CFBundleIdentifier";
         constexpr StringView kBuildKey = "CFBundleVersion";
 
+        /// The random end of a staging folder's name, as `{:08x}` writes it
+        constexpr size_t kStagingSuffixLength = 8;
+        constexpr StringView kStagingSuffixDigits = "0123456789abcdef";
+
         /// The listing has a line per file of the app
         constexpr size_t kMaxListingBytes = size_t{16} * 1024 * 1024;
         /// Unpacking and hashing a whole app on a slow disk, far past what a sound run takes
         constexpr uint32_t kAppToolTimeoutMs = 10 * 60 * 1000;
         constexpr ToolRunLimits kAppToolLimits{.timeoutMs = kAppToolTimeoutMs, .maxOutputBytes = kMaxListingBytes};
+
+        String StagingPrefix(const Path& app) {
+            return Format(".{}.update-", app.Stem().View());
+        }
+
+        /// Exactly that form: what it accepts is deleted with all in it
+        bool IsStagingName(StringView name, StringView prefix) {
+            return name.size() == prefix.size() + kStagingSuffixLength && name.starts_with(prefix) && name.substr(prefix.size()).find_first_not_of(kStagingSuffixDigits) == StringView::npos;
+        }
 
         std::expected<void, String> CheckArchiveNames(const Path& archive) {
             const StringView argv[] = {kZipinfo, "-1", archive.View()};
@@ -136,7 +149,7 @@ namespace BECore {
     }
 
     std::expected<Path, String> MakeStagingFolder(const Path& app) {
-        const Path staging = app.Parent() / Format(".{}.update-{:08x}", app.Stem().View(), std::random_device{}());
+        const Path staging = app.Parent() / Format("{}{:08x}", StagingPrefix(app), std::random_device{}());
         if (const auto made = CreateDirectories(staging); !made) {
             return std::unexpected(made.error());
         }
@@ -146,6 +159,27 @@ namespace BECore {
     void RemoveStagingFolder(const Path& staging) {
         if (const auto removed = RemoveTree(staging); !removed) {
             LOG_WARNING("Editor: the folder of an update stays: {}", removed.error());
+        }
+    }
+
+    void RemoveLeftoverStagingFolders(const Path& app) {
+        const Path folder = app.Parent();
+        const String prefix = StagingPrefix(app);
+        Vector<Path> leftovers;
+        const auto walked = WalkDirectory(folder, WalkMode::Folder, [&](StringView name, FileKind kind) {
+            // The kind of a link is its target's
+            if (kind == FileKind::Directory && IsStagingName(name, prefix) && !IsSymbolicLink(folder / name)) {
+                leftovers.push_back(folder / name);
+            }
+            return true;
+        });
+        if (!walked) {
+            LOG_WARNING("Editor: cannot look for the folders of old updates: {}", walked.error());
+            return;
+        }
+        for (const Path& leftover : leftovers) {
+            LOG_INFO("Editor: removing the folder of an unfinished update: '{}'", leftover.View());
+            RemoveStagingFolder(leftover);
         }
     }
 

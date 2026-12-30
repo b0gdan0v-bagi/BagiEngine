@@ -32,7 +32,8 @@ namespace BECore {
 
     /**
      * What AppUpdater asks of the outside world; a test stands in for it, so that no test reaches the network, opens a browser or reads the
-     * running program. `Inspect`, `Download`, `Stage` and `IAppSignIn::Finish` block and run on a worker thread, the rest on the main thread.
+     * running program. `Inspect`, `Download`, `Stage` and `IAppSignIn::Finish` block and run on a worker thread, the rest on the main thread,
+     * except `IsRunningTwice`, which is asked on both.
      */
     class IAppUpdateServices {
     public:
