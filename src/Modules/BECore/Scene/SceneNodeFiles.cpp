@@ -231,20 +231,15 @@ namespace BECore {
             Path binary;
         };
 
-        bool IsRegularFile(const Path& path) {
-            const Optional<FileInfo> info = GetFileInfo(path);
-            return info && info->kind == FileKind::File;
-        }
-
         NodeFileInLayer FindInLayer(const Path& layer, StringView ref) {
             const Path stem = layer / ref;
             NodeFileInLayer found;
             const Path xml(Format("{}{}", stem.View(), kNodeFileExtension));
             const Path binary(Format("{}{}", stem.View(), kNodeBinaryExtension));
-            if (IsRegularFile(xml)) {
+            if (IsRegularFile(xml.View())) {
                 found.xml = xml;
             }
-            if (IsRegularFile(binary)) {
+            if (IsRegularFile(binary.View())) {
                 found.binary = binary;
             }
             return found;
