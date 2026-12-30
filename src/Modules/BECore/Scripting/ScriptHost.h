@@ -204,6 +204,8 @@ namespace BECore {
         struct CachedProperty {
             String path;
             CompiledPath compiled;
+            /// An access found a UI colour behind the path's rest, so the next one asks for a colour before anything else
+            bool endsAtColor = false;
         };
 
         [[nodiscard]] bool IsAlive(ScriptHandle handle) const;
@@ -217,10 +219,10 @@ namespace BECore {
         [[nodiscard]] Optional<uint32_t> FindProperty(const TypeInfo& type, StringView path) const;
         uint32_t KeepProperty(const TypeInfo& type, StringView path, CompiledPath compiled);
         /// The compiled form of @p path: the cached one, a new cached one, or @p local when the cache is full. Null when the path does not compile
-        const CachedProperty* Compiled(const TypeInfo& type, StringView path, CachedProperty& local);
+        CachedProperty* Compiled(const TypeInfo& type, StringView path, CachedProperty& local);
 
-        std::expected<ScriptValue, ScriptError> GetValue(ScriptHandle handle, const Target& target, const CachedProperty& property);
-        std::expected<void, ScriptError> SetValue(const Target& target, const CachedProperty& property, const ScriptValue& value);
+        std::expected<ScriptValue, ScriptError> GetValue(ScriptHandle handle, const Target& target, CachedProperty& property);
+        std::expected<void, ScriptError> SetValue(const Target& target, CachedProperty& property, const ScriptValue& value);
         /// Tells the followed object of @p target, when it has one, of a write of @p path
         static void NotifyWritten(const Target& target, StringView path);
         /// A copy: the method that is called may call back into the host and add to the map

@@ -883,13 +883,17 @@ namespace BECore {
         if (!parsed) {
             return FromPathError(path, parsed.error());
         }
+        return AccessValue(root, *parsed, type, write, access);
+    }
+
+    std::expected<void, PropertyError> AccessValue(TypedRef root, const PropertyPath& path, FieldTypeId type, bool write, FunctionRef<void(void*)> access) {
         WholeValue whole{type, write, access};
-        PathVisitor visitor(*parsed, whole);
+        PathVisitor visitor(path, whole);
         if (auto result = visitor.Run(root); !result) {
             return result;
         }
         if (!whole.taken) {
-            return std::unexpected(PropertyError{PropertyErrorCode::type_mismatch, Format("path '{}': the value there is of another kind", path)});
+            return std::unexpected(PropertyError{PropertyErrorCode::type_mismatch, Format("path '{}': the value there is of another kind", FormatPropertyPath(path.segments, path.segments.size()))});
         }
         return {};
     }

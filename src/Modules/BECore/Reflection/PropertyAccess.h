@@ -87,6 +87,8 @@ namespace BECore {
      * not called for a refused access.
      */
     [[nodiscard]] std::expected<void, PropertyError> AccessValue(TypedRef root, StringView path, FieldTypeId type, bool write, FunctionRef<void(void* value)> access);
+    /// `AccessValue` of a path parsed ahead: an access that reaches the value parses, formats and allocates nothing of its own
+    [[nodiscard]] std::expected<void, PropertyError> AccessValue(TypedRef root, const PropertyPath& path, FieldTypeId type, bool write, FunctionRef<void(void* value)> access);
 
     /// The reference to a node or to a component that a path ends at
     struct PropertyReference {

@@ -224,6 +224,38 @@ namespace BECore::Tests {
         EXPECT_TRUE(_palette.swatches[0].frame == frame);
     }
 
+    TEST_F(ScriptColorHostTest, ASteadyReadAndWriteOfAColourBehindAListAllocateNothing) {
+        const ScriptHandle palette = HandleOf(_host.Attach(TypedRef::Of(_palette)));
+        const auto type = _host.TypeOf(palette);
+        ASSERT_TRUE(type.has_value());
+        const auto id = _host.ResolveProperty(**type, "swatches[0].color");
+        ASSERT_TRUE(id.has_value());
+
+        const auto frame = [&] {
+            bool ok = true;
+            ok &= _host.Get(palette, "swatches[0].color").has_value();
+            ok &= _host.Get(palette, *id).has_value();
+            ok &= _host.Set(palette, "swatches[0].color", Text("@primary")).has_value();
+            ok &= _host.Set(palette, *id, Text("#010203")).has_value();
+            ok &= _host.Set(palette, "swatches[0].color", ScriptValue(ScriptColor{Color{}, "primary"})).has_value();
+            ok &= _host.Set(palette, *id, ScriptValue(ScriptColor{Color{1, 2, 3, 4}, {}})).has_value();
+            EXPECT_TRUE(ok);
+        };
+        frame();
+        ExpectNoAllocations(frame);
+        EXPECT_TRUE(_palette.swatches[0].color == UIColor(Color{1, 2, 3, 4}));
+    }
+
+    TEST_F(ScriptColorHostTest, AReadOnlyColourBehindAListIsStillRefusedOnceItWasRead) {
+        const ScriptHandle palette = HandleOf(_host.Attach(TypedRef::Of(_palette)));
+        const UIColor frame = _palette.swatches[0].frame;
+        ASSERT_TRUE(_host.Get(palette, "swatches[0].frame").has_value());
+
+        EXPECT_EQ(CodeOf(_host.Set(palette, "swatches[0].frame", Text("#000000"))), "read_only");
+        EXPECT_EQ(CodeOf(_host.Set(palette, "swatches[0].frame", ScriptValue(ScriptColor{Color{1, 2, 3, 4}, {}}))), "read_only");
+        EXPECT_TRUE(_palette.swatches[0].frame == frame);
+    }
+
     TEST_F(ScriptColorHostTest, ANewTokenNameIsInternedOnlyWhereInterningIsAllowedAndWithinTheBudget) {
         const ScriptHandle closed = HandleOf(_host.Attach(TypedRef::Of(_palette)));
         const String fresh = FreshText("script_token");

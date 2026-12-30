@@ -81,6 +81,16 @@ namespace BECore {
     [[nodiscard]] std::expected<void, PropertyError> WriteCompiled(const CompiledPath& path, TypedRef object, const PropertyValue& value, const SetOptions& options = {},
                                                                    const TypeRegistry& registry = TypeRegistry::GetInstance());
 
+    /**
+     * @brief `AccessValue` of the value a compiled path ends at, continued from the embedded object where the fixed part ended
+     *
+     * With @p write the refusals of `WriteCompiled` come first. An access that reaches the value parses, formats and allocates
+     * nothing of its own. A refusal of the value itself names the path from that embedded object. `type_mismatch` also when
+     * @p object is not of the compiled type.
+     */
+    [[nodiscard]] std::expected<void, PropertyError> AccessCompiled(const CompiledPath& path, TypedRef object, FieldTypeId type, bool write, FunctionRef<void(void* value)> access,
+                                                                    const TypeRegistry& registry = TypeRegistry::GetInstance());
+
     /// An object that a path of fields held by value reached, and what the fields on the way say about writing to it
     struct ResolvedObject {
         /// The embedded object itself: its address, its registered type, `isConst` of the root

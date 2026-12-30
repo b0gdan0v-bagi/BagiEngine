@@ -263,7 +263,7 @@ namespace BECore {
             return std::unexpected(target.error());
         }
         CachedProperty local;
-        if (const CachedProperty* property = Compiled(*target->object.type, path, local)) {
+        if (CachedProperty* property = Compiled(*target->object.type, path, local)) {
             return GetValue(handle, *target, *property);
         }
         // No fixed part: a bad path, or a member of a math value, which the read by name reaches
@@ -287,7 +287,7 @@ namespace BECore {
             return std::unexpected(target.error());
         }
         CachedProperty local;
-        if (const CachedProperty* property = Compiled(*target->object.type, path, local)) {
+        if (CachedProperty* property = Compiled(*target->object.type, path, local)) {
             return SetValue(*target, *property, value);
         }
 
@@ -396,7 +396,7 @@ namespace BECore {
         return static_cast<IComponent*>(base.object);
     }
 
-    std::expected<ScriptValue, ScriptError> ScriptHost::GetValue(ScriptHandle handle, const Target& target, const CachedProperty& property) {
+    std::expected<ScriptValue, ScriptError> ScriptHost::GetValue(ScriptHandle handle, const Target& target, CachedProperty& property) {
         const CompiledPath& compiled = property.compiled;
         const TypedRef base = CompiledBaseOf(compiled, target.object, _registry);
         if (!base) {
@@ -441,10 +441,24 @@ namespace BECore {
                     break;
             }
         }
-        return FromRead(base, property.path, ReadCompiled(compiled, base, _registry));
+
+        if (property.endsAtColor) {
+            ScriptValue color;
+            const auto take = [&color](void* value) { color = ReadColor(*static_cast<const UIColor*>(value)); };
+            if (AccessCompiled(compiled, base, FieldTypeId::Of<UIColor>(), false, take, _registry)) {
+                return color;
+            }
+            // A list of several classes may hold another kind at the same path
+            property.endsAtColor = false;
+        }
+        auto read = FromRead(base, property.path, ReadCompiled(compiled, base, _registry));
+        if (read && std::holds_alternative<ScriptColor>(*read)) {
+            property.endsAtColor = true;
+        }
+        return read;
     }
 
-    std::expected<void, ScriptError> ScriptHost::SetValue(const Target& target, const CachedProperty& property, const ScriptValue& value) {
+    std::expected<void, ScriptError> ScriptHost::SetValue(const Target& target, CachedProperty& property, const ScriptValue& value) {
         const CompiledPath& compiled = property.compiled;
         const TypedRef base = CompiledBaseOf(compiled, target.object, _registry);
         if (!base) {
@@ -470,8 +484,30 @@ namespace BECore {
             }
             return written;
         }
+        // A math value is refused by what stands at the path, which the ordinary way says
+        if (property.endsAtColor && !MathTypeOfValue(value)) {
+            std::expected<void, ScriptError> written;
+            const auto write = [&](void* color) { written = WriteColor(target.allowInterning, property.path, *static_cast<UIColor*>(color), value); };
+            const auto reached = AccessCompiled(compiled, base, FieldTypeId::Of<UIColor>(), true, write, _registry);
+            if (reached) {
+                if (written) {
+                    NotifyWritten(target, property.path);
+                }
+                return written;
+            }
+            // A protected colour is still a colour; the ordinary way words its refusal
+            const PropertyErrorCode code = reached.error().code;
+            property.endsAtColor = code == PropertyErrorCode::read_only || code == PropertyErrorCode::hidden;
+        }
+        const auto writeColor = [&]() {
+            auto written = WriteColorAt(target, base, property.path, value);
+            if (written) {
+                property.endsAtColor = true;
+            }
+            return written;
+        };
         if (std::holds_alternative<ScriptColor>(value)) {
-            return WriteColorAt(target, base, property.path, value);
+            return writeColor();
         }
 
         if (compiled.IsFixed() && MathTypeOf(*compiled.type) == MathType::Quat) {
@@ -516,7 +552,7 @@ namespace BECore {
         }
         if (auto written = WriteCompiled(compiled, base, *converted, SetOptions{target.allowInterning, &_internBudget}, _registry); !written) {
             if (written.error().code == PropertyErrorCode::not_a_value) {
-                return WriteColorAt(target, base, property.path, value);
+                return writeColor();
             }
             return RefuseWrite(std::move(written.error()), _internBudget);
         }
@@ -752,7 +788,7 @@ namespace BECore {
         return index;
     }
 
-    const ScriptHost::CachedProperty* ScriptHost::Compiled(const TypeInfo& type, StringView path, CachedProperty& local) {
+    ScriptHost::CachedProperty* ScriptHost::Compiled(const TypeInfo& type, StringView path, CachedProperty& local) {
         if (const Optional<uint32_t> found = FindProperty(type, path)) {
             return _properties[*found].get();
         }
