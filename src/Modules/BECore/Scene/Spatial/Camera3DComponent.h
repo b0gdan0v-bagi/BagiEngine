@@ -54,7 +54,8 @@ namespace BECore {
             return {_screenReflectionStrength, _screenReflectionMaxRoughness, _screenReflectionMaxDistance, _screenReflectionThickness};
         }
 
-        /// Forgets the pictures drawn before, as after a teleport: what the temporal anti-aliasing gathered of them is not blended into the next one
+        /// Forgets the pictures drawn before, as after a teleport: what the temporal anti-aliasing gathered of them is not blended into the next one. A camera
+        /// with motion blur needs it too, with or without `_taa`, else a teleport draws a streak across the picture
         BE_FUNCTION void CutHistory() {
             ++_historyCuts;
         }

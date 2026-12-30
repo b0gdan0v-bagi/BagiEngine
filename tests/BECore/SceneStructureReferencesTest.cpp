@@ -282,7 +282,7 @@ namespace BECore::Tests {
                  test.PutFirstChildren({"First/B", "First/C", "First/Chip"}, {"Hud", "Far", "Into", "Group", "Other", "First", "Second", "First/A"});
                  return test.Unchanged();
              }},
-            // New Node File is left out: it breaks the references to the node it replaces (new-node-file-breaks-refs)
+            // New Node File is no row here: NodeFileReplaceTest covers that the references follow it
         };
 
         TEST_P(SceneStructureReferencesTest, EveryReferenceStaysOnTheNodeItNamed) {

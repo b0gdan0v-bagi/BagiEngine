@@ -313,8 +313,9 @@ namespace BECore::ClipBinding {
     };
 
     /// A callback at `start` times @p timeScale that plays the sound of @p subTrack once, as an event fires: once per iteration, mirrored on a
-    /// `yoyo`'s backward leg, never on a `Seek`, and not from a muted layer. The clip is loaded here, so that a frame never decodes. The sound
-    /// is a one-shot of the effects bus and is never stopped by the clip
+    /// `yoyo`'s backward leg, never on a `Seek`, and not from a muted layer; a step past the walk budget skips iterations with their events and sounds
+    /// (`Animation/CLAUDE.md`, rule 13). The clip is loaded here, so that a frame never decodes. The sound is a one-shot of the effects bus and is
+    /// never stopped by the clip
     template <typename TSink>
     void BindSoundSubTrack(Timeline& timeline, TSink& sink, const ClipSubTrack& subTrack, StringView name, size_t index, float timeScale, ClipBindReport& counts) {
         const StringView target(subTrack.target.data(), subTrack.target.size());

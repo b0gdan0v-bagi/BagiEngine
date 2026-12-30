@@ -478,7 +478,7 @@ namespace BECore {
         /// Called by SceneNode only, when an id or the node file of one of the tree's nodes changes
         void NodeIdsChanged(PassKey<SceneNode>);
 
-        /// Called by SceneNode::SetVisible() and SetEditorFlags() only, on a change: the draw list no longer holds, the ranks do
+        /// Called by SceneNode::SetVisible(), SetWithheld() and SetEditorFlags() only, on a change: the draw list no longer holds, the ranks do
         void NodeVisibilityChanged(PassKey<SceneNode>);
 
         /// False when the next draw pass has to rebuild the draw list: one of the changes that Draw() names was made since the last build
