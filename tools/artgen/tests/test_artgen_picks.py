@@ -157,6 +157,11 @@ def test_a_pick_of_a_listed_object_takes_its_name_first():
     assert artgen_picks.derive_names(picks, {"plane"}) == ["bomb", "bomb_2", "plane_2", "rocket"]
 
 
+def test_a_derived_name_is_no_windows_device():
+    picks = [pick_of("a", "con"), pick_of("b", "a vase", "aux"), pick_of("c", "a vase", "aux")]
+    assert artgen_picks.derive_names(picks, set()) == ["con_1", "aux_1", "aux_2"]
+
+
 def test_a_stem_too_long_for_its_number_is_cut(monkeypatch):
     monkeypatch.setattr(artgen_picks.artgen_service, "slug", lambda text: "s" * 70)
     names = artgen_picks.derive_names([pick_of()] * 12, set())
@@ -176,6 +181,8 @@ def test_given_names_are_taken_in_order():
     (["a", "b.png"], "is not a name"),
     (["a", "x" * 65], "is not a name"),
     (["a", ""], "is not a name"),
+    (["a", "con"], "'con' is not a name:.*no Windows device name"),
+    (["Com1", "b"], "no Windows device name"),
     (["a", "A"], "given twice"),
     (["a", "a"], "given twice"),
 ])

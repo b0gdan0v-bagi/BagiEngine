@@ -21,7 +21,7 @@ DEFAULTS = {
     "minPieceArea": 0.01,  # a piece counts when it holds at least this fraction of the object's area (specks do not)
     "maxValley": 0.7,  # how deep a valley between two bodies may go, as a fraction of the lower one's height (1: no limit)
     "minBodyWidth": 0.04,  # a part narrower than this fraction of the object's width is no body (a crown's tip, an antenna)
-    "minFloor": 0.22,  # two bodies may not stand on a base thinner than this fraction of the object's height (0: no limit)
+    "minFloor": 0.24,  # two bodies may not stand on a base thinner than this fraction of the object's height (0: no limit)
     "maxHalo": 0.10,  # the share of semi-transparent pixels among the non-transparent ones
     "maxFill": 0.85,  # the share of the frame the object may cover before the background counts as not removed
     "minCover": 0.10,  # the share of the frame's area the object's bounding box must cover

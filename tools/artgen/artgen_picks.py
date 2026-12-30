@@ -23,6 +23,7 @@ from pathlib import Path
 import artgen_model
 import artgen_service
 import artgen_store
+import artgen_store
 
 BAGI_CI_COMMAND = ["bagi-ci"]
 EXIT_OK = 0
@@ -265,9 +266,10 @@ def derive_names(picks, taken):
         stem = artgen_service.slug(pick.subject)
         number = 1
         named = pick.provenance.get("name")
-        bare = isinstance(named, str) and NAME_PATTERN.fullmatch(named) is not None
-        if bare:
+        bare = False
+        if isinstance(named, str) and NAME_PATTERN.fullmatch(named):
             stem = named
+            bare = not artgen_store.is_device_name(named)  # a device's name is taken only with a number
         while True:
             tail = "" if bare and number == 1 else f"_{number}"
             name = stem[:MAX_NAME_LENGTH - len(tail)] + tail
@@ -287,8 +289,8 @@ def check_names(names, picks, taken, replace=False):
     held = {name.casefold() for name in taken}
     seen = set()
     for name, pick in zip(names, picks):
-        if not NAME_PATTERN.fullmatch(name):
-            raise PicksRefused(f"'{name}' is not a name: 1 to {MAX_NAME_LENGTH} of A-Z a-z 0-9 _ -")
+        if not NAME_PATTERN.fullmatch(name) or artgen_store.is_device_name(name):
+            raise PicksRefused(f"'{name}' is not a name: 1 to {MAX_NAME_LENGTH} of A-Z a-z 0-9 _ -, no Windows device name")
         if name.casefold() in seen:
             raise PicksRefused(f"the name '{name}' is given twice")
         seen.add(name.casefold())

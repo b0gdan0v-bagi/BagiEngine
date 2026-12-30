@@ -37,6 +37,7 @@ import artgen_reference  # noqa: E402
 import artgen_service  # noqa: E402
 import artgen_setup  # noqa: E402
 import artgen_spend  # noqa: E402
+import artgen_store  # noqa: E402
 import comfyui_check  # noqa: E402
 from artgen_generators import Cancelled, GenerationError, GeneratorState, GeneratorStatus  # noqa: E402
 from bagi_control_client import DEFAULT_HOST, DEFAULT_PORT, BagiControlClient, ConnectionClosed, ControlError  # noqa: E402
@@ -74,8 +75,8 @@ def load_request_preset(request, app_root):
 
 
 def check_name(value, what):
-    if not isinstance(value, str) or not NAME_SEGMENT.fullmatch(value):
-        raise artgen_service.RequestError(f"{what} {value!r} is not 1 to 64 of A-Z a-z 0-9 _ -")
+    if not isinstance(value, str) or not NAME_SEGMENT.fullmatch(value) or artgen_store.is_device_name(value):
+        raise artgen_service.RequestError(f"{what} {value!r} is not 1 to 64 of A-Z a-z 0-9 _ -, no Windows device name")
     return value
 
 
