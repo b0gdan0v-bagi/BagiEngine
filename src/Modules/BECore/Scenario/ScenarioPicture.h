@@ -47,7 +47,8 @@ namespace BECore {
          */
         [[nodiscard]] const String& RunFolder(StringView base);
 
-        /// Writes a picture; false when it could not be written or is past the cap, which the first such picture of a run warns about
+        /// Writes a picture; false when it could not be written or is past the cap, which the first such picture of a run warns about. The file it
+        /// replaces no longer counts
         [[nodiscard]] bool Write(const String& path, Span<const uint8_t> bytes);
 
     private:

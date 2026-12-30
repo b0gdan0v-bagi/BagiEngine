@@ -133,4 +133,12 @@ namespace BECore::Tests {
         EXPECT_TRUE(store.Write(files.actualPath, {picture.data(), picture.size()}));
     }
 
+    TEST_F(ScenarioPictureTest, AFileThatIsReplacedIsChargedOnce) {
+        const Vector<uint8_t> picture = Png(3, 50);
+        ScenarioPictureStore store(picture.size());
+        EXPECT_TRUE(store.Write(files.actualPath, {picture.data(), picture.size()}));
+        EXPECT_TRUE(store.Write(files.actualPath, {picture.data(), picture.size()}));
+        EXPECT_FALSE(store.Write(folder.PathOf("other.png"), {picture.data(), picture.size()}));
+    }
+
 }  // namespace BECore::Tests

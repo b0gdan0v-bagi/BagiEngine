@@ -148,7 +148,9 @@ namespace BECore {
     }
 
     bool ScenarioPictureStore::Write(const String& path, Span<const uint8_t> bytes) {
-        if (bytes.size() > _bytesLeft) {
+        const Optional<FileInfo> old = GetFileInfo(path);
+        const uint64_t room = _bytesLeft + (old ? old->size : 0);
+        if (bytes.size() > room) {
             if (!_warned) {
                 _warned = true;
                 LOG_WARNING("[Scenario] The pictures of this run are at their limit of {} bytes: what follows is compared and not written", _byteCap);
@@ -158,7 +160,7 @@ namespace BECore {
         if (!WriteFileAtomically(path, bytes, WriteDurability::Flushed)) {
             return false;
         }
-        _bytesLeft -= bytes.size();
+        _bytesLeft = room - bytes.size();
         return true;
     }
 

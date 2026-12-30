@@ -162,7 +162,7 @@ namespace BECore {
             return number && std::isfinite(*number) ? number : Optional<double>{};
         }
 
-        /// The `png` of a reference stays in the scenario's folder
+        /// The `png` of a reference stays in the scenario's folder, and an updating run can overwrite no file of another kind there
         std::expected<void, String> CheckReference(JsonView reference) {
             if (!reference.IsObject()) {
                 return Refuse("expect.reference has to be an object");
@@ -176,6 +176,9 @@ namespace BECore {
             }
             if (!IsConfinedVirtualPath(png)) {
                 return Refuse("expect.reference.png has to be a path inside the scenario's folder, not '{}'"_format(CutScenarioText(png)));
+            }
+            if (!StringView(png).ends_with(".png")) {
+                return Refuse("expect.reference.png has to end in .png, not '{}'"_format(CutScenarioText(png)));
             }
             if (const JsonView threshold = MemberOf(reference, "threshold"); threshold.IsValid()) {
                 const Optional<int64_t> value = threshold.AsInt64();
