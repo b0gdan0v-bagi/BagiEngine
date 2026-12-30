@@ -1,6 +1,5 @@
 // What reading a message costs through one kept `JsonDeserializer`: it loads the text and reads from the tape into one object. Prints one line per case and
-// asserts nothing about time; the allocations need macos-profile. The numbers of the DOM path it replaced are in the
-// notes of the entry `json-deserializer`.
+// asserts nothing about time; the allocations need macos-profile.
 //
 // Run by hand: `BagiEngineTests --gtest_also_run_disabled_tests --gtest_filter=JsonReadBenchTest.DISABLED_*`
 

@@ -31,14 +31,14 @@ namespace BECore::Tests {
 
     namespace {
 
-        // A Screen canvas in window pixels (output 800 x 600, scale 1):
-        //   Mode    (10, 10, 304 x 48): two segments by flex, 150 wide each with the spacing of 4
-        //   Level   (10, 100, 412 x 48): four segments, 100 wide each
-        //   Mixed   (10, 200, 500 x 48) bound to `mode`: a label, a segment and a nested group `Inner` bound to `inner` (its buttons are not Mixed's segments)
-        //   Plain   (10, 300, 304 x 48): a UIStack, not a group, with a button whose value is "two"
-        //   Unbound (10, 400, 304 x 48): no `bind`; one segment has value "two", the other no value
-        //   Comp    (10, 470, 412 x 48): composed segments bound to `comp`: a caption on the element, an icon-left one (clicker, an image child, a caption child), a disabled one
-        //   Forms   (10, 530, 500 x 48) bound to `comp`: a text, two composed segments and a nested group `FormsInner` of a composed segment bound to `inner`
+        // A Screen canvas in window pixels:
+        //   Mode     two segments by flex
+        //   Level    four segments
+        //   Mixed    bound to `mode`: a label, a segment and a nested group `Inner` bound to `inner` (its buttons are not Mixed's segments)
+        //   Plain    a UIStack, not a group, with a button whose value is "two"
+        //   Unbound  no `bind`; one segment has value "two", the other no value
+        //   Comp     composed segments bound to `comp`: a caption on the element, an icon-left one (clicker, an image child, a caption child), a disabled one
+        //   Forms    bound to `comp`: a text, two composed segments and a nested group `FormsInner` of a composed segment bound to `inner`
         constexpr const char* kSegmentedXml = R"(
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>

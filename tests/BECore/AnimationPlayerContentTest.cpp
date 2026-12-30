@@ -12,7 +12,6 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Reflection/PropertyAccess.h>
-#include <BECore/Reflection/TypedRef.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Scene/Components/AnimationPlayerComponent.h>
 #include <BECore/Scene/SceneLoader.h>

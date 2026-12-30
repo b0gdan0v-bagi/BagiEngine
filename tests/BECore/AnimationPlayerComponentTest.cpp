@@ -5,19 +5,13 @@
 #include <BECore/AnimationPlayerFixture.h>
 #include <BECore/ClipTestHelpers.h>
 #include <BECore/ClipTestTypes.h>
-#include <BECore/Config/ConfigManager.h>
 #include <BECore/Control/JsonDeserializer.h>
-#include <BECore/Control/JsonStreamSerializer.h>
-#include <BECore/Control/JsonWriter.h>
 #include <BECore/Edit/PlaySession.h>
-#include <BECore/FileSystem/FileSystem.h>
-#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Reflection/MethodCall.h>
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Reflection/TypedRef.h>
-#include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Components/AnimationPlayerComponent.h>
 #include <BECore/Scene/Scene.h>
@@ -33,7 +27,6 @@
 #include <Common/TestFiles.h>
 #include <cmath>
 #include <gtest/gtest.h>
-#include <limits>
 
 namespace BECore::Tests {
 

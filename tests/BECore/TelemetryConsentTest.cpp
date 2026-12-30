@@ -11,8 +11,6 @@
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/UIScreenTestSupport.h>
-#include <Events/InputEvents.h>
-#include <Events/RenderEvents.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {

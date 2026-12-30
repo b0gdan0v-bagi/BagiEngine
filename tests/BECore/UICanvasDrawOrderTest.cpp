@@ -28,17 +28,17 @@ namespace BECore::Tests {
 
     namespace {
 
-        // A Screen canvas in window pixels (output 800 x 600, scale 1). Every colour has alpha 200, so every opacity gives a whole number (0.5 -> 100, 0.25 -> 50, 0.125 -> 25).
+        // A Screen canvas in window pixels. Every colour has alpha 200, so every opacity gives a whole number (0.5 -> 100, 0.25 -> 50, 0.125 -> 25).
         // The rect of an element is unique among the drawn ones: a call is recognised by its rect.
-        //   N1 (10, 10, 200 x 40) 0.5; N2 (150 wide) 0.5 inside it with N3 (100 wide) 0.5; N4 (60 wide) after N2 with opacity 1; N5 (10, 60) after N1 with opacity 1
-        //   H1 (10, 110) is hidden with H2 inside; H3 (10, 160) is shown with a hidden child H4 and a shown one H5
-        //   P1 (10, 210, 240 x 60) has a text of its own and the children P2 (a box), P3 (a box with a text) and P4 (a box)
-        //   T1 (300, 10, 100 x 80) shows and hides in a second (Linear) scaling from 0.5 about its centre and sliding 32 down; children T2 and T3; T4 (300, 100) after it with none;
-        //   T5 (300, 150, 120 x 40) has opacity 0.5 and a plain fade
-        //   K1 (500, 10, 200 x 60) is a clicker with the text child K2 and the clicker K3 whose text child is K4; each has its own colour per state
-        //   DGrp (500, 100, 200 x 60) has opacity 0.5 and holds the dropdown DDrop (two options DA and DB); DLater (500, 170, 170 x 40) comes after it and lies where the list opens
-        //   Q1 (20, 450, 100 x 40) is a clicker with a tooltip
-        //   S1 and S2 (10, 300 and 10, 350) are filled by the theme token `panel`
+        //   N1 0.5; N2 0.5 inside it with N3 0.5; N4 after N2 with opacity 1; N5 after N1 with opacity 1
+        //   H1 is hidden with H2 inside; H3 is shown with a hidden child H4 and a shown one H5
+        //   P1 has a text of its own and the children P2 (a box), P3 (a box with a text) and P4 (a box)
+        //   T1 shows and hides in a second (Linear), scaling from half about its centre and sliding down; children T2 and T3; T4 after it with none;
+        //   T5 has opacity 0.5 and a plain fade
+        //   K1 is a clicker with the text child K2 and the clicker K3 whose text child is K4; each has its own colour per state
+        //   DGrp has opacity 0.5 and holds the dropdown DDrop (two options DA and DB); DLater comes after it and lies where the list opens
+        //   Q1 is a clicker with a tooltip
+        //   S1 and S2 are filled by the theme token `panel`
         constexpr const char* kScreenXml = R"(
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>

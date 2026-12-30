@@ -1,14 +1,11 @@
 #include <Apps/AppControl.h>
-#include <Apps/AppManager.h>
 #include <Apps/ReplayFile.h>
-#include <Apps/SessionRecorder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Random/Rng.h>
 #include <BECore/ReplayFixture.h>
 #include <BECore/ReplayTestGame.h>
 #include <BECore/Time/Time.h>
 #include <Common/ControlledCalls.h>
-#include <Common/JsonDoc.h>
 #include <Common/Printers.h>
 #include <Common/ReplayCheck.h>
 #include <Common/TestFiles.h>

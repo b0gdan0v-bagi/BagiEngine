@@ -49,37 +49,31 @@ namespace BECore::Tests {
 
         constexpr float kTolerance = 1e-2f;
 
-        // "Main": output 800 x 600, every canvas in window pixels (scale 1).
-        //   Hud (layer 10): Plate (10, 10, 200 x 100) holds Title (a label with a variable) and Ok (a button, 122, 62, 80 x 40); Off (300, 200, 80 x 40) is a disabled
-        //   button; Under (500, 300, 80 x 40) is a button with Cover (490, 290, 100 x 60) drawn over it; Note (300, 300, 80 x 40) is a label.
-        //   Hotspot (600, 400, 77 x 40) is an interactive element with no clicker.
-        //   Debug (layer 5): Tiny (400, 10, 20 x 20) is a button below the touch size, and a second Ok (500, 100, 80 x 40) with another action.
+        // "Main": every canvas in window pixels (scale 1).
+        //   Hud (layer 10): Plate holds Title (a label with a variable) and Ok (a button); Off is a disabled button; Under is a button with Cover drawn over it; Note is a label.
+        //   Hotspot is an interactive element with no clicker.
+        //   Debug (layer 5): Tiny is a button below the touch size, and a second Ok with another action.
         //   Menu (layer 20): a modal canvas, hidden at first.
-        // "Fit": 400 x 300 units, shown in a 1000 x 600 output: scale 2, offset (100, 0). View is a SceneView canvas with the button Go (10, 10, 50 x 40) and the slider Slide (10, 100, 200 x 40,
-        //   range 0..100).
-        // "Choice": 800 x 600 in window pixels. Panel holds Side, a UISegmented bound to `uiApiSide` with the buttons Left and Right (the same action, values "left" and "right";
-        //   150 x 56 each at x = 100, 252, y = 100), and Plain (100, 300, 80 x 40) is a button without a value.
-        // "Values": 800 x 600 in window pixels. Loading is a UIProgressBar (100, 300, 400 x 24, `uiApiLoad`, range 0..100); CSound a
-        //   toggle row (100, 500, 300 x 56; `uiApiCSound`, values "on" / "off", the caption child CSoundCaption and the switch child CSoundSwitch), CLocked a disabled one (520, 300, 240 x 56),
-        //   CSilent one without an action (520, 400, 240 x 56), CVolume a slider (450, 100, 340 x 56; `uiApiCVolume`, range 0..1, steps of 0.1) and CQuiet a disabled one (450, 500, 300 x 56).
-        // "Pick": 800 x 600 in window pixels. Level is a UIDropdown (100, 100, 240 x 56, `uiApiLevel`, action UIControlApiLevel, options 56 high: Easy, Normal, Hard and Locked, a
-        //   disabled option), Below (500, 200, 80 x 40) is a button the open list does not cover, PickToggle (500, 300, 200 x 56) a composed toggle and PickSlide (500, 400, 200 x 56) a composed
-        //   slider, Frozen (100, 450, 240 x 56) a disabled dropdown with one option.
-        // "Icons": 800 x 600 in window pixels. Gear is an icon button with a tooltip that holds a key and a variable, Quiet an icon button without a tooltip, Words a button with a caption only.
-        // "Composed": 800 x 600 in window pixels, buttons made of components. Play (10, 10, 120 x 48) has a clicker, an image, a text and a tooltip, Dead (150, 10, 100 x 48) a disabled clicker and
-        //   a text, Shade (10, 100, 100 x 40) a clicker with Cover (0, 90, 120 x 60) drawn over it, Wide (10, 200, 300 x 40) a clicker, Badge (300, 10, 48 x 48) an image and a tooltip but no clicker,
-        //   Bare (400, 10, 48 x 48) no components.
-        //   Buttons with children (y = 300, 48 high): Pad (10, 60 wide) a clicker with the icon child PadIcon, Mix (100, 160 wide) a clicker with a tooltip whose icon MixIcon and caption MixCaption
-        //   are in a plain Row, Hollow (300, 100 wide) a clicker with nothing below it, Outer (450, 160 wide) a clicker whose only child Inner is a clicker with a text and an icon.
-        // "Choices": 800 x 600 in window pixels, choice groups made of components. CSide (100, 100, 404 x 56, `uiApiCSide`) has the segments CLeft (a clicker and a text), CRight (a clicker, an
-        //   icon child CRightIcon and a caption child CRightCaption) and CGone (a disabled clicker); Mix (100, 200, 304 x 56, `uiApiMix`) holds a segment with a text and a clicker and one with the
-        //   same parts under other names; CLevel (100, 300, 240 x 56, `uiApiCLevel`, action UIControlApiCLevel) is a dropdown of the composed options CEasy, CHard (icon child and caption child) and
-        //   CLocked (a disabled clicker).
-        // "Table": 800 x 600 in window pixels. Scores is a UITable (100, 100, 300 x 200) over `uiApiScores`, sorted by `uiApiScoreSort`, its row picked by `uiApiScoreRow`: the header row (40 high)
-        //   has the columns name (200, sortable, resizable), score (150, sortable) and act (100), 450 in all; a row (40 high) is a clicker with the button Info in the first cell and Buy
-        //   in the third, which the table does not show until it is scrolled.
-        // "Targets": 800 x 600 in window pixels. A canvas (layer 10) with the buttons Press (100, 100, 80 x 40) and Covered (450, 120, 80 x 40) between two scene targets: Back (layer 5,
-        //   0, 0, 300 x 300) lies below the canvas and Press is on it; Front (layer 15, 480, 100, 200 x 100) lies above the canvas and Covered is under it.
+        // "Fit": 400 x 300 units, shown in a 1000 x 600 output: scale 2, offset (100, 0). View is a SceneView canvas with the button Go and the slider Slide (range 0..100).
+        // "Choice": window pixels. Panel holds Side, a UISegmented bound to `uiApiSide` with the buttons Left and Right (the same action, values "left" and "right"), and Plain is a button
+        //   without a value.
+        // "Values": window pixels. Loading is a UIProgressBar (`uiApiLoad`, range 0..100); CSound a toggle row (`uiApiCSound`, values "on" / "off", the caption child CSoundCaption and the
+        //   switch child CSoundSwitch), CLocked a disabled one, CSilent one without an action, CVolume a slider (`uiApiCVolume`, range 0..1, steps of 0.1) and CQuiet a disabled one.
+        // "Pick": window pixels. Level is a UIDropdown (`uiApiLevel`, action UIControlApiLevel; the options Easy, Normal, Hard and Locked, a disabled option), Below is a button the open
+        //   list does not cover, PickToggle a composed toggle and PickSlide a composed slider, Frozen a disabled dropdown with one option.
+        // "Icons": window pixels. Gear is an icon button with a tooltip that holds a key and a variable, Quiet an icon button without a tooltip, Words a button with a caption only.
+        // "Composed": window pixels, buttons made of components. Play has a clicker, an image, a text and a tooltip, Dead a disabled clicker and a text, Shade a clicker with Cover drawn
+        //   over it, Wide a clicker, Badge an image and a tooltip but no clicker, Bare no components.
+        //   Buttons with children: Pad a clicker with the icon child PadIcon, Mix a clicker with a tooltip whose icon MixIcon and caption MixCaption are in a plain Row, Hollow a clicker
+        //   with nothing below it, Outer a clicker whose only child Inner is a clicker with a text and an icon.
+        // "Choices": window pixels, choice groups made of components. CSide (`uiApiCSide`) has the segments CLeft (a clicker and a text), CRight (a clicker, an icon child CRightIcon and a
+        //   caption child CRightCaption) and CGone (a disabled clicker); Mix (`uiApiMix`) holds a segment with a text and a clicker and one with the same parts under other names; CLevel
+        //   (`uiApiCLevel`, action UIControlApiCLevel) is a dropdown of the composed options CEasy, CHard (icon child and caption child) and CLocked (a disabled clicker).
+        // "Table": window pixels. Scores is a UITable over `uiApiScores`, sorted by `uiApiScoreSort`, its row picked by `uiApiScoreRow`: the header row has the columns name (sortable,
+        //   resizable), score (sortable) and act, wider together than the table; a row is a clicker with the button Info in the first cell and Buy in the third, which the table does not
+        //   show until it is scrolled.
+        // "Targets": window pixels. A canvas (layer 10) with the buttons Press and Covered between two scene targets: Back (layer 5) lies below the canvas and Press is on it; Front
+        //   (layer 15) lies above the canvas and Covered is under it.
         // "Empty": a scene without canvases.
         // In two pieces: cl takes at most 16380 bytes in one literal (C2026)
         constexpr const char* kScenesXml = R"(

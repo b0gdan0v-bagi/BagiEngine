@@ -1,5 +1,5 @@
-// The list and loop instructions of programs (Values/Programs/Lists/): the descriptor of a list against the containers it describes, and hand-assembled programs of the shapes the language of
-// stage 2 lowers to (count, any, all, sum, min, max, a nested loop, the size and an element by index) against plain C++ loops over the same objects.
+// The list and loop instructions of programs (Values/Programs/Lists/): the descriptor of a list against the containers it describes, and hand-assembled programs of the shapes the list language
+// lowers to (count, any, all, sum, min, max, a nested loop, the size and an element by index) against plain C++ loops over the same objects.
 
 #include <BECore/ProgramListTypes.h>
 #include <BECore/Values/Context.h>
@@ -14,7 +14,6 @@
 #include <Generated/ProgramListTypes.gen.hpp>
 #include <cmath>
 #include <gtest/gtest.h>
-#include <limits>
 
 namespace BECore::Tests {
 

@@ -1,5 +1,4 @@
-// Disabled benchmarks of the writer paths (`.claude/rules/perf-project.md`): allocations and time of a message written with `JsonWriter`. The numbers of the DOM
-// path they replaced are in the notes of the entry `json-deserializer`.
+// Disabled benchmarks of the writer paths (`.claude/rules/perf-project.md`): allocations and time of a message written with `JsonWriter`.
 
 #include <Apps/AppControl.h>
 #include <Apps/AppManager.h>

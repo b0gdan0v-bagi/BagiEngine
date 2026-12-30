@@ -5,12 +5,10 @@
 #include <BECore/Edit/DrawWriteLedger.h>
 #include <BECore/Edit/EditJournal.h>
 #include <BECore/Edit/InstanceOverrides.h>
-#include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/EditingServices.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/RefCounted/New.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Scene/Components/ClickableComponent.h>

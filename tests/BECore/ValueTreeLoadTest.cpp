@@ -4,7 +4,6 @@
 #include <BECore/Control/JsonDeserializer.h>
 #include <BECore/Reflection/BinaryDeserializer.h>
 #include <BECore/Reflection/BinarySerializer.h>
-#include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/ValueLoadTestSupport.h>
 #include <BECore/ValueTestTypes.h>

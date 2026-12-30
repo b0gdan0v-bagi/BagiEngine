@@ -1,23 +1,6 @@
-// What a `Get` of a Value<T> costs against a plain field (Values/Value.h). BE_VALUE_BENCH=<iterations> prints a line per case, the form the
-// benchmark set reads (`ValueBench <type> <case> ns_per_get=<x>`); without it a case is a smoke run that checks the results and asserts
-// nothing about time: tests run side by side and a machine drifts, so the time belongs to the perf set (`.claude/rules/perf-project.md`).
-// A formula of about five operations over two objects is timed as `formula_plain` (C++), `formula_tree` (a virtual node per operation, a heap object each),
-// `formula_program` (the compiled `expr`, fused, in the interpreter), `formula_native` (the same program through the generated function of the engine's set,
-// `Programs/Native/CLAUDE.md`), `formula_run` (`Run` called directly: the interpreter with no look for a bound function in `Evaluate`; against `formula_program` it is what that look
-// costs), `formula_unfused` (the same with `CompileOptions::fuse = false`, in the interpreter) and `formula_cached` (a `CachedValue` read with nothing changed). `madd_plain`, `madd_program`,
-// `madd_native` and `madd_unfused` time `slot * k + b` alone, so what the peephole and the generated code gain is one number each. Every case must sum to what the plain one does.
-// The same lines are printed for `int32_t` (`caster.attack * (100 + cast.level * 10) / 100`, `caster.attack * 3 + 7`) and for `Vec3`
-// (`(caster.velocity + cast.target) * cast.power - caster.velocity * 0.5`, `caster.velocity * 2 + vec3(1, 2, 3)`: every step is one `Vec3` instruction and no conversion).
-// A formula over a game's registered type is timed as `mask_plain` (C++ over the toy 256-bit mask: `popcount((a & shift(b, East)) | c) > 3` over three context objects),
-// `mask_program` (the interpreter: five `CallDomain` instructions, each an indirect call of a registered function), `mask_run` (`Run` called directly) and `mask_native` (the
-// generated function of the engine's set); the lines are `ValueBench mask_<case> ns_per_get=<x>`.
-// A trigger of `Values/Effects/CLAUDE.md` (count a timer down, flip a flag and emit a command at zero, or narrow a mask and emit another) is timed as `trigger_plain` (C++ writing the
-// same cell and pushing into the same `EmitBuffer`) and `trigger_script` (`RunEffects`); a case is a copy of a prototype cell, the trigger and a digest of the cell and the commands,
-// `ns_per_get` is the time of one such round.
-// A derived value (`Values/Derived/CLAUDE.md`) read with nothing changed is timed as `derived_hit_1` (one level), `derived_hit_2` (two levels) and `derived_hit_sources` (one source counter, no
-// level), and `derived_hand` is the hand-kept compare it replaces (two `uint64_t` members against the counters of two levels); the lines are `ValueBench derived_<case> ns_per_get=<x>`. `list_count`,
-// `list_any`, `list_any_early`, `list_sum` and `list_nested` time a formula with a loop over the lists of a `ProgramListHand` (`Values/Programs/Lists/`) as `list_<op>_plain` (a C++ loop of the same
-// shape), `_program` (the interpreter) and `_native` (the generated function): 14 tiles in an array and a few sets of four in a vector, 64 seeded hands.
+// What a `Get` of a Value<T> costs against a plain field (Values/Value.h), and what compiled programs, effect scripts and derived values cost next to C++. BE_VALUE_BENCH=<iterations>
+// prints a line per case, the form the benchmark set reads (`ValueBench [<type>] <case> ns_per_get=<x>`); without it a case is a smoke run that checks the results and asserts
+// nothing about time: tests run side by side and a machine drifts, so the time belongs to the perf set (`.claude/rules/perf-project.md`, `value-get`, which says what every line times).
 
 #include <BECore/EffectsToys.h>
 #include <BECore/ProgramDomainTypes.h>

@@ -24,18 +24,18 @@ namespace BECore::Tests {
 
     namespace {
 
-        // Screen units equal pixels (800 x 600). Every element but Plain has a UIInputClicker:
-        //   Box      (10, 10, 100 x 40)    action Boxed, value v1; the four fills of the states
-        //   Pic      (10, 100, 120 x 40)   an image component whose square picture is fitted in the middle; the state tints
-        //   PicOff   (10, 150, 120 x 40)   the same, the clicker is disabled
-        //   Cap      (10, 200, 200 x 30)   a text component with the colours of the states
-        //   Off      (10, 300, 100 x 40)   disabled
-        //   Grouped  (10, 350, 100 x 40)   enabled; the tests set `groupDisabled`
-        //   Hide     (300, 10, 100 x 40)   the tests hide it
-        //   NoAction (300, 100, 100 x 40)  no action
-        //   Plain    (300, 200, 100 x 40)  a panel with no clicker
-        //   Still    (300, 300, 100 x 40)  `stateLook="false"`: the fills of the states are given and never drawn
-        //   StillOff (300, 350, 100 x 40)  `stateLook="false"` and disabled
+        // Screen units equal pixels. Every element but Plain has a UIInputClicker:
+        //   Box      action Boxed, value v1; the four fills of the states
+        //   Pic      an image component whose square picture is fitted in the middle; the state tints
+        //   PicOff   the same, the clicker is disabled
+        //   Cap      a text component with the colours of the states
+        //   Off      disabled
+        //   Grouped  enabled; the tests set `groupDisabled`
+        //   Hide     the tests hide it
+        //   NoAction no action
+        //   Plain    a panel with no clicker
+        //   Still    `stateLook="false"`: the fills of the states are given and never drawn
+        //   StillOff `stateLook="false"` and disabled
         constexpr const char* kClickerXml = R"(
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>

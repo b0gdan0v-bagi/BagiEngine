@@ -57,7 +57,9 @@ namespace BECore::Tests {
     };
 
     /// What is wrong with a laid-out canvas in the language that is set now, one problem to a line, nothing when it is right: a shown control with an empty rect (a missing
-    /// height), text that its control cuts (CutsItsText: the validator does not see it for an ellipsis text) and a control that takes a press and is under @p minControlHeight
+    /// height), text that its control cuts and a control that takes a press and is under @p minControlHeight.
+    /// The validator is not enough for text: a text with `overflow="Ellipsis"` (the default) "can shrink", so `TextDoesNotFit` is never reported for it, and every control is
+    /// asked about the text it shows (CutsItsText). The font is proportional, so every word is asked, not only the longest string
     [[nodiscard]] inline String Problems(const UICanvasLayout& layout, float minControlHeight = kScreenControlHeight) {
         String problems;
         const float scale = layout.GetResolved().scale;

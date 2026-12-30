@@ -26,16 +26,16 @@ namespace BECore::Tests {
 
     namespace {
 
-        // Two screens in window pixels (output 800 x 600, scale 1). Hud (layer 10):
-        //   Icon  (100, 100, 48 x 48)   a tooltip
-        //   Plain (300, 100, 48 x 48)   none
-        //   Off   (500, 100, 48 x 48)   a tooltip, disabled
-        //   Lang  (100, 300, 48 x 48)   a tooltip of a string key
-        //   Edge  (752, 540, 48 x 48)   a tooltip, in the corner of the screen
-        //   Under (50, 170, 300 x 48)   the plate of Icon is drawn over it
-        //   Comp  (100, 420)  a composed element (a UIInputClicker) with a UITooltipComponent
-        //   Panel (700, 420)  blocksInput and a UITooltipComponent; Ghost (700, 480)  a UITooltipComponent and no hit target
-        // Modal (layer 20, hidden until a test shows it): modal, one button with a tooltip at (400, 400)
+        // Two screens in window pixels. Hud (layer 10):
+        //   Icon     a tooltip
+        //   Plain    none
+        //   Off      a tooltip, disabled
+        //   Lang     a tooltip of a string key
+        //   Edge     a tooltip, in the corner of the screen
+        //   Under    the plate of Icon is drawn over it
+        //   Comp     a composed element (a UIInputClicker) with a UITooltipComponent
+        //   Panel    blocksInput and a UITooltipComponent; Ghost a UITooltipComponent and no hit target
+        // Modal (layer 20, hidden until a test shows it): modal, one button with a tooltip
         constexpr const char* kTooltipXml = R"(
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>
