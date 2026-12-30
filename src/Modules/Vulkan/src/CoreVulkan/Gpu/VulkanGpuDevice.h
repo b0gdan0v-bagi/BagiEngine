@@ -137,6 +137,7 @@ namespace BECore {
             Array<TextureSampling, kMaxTextureSlots> samplings{};  ///< of the slots that hold one of textures, its level within the device's
             uint32_t staleTextures = 0;                            ///< a bit per slot whose set the next draw has to bind
             VulkanGpuUniformRing::Block frameConstants;            ///< the last Frame block, read by no draw once the recorder has the slot unset
+            size_t frameConstantsSize = 0;                         ///< of frameConstants, whose bytes _frameBytes holds; 0 without a block
             bool staleFrameSet = false;                            ///< the next draw has to bind set 0
         };
 
@@ -151,6 +152,8 @@ namespace BECore {
         VulkanRendererBackend* _backend = nullptr;
         VulkanGpuResources _resources;
         VulkanGpuUniformRing _frameConstants;
+        // A copy to compare with: the mapped memory of the ring is not one to read
+        Array<std::byte, kMaxFrameConstantsBytes> _frameBytes{};
         Array<VulkanGpuFrameSets, kVulkanSetZeroKinds> _frameSets;  // by what the set holds; those of no or the Frame block alone stay empty
         // Holds the instance and storage blocks too
         VulkanGeometryBuffer _frameGeometry;

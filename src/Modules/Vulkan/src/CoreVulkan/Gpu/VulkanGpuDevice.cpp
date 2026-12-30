@@ -214,9 +214,11 @@ namespace BECore {
             return;
         }
         vkCmdBindPipeline(_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vkPipeline->GetVkPipeline());
+        if (!_bound.pipeline || !_bound.pipeline->HasSameLayout(*vkPipeline)) {
+            _bound.staleFrameSet = true;
+            _bound.staleTextures = ~0u;
+        }
         _bound.pipeline = IntrusivePtr<VulkanGpuPipeline>(vkPipeline);
-        _bound.staleFrameSet = true;
-        _bound.staleTextures = ~0u;
     }
 
     void VulkanGpuDevice::SetVertexBuffer(IGpuBuffer& buffer) {
@@ -389,11 +391,18 @@ namespace BECore {
             return;
         }
         if (slot == ConstantsSlot::Frame) {
+            // The contract asks for the block after every pipeline switch; the one bound serves again while its bytes are the same
+            if (bytes.size() == _bound.frameConstantsSize && std::memcmp(bytes.data(), _frameBytes.data(), bytes.size()) == 0) {
+                _recorder.SetConstantsBound(slot, true);
+                return;
+            }
             const Optional<VulkanGpuUniformRing::Block> block = _frameConstants.Write(_frameSlot, bytes);
             _recorder.SetConstantsBound(slot, block.has_value());
             if (block) {
                 _bound.frameConstants = *block;
+                _bound.frameConstantsSize = bytes.size();
                 _bound.staleFrameSet = true;
+                std::memcpy(_frameBytes.data(), bytes.data(), bytes.size());
             }
         } else {
             vkCmdPushConstants(_cmd, _bound.pipeline->GetLayout(), kDrawConstantStages, 0, static_cast<uint32_t>(bytes.size()), bytes.data());

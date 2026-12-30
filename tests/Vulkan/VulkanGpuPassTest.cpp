@@ -68,6 +68,76 @@ namespace BECore::Tests {
         });
     }
 
+    TEST(VulkanGpuPassTest, ASwitchOfPipelinesKeepsTheTexturesAndDrawsWithTheFrameBlockSetLast) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) {
+            IGpuDevice& device = *backend.GetGpuDevice();
+            // Two pipelines of one layout, and the lit one of Painter, whose layout is another
+            const std::expected<IntrusivePtr<IGpuPipeline>, String> alpha = device.CreatePipeline(GpuPainter2D::MakePipelineDesc(BlendMode::Alpha));
+            const std::expected<IntrusivePtr<IGpuPipeline>, String> add = device.CreatePipeline(GpuPainter2D::MakePipelineDesc(BlendMode::Add));
+            const Painter other(backend, false);
+            ASSERT_TRUE(alpha.has_value() && add.has_value() && other.pipeline);
+            const Color black{0, 0, 0, 255};
+            const Color red{255, 0, 0, 255};
+            const Color white{255, 255, 255, 255};
+            const Array<uint8_t, 4> redTexel{red.r, red.g, red.b, red.a};
+            const IntrusivePtr<ITexture> texture = backend.CreateTexture(redTexel.data(), 1, 1);
+            const IntrusivePtr<Mesh> bottomRight = other.Quad(0.0f, -1.0f, 1.0f, 0.0f);
+            const Draw2DConstants whole = GpuPainter2D::MakeConstants(kWidth, kHeight, true);
+            // Draws at half the x of the vertices
+            const Draw2DConstants halved = GpuPainter2D::MakeConstants(kWidth * 2, kHeight, true);
+
+            const auto use = [&device](IGpuPipeline& pipeline, const Draw2DConstants& constants) {
+                device.SetPipeline(pipeline);
+                device.SetConstants(ConstantsSlot::Frame, BytesOf(constants));
+            };
+            const auto draw = [&device, &white](float left, float top, float width) {
+                constexpr float kHigh = 8.0f;
+                const Array<GeometryVertex, 4> corners{GeometryVertex{left, top, white, 0.0f, 0.0f}, GeometryVertex{left + width, top, white, 1.0f, 0.0f},
+                                                       GeometryVertex{left + width, top + kHigh, white, 1.0f, 1.0f}, GeometryVertex{left, top + kHigh, white, 0.0f, 1.0f}};
+                const Array<uint32_t, kQuadIndexCount> indices{0, 1, 2, 0, 2, 3};
+                device.SetFrameGeometry(BytesOf(corners), indices);
+                device.DrawIndexed(kQuadIndexCount, 0, 0);
+            };
+
+            const PixelBuffer image = CaptureFrame(backend, black, [&] {
+                device.BeginPass(LoadingPass(nullptr));
+                use(**alpha, whole);
+                device.SetTexture(0, *texture);
+                draw(0.0f, 0.0f, 8.0f);
+                // The same layout and bytes: nothing is bound again by the caller
+                use(**add, whole);
+                draw(8.0f, 0.0f, 8.0f);
+                // The same layout, other bytes
+                use(**alpha, halved);
+                draw(40.0f, 0.0f, 16.0f);
+                use(**add, halved);
+                draw(64.0f, 0.0f, 16.0f);
+                // And the first bytes again, which are not the ones set last
+                use(**alpha, whole);
+                draw(48.0f, 0.0f, 8.0f);
+                // Another layout, which leaves its white texture in slot 0
+                other.Draw(*bottomRight, kGreen);
+                use(**alpha, whole);
+                draw(0.0f, 16.0f, 8.0f);
+                // A texture set before a switch is still to be bound after it
+                device.SetTexture(0, *texture);
+                use(**add, whole);
+                draw(8.0f, 16.0f, 8.0f);
+                device.EndPass();
+            });
+
+            ExpectPixel(image, 4, 4, red);
+            ExpectPixel(image, 12, 4, red);
+            ExpectPixel(image, 24, 4, red);
+            ExpectPixel(image, 36, 4, red);
+            ExpectPixel(image, 44, 4, black);
+            ExpectPixel(image, 52, 4, red);
+            ExpectPixel(image, kWidth * 3 / 4, kHeight * 3 / 4, kGreen);
+            ExpectPixel(image, 4, 20, white);
+            ExpectPixel(image, 12, 20, red);
+        });
+    }
+
     TEST(VulkanGpuPassTest, WhatOutlivesDestroyIsHarmlessAndTheBackendStartedAgainDraws3D) {
         ForEachAdapter([](uint32_t adapter) {
             const IntrusivePtr<VulkanRendererBackend> backend = New<VulkanRendererBackend>();
