@@ -83,20 +83,28 @@ namespace BECore {
             return AppManager::IsInstanceCreated() ? &AppManager::GetInstance().GetEditorTools() : nullptr;
         }
 
+        /// A warning a person sees and the log keeps: why a panel command did nothing
+        void RefusePanelCommand(StringView word) {
+            LOG_WARNING("Editor: {}", word);
+            EditorToastEvent::Emit(ToastLevel::Warning, word);
+        }
+
         /// Where a `view.movePanel*` command sends its panel; nothing for another command
         Optional<PanelPlace> PlaceOfMoveCommand(PoolString id) {
             using namespace EditorCommandIds;
-            if (id == kViewMovePanelLeft) {
-                return PanelPlace::Left;
-            }
-            if (id == kViewMovePanelBottom) {
-                return PanelPlace::Bottom;
-            }
-            if (id == kViewMovePanelWindow) {
-                return PanelPlace::Window;
-            }
-            if (id == kViewMovePanelRight) {
-                return PanelPlace::Right;
+            static const struct {
+                PoolString command;
+                PanelPlace place;
+            } kMoves[] = {
+                {kViewMovePanelLeft, PanelPlace::Left},
+                {kViewMovePanelBottom, PanelPlace::Bottom},
+                {kViewMovePanelWindow, PanelPlace::Window},
+                {kViewMovePanelRight, PanelPlace::Right},
+            };
+            for (const auto& move : kMoves) {
+                if (id == move.command) {
+                    return move.place;
+                }
             }
             return std::nullopt;
         }
@@ -107,23 +115,17 @@ namespace BECore {
             if (const StringView text = id.ToStringView(); text.starts_with(kAppWorkspaceCommandPrefix)) {
                 return catalog.Find(text.substr(kAppWorkspaceCommandPrefix.size()));
             }
-            if (id == kWorkspaceScene) {
-                return EditorWorkspace::Scene;
-            }
-            if (id == kWorkspaceUI) {
-                return EditorWorkspace::UI;
-            }
-            if (id == kWorkspaceAnimation) {
-                return EditorWorkspace::Animation;
-            }
-            if (id == kWorkspaceProfiling) {
-                return EditorWorkspace::Profiling;
-            }
-            if (id == kWorkspaceAgents) {
-                return EditorWorkspace::Agents;
-            }
-            if (id == kWorkspaceChat) {
-                return EditorWorkspace::Chat;
+            static const struct {
+                PoolString command;
+                WorkspaceId workspace;
+            } kWorkspaces[] = {
+                {kWorkspaceScene, EditorWorkspace::Scene},         {kWorkspaceUI, EditorWorkspace::UI},         {kWorkspaceAnimation, EditorWorkspace::Animation},
+                {kWorkspaceProfiling, EditorWorkspace::Profiling}, {kWorkspaceAgents, EditorWorkspace::Agents}, {kWorkspaceChat, EditorWorkspace::Chat},
+            };
+            for (const auto& entry : kWorkspaces) {
+                if (id == entry.command) {
+                    return entry.workspace;
+                }
             }
             return std::nullopt;
         }
@@ -358,6 +360,10 @@ namespace BECore {
 
     bool EditorLayoutWidget::OnBack(EditorBackAction stage) {
         const bool popupOpen = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+        // Typed text is in no document yet, so the decision below would let the press through and lose it
+        if (stage == EditorBackAction::AskToQuit && !popupOpen && !_leaveQuestion.IsAsking() && HoldForTypedText(EditorLeaveAction::Quit)) {
+            return true;
+        }
         const EditorBackAction action = DecideEditorBack(popupOpen, ShouldAskBeforeLeaving());
         if (action != stage) {
             return false;
@@ -529,25 +535,20 @@ namespace BECore {
     }
 
     void EditorLayoutWidget::RunPanelCommand(StringView panel, FunctionRef<bool(PoolString)> change) {
-        const auto refuse = [](StringView word) {
-            LOG_WARNING("Editor: {}", word);
-            EditorToastEvent::Emit(ToastLevel::Warning, word);
-        };
         if (IsPagedLayout(GetActiveEditorLayout())) {
-            refuse(kNoPanelPlaces);
+            RefusePanelCommand(kNoPanelPlaces);
             return;
         }
         // Found, never interned: the text may come from a client, and the pool frees nothing
         const Optional<PoolString> id = PoolString::Find(panel);
         if (!id || !change(*id)) {
-            refuse(Format("'{}' is no panel that can be moved or pinned", ShownClientText(panel)));
+            RefusePanelCommand(Format("'{}' is no panel that can be moved or pinned", ShownClientText(panel)));
         }
     }
 
     void EditorLayoutWidget::OpenAllPanels() {
         if (IsPagedLayout(GetActiveEditorLayout())) {
-            LOG_WARNING("Editor: {}", kNoPanelPlaces);
-            EditorToastEvent::Emit(ToastLevel::Warning, kNoPanelPlaces);
+            RefusePanelCommand(kNoPanelPlaces);
             return;
         }
         _allPanels.Open();

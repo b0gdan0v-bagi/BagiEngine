@@ -1,5 +1,5 @@
-// The model of the toolbar's Save button and what `file.saveAll` does, over documents the test reports itself. No ImGui: the causes of a read are the model's
-// commands and the scene history.
+// The model of the toolbar's Save button and what `file.saveAll` does, over documents the test reports itself. The causes of a read are the model's commands and the
+// scene history; only the case of a key has an ImGui context.
 
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -11,6 +11,7 @@
 #include <Widgets/EditorLayout/SaveAllModel.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <gtest/gtest.h>
+#include <imgui.h>
 
 namespace BECore::Tests {
 
@@ -143,6 +144,23 @@ namespace BECore::Tests {
         CoreManager::GetSceneEditHistory().MarkChangedOutside();
         Settle();
         EXPECT_GT(_reads, readsBefore);
+    }
+
+    TEST_F(SaveAllModelTest, AValueLeftWithTabIsRead) {
+        ImGuiContext* context = ImGui::CreateContext();
+        ImGuiIO& io = ImGui::GetIO();
+        io.DisplaySize = ImVec2(640.0f, 480.0f);
+        io.IniFilename = nullptr;
+        io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+        _rows.push_back(UnsavedFile("config/A.xml"));
+
+        io.AddKeyEvent(ImGuiKey_Tab, true);
+        ImGui::NewFrame();
+        Settle();
+        ImGui::EndFrame();
+
+        EXPECT_EQ(_model->GetView().label, "Save");
+        ImGui::DestroyContext(context);
     }
 
     TEST_F(SaveAllModelTest, ASteadyUpdateAllocatesNothing) {

@@ -103,9 +103,9 @@ namespace BECore {
             .playing = CoreManager::GetPlaySession().IsSaveBlocked(),
             .attached = RemoteSessionRegistry::GetInstance().GetRemote() != nullptr,
         };
-        // A click or Enter is what ends an edit in a panel, whichever it is
-        const bool input =
-            ImGui::GetCurrentContext() != nullptr && (ImGui::IsMouseReleased(ImGuiMouseButton_Left) || ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false));
+        // A click, Enter or Tab is what ends an edit in a panel, whichever it is
+        const bool input = ImGui::GetCurrentContext() != nullptr && (ImGui::IsMouseReleased(ImGuiMouseButton_Left) || ImGui::IsKeyPressed(ImGuiKey_Enter, false) ||
+                                                                     ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false) || ImGui::IsKeyPressed(ImGuiKey_Tab, false));
         if (input || !_everRead || causes != _causes) {
             _causes = causes;
             _everRead = true;
