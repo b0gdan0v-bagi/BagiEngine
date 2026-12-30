@@ -3,7 +3,6 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/RefCounted/New.h>
 #include <BECore/ScopedEditorHost.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
@@ -12,6 +11,7 @@
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/FakeArtGenGpuServer.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -23,8 +23,6 @@
 #include <Widgets/ArtGen/Reference/ArtGenReference.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Icons/IconsLucide.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -35,9 +33,7 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 1000.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr float kTallDisplayHeight = 2000.0f;
-        constexpr int kSettleFrames = 3;
         constexpr int kSteadyFrames = 8;
         constexpr int kFrameGuard = 100;
         constexpr uint16_t kPort = 4567;
@@ -113,7 +109,7 @@ namespace BECore::Tests {
 
     /// The shipped `GeneratePanel.xml` hosted by a real `AssetPanelWidget` in an ImGui context with no backend, over a session, a control service and
     /// a control status of the test's own, driven by the labels of `ImGuiItemIndex`
-    class ArtGenPanelAssetTest : public ::testing::Test {
+    class ArtGenPanelAssetTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -138,15 +134,7 @@ namespace BECore::Tests {
             ArtGenPanelTestModel::status = &_control;
             ArtGenPanelTestModel::controlStarts = 0;
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui({.displaySize = kDisplaySize});
 
             _widget = New<AssetPanelWidget>();
             _widget->SetConfigManager(_manager);
@@ -162,9 +150,7 @@ namespace BECore::Tests {
 
         void TearDown() override {
             _widget.Reset();
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             ArtGenPanelTestModel::session = nullptr;
             ArtGenPanelTestModel::control = nullptr;
             ArtGenPanelTestModel::status = nullptr;
@@ -176,19 +162,10 @@ namespace BECore::Tests {
         }
 
         /// The window fills the display, so no control is clipped away
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             ImGui::SetWindowPos(kWindowName, ImVec2(0.0f, 0.0f));
             ImGui::SetWindowSize(kWindowName, ImGui::GetIO().DisplaySize);
             _widget->Update();
-            ImGui::Render();
-        }
-
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
         }
 
         /// One control call through the service, as the bridge makes it
@@ -209,16 +186,6 @@ namespace BECore::Tests {
             Settle();
         }
 
-        /// The first visible item whose label holds @p part
-        const ImGuiItemRecord* Find(StringView part) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && Contains(item.label, part)) {
-                    return &item;
-                }
-            }
-            return nullptr;
-        }
-
         /// The visible item drawn just before the one whose label holds @p part: ImGui gives the index no label for a closed combo
         const ImGuiItemRecord* ItemBefore(StringView part) {
             const ImGuiItemRecord* previous = nullptr;
@@ -231,25 +198,11 @@ namespace BECore::Tests {
             return nullptr;
         }
 
-        void ClickAt(ImVec2 point) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(point.x, point.y);
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Frame();
-            Settle();
-        }
-
-        void ClickItem(const ImGuiItemRecord* item, StringView what) {
-            ASSERT_NE(item, nullptr) << String(what).c_str();
-            ClickAt(ImVec2(item->CenterX(), item->CenterY()));
-        }
-
-        /// A click on the centre of the item, which must be there
-        void Click(StringView part) {
-            ClickItem(Find(part), part);
+        /// A click on the item `ItemBefore()` answers, which must be there
+        void ClickBefore(StringView part) {
+            const ImGuiItemRecord* const item = ItemBefore(part);
+            ASSERT_NE(item, nullptr) << "no item before " << String(part).c_str();
+            ClickItem(*item);
         }
 
         /// The Set tab, found by ImGui's own tab list: a tab item is not in the item index
@@ -264,10 +217,9 @@ namespace BECore::Tests {
         }
 
         /// Clicks into the input and types @p text after what it holds
-        void Type(StringView part, const char* text) {
+        void TypeInto(StringView part, const char* text) {
             ASSERT_NO_FATAL_FAILURE(Click(part));
-            ImGui::GetIO().AddInputCharactersUTF8(text);
-            Settle();
+            Type(text);
         }
 
         Path _dir;
@@ -277,9 +229,6 @@ namespace BECore::Tests {
         ControlServerStatus _control;
         ControlService _service;
         ArtGenSession _session;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
         IntrusivePtr<AssetPanelWidget> _widget;
         int64_t _nextId = 0;
     };
@@ -294,13 +243,13 @@ namespace BECore::Tests {
     TEST_F(ArtGenPanelAssetNoScriptTest, ThePanelOpensAndOffersNoServiceToStart) {
         EXPECT_NE(ImGui::FindWindowByName(kWindowName), nullptr);
         EXPECT_TRUE(View().service.canStart);
-        EXPECT_EQ(Find(ICON_LC_POWER " Start the service"), nullptr);
+        EXPECT_FALSE(Shows(ICON_LC_POWER " Start the service"));
     }
 #endif
 
     TEST_F(ArtGenPanelAssetTest, WithTheControlApiOffStartTurnsItOn) {
         EXPECT_NE(ImGui::FindWindowByName(kWindowName), nullptr);
-        EXPECT_EQ(Find(ICON_LC_UNPLUG " Disconnect"), nullptr);
+        EXPECT_FALSE(Shows(ICON_LC_UNPLUG " Disconnect"));
 
         ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_POWER " Start the service"));
 
@@ -313,7 +262,7 @@ namespace BECore::Tests {
         _session.SetLocalServiceAvailable(false);
         Settle();
 
-        EXPECT_EQ(Find(ICON_LC_POWER " Start the service"), nullptr);
+        EXPECT_FALSE(Shows(ICON_LC_POWER " Start the service"));
         ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_CLIPBOARD_PASTE " Paste token"));
 
         EXPECT_FALSE(View().gpu.error.empty()) << "no address is typed";
@@ -322,12 +271,12 @@ namespace BECore::Tests {
 
     TEST_F(ArtGenPanelAssetTest, TheComboListsThePresetsAndABrokenOneCannotBePicked) {
         Connect();
-        EXPECT_NE(Find(ICON_LC_UNPLUG " Disconnect"), nullptr);
-        EXPECT_EQ(Find(ICON_LC_POWER " Start the service"), nullptr);
+        EXPECT_TRUE(Shows(ICON_LC_UNPLUG " Disconnect"));
+        EXPECT_FALSE(Shows(ICON_LC_POWER " Start the service"));
         ASSERT_EQ(View().preset.name, "wood");
 
-        ASSERT_NO_FATAL_FAILURE(ClickItem(ItemBefore("##newPreset"), "the preset combo"));
-        EXPECT_NE(Find("sprite  (sprite, engine)"), nullptr);
+        ASSERT_NO_FATAL_FAILURE(ClickBefore("##newPreset"));
+        EXPECT_TRUE(Shows("sprite  (sprite, engine)"));
         ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_CIRCLE_ALERT " broken  (broken)"));
 
         EXPECT_EQ(View().preset.index, 0);
@@ -359,7 +308,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_SAVE " Save"));
 
         EXPECT_TRUE(PathExists(_game / "artgen" / "presets" / "wood.json"));
-        EXPECT_EQ(Find(ICON_LC_SAVE " Save"), nullptr) << "Save closes the dropdown";
+        EXPECT_FALSE(Shows(ICON_LC_SAVE " Save")) << "Save closes the dropdown";
     }
 
     TEST_F(ArtGenPanelAssetTest, GenerateIsOffUntilASubjectIsTyped) {
@@ -368,7 +317,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_SPARKLES " Generate"));
         EXPECT_EQ(_session.GetRun().state, ArtGenRunState::Idle);
 
-        ASSERT_NO_FATAL_FAILURE(Type("##subject", "knight"));
+        ASSERT_NO_FATAL_FAILURE(TypeInto("##subject", "knight"));
         ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_SPARKLES " Generate"));
         EXPECT_EQ(_session.GetRun().state, ArtGenRunState::Queued);
         EXPECT_EQ(_session.GetRun().subject, "knight");
@@ -376,13 +325,13 @@ namespace BECore::Tests {
 
     TEST_F(ArtGenPanelAssetTest, TheSetTabDrawsItsSlotInsteadOfTheGenerateTab) {
         Connect();
-        EXPECT_NE(Find("##referenceFile"), nullptr);
-        EXPECT_EQ(Find(ICON_LC_LIST_PLUS " Queue"), nullptr);
+        EXPECT_TRUE(Shows("##referenceFile"));
+        EXPECT_FALSE(Shows(ICON_LC_LIST_PLUS " Queue"));
 
         ASSERT_NO_FATAL_FAILURE(ClickSetTab());
 
-        EXPECT_NE(Find(ICON_LC_LIST_PLUS " Queue"), nullptr);
-        EXPECT_EQ(Find("##referenceFile"), nullptr);
+        EXPECT_TRUE(Shows(ICON_LC_LIST_PLUS " Queue"));
+        EXPECT_FALSE(Shows("##referenceFile"));
     }
 
     TEST_F(ArtGenPanelAssetTest, AModelPresetHasItsOwnControlsAndWorksWithoutARenderer) {
@@ -392,17 +341,17 @@ namespace BECore::Tests {
         gModelAccepts = 0;
         Call("artgen_poll", kModelPoll);
         Settle();
-        EXPECT_NE(Find("##referenceFile"), nullptr) << "a model can be made from a picture";
-        EXPECT_EQ(Find(ICON_LC_X " Clear"), nullptr) << "the slot is empty";
+        EXPECT_TRUE(Shows("##referenceFile")) << "a model can be made from a picture";
+        EXPECT_FALSE(Shows(ICON_LC_X " Clear")) << "the slot is empty";
         _session.SetReferenceSlot(ArtGenReference{"init", "knight.png", {}});
         Settle();
-        EXPECT_NE(Find(ICON_LC_X " Clear"), nullptr);
-        EXPECT_EQ(Find("##referenceInitWeight"), nullptr) << "a model's picture has no weight";
+        EXPECT_TRUE(Shows(ICON_LC_X " Clear"));
+        EXPECT_FALSE(Shows("##referenceInitWeight")) << "a model's picture has no weight";
         _session.ClearReferenceSlot();
         Settle();
         ASSERT_NO_FATAL_FAILURE(Click("###settings"));
-        EXPECT_EQ(Find("###presetAccept"), nullptr);
-        EXPECT_EQ(Find("###presetReference"), nullptr);
+        EXPECT_FALSE(Shows("###presetAccept"));
+        EXPECT_FALSE(Shows("###presetReference"));
         ASSERT_NO_FATAL_FAILURE(Click("###settings"));
 
         const Path crate = _game / "crate.glb";
@@ -412,12 +361,12 @@ namespace BECore::Tests {
         Call("artgen_image", Format(R"({{"id":{},"kind":"model","path":"{}","seed":7}})", id, crate.View()));
         Call("artgen_done", Format(R"({{"id":{},"status":"ok"}})", id));
         Settle();
-        EXPECT_EQ(Find("##modelName"), nullptr) << "nothing is picked";
+        EXPECT_FALSE(Shows("##modelName")) << "nothing is picked";
 
         ASSERT_NO_FATAL_FAILURE(Click("2 triangles"));
         EXPECT_FALSE(ArtGenPanelTestModel::instance->GetModelSlot().GetPreviewProblem().empty()) << "the preview says why it has no picture";
-        EXPECT_NE(Find("##modelName"), nullptr);
-        EXPECT_EQ(Find("##sprite"), nullptr);
+        EXPECT_TRUE(Shows("##modelName"));
+        EXPECT_FALSE(Shows("##sprite"));
         ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_CHECK " Accept"));
         EXPECT_EQ(gModelAccepts, 1);
     }
@@ -452,19 +401,19 @@ namespace BECore::Tests {
         Call("artgen_poll", kSoundPoll);
         Settle();
 
-        EXPECT_NE(Find("##subject"), nullptr);
-        EXPECT_EQ(Find("##referenceFile"), nullptr);
-        EXPECT_EQ(Find(ICON_LC_X " Clear"), nullptr);
-        EXPECT_EQ(Find("##referenceInitWeight"), nullptr);
+        EXPECT_TRUE(Shows("##subject"));
+        EXPECT_FALSE(Shows("##referenceFile"));
+        EXPECT_FALSE(Shows(ICON_LC_X " Clear"));
+        EXPECT_FALSE(Shows("##referenceInitWeight"));
     }
 
     TEST_F(ArtGenPanelAssetTest, AnImagePresetHasTheWeightOfItsReference) {
         _session.SetReferenceSlot(ArtGenReference{"init", "knight.png", {}});
         Connect();
 
-        EXPECT_NE(Find("##referenceFile"), nullptr);
-        EXPECT_NE(Find(ICON_LC_X " Clear"), nullptr);
-        EXPECT_NE(Find("##referenceInitWeight"), nullptr);
+        EXPECT_TRUE(Shows("##referenceFile"));
+        EXPECT_TRUE(Shows(ICON_LC_X " Clear"));
+        EXPECT_TRUE(Shows("##referenceInitWeight"));
     }
 
     TEST_F(ArtGenPanelAssetTest, ThePresetSectionShowsWhatItsProviderTakes) {
@@ -475,20 +424,20 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click("###settings"));
         ASSERT_NO_FATAL_FAILURE(Click("###presetReference"));
 
-        EXPECT_NE(Find("##negative"), nullptr);
-        EXPECT_NE(Find("##width"), nullptr);
-        EXPECT_NE(Find("##presetRefWeight"), nullptr);
-        EXPECT_EQ(Find("sharp"), nullptr);
+        EXPECT_TRUE(Shows("##negative"));
+        EXPECT_TRUE(Shows("##width"));
+        EXPECT_TRUE(Shows("##presetRefWeight"));
+        EXPECT_FALSE(Shows("sharp"));
 
-        ASSERT_NO_FATAL_FAILURE(ClickItem(ItemBefore("##newPreset"), "the preset combo"));
+        ASSERT_NO_FATAL_FAILURE(ClickBefore("##newPreset"));
         ASSERT_NO_FATAL_FAILURE(Click("cloud  (cloud, engine)"));
         ASSERT_EQ(View().preset.name, "cloud");
 
-        EXPECT_EQ(Find("##negative"), nullptr);
-        EXPECT_EQ(Find("##width"), nullptr) << "the listed sizes are a combo";
-        EXPECT_EQ(Find("##presetRefWeight"), nullptr);
-        EXPECT_NE(Find("sharp"), nullptr) << "the provider's own input";
-        EXPECT_NE(Find("###presetAccept"), nullptr);
+        EXPECT_FALSE(Shows("##negative"));
+        EXPECT_FALSE(Shows("##width")) << "the listed sizes are a combo";
+        EXPECT_FALSE(Shows("##presetRefWeight"));
+        EXPECT_TRUE(Shows("sharp")) << "the provider's own input";
+        EXPECT_TRUE(Shows("###presetAccept"));
     }
 
     TEST_F(ArtGenPanelAssetTest, ASteadyFrameWithACloudPresetsSettingsOpenAllocatesNothing) {
@@ -496,10 +445,10 @@ namespace BECore::Tests {
         _control.port = kPort;
         Call("artgen_poll", kProvidersPoll);
         Settle();
-        ASSERT_NO_FATAL_FAILURE(ClickItem(ItemBefore("##newPreset"), "the preset combo"));
+        ASSERT_NO_FATAL_FAILURE(ClickBefore("##newPreset"));
         ASSERT_NO_FATAL_FAILURE(Click("cloud  (cloud, engine)"));
         ASSERT_NO_FATAL_FAILURE(Click("###settings"));
-        ASSERT_NE(Find("sharp"), nullptr);
+        ASSERT_TRUE(Shows("sharp"));
         Settle();
 
         ExpectNoAllocations([&] {
@@ -547,7 +496,7 @@ namespace BECore::Tests {
     TEST_F(ArtGenPanelAssetTest, ASteadyFrameWithThePresetSettingsOpenAllocatesNothing) {
         Connect();
         ASSERT_NO_FATAL_FAILURE(Click("###settings"));
-        ASSERT_NE(Find("###presetAccept"), nullptr) << "the Settings section is open";
+        ASSERT_TRUE(Shows("###presetAccept")) << "the Settings section is open";
         Settle();
 
         ExpectNoAllocations([&] {

@@ -4,6 +4,7 @@
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/EvictProbe.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
@@ -20,7 +21,7 @@ namespace BECore::Tests {
         constexpr float kLongSeconds = 10.0f;  // past the interval the panel looks at the file in
         constexpr int kSteadyFrames = 8;
 
-        class ArtGenReferencePanelTest : public ::testing::Test {
+        class ArtGenReferencePanelTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
@@ -28,11 +29,8 @@ namespace BECore::Tests {
             }
 
             void SetUp() override {
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = ImVec2(640.0f, 480.0f);
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+                // No index: the panel is read by the texture it holds, never by an item
+                StartImGui({.displaySize = ImVec2(640.0f, 480.0f), .fonts = ImGuiHarnessFonts::None, .itemIndex = false});
                 Write("bytes");
                 _session.SetAppRoot(_dir.Root().View());
                 ArtGenReference reference;
@@ -45,25 +43,33 @@ namespace BECore::Tests {
 
             void TearDown() override {
                 _panel.DropThumbnail();
-                ImGui::DestroyContext();
+                StopImGui();
             }
 
             void Write(StringView bytes) {
                 ASSERT_TRUE(WriteFileAtomically((_dir.Root() / kPicture).View(), bytes).has_value());
             }
 
-            void Frame(float seconds) {
-                ImGui::GetIO().DeltaTime = seconds;
-                ImGui::NewFrame();
+            /// Over the frame length of the harness: a test says how long its frame takes
+            void OnBeforeNewFrame() override {
+                ImGui::GetIO().DeltaTime = _seconds;
+            }
+
+            void OnDraw() override {
                 ImGui::Begin("Reference");
                 _panel.DrawPicture(_session);
                 ImGui::End();
-                ImGui::Render();
+            }
+
+            /// One frame that is @p seconds long
+            void FrameAfter(float seconds) {
+                _seconds = seconds;
+                Frame();
             }
 
             /// The texture of the picture after a frame @p seconds later; held, so a later load cannot take its address
             IntrusivePtr<IResource> Shown(float seconds) {
-                Frame(seconds);
+                FrameAfter(seconds);
                 CoreManager::GetResourceManager().Update();
                 return CoreManager::GetResourceManager().GetCache().Get(_path);
             }
@@ -72,6 +78,7 @@ namespace BECore::Tests {
             ArtGenSession _session;
             ArtGenReferencePanel _panel;
             PoolString _path;
+            float _seconds = 0.0f;
         };
 
     }  // namespace
@@ -90,11 +97,11 @@ namespace BECore::Tests {
     TEST_F(ArtGenReferencePanelTest, ASteadyFrameAllocatesNothing) {
         ASSERT_TRUE(Shown(kLongSeconds));
         // The window's own buffers grow in the first frames
-        Frame(kLongSeconds);
-        Frame(kLongSeconds);
+        FrameAfter(kLongSeconds);
+        FrameAfter(kLongSeconds);
         ExpectNoAllocations([&] {
             for (int frame = 0; frame < kSteadyFrames; ++frame) {
-                Frame(kLongSeconds);
+                FrameAfter(kLongSeconds);
             }
         });
     }

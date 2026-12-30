@@ -1,12 +1,12 @@
 // The shipped McpConnectPanel.xml drawn over McpConnectPanelModel and fake server answers: every binding reads, a click reaches the model, nothing shows a token.
 
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/ScopedEditorHost.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <BECore/Widgets/PanelAssets/PanelBindingReader.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/TestFiles.h>
 #include <Events/ApplicationEvents.h>
@@ -14,8 +14,6 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/Feedback/ToastEvents.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/McpConnect/McpConnectPanelModel.h>
 #include <Widgets/PanelAssets/PanelInterpreter.h>
 #include <gtest/gtest.h>
@@ -27,8 +25,6 @@ namespace BECore::Tests {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
         constexpr ImVec2 kWindowSize{900.0f, 700.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
         constexpr uint16_t kPort = 8321;
         constexpr StringView kSecret = "tok-secret-0123456789abcdef";
         constexpr StringView kSourceName = "mcp";
@@ -74,22 +70,14 @@ namespace BECore::Tests {
     }  // namespace
 
     /// The shipped asset in an ImGui context with no backend, over a model whose server, clipboard and clock are the test's
-    class McpConnectPanelAssetTest : public ::testing::Test {
+    class McpConnectPanelAssetTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
         }
 
         void SetUp() override {
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui({.displaySize = kDisplaySize});
 
             const FunctionRef<bool(StringView)> knownCommand(IsKnownCommand);
             const FunctionRef<bool(StringView)> knownModel(IsKnownPanelModel);
@@ -108,9 +96,7 @@ namespace BECore::Tests {
             _handle.Reset();
             _model = {};
             _interpreter.Prepare(IntrusivePtr<PanelAsset>{});
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
         }
 
         /// Opens the panel the way the widget does: the model is initialized, its source is registered, and it is told it is open
@@ -153,9 +139,7 @@ namespace BECore::Tests {
             return _model->GetView();
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             _model->Update();
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
             ImGui::SetNextWindowSize(kWindowSize);
@@ -163,45 +147,21 @@ namespace BECore::Tests {
                 _interpreter.Draw(_sources, _result, nullptr);
             }
             ImGui::End();
-            ImGui::Render();
             if (_result.clicked) {
                 EXPECT_TRUE(_model->RunCommand(_result.command, _result.argument)) << _result.command.c_str();
             }
         }
 
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
-        }
-
         /// The drawn items of the panel's window whose label holds @p part, in drawing order
         Vector<const ImGuiItemRecord*> FindAll(StringView part) {
-            Vector<const ImGuiItemRecord*> found;
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                // A popup is a window whose name holds its title too: only what is drawn inside a window is meant
-                if (item.visible && item.label != item.window && Contains(item.label, part)) {
-                    found.push_back(&item);
-                }
-            }
-            return found;
-        }
-
-        void Click(const ImGuiItemRecord& item) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(item.CenterX(), item.CenterY());
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Frame();
-            Settle();
+            // A popup is a window whose name holds its title too: only what is drawn inside a window is meant
+            return Matching([part](const ImGuiItemRecord& item) { return item.label != item.window && LabelHolds(item, part); });
         }
 
         void ClickFirst(StringView part) {
             const Vector<const ImGuiItemRecord*> found = FindAll(part);
             ASSERT_FALSE(found.empty()) << String(part).c_str();
-            Click(*found.front());
+            ClickItem(*found.front());
         }
 
         /// The setup text sits in a section closed by default, so a person opens it first
@@ -285,9 +245,6 @@ namespace BECore::Tests {
         }
 
         IntrusivePtr<McpConnectPanelModel> _model;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
         IntrusivePtr<PanelAsset> _asset;
         String _windowName;
         PanelDataSources _sources;
@@ -357,11 +314,11 @@ namespace BECore::Tests {
         const Vector<const ImGuiItemRecord*> buttons = FindAll("revoke");
         ASSERT_EQ(buttons.size(), 3u);
 
-        Click(*buttons[0]);
+        ClickItem(*buttons[0]);
         EXPECT_TRUE(revoked.empty()) << "the lasting client's token is a file";
         const Vector<const ImGuiItemRecord*> again = FindAll("revoke");
         ASSERT_EQ(again.size(), 3u);
-        Click(*again[2]);
+        ClickItem(*again[2]);
         ASSERT_EQ(revoked.size(), 1u);
         EXPECT_EQ(revoked[0], "terminal-2");
     }
