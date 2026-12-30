@@ -371,8 +371,8 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
     ) -> dict[str, Any]:
         """Copies a picture, sound, font, model or height map (.r16) of this machine into the app's assets/: {path, kind, bytes, width?, height?, sprite?, savedLibrary, replaced, restorePoint?, written, warnings?}.
 
-        source: the absolute path of the file, or of a folder whose files are imported. sources: many paths instead. Many answer {results: [{source, ok, path?, error?}], imported, failed, skipped?,
-        restorePoint?, written}; they take no name, sprite or height_map. folder: under assets/, default by kind. name: the new file name without its extension, default the source's. sprite: a picture only,
+        source: the absolute path of the file, or of a folder whose files are imported. sources: many paths instead. Many answer {results: [{source, ok, path?, error?}], imported, failed, skipped?, skippedCount?,
+        restorePoint?, written}; they take no name, sprite or height_map; skipped has at most 50 names of a folder, skippedCount says how many there are. folder: under assets/, default by kind. name: the new file name without its extension, default the source's. sprite: a picture only,
         the name of a sprite entry for the whole file. height_map: a square 16-bit grayscale PNG with a side of 2^m + 1 becomes a .r16 height map. `path` is what a field
         takes; a field never takes a path of this machine.
         replace: write over the app's file of the same path; what uses it follows. A file no agent made is needs_consent: ask the person, then person_agreed.
@@ -403,7 +403,7 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
         """Deletes a file of the app's assets/, which `undo` does not take back: {path, lowerLayerShows}. Delete only a file you made or the person asked you to remove.
 
         path: virtual, as asset_list or script_list gives it. Refused, the disk untouched: a file that saved content or a script names (asset_in_use lists the users), any unsaved
-        document (unsaved_changes), a file that is not the app's own (asset_protected), a check that could not read something (check_incomplete).
+        document (unsaved_changes), a file that is not the app's own (asset_protected), a check that could not read something (check_incomplete), an open edit group (edit_open).
         """
         return call("asset_delete", {"path": path})
 

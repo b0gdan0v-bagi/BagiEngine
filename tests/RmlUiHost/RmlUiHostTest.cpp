@@ -921,6 +921,38 @@ body { width: 100%; height: 100%; font-family: "PT Sans"; font-size: 20dp; color
         EXPECT_EQ(recorder.gameDowns, 0);
     }
 
+    TEST_F(RmlUiHostTest, AMotionWithoutTheButtonEndsAPressThatLostItsRelease) {
+        auto doc = Doc("Stacked");
+        ASSERT_TRUE(doc->SetMarkup(Document(kStackedMarkup, kStackedStyle)));
+        Draw("Stacked");
+        Recorder recorder;
+        UIInput& input = CoreManager::GetUIInput();
+        ASSERT_TRUE(input.DispatchMouseButtonDown(Button(150.0f, 120.0f, true)));
+        ASSERT_TRUE(input.DispatchMouseMotion(Motion(700.0f, 550.0f, SDL_BUTTON_LMASK))) << "the press is followed while the button is held";
+
+        EXPECT_FALSE(input.DispatchMouseMotion(Motion(700.0f, 550.0f)));
+
+        EXPECT_FALSE(doc->OnMouseButtonUp(Button(700.0f, 550.0f, false))) << "the button it had taken is forgotten";
+        EXPECT_TRUE(recorder.actions.empty());
+    }
+
+    TEST_F(RmlUiHostTest, AFingerThatLeavesEndsAPressThatLostItsRelease) {
+        auto doc = Doc("Stacked");
+        ASSERT_TRUE(doc->SetMarkup(Document(kStackedMarkup, kStackedStyle)));
+        Draw("Stacked");
+        Recorder recorder;
+        SDL_MouseButtonEvent press = Button(150.0f, 120.0f, true);
+        press.which = SDL_TOUCH_MOUSEID;
+        ASSERT_TRUE(doc->OnMouseButtonDown(press));
+
+        doc->OnPointerLeave(SDL_TOUCH_MOUSEID);
+
+        SDL_MouseButtonEvent release = Button(700.0f, 550.0f, false);
+        release.which = SDL_TOUCH_MOUSEID;
+        EXPECT_FALSE(doc->OnMouseButtonUp(release)) << "the button it had taken is forgotten";
+        EXPECT_TRUE(recorder.actions.empty());
+    }
+
     TEST_F(RmlUiHostTest, ADragOfTheGameByAnotherPointerIsNotTakenWithThePressOfTheFirst) {
         auto doc = Doc("Stacked");
         ASSERT_TRUE(doc->SetMarkup(Document(kStackedMarkup, kStackedStyle)));

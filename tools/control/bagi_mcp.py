@@ -808,7 +808,7 @@ def history(limit: int | None = None, document: str | None = None) -> dict[str, 
 def edit_begin(label: str) -> dict[str, Any]:
     """Opens an edit group: the scene writes that follow are one history step named `label` (1 to 128 bytes) until edit_commit; edit_rollback takes them back.
 
-    One group at a time. While it is open scene_save, doc_save of a scene or node file, and the scene's undo and redo are refused with edit_open.
+    One group at a time. While it is open scene_save, doc_save of a scene, node file or screen, asset_delete, files_apply and the scene's undo and redo are refused with edit_open.
     Errors: edit_open, no_scene, invalid_params.
     """
     return session.call("edit_begin", {"label": label})
@@ -982,7 +982,7 @@ def doc_snapshot(
 def doc_save(document: str) -> dict[str, Any]:
     """Writes the edits of a document to its file (the overlay's under content_overlay) and answers {document, file, notes, persistent}; with nothing unsaved it writes nothing.
 
-    A scene or node file is refused with edit_open while an edit group is open: commit or roll back first. Errors: not_editor, unknown_document, not_editable,
+    A scene, node file or screen is refused with edit_open while an edit group is open: commit or roll back first. Errors: not_editor, unknown_document, not_editable,
     save_failed, edit_open.
     """
     return session.call("doc_save", {"document": document})

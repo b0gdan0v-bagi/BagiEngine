@@ -131,6 +131,8 @@ namespace BECore {
         [[nodiscard]] bool TakesInput() const;
         /// Takes the pointer out of the context and forgets the buttons the document took, so nothing stays hovered or pressed
         void DropPointer();
+        /// Ends the press the context follows: nothing is clicked, nothing stays hovered
+        void CancelPress();
         bool CreateContext();
         void DestroyContext();
         void AttachDocument(Rml::ElementDocument* document);

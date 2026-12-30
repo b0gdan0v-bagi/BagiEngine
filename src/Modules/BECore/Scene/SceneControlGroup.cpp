@@ -311,7 +311,7 @@ namespace BECore {
         service.RegisterHandler("edit_rollback", [source](ControlCall& call) { HandleRollback(call, *source); });
 
         service.DescribeMethod("edit_begin", {"Opens an edit group of the active scene: the writes of this client until edit_commit are one undo step, which edit_rollback can take back. "
-                                              "Other clients' writes are refused meanwhile, and undo, redo and the saves of everyone",
+                                              "Other clients' writes are refused meanwhile, and undo, redo, the saves, files_apply and asset_delete of everyone",
                                               {{"label", "string", true, Format("What the step is called in history, 1 to {} bytes", SceneControlLimits::kMaxEditLabelBytes)}}});
         service.DescribeMethod("edit_commit", {"Ends the group of this client as one step of the edit history; a group with no edit leaves no step (recorded false)", {}});
         service.DescribeMethod("edit_rollback", {"Takes the edits of the open group back and drops it, leaving no step. Another client's group needs force, for one that its client abandoned",

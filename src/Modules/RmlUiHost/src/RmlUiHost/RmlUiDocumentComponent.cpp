@@ -1,6 +1,7 @@
 #include "RmlUiDocumentComponent.h"
 
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/PointerId.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
@@ -203,15 +204,21 @@ namespace BECore {
 
     void RmlUiDocumentComponent::DropPointer() {
         if (_context) {
-            _context->ProcessMouseLeave();
             if (_input.HoldsButton(SDL_BUTTON_LEFT)) {
-                // The context keeps the pressed element active, which takes later motions. With the pointer gone its release clicks nothing,
-                // and the second leave undoes the move that ends a drag
-                _context->ProcessMouseButtonUp(RmlButtonIndex(SDL_BUTTON_LEFT), 0);
+                CancelPress();
+            } else {
                 _context->ProcessMouseLeave();
             }
         }
         _input.ForgetButtons();
+    }
+
+    void RmlUiDocumentComponent::CancelPress() {
+        // The context keeps the pressed element active, which takes later motions. With the pointer gone its release clicks nothing,
+        // and the second leave undoes the move that ends a drag
+        _context->ProcessMouseLeave();
+        _context->ProcessMouseButtonUp(RmlButtonIndex(SDL_BUTTON_LEFT), 0);
+        _context->ProcessMouseLeave();
     }
 
     void RmlUiDocumentComponent::SyncVars() {
@@ -343,6 +350,9 @@ namespace BECore {
             DropPointer();
             return false;
         }
+        if ((event.state & SDL_BUTTON_LMASK) == 0 && _input.ReleaseButton(event.which, SDL_BUTTON_LEFT)) {
+            CancelPress();  // a release that never arrived
+        }
         // A button is held and this document did not take its press: a drag of the game, which passing over the UI does not interrupt or light up
         const bool gameDrag = event.state != 0 && !_input.HoldsAnyButton(event.which);
         bool over = false;
@@ -357,11 +367,15 @@ namespace BECore {
         return over;
     }
 
-    void RmlUiDocumentComponent::OnPointerLeave(uint32_t /*which*/) {
-        // A held press stays taken: its release still comes here
-        if (_context) {
-            _context->ProcessMouseLeave();
+    void RmlUiDocumentComponent::OnPointerLeave(uint32_t which) {
+        if (!_context) {
+            return;
         }
+        // A held press of the mouse stays taken: its release still comes here. A lifted finger gets its up first, so a press it still has lost its release
+        if (IsTouchPointer(which) && _input.ReleaseButton(which, SDL_BUTTON_LEFT)) {
+            CancelPress();
+        }
+        _context->ProcessMouseLeave();
     }
 
     bool RmlUiDocumentComponent::OnMouseWheel(const SDL_MouseWheelEvent& event) {
