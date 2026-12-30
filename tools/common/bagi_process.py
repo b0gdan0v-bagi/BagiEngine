@@ -47,9 +47,11 @@ def kill_tree(process: subprocess.Popen, seconds: float = KILL_SECONDS, system: 
     `seconds` bounds `taskkill` and each wait for `process`, so a process that survives the kill never holds the caller:
     it is left behind, which `process.poll()` tells. `wait` False is for a caller that waits for it itself. Returns why
     the tree could not be killed, None when the system took the order or nothing was left to take it."""
+    windows = (system or platform.system()) == WINDOWS
     failure = None
+    ended_group = False
     try:
-        if (system or platform.system()) == WINDOWS:
+        if windows:
             # By its full path: a bare name is looked up in the current folder first
             taskkill = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "taskkill.exe")
             (run or subprocess.run)([taskkill, "/T", "/F", "/PID", str(process.pid)], stdin=subprocess.DEVNULL,
@@ -58,13 +60,15 @@ def kill_tree(process: subprocess.Popen, seconds: float = KILL_SECONDS, system: 
             (killpg or os.killpg)(process.pid, getattr(signal, "SIGKILL", signal.SIGTERM))
     except (OSError, subprocess.TimeoutExpired) as error:
         failure = error
+        # macOS refuses a group that holds zombies only. Asked before the kill below, which would hide a real refusal
+        ended_group = not windows and isinstance(error, PermissionError) and process.poll() is not None
     if wait and failure is None:
         _wait(process, seconds)
     if process.poll() is None:
         process.kill()
         if wait:
             _wait(process, seconds)
-    return None if isinstance(failure, ProcessLookupError) else failure
+    return None if ended_group or isinstance(failure, ProcessLookupError) else failure
 
 
 def _wait(process: subprocess.Popen, seconds: float) -> None:

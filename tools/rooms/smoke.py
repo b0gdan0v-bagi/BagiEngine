@@ -961,6 +961,8 @@ def scenario_trace(exe: Path, probe: Path | None) -> None:
         # Windows ends the server without a signal it could write the trace on
         if sys.platform != "win32":
             check_trace(server_trace, "server", TRACE_SERVER_THREADS, TRACE_SERVER_ZONE)
+        else:
+            print("trace: server trace skipped (Windows has no SIGTERM)", flush=True)
         if probe_result is not None:
             probe_code, probe_output = probe_result
             check(probe_code == 0, f"the probe with --trace exited with {probe_code}\n--- probe output ---\n{probe_output}")

@@ -63,7 +63,7 @@ def export_schema(exe: Path, startup_timeout: float = DEFAULT_STARTUP_TIMEOUT) -
                 pass
         code = process.stop(DEFAULT_SHUTDOWN_TIMEOUT)
         if code != 0:
-            raise ExportError(f"the app exited with code {code} after quit")
+            raise ExportError(process.exit_report())
         return schema
     except (AppLaunchError, ConnectionClosed, OSError) as error:
         raise ExportError(f"{error}\n--- app log (tail) ---\n{process.log_tail()}") from error

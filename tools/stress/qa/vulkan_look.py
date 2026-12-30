@@ -142,7 +142,7 @@ def play(exe: Path, scene: str, count: int, steps: int, port: int) -> tuple[AppP
                 pass
         code = process.stop(SHUTDOWN_TIMEOUT)
         if failure is None and code != 0:
-            failure = f"the game exited with code {code}"
+            failure = process.exit_report("the game")
     except (ControlError, ConnectionClosed, AppLaunchError, OSError, KeyError) as error:
         failure = f"{error!r}"
     finally:

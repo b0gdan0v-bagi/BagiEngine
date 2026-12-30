@@ -65,6 +65,14 @@ def test_a_game_that_does_not_know_the_method_fails_with_its_code(fake_game_exe,
     assert "unknown_method" in capsys.readouterr().err
 
 
+def test_a_game_that_stays_after_quit_is_reported_as_killed(fake_game_exe, monkeypatch, capsys):
+    monkeypatch.setenv("FAKE_SCHEMA_IGNORE_QUIT", "1")
+    monkeypatch.setattr(export_schema, "DEFAULT_SHUTDOWN_TIMEOUT", 0.5)
+    assert run(monkeypatch, str(fake_game_exe)) == 1
+    error = capsys.readouterr().err
+    assert "did not exit within 0.5 s after quit and was killed" in error and "threads at the kill" in error
+
+
 def test_another_version_is_a_usage_error(fake_game_exe, monkeypatch, capsys):
     monkeypatch.setenv("FAKE_SCHEMA_VERSION", "2")
     assert run(monkeypatch, str(fake_game_exe)) == 2

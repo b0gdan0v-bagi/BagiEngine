@@ -7,7 +7,8 @@ Starts `BagiRoomServer --test-apps --port 0 --bind loopback --max-per-address 0 
 `BagiRoomClientProbe --clients N --messages M --trace=<out>/probe.json` against its port (N clients in one process, M actions each, paced below the
 hub's rate bucket), ends the server with SIGTERM (it has to exit 0 within 10 s) and prints `tools/perf/trace_summary.py` of both traces: the
 zones by self and total time and, in a build with ENGINE_PROFILER_ALLOC, the allocation names and sizes. The traces stay in --out (default
-build/rooms-load/<time>/). The server's traces rank the work of `websocket-frame-buffers`; the probe's show the client's side.
+build/rooms-load/<time>/). The server's traces rank the work of `websocket-frame-buffers`; the probe's show the client's side. Windows has no
+SIGTERM, so the server is terminated and writes no trace: only the probe's is required and summarized there, and a line says so.
 
 Exit code: 0 done, 1 the probe failed, a trace is missing or empty, or the server did not end well, 77 skipped (an executable does not exist, or the
 build has no profiler: the server refused --trace). Standard library only, Python 3.10+.
@@ -147,11 +148,15 @@ def run(
     if sys.platform != "win32" and server_code != 0:
         print(f"FAILED: the server exited with code {server_code} after SIGTERM, not 0\n--- server log (tail) ---\n{log_tail_of(server_log)}")
         return EXIT_FAILED
-    for who, trace in (("server", server_trace), ("probe", probe_trace)):
+    traces = [("server", server_trace), ("probe", probe_trace)]
+    if sys.platform == "win32":
+        print("server trace skipped (Windows has no SIGTERM)")
+        traces = traces[1:]
+    for who, trace in traces:
         if not has_content(trace):
             print(f"FAILED: the {who} wrote no trace to {trace}")
             return EXIT_FAILED
-    for who, trace in (("server", server_trace), ("probe", probe_trace)):
+    for who, trace in traces:
         try:
             text = summarize_text(trace, args.top)
         except (OSError, ValueError, KeyError) as error:
