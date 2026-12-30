@@ -3,8 +3,8 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/EditorPanelIds.h>
-#include <Widgets/EditorLayout/IconTable.h>
 #include <Widgets/EditorLayout/PanelShell/PanelCatalog.h>
+#include <Widgets/EditorLayout/PanelShell/PanelMarks.h>
 #include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
@@ -16,9 +16,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr float kOpenMarkWidthInEm = 0.2f;
-        /// A panel whose asset names no icon the table has
-        constexpr const char* kNoIcon = ICON_LC_APP_WINDOW;
         constexpr const char* kAllLabel = "All";
         /// A larger number of changes is shown as this one with a plus
         constexpr size_t kMaxShownCount = 99;
@@ -68,7 +65,7 @@ namespace BECore {
             ImDrawList* const drawList = ImGui::GetWindowDrawList();
             drawList->AddText(ImVec2(ImTrunc((min.x + max.x - ImGui::CalcTextSize(icon).x) * 0.5f), min.y + style.FramePadding.y), ImGui::GetColorU32(ImGuiCol_Text), icon);
             if (open) {
-                drawList->AddRectFilled(min, ImVec2(min.x + ImTrunc(ImGui::GetFontSize() * kOpenMarkWidthInEm), max.y), ImGui::GetColorU32(palette.accent));
+                drawList->AddRectFilled(min, ImVec2(min.x + ImTrunc(ImGui::GetFontSize() * kPanelOpenMarkWidthInEm), max.y), ImGui::GetColorU32(palette.accent));
             }
             ImGui::PopStyleColor(2);
             return pressed;
@@ -128,8 +125,7 @@ namespace BECore {
                 if (i == dock.GetModel().GetPinnedCount() && i > 0) {
                     ImGui::Separator();
                 }
-                const char* const icon = FindIcon(StringView(entry->icon));
-                if (DrawTab(entry->id.CStr(), entry->label.c_str(), icon != nullptr ? icon : kNoIcon, entry->panel->IsOpen(), tabWidth)) {
+                if (DrawTab(entry->id.CStr(), entry->label.c_str(), PanelIconOrStandIn(StringView(entry->icon)), entry->panel->IsOpen(), tabWidth)) {
                     pressed = entry;
                 }
                 DrawChangeCount(ChangeCountOf(entry->id, AgentChanges::GetInstance()));

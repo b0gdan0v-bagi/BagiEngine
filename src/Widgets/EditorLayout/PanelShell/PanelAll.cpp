@@ -2,8 +2,8 @@
 
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorControls.h>
-#include <Widgets/EditorLayout/IconTable.h>
 #include <Widgets/EditorLayout/PanelShell/PanelDock.h>
+#include <Widgets/EditorLayout/PanelShell/PanelMarks.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
@@ -18,10 +18,8 @@ namespace BECore {
         constexpr float kColumnWidthInEm = 22.0f;
         constexpr float kColumnGapInEm = 1.5f;
         constexpr float kIconWidthInEm = 1.6f;
-        constexpr float kOpenMarkWidthInEm = 0.2f;
         constexpr size_t kColumns = 2;
         constexpr size_t kLabelSize = 128;
-        constexpr const char* kNoIcon = ICON_LC_APP_WINDOW;
 
         struct RowLayout {
             float width = 0.0f;  // of a column, the pin included
@@ -88,15 +86,14 @@ namespace BECore {
 
             ImDrawList* const drawList = ImGui::GetWindowDrawList();
             const float fontSize = ImGui::GetFontSize();
-            const char* const found = FindIcon(StringView(row.icon));
-            drawList->AddText(min, ImGui::GetColorU32(ImGuiCol_Text), found != nullptr ? found : kNoIcon);
+            drawList->AddText(min, ImGui::GetColorU32(ImGuiCol_Text), PanelIconOrStandIn(StringView(row.icon)));
             drawList->AddText(ImVec2(min.x + layout.textLeft, min.y), ImGui::GetColorU32(ImGuiCol_Text), row.title.c_str());
             if (!row.line.empty()) {
                 drawList->AddText(ImGui::GetFont(), fontSize, ImVec2(min.x + layout.textLeft, min.y + fontSize), ImGui::GetColorU32(ImGuiCol_TextDisabled), row.line.c_str(), nullptr,
                                   layout.GetTextWidth());
             }
             if (row.open) {
-                const float mark = ImTrunc(fontSize * kOpenMarkWidthInEm);
+                const float mark = ImTrunc(fontSize * kPanelOpenMarkWidthInEm);
                 drawList->AddRectFilled(ImVec2(min.x - mark * 2.0f, min.y), ImVec2(min.x - mark, min.y + height), ImGui::GetColorU32(palette.accent));
             }
 
@@ -184,7 +181,7 @@ namespace BECore {
                 ImGui::TextDisabled("No panel matches");
             }
             // The mark of an open panel stands left of its row
-            const float indent = fontSize * kOpenMarkWidthInEm * 2.0f;
+            const float indent = fontSize * kPanelOpenMarkWidthInEm * 2.0f;
             ImGui::Indent(indent);
             const RowLayout layout{(ImGui::GetContentRegionAvail().x - gap - indent) / kColumns, ImGui::GetFrameHeight(), fontSize * kIconWidthInEm};
             _heights.resize(rows.size());

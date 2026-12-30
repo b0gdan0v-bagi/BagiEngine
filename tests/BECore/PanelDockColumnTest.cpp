@@ -51,11 +51,11 @@ namespace BECore::Tests {
             EXPECT_EQ(NodeNamed(kChatName)->Size.y, DockHeight());
         }
 
-        /// The person's drag of the chat's tab to @p target, with the mouse, from the press to the release
-        void DragChatTab(ImVec2 target) {
-            const ImGuiWindow* const chat = ImGui::FindWindowByName(kChatName);
-            ASSERT_NE(chat, nullptr);
-            const ImVec2 tab = chat->DC.DockTabItemRect.GetCenter();
+        /// The person's drag of the tab of the window @p name to @p target, with the mouse, from the press to the release
+        void DragTab(const char* name, ImVec2 target) {
+            const ImGuiWindow* const dragged = ImGui::FindWindowByName(name);
+            ASSERT_NE(dragged, nullptr);
+            const ImVec2 tab = dragged->DC.DockTabItemRect.GetCenter();
             ImGuiIO& io = ImGui::GetIO();
             io.AddMousePosEvent(tab.x, tab.y);
             Frame();
@@ -209,7 +209,7 @@ namespace BECore::Tests {
 
         // Where the panel stands once the chat has left the column to it
         const ImVec2 panel(NodeNamed(kChatName)->Pos.x + NodeNamed(kChatName)->Size.x * 0.5f, DockHeight() * 0.5f);
-        ASSERT_NO_FATAL_FAILURE(DragChatTab(panel));
+        ASSERT_NO_FATAL_FAILURE(DragTab(kChatName, panel));
 
         EXPECT_EQ(NodeNamed(kChatName), nullptr) << "a float, not a tab over the panel";
         ASSERT_TRUE(IsOnTheRight(EditorPanelIds::kSceneEditor));
@@ -225,9 +225,34 @@ namespace BECore::Tests {
 
         const ImGuiDockNode* const column = NodeNamed(kChatName);
         ASSERT_NE(column, nullptr);
-        ASSERT_NO_FATAL_FAILURE(DragChatTab(ImVec2(column->Pos.x + column->Size.x * 0.5f, column->Pos.y + column->Size.y * 0.5f)));
+        ASSERT_NO_FATAL_FAILURE(DragTab(kChatName, ImVec2(column->Pos.x + column->Size.x * 0.5f, column->Pos.y + column->Size.y * 0.5f)));
 
         EXPECT_TRUE(IsInTheChatColumn(1));
+    }
+
+    TEST_F(PanelDockColumnTest, TheViewportDraggedOutByItsTabCanBeDroppedBackOnItsPlace) {
+        Settle();
+        const ImGuiDockNode* const middle = NodeNamed("Viewport");
+        ASSERT_NE(middle, nullptr);
+        const ImVec2 center(middle->Pos.x + middle->Size.x * 0.5f, middle->Pos.y + middle->Size.y * 0.5f);
+        // Out of the middle first, to the place a person leaves it floating
+        ASSERT_NO_FATAL_FAILURE(DragTab("Viewport", ImVec2(120.0f, 120.0f)));
+        ASSERT_EQ(NodeNamed("Viewport"), nullptr);
+
+        const ImGuiWindow* const floating = ImGui::FindWindowByName("Viewport");
+        ImGuiIO& io = ImGui::GetIO();
+        const ImVec2 title(floating->Pos.x + floating->Size.x * 0.5f, floating->Pos.y + ImGui::GetStyle().FramePadding.y * 2.0f);
+        io.AddMousePosEvent(title.x, title.y);
+        Frame();
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        Frame();
+        io.AddMousePosEvent(center.x, center.y);
+        Settle();
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        Settle();
+
+        ASSERT_NE(NodeNamed("Viewport"), nullptr);
+        EXPECT_TRUE(NodeNamed("Viewport")->IsCentralNode());
     }
 
     TEST_F(PanelDockColumnTest, AnImguiIniWithTheColumnInOneNodeKeepsTheChatsThereAndTheTabInFront) {
