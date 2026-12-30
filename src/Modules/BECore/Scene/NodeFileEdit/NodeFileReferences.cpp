@@ -84,15 +84,15 @@ namespace BECore {
             }
         }
 
-        /// The outermost instance at or above @p node, looking no higher than @p top
-        SceneNode* OutermostInstance(SceneNode& node, const SceneNode* top) {
-            SceneNode* instance = nullptr;
-            for (SceneNode* at = &node; at != nullptr; at = at == top ? nullptr : at->GetParent()) {
+        /// The instances at and above @p node, the nearest first, looking no higher than @p top
+        SmallVector<const SceneNode*, 4> InstancesAround(const SceneNode& node, const SceneNode* top) {
+            SmallVector<const SceneNode*, 4> instances;
+            for (const SceneNode* at = &node; at != nullptr; at = at == top ? nullptr : at->GetParent()) {
                 if (!at->GetSourceRef().Empty()) {
-                    instance = at;
+                    instances.push_back(at);
                 }
             }
-            return instance;
+            return instances;
         }
 
         /// The way from @p base down to @p node by names, among the children a file holds
@@ -154,6 +154,23 @@ namespace BECore {
             return texts;
         }
 
+        /// Whether the node file of @p instance, its nested ones expanded, has the text of @p reference at the place of its holder; @p files keeps what was read
+        std::expected<bool, String> IsTextOfFile(const SceneNode& instance, const FollowedReference& reference, NodeFileLoaderRef loader, Vector<FileTexts>& files) {
+            auto read = eastl::find_if(files.begin(), files.end(), [&instance](const FileTexts& file) { return file.instance == &instance; });
+            if (read == files.end()) {
+                auto texts = ReadFileTexts(instance, loader);
+                if (!texts) {
+                    return std::unexpected(eastl::move(texts.error()));
+                }
+                files.push_back({&instance, eastl::move(*texts)});
+                read = files.end() - 1;
+            }
+            const String way = WayBelow(instance, *reference.holder);
+            const StringView component = reference.component->GetTypeMeta().typeName;
+            return eastl::any_of(read->texts.begin(), read->texts.end(),
+                                 [&](const FileText& text) { return text.text == reference.text && text.component == component && text.field == reference.field && text.way == way; });
+        }
+
         /**
          * @brief Why @p reference cannot be written anew, if it cannot; @p files keeps what was read
          *
@@ -176,27 +193,21 @@ namespace BECore {
                 return std::unexpected(Format("it names a node of '{}', generated at run time, which no file holds", reference.target->GetName().ToStringView()));
             }
 
-            const SceneNode* const instance = OutermostInstance(holder, top);
-            if (instance == nullptr) {
+            const auto instances = InstancesAround(holder, top);
+            if (instances.empty()) {
                 return {};
             }
-            auto read = eastl::find_if(files.begin(), files.end(), [instance](const FileTexts& file) { return file.instance == instance; });
-            if (read == files.end()) {
-                auto texts = ReadFileTexts(*instance, loader);
-                if (!texts) {
-                    return std::unexpected(eastl::move(texts.error()));
-                }
-                files.push_back({instance, eastl::move(*texts)});
-                read = files.end() - 1;
+            // The outermost file says what the instance is made with: a text it has not is the scene's
+            const std::expected<bool, String> isFromFile = IsTextOfFile(*instances.back(), reference, loader, files);
+            if (!isFromFile) {
+                return std::unexpected(isFromFile.error());
             }
-            const String way = WayBelow(*instance, holder);
-            const StringView component = reference.component->GetTypeMeta().typeName;
-            const bool isFromFile = eastl::any_of(read->texts.begin(), read->texts.end(),
-                                                  [&](const FileText& text) { return text.text == reference.text && text.component == component && text.field == reference.field && text.way == way; });
-            if (isFromFile) {
-                return std::unexpected(Format("it is written in the node file '{}', not in the scene: edit that file", instance->GetSourceRef().ToStringView()));
+            if (!*isFromFile) {
+                return {};
             }
-            return {};
+            // That file may have the text from one it nests: the nearest instance whose file has it is where it is written
+            const auto written = eastl::find_if(instances.begin(), instances.end(), [&](const SceneNode* instance) { return IsTextOfFile(*instance, reference, loader, files).value_or(false); });
+            return std::unexpected(Format("it is written in the node file '{}', not in the scene: edit that file", (*written)->GetSourceRef().ToStringView()));
         }
 
         String DescribeStuckReference(const FollowedReference& reference, StringView why) {

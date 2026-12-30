@@ -8,6 +8,7 @@
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeFileEdit/NodeFileReplace.h>
 #include <BECore/Scene/Scene.h>
@@ -16,6 +17,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeInstance.h>
+#include <BECore/Scene/SceneReferences.h>
 #include <BECore/SceneReferenceCheckTest.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <Common/EngineEnvironment.h>
@@ -26,6 +28,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Generated/NodeFileReplaceTest.gen.hpp>
+#include <LuauHost/ScriptComponent.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -424,6 +427,95 @@ namespace BECore::Tests {
         Component<SrLinkComponent>("Wires").target.SetText("spark"_intern);
 
         ExpectRefused(Node("Door"), {"'Wires'", "'spark'", "generated"});
+    }
+
+    TEST_F(NodeFileReplaceTest, ARefusalNamesTheNestedNodeFileThatHoldsTheText) {
+        WriteFile(_folder / "root" / "config" / "nodes" / "Nest.xml",
+                  Format(R"(<node name="Nest" contentVersion="{}"><children><node ref="nodes/Outward" name="Outward"/></children></node>)", kContentVersion));
+        ASSERT_NO_FATAL_FAILURE(Load(Format(R"(<node ref="nodes/Nest" name="Nest"/>{})", kDoor).c_str()));
+
+        ExpectRefused(Node("Door"), {"Outward'", "node file 'nodes/Outward'"});
+    }
+
+    TEST_F(NodeFileReplaceTest, ARefusalNamesTheOuterNodeFileWhenItsOverrideHoldsTheText) {
+        WriteFile(
+            _folder / "root" / "config" / "nodes" / "Rewired.xml",
+            Format(
+                R"(<node name="Rewired" contentVersion="{}"><children><node ref="nodes/Switch" name="Switch"><components><component type="SrLinkComponent" target="door"/></components></node></children></node>)",
+                kContentVersion));
+        ASSERT_NO_FATAL_FAILURE(Load(Format(R"(<node ref="nodes/Rewired" name="Rewired"/>{})", kDoor).c_str()));
+
+        ExpectRefused(Node("Door"), {"Switch'", "node file 'nodes/Rewired'"});
+    }
+
+    TEST_F(NodeFileReplaceTest, AHolderBelowALockedNodeRefuses) {
+        ASSERT_NO_FATAL_FAILURE(
+            Load(Format(R"(<node name="Vault"><children><node name="Wires"><components><component type="SrLinkComponent" target="door"/></components></node></children></node>{})", kDoor).c_str()));
+        Node("Vault").SetEditorFlags(EditorFlags::Locked);
+
+        ExpectRefused(Node("Door"), {"Wires'", "below the locked node 'Vault'"});
+    }
+
+    namespace {
+
+        constexpr const char* kLinkScript = R"lua(local S = { fields = { door = { type = "node" }, spots = { type = "nodes" } } }
+return S
+)lua";
+
+        constexpr const char* kScripted = R"(<node name="Wires"><components><component type="ScriptComponent" script="nfreplace/link.luau"><values>
+  <item name="door" type="node" value="door"/>
+  <item name="spots" type="nodes"><items><item value="handle"/><item value="door"/></items></item>
+</values></component></components></node>)";
+
+    }  // namespace
+
+    /// The declarations of a script are read through the engine's file system
+    class NodeFileReplaceScriptTest : public NodeFileReplaceTest {
+    protected:
+        void SetUp() override {
+            NodeFileReplaceTest::SetUp();
+            WriteFile(_folder / "scripts" / "link.luau", kLinkScript);
+            ASSERT_TRUE(CoreManager::GetFileSystem().Mount("nfreplace"_intern, _folder / "scripts"));
+        }
+
+        void TearDown() override {
+            CoreManager::GetFileSystem().Unmount("nfreplace"_intern);
+            NodeFileReplaceTest::TearDown();
+        }
+
+        /// The names of the nodes the `door` and `spots` fields of `Wires` hold
+        Vector<String> Linked() {
+            const SceneNode& wires = Node("Wires");
+            Vector<String> names;
+            const auto note = [&](StringView text) {
+                const SceneNode* const target = FindReferencedNode(wires, text);
+                names.push_back(target != nullptr ? String(target->GetName().CStr()) : String("-"));
+            };
+            for (const ScriptFieldEntry& entry : Component<ScriptComponent>("Wires")._values.GetEntries()) {
+                if (entry.items.empty()) {
+                    note(StringView(entry.value));
+                }
+                for (const String& item : entry.items) {
+                    note(StringView(item));
+                }
+            }
+            return names;
+        }
+    };
+
+    TEST_F(NodeFileReplaceScriptTest, TheNodeFieldsOfAScriptFollowAndOneUndoGivesThemBack) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", kScripted, kDoor).c_str()));
+        const String before = Saved();
+        const Vector<String> linked{String("Door"), String("Handle"), String("Door")};
+        ASSERT_EQ(Linked(), linked);
+
+        const auto replaced = Replace(Node("Door"), "nodes/Door");
+        ASSERT_TRUE(replaced.has_value()) << (replaced ? "" : replaced.error().c_str());
+        EXPECT_EQ(Linked(), linked);
+
+        EXPECT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Saved(), before);
+        EXPECT_EQ(Linked(), linked);
     }
 
 }  // namespace BECore::Tests
