@@ -6,7 +6,6 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/SceneNodeInstance.h>
-#include <BECore/Utils/FunctionRef.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/iterator.h>
 
@@ -209,6 +208,11 @@ namespace BECore {
         const auto at = eastl::find_if(components.begin(), components.end(), [&component](const IntrusivePtr<IComponent>& other) { return other.Get() == &component; });
         ASSERT(at != components.end());
         return static_cast<size_t>(at - components.begin());
+    }
+
+    size_t CountOfClass(const SceneNode& node, StringView type) {
+        return static_cast<size_t>(
+            eastl::count_if(node.GetComponents().begin(), node.GetComponents().end(), [type](const IntrusivePtr<IComponent>& component) { return component->GetTypeMeta().typeName == type; }));
     }
 
     uint32_t ComponentOrdinalOf(const SceneNode& node, const IComponent& component) {

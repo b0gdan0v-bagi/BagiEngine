@@ -198,9 +198,7 @@ namespace BECore {
                     return RefuseStateDump(Format("a node of the dump has a component of the unknown type '{}'", QuoteStateDumpText(type)));
                 }
                 if (eastl::find(types.begin(), types.end(), type) != types.end()) {
-                    // The answer is the class's, so a new object of it is asked
-                    const IntrusivePtr<IComponent> asked = factory.Create(type);
-                    if (!asked || !asked->AllowsSeveral()) {
+                    if (!AllowsSeveral(*factory.FindMeta(type))) {
                         return RefuseStateDump(Format("a node of the dump has two components of the type '{}'", QuoteStateDumpText(type)));
                     }
                 }

@@ -71,4 +71,7 @@ namespace BECore {
         uint64_t _version = 0;
     };
 
+    /// NodeFileImages::Load() of the images of CoreManager: the loader over them for a NodeFileLoaderRef
+    [[nodiscard]] bool LoadFromNodeFileImages(StringView ref, pugi::xml_document& out, String& error);
+
 }  // namespace BECore

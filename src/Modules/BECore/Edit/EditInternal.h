@@ -28,9 +28,6 @@ namespace BECore {
     /// The authored (not generated) children of @p parent that carry the name @p name
     [[nodiscard]] size_t CountAuthoredNamed(const SceneNode& parent, PoolString name);
 
-    /// The components of the class @p type that @p node holds
-    [[nodiscard]] size_t CountOfClass(const SceneNode& node, StringView type);
-
     /// @p names as one path, joined by `/`
     [[nodiscard]] String JoinNames(const Vector<PoolString>& names);
 

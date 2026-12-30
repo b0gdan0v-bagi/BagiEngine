@@ -5,6 +5,7 @@
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/Control/ReflectionControl.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControl.h>
@@ -651,7 +652,7 @@ namespace BECore {
                     if (kept[i]) {
                         continue;
                     }
-                    if (!components[i]->AllowsSeveral() && CountOfType(node, components[i]->GetTypeMeta().typeName) > 1) {
+                    if (!components[i]->AllowsSeveral() && CountOfClass(node, components[i]->GetTypeMeta().typeName) > 1) {
                         return BadSnapshot(MemberPath(path, kComponentsElementName), kCountReason);
                     }
                     change.removed.push_back(components[i]);
@@ -660,11 +661,6 @@ namespace BECore {
                     _plan.componentLists.push_back(eastl::move(change));
                 }
                 return {};
-            }
-
-            static size_t CountOfType(const SceneNode& node, StringView type) {
-                const auto& components = node.GetComponents();
-                return static_cast<size_t>(eastl::count_if(components.begin(), components.end(), [type](const auto& component) { return component->GetTypeMeta().typeName == type; }));
             }
 
             /// The place among the components of @p node of the @p occurrence-th one of @p type
@@ -699,7 +695,7 @@ namespace BECore {
                         component.several = AllowsSeveral(**found);
                     }
                     if (!component.several) {
-                        const size_t held = CountOfType(node, component.type);
+                        const size_t held = CountOfClass(node, component.type);
                         const auto occurrence = static_cast<size_t>(eastl::count(single.begin(), single.end(), component.type));
                         // Ahead of the next entry, so a list of any length is refused after a few
                         if (occurrence >= eastl::max(held, size_t{1})) {

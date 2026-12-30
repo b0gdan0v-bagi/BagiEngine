@@ -223,11 +223,6 @@ namespace BECore {
             eastl::count_if(parent.GetChildren().begin(), parent.GetChildren().end(), [name](const IntrusivePtr<SceneNode>& child) { return !child->IsGenerated() && child->GetName() == name; }));
     }
 
-    size_t CountOfClass(const SceneNode& node, StringView type) {
-        return static_cast<size_t>(
-            eastl::count_if(node.GetComponents().begin(), node.GetComponents().end(), [type](const IntrusivePtr<IComponent>& component) { return component->GetTypeMeta().typeName == type; }));
-    }
-
     String JoinNames(const Vector<PoolString>& names) {
         String text;
         for (const PoolString name : names) {

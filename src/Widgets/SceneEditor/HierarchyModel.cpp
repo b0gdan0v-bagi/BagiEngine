@@ -293,8 +293,7 @@ namespace BECore::HierarchyModel {
                 if (history == nullptr) {
                     result.changed = scene.MoveNode(*node, operation.parent, operation.index);
                 } else {
-                    const auto nodeFiles = [](StringView ref, pugi::xml_document& out, String& error) { return CoreManager::GetNodeFileImages().MakeLoader()(ref, out, error); };
-                    const std::expected<bool, String> moved = MoveNodeKeepingReferences(*history, scene, *node, operation.parent, operation.index, nodeFiles);
+                    const std::expected<bool, String> moved = MoveNodeKeepingReferences(*history, scene, *node, operation.parent, operation.index, LoadFromNodeFileImages);
                     if (!moved) {
                         LOG_WARNING("Hierarchy: {}", moved.error());
                         EditorToastEvent::Emit(ToastLevel::Warning, moved.error());
