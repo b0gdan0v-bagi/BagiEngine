@@ -512,6 +512,54 @@ namespace BECore::Tests {
         EXPECT_EQ(game.downs, 0) << "a click after Escape";
     }
 
+    TEST_F(ViewportProviderTest, APressOfACaptureReleasedInThePassThatEndsItGivesTheGameOneUp) {
+        const GameMouse game;
+        const PoolString fire = BindLeftButton();
+        CoreManager::GetCursorCapture().Request(true);
+        ASSERT_TRUE(CapturedByAClick());
+        ASSERT_NO_FATAL_FAILURE(WindowButton(true));
+        ASSERT_EQ(game.downs, 1);
+
+        EmitEvent(SDL_EVENT_KEY_DOWN, SDLK_ESCAPE);
+        ASSERT_NO_FATAL_FAILURE(WindowButton(false));
+
+        EXPECT_EQ(game.ups, 1);
+        EXPECT_FALSE(CoreManager::GetInputMap().IsDown(fire));
+    }
+
+    TEST_F(ViewportProviderTest, APressOfACaptureReleasedAfterImGuiHasItsMouseBackGivesTheGameOneUp) {
+        const GameMouse game;
+        CoreManager::GetCursorCapture().Request(true);
+        ASSERT_TRUE(CapturedByAClick());
+        ASSERT_NO_FATAL_FAILURE(WindowButton(true));
+
+        EmitEvent(SDL_EVENT_KEY_DOWN, SDLK_ESCAPE);
+        Frame();
+        Frame();
+        ASSERT_TRUE(ImGui::GetIO().WantCaptureMouse);
+        ASSERT_NO_FATAL_FAILURE(WindowButton(false));
+
+        EXPECT_EQ(game.ups, 1);
+    }
+
+    TEST_F(ViewportProviderTest, APressOfACaptureIsReleasedByThePassThatEndsItAndItsOwnReleaseIsNotHeard) {
+        const GameMouse game;
+        const PoolString fire = BindLeftButton();
+        CoreManager::GetCursorCapture().Request(true);
+        ASSERT_TRUE(CapturedByAClick());
+        ASSERT_NO_FATAL_FAILURE(WindowButton(true));
+
+        EmitEvent(SDL_EVENT_KEY_DOWN, SDLK_ESCAPE);
+        _provider.ProcessEvents();
+        EXPECT_EQ(game.ups, 1);
+        EXPECT_FALSE(CoreManager::GetInputMap().IsDown(fire));
+
+        // No ImGui, as in a Play build: nothing but the provider keeps the release from the game
+        ImGui::GetIO().WantCaptureMouse = false;
+        ASSERT_NO_FATAL_FAILURE(WindowButton(false));
+        EXPECT_EQ(game.ups, 1);
+    }
+
     TEST_F(ViewportWidgetTest, TheClicksMarkIsDrawnOnlyWhileTheAppPlays) {
         PlaySession& play = CoreManager::GetPlaySession();
         play.BeginEditing();
