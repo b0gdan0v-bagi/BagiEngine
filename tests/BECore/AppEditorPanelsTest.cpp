@@ -5,6 +5,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Widgets/AppPanel/AppCommandRunner.h>
@@ -23,7 +24,6 @@ namespace BECore::Tests {
         constexpr ImVec2 kDisplaySize{1280.0f, 720.0f};
         constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr float kSideShare = 0.3f;
-        constexpr int kSettleFrames = 4;
         constexpr float kBarHeight = 48.0f;
         // The size of a panel the ImGui settings do not know yet
         constexpr float kFirstUseWidth = 360.0f;
@@ -35,7 +35,7 @@ namespace BECore::Tests {
         constexpr const char* kHandsWindow = "hands###AppPanel/fakecontrollable/hands";
 
         /// The panels of the fake game in an ImGui context with no backend, over a dock space as the editor's
-        class AppEditorPanelsTest : public ::testing::Test {
+        class AppEditorPanelsTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
@@ -74,17 +74,12 @@ namespace BECore::Tests {
             void TearDown() override {
                 SetActiveEditorLayout(EditorLayoutKind::Desktop);
                 ClearPhonePageArea();
-                ImGui::DestroyContext();
+                StopImGui();
                 AppManager::GetInstance().Shutdown();
             }
 
-            static void CreateImGui() {
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+            void CreateImGui() {
+                StartImGui({.displaySize = kDisplaySize, .configFlags = ImGuiConfigFlags_DockingEnable, .fonts = ImGuiHarnessFonts::None, .itemIndex = false});
             }
 
             static void SwitchToPlain() {
@@ -100,9 +95,7 @@ namespace BECore::Tests {
             }
 
             /// What the editor does in a frame: the host with its dock space, a window of the editor, then the game's panels
-            void Frame() {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
+            void OnDraw() override {
                 ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
                 ImGui::SetNextWindowSize(kDisplaySize);
                 ImGui::Begin(kHostName, nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBringToFrontOnFocus);
@@ -113,13 +106,6 @@ namespace BECore::Tests {
                 const int openWindows = ImGui::GetCurrentContext()->CurrentWindowStack.Size;
                 _panels.Draw(&Tools());
                 EXPECT_EQ(ImGui::GetCurrentContext()->CurrentWindowStack.Size, openWindows);
-                ImGui::Render();
-            }
-
-            void Settle() {
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    Frame();
-                }
             }
 
             /// Splits the dock space and puts both panels into one node at its right
@@ -300,7 +286,7 @@ namespace BECore::Tests {
         const char* text = ImGui::SaveIniSettingsToMemory(&size);
         const String layout(text, size);
 
-        ImGui::DestroyContext();
+        StopImGui();
         CreateImGui();
         ImGui::LoadIniSettingsFromMemory(layout.c_str(), layout.size());
         Settle();

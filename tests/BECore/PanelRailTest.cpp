@@ -2,7 +2,6 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/RefCounted/New.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/SceneManager.h>
@@ -10,6 +9,7 @@
 #include <BECore/ScopedEditorVariable.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -20,8 +20,6 @@
 #include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/PanelShell/PanelCatalog.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -31,9 +29,7 @@ namespace BECore::Tests {
 
     namespace {
 
-        constexpr int kSettleFrames = 4;
         constexpr int kSteadyFrames = 16;
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
 
         constexpr auto kNotes = "RailNotes"_intern;
         constexpr const char* kNotesWindow = "RailNotes";
@@ -87,7 +83,7 @@ namespace BECore::Tests {
     }  // namespace
 
     /// The rail of the real layout widget beside real panel widgets, clicked with the mouse of an ImGui context with no backend
-    class PanelRailTest : public ::testing::Test {
+    class PanelRailTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -110,16 +106,12 @@ namespace BECore::Tests {
         }
 
         void TearDown() override {
-            _index.Disarm();
             _panels.clear();
             _notes.reset();
             _viewport.reset();
             _widget.Reset();
             EngineEnvironment::UseSceneManager({});
-            if (ImGui::GetCurrentContext() != nullptr) {
-                ImGui::DestroyContext();
-            }
-            SetActiveImGuiFonts({});
+            StopImGui();
             SetDefaultEditorLayout(_defaultLayout);
             SetActiveEditorLayout(_defaultLayout);
             _variable.reset();
@@ -127,15 +119,7 @@ namespace BECore::Tests {
         }
 
         void Start() {
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = ImVec2(1280.0f, 720.0f);
-            io.IniFilename = nullptr;
-            io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
+            StartImGui({.displaySize = ImVec2(1280.0f, 720.0f), .configFlags = ImGuiConfigFlags_DockingEnable});
             _widget = New<EditorLayoutWidget>();
             XmlDeserializer deserializer;
             ASSERT_TRUE(_widget->Initialize(deserializer));
@@ -149,36 +133,25 @@ namespace BECore::Tests {
                 panel->Connect();
                 _panels.push_back(std::move(panel));
             }
-            _index.Arm(*ImGui::GetCurrentContext());
             Settle();
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
+        void OnBeforeNewFrame() override {
             RenderEvents::ImGuiNewFrameEvent::Emit();
-            ImGui::NewFrame();
+        }
+
+        void OnDraw() override {
             _widget->Update();
             for (const IntrusivePtr<AssetPanelWidget>& panel : _panels) {
                 panel->Update();
             }
             _notes->Draw();
-            ImGui::Render();
-        }
-
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
         }
 
         /// The tabs as they are drawn, from the top
         [[nodiscard]] Vector<const ImGuiItemRecord*> Tabs() const {
-            Vector<const ImGuiItemRecord*> tabs;
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && item.window.find("##PanelRail") != String::npos && item.label.find("##") == String::npos && !item.label.empty()) {
-                    tabs.push_back(&item);
-                }
-            }
+            Vector<const ImGuiItemRecord*> tabs =
+                Matching([](const ImGuiItemRecord& item) { return item.window.find("##PanelRail") != String::npos && item.label.find("##") == String::npos && !item.label.empty(); });
             eastl::sort(tabs.begin(), tabs.end(), [](const ImGuiItemRecord* left, const ImGuiItemRecord* right) { return left->minY < right->minY; });
             // "All" stands under the tabs and is no tab of a panel
             if (!tabs.empty() && tabs.back()->label == "All") {
@@ -224,17 +197,7 @@ namespace BECore::Tests {
         void Click(StringView label) {
             const ImGuiItemRecord* const tab = FindTab(label);
             ASSERT_NE(tab, nullptr) << String(label).c_str();
-            ClickAt(ImVec2(tab->CenterX(), tab->CenterY()));
-        }
-
-        void ClickAt(ImVec2 center) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(center.x, center.y);
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Settle();
+            ClickItem(*tab);
         }
 
         /// Open, and seen: not behind another tab of its node
@@ -282,9 +245,6 @@ namespace BECore::Tests {
         ConfigManager _configs{_fileSystem};
         Optional<ScopedEditorVariable> _variable;
         EditorLayoutKind _defaultLayout = EditorLayoutKind::Desktop;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
         IntrusivePtr<EditorLayoutWidget> _widget;
         Optional<FlagPanel> _viewport;
         Optional<FlagPanel> _notes;
@@ -341,10 +301,10 @@ namespace BECore::Tests {
         EditorCommandEvent::Emit(EditorCommandIds::kViewConsole);
         Settle();
         const float below = ImGui::FindWindowByName("Console###Console")->Pos.y;
-        const auto left = eastl::find_if(_index.Items().begin(), _index.Items().end(), [](const ImGuiItemRecord& item) { return item.visible && item.label == "##panelLeft"; });
-        ASSERT_NE(left, _index.Items().end());
+        const ImGuiItemRecord* const left = Only([](const ImGuiItemRecord& item) { return item.label == "##panelLeft"; }, "##panelLeft");
+        ASSERT_NE(left, nullptr);
 
-        ASSERT_NO_FATAL_FAILURE(ClickAt(ImVec2(left->CenterX(), left->CenterY())));
+        ASSERT_NO_FATAL_FAILURE(ClickItem(*left));
 
         EXPECT_TRUE(IsInFront("Console###Console"));
         EXPECT_LT(ImGui::FindWindowByName("Console###Console")->Pos.y, below) << "the column on the left is the whole height of the dock";

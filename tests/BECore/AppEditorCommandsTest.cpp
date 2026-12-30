@@ -5,11 +5,11 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/TestAppDocument.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Events/SubscriptionHolder.h>
@@ -32,8 +32,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 720.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 4;
         constexpr const char* kHostName = "##Host";
         constexpr StringView kDeal = "fakecontrollable.deal";
 
@@ -156,39 +154,28 @@ namespace BECore::Tests {
         };
 
         /// The runner's form in an ImGui context with no backend
-        class AppCommandRunnerFormTest : public AppEditorCommandsTest {
+        class AppCommandRunnerFormTest : public AppEditorCommandsTest, public ImGuiHarness {
         protected:
             void SetUp() override {
                 AppEditorCommandsTest::SetUp();
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                _index.Arm(*ImGui::GetCurrentContext());
+                StartImGui({.displaySize = kDisplaySize, .fonts = ImGuiHarnessFonts::None});
             }
 
             void TearDown() override {
                 SetActiveEditorLayout(EditorLayoutKind::Desktop);
-                _index.Disarm();
-                ImGui::DestroyContext();
+                StopImGui();
                 AppEditorCommandsTest::TearDown();
             }
 
-            void Frame() {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
+            void OnDraw() override {
+                if (_drawInstead) {
+                    _drawInstead();
+                    return;
+                }
                 if (ImGui::Begin(kHostName)) {
                     _runner.Draw();
                 }
                 ImGui::End();
-                ImGui::Render();
-            }
-
-            void Settle() {
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    Frame();
-                }
             }
 
             static bool IsFormOpen() {
@@ -197,20 +184,10 @@ namespace BECore::Tests {
 
             /// Clicks the item whose label ends with @p text
             void Click(StringView text) {
-                const ImGuiItemRecord* found = nullptr;
-                for (const ImGuiItemRecord& item : _index.Items()) {
-                    if (item.visible && StringView(item.label.data(), item.label.size()).ends_with(text)) {
-                        found = &item;
-                    }
-                }
-                ASSERT_NE(found, nullptr) << String(text).c_str();
-                ImGuiIO& io = ImGui::GetIO();
-                io.AddMousePosEvent(found->CenterX(), found->CenterY());
-                Frame();
-                io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
-                Frame();
-                io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
-                Frame();
+                const Vector<const ImGuiItemRecord*> found = Matching([text](const ImGuiItemRecord& item) { return StringView(item.label).ends_with(text); });
+                ASSERT_FALSE(found.empty()) << String(text).c_str();
+                // The last one submitted: the form is drawn over whatever ends the same way
+                ClickItem(*found.back());
             }
 
             /// A command with one optional switch; _arguments is what its last run got
@@ -230,7 +207,8 @@ namespace BECore::Tests {
                 Settle();
             }
 
-            ImGuiItemIndex _index;
+            /// Set by a case that draws something else than the runner's form
+            MoveOnlyFunction<void()> _drawInstead;
             Vector<String> _arguments;
         };
 
@@ -453,32 +431,26 @@ namespace BECore::Tests {
             sources.commands = _commands.GetCommands();
             return sources;
         };
-        const auto frames = [&] {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
-                _commands.Sync(&Tools());
-                static_cast<void>(palette.Draw(gather, _commands.GetVersion(), std::nullopt));
-                ImGui::Render();
-            }
-        };
-        const auto isListed = [this](StringView title) {
-            return eastl::any_of(_index.Items().begin(), _index.Items().end(), [title](const ImGuiItemRecord& item) { return item.visible && StringView(item.label).find(title) != StringView::npos; });
+        _drawInstead = [&] {
+            _commands.Sync(&Tools());
+            static_cast<void>(palette.Draw(gather, _commands.GetVersion(), std::nullopt));
         };
         palette.Open();
-        frames();
+        Settle();
         // The old game's row answers this and the new game's does not
         ImGui::GetIO().AddInputCharactersUTF8("deal");
-        frames();
-        ASSERT_TRUE(isListed("FakeControllable: deal"));
+        Settle();
+        ASSERT_TRUE(Shows("FakeControllable: deal"));
         const Span<const EditorCommand> before = _commands.GetCommands();
 
         ActivateFake([&runs](AppEditorTools& tools) { tools.AddCommand(CommandSaying("wave", "waved", runs)); });
-        frames();
+        Settle();
 
         ASSERT_EQ(_commands.GetCommands().data(), before.data()) << "only the version tells the two lists apart";
         ASSERT_EQ(_commands.GetCommands().size(), before.size());
-        EXPECT_FALSE(isListed("FakeControllable: "));
+        EXPECT_FALSE(Shows("FakeControllable: "));
+        // It holds references to this body
+        _drawInstead = {};
     }
 
     TEST_F(AppEditorCommandsTest, ADocumentsCommandsAreRowsWhileNoAppRuns) {

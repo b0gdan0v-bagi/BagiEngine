@@ -4,7 +4,6 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/RefCounted/New.h>
 #include <BECore/ReleaseServicesProbe.h>
 #include <BECore/Scene/SceneManager.h>
@@ -12,6 +11,7 @@
 #include <BECore/Widgets/EditorDocumentRows.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
@@ -22,8 +22,6 @@
 #include <Widgets/EditorLayout/Find/FindField.h>
 #include <Widgets/EditorLayout/HotkeyMap.h>
 #include <Widgets/EditorLayout/MainToolbar.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -36,7 +34,6 @@ namespace BECore::Tests {
         constexpr ImVec2 kDisplaySize{1280.0f, 720.0f};
         constexpr ImVec2 kWideDisplaySize{1920.0f, 1080.0f};
         constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
         constexpr int kTooltipFrames = 60;  // at kFrameSeconds, longer than a tooltip waits for a resting pointer
         constexpr int kSteadyFrames = 10;
         /// Long enough at the frame time of the fixture for ImGui's button repeat to start and fire
@@ -100,7 +97,7 @@ namespace BECore::Tests {
 
     /// The shipped toolbar asset hosted by a real `AssetPanelWidget` over its real model and a fake editor host, drawn by `MainToolbar` into a host window in an ImGui
     /// context with no backend; the buttons are found by the labels of `ImGuiItemIndex` and clicked with the mouse
-    class MainToolbarAssetTest : public ::testing::Test {
+    class MainToolbarAssetTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -124,15 +121,7 @@ namespace BECore::Tests {
             _scenesSlot = PanelSlots::GetInstance().Register(MainToolbar::kSceneSwitcherSlot, [] { MainToolbar::DrawSceneSwitcher(); });
             _findSlot = PanelSlots::GetInstance().Register(MainToolbar::kFindFieldSlot, [this] { _findField.Draw(_hotkeys); });
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui({.displaySize = kDisplaySize, .frameSeconds = kFrameSeconds});
         }
 
         void TearDown() override {
@@ -141,9 +130,7 @@ namespace BECore::Tests {
             _scenes.Reset();
             AppDocuments::DestroyInstance();
             ReleaseCheck::DestroyInstance();
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             _scenesSlot.Reset();
             EngineEnvironment::UseSceneManager({});
             _slot.Reset();
@@ -175,9 +162,7 @@ namespace BECore::Tests {
         }
 
         /// What the editor does in a frame: the widgets update, then the host window draws the toolbar
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             if (_widget) {
                 _widget->Update();
             }
@@ -191,33 +176,14 @@ namespace BECore::Tests {
             ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
             constexpr ImGuiWindowFlags hostFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground;
             if (ImGui::Begin(kHostName, nullptr, hostFlags)) {
-                if (_logFrame) {
-                    ImGui::LogBegin(ImGuiLogFlags_OutputBuffer, 0);
-                }
                 MainToolbar::Draw();
-                if (_logFrame) {
-                    _log = ImGui::GetCurrentContext()->LogBuffer.c_str();
-                    ImGui::LogFinish();
-                }
             }
             ImGui::End();
-            ImGui::Render();
-        }
-
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
         }
 
         /// The visible menu item of the text @p text
-        const ImGuiItemRecord* FindRow(StringView text) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && item.MatchesLabel(text)) {
-                    return &item;
-                }
-            }
-            return nullptr;
+        const ImGuiItemRecord* FindRow(StringView text) const {
+            return Only([text](const ImGuiItemRecord& item) { return item.MatchesLabel(text); }, text);
         }
 
         /// Hosts the scene switcher over a scene manager with no scene, which its model reads in every frame
@@ -227,14 +193,8 @@ namespace BECore::Tests {
         }
 
         /// The visible button whose label has the element id @p id
-        const ImGuiItemRecord* Find(StringView id) {
-            const String link = Format("##{}", id);
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && item.label.find(link) != String::npos) {
-                    return &item;
-                }
-            }
-            return nullptr;
+        const ImGuiItemRecord* FindControl(StringView id) const {
+            return ImGuiHarness::Find("##{}"_format(id));
         }
 
         [[nodiscard]] const ImGuiWindow* Bar() const {
@@ -247,23 +207,13 @@ namespace BECore::Tests {
         }
 
         /// The visible button labelled @p label alone: a button with a text and no icon carries no element id in its label
-        const ImGuiItemRecord* FindText(StringView label) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && StringView(item.label) == label) {
-                    return &item;
-                }
-            }
-            return nullptr;
+        const ImGuiItemRecord* FindExact(StringView label) const {
+            return Only([label](const ImGuiItemRecord& item) { return StringView(item.label) == label; }, label);
         }
 
         /// The visible button whose label (an icon glyph and the text) ends with @p suffix
-        const ImGuiItemRecord* FindEndingWith(StringView suffix) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && StringView(item.label).ends_with(suffix)) {
-                    return &item;
-                }
-            }
-            return nullptr;
+        const ImGuiItemRecord* FindEndingWith(StringView suffix) const {
+            return Only([suffix](const ImGuiItemRecord& item) { return StringView(item.label).ends_with(suffix); }, suffix);
         }
 
         /// Whether something of @p color is drawn inside the rect of @p item
@@ -285,7 +235,7 @@ namespace BECore::Tests {
 
         /// Whether the button labelled @p label is painted with the fill of an active tab
         [[nodiscard]] bool IsFilled(StringView label) {
-            const ImGuiItemRecord* item = FindText(label);
+            const ImGuiItemRecord* item = FindExact(label);
             if (item == nullptr) {
                 ADD_FAILURE() << "no button " << String(label).c_str();
                 return false;
@@ -293,8 +243,8 @@ namespace BECore::Tests {
             return HasColor(*item, GetImGuiPalette().accentMuted);
         }
 
-        void Click(StringView id) {
-            const ImGuiItemRecord* item = Find(id);
+        void ClickControl(StringView id) {
+            const ImGuiItemRecord* item = FindControl(id);
             ASSERT_NE(item, nullptr) << String(id.data(), id.size()).c_str();
             ClickItem(*item);
         }
@@ -305,48 +255,35 @@ namespace BECore::Tests {
             ClickItem(*item);
         }
 
-        void ClickText(StringView label) {
-            const ImGuiItemRecord* item = FindText(label);
+        void ClickExact(StringView label) {
+            const ImGuiItemRecord* item = FindExact(label);
             ASSERT_NE(item, nullptr) << String(label.data(), label.size()).c_str();
             ClickItem(*item);
         }
 
         /// The text of a frame in which the pointer has rested on the button @p id, its tooltip included
         String TextOver(StringView id) {
-            const ImGuiItemRecord& item = Require(Find(id));
+            const ImGuiItemRecord& item = Require(FindControl(id));
             ImGui::GetIO().AddMousePosEvent(item.CenterX(), item.CenterY());
             for (int i = 0; i < kTooltipFrames; ++i) {
                 Frame();
             }
-            _logFrame = true;
-            Frame();
-            _logFrame = false;
-            return _log;
+            String log;
+            Frame(&log);
+            return log;
         }
 
         /// Opens the speed dropdown unless it is open; a disabled dropdown stays closed
         void OpenSpeed() {
-            if (FindText(kSpeedButtons.front().label) == nullptr) {
-                Click("speed");
+            if (FindExact(kSpeedButtons.front().label) == nullptr) {
+                ClickControl("speed");
             }
         }
 
         /// Clicks a speed button, opening the dropdown first (a click closes it again)
         void ClickSpeed(StringView label) {
             OpenSpeed();
-            ClickText(label);
-        }
-
-        void ClickItem(const ImGuiItemRecord& record) {
-            // The next frame rebuilds the index the record is in
-            const ImVec2 center(record.CenterX(), record.CenterY());
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(center.x, center.y);
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Settle();
+            ClickExact(label);
         }
 
         Path _dir;
@@ -361,14 +298,9 @@ namespace BECore::Tests {
         HotkeyMap _hotkeys;
         FindField _findField;
         IntrusivePtr<AssetPanelWidget> _scenes;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
         IntrusivePtr<AssetPanelWidget> _widget;
         IntrusivePtr<AssetPanelWidget> _menu;
         CommandRecorder _commands;
-        String _log;
-        bool _logFrame = false;
     };
 
     TEST_F(MainToolbarAssetTest, PlayIsShownWhileStoppedAndStopWhileRunningAndBothRunThePlayCommand) {
@@ -391,13 +323,13 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         EXPECT_NE(FindEndingWith(kPlayWord), nullptr);
         EXPECT_EQ(FindEndingWith(kStopWord), nullptr);
-        EXPECT_NE(FindText("1x###speed"), nullptr) << "the label follows the speed, the id does not";
+        EXPECT_NE(FindExact("1x###speed"), nullptr) << "the label follows the speed, the id does not";
 
         _host->playModel.Sync(false, false, 0.25);
         Settle();
         EXPECT_NE(FindEndingWith(kStopWord), nullptr);
         EXPECT_EQ(FindEndingWith(kPlayWord), nullptr);
-        EXPECT_NE(FindText("0.25x###speed"), nullptr);
+        EXPECT_NE(FindExact("0.25x###speed"), nullptr);
     }
 
     TEST_F(MainToolbarAssetTest, ADisabledPlayButtonSaysWhatItNeeds) {
@@ -414,20 +346,20 @@ namespace BECore::Tests {
 
     TEST_F(MainToolbarAssetTest, PauseIsDisabledWhileStoppedAndRunsItsCommandWhileTheGameRuns) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        ASSERT_NO_FATAL_FAILURE(Click("pause"));
+        ASSERT_NO_FATAL_FAILURE(ClickControl("pause"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayPause), 0u) << "a disabled button gives no click";
 
         _host->playModel.Sync(false, false, 1.0);
         Settle();
-        ASSERT_NO_FATAL_FAILURE(Click("pause"));
+        ASSERT_NO_FATAL_FAILURE(ClickControl("pause"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayPause), 1u);
     }
 
     TEST_F(MainToolbarAssetTest, ASpeedButtonRunsTheCommandWithItsNumberOnlyWhileTheGameRuns) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        ASSERT_NO_FATAL_FAILURE(Click("speed"));
+        ASSERT_NO_FATAL_FAILURE(ClickControl("speed"));
         for (const SpeedButton& button : kSpeedButtons) {
-            EXPECT_EQ(FindText(button.label), nullptr) << "a disabled dropdown does not open: " << String(button.label).c_str();
+            EXPECT_EQ(FindExact(button.label), nullptr) << "a disabled dropdown does not open: " << String(button.label).c_str();
         }
         EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayTimeScale), 0u);
 
@@ -438,7 +370,7 @@ namespace BECore::Tests {
             ASSERT_NO_FATAL_FAILURE(ClickSpeed(button.label));
             EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayTimeScale), ++clicks) << String(button.label).c_str();
             EXPECT_EQ(StringView(_commands.lastArgument), button.argument);
-            EXPECT_EQ(FindText(button.label), nullptr) << "a click closes the dropdown";
+            EXPECT_EQ(FindExact(button.label), nullptr) << "a click closes the dropdown";
         }
     }
 
@@ -459,12 +391,12 @@ namespace BECore::Tests {
 
     TEST_F(MainToolbarAssetTest, StepIsDisabledUntilPausedAndRepeatsWhileTheButtonIsHeld) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        ASSERT_NO_FATAL_FAILURE(Click("step"));
+        ASSERT_NO_FATAL_FAILURE(ClickControl("step"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayStep), 0u);
 
         _host->playModel.Sync(false, true, 1.0);
         Settle();
-        const ImGuiItemRecord* step = Find("step");
+        const ImGuiItemRecord* step = FindControl("step");
         ASSERT_NE(step, nullptr);
         ImGuiIO& io = ImGui::GetIO();
         io.AddMousePosEvent(step->CenterX(), step->CenterY());
@@ -483,18 +415,18 @@ namespace BECore::Tests {
         _host->hasChatColumn = true;
         ASSERT_NO_FATAL_FAILURE(StartScenes());
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        const ImGuiItemRecord& menu = Require(Find("mainMenu"));
-        const ImGuiItemRecord& scenes = Require(Find("switcher"));
-        const ImGuiItemRecord& undo = Require(Find("undo"));
+        const ImGuiItemRecord& menu = Require(FindControl("mainMenu"));
+        const ImGuiItemRecord& scenes = Require(FindControl("switcher"));
+        const ImGuiItemRecord& undo = Require(FindControl("undo"));
         const ImGuiItemRecord& save = Require(FindEndingWith(" Saved###save"));
         const ImGuiItemRecord& search = Require(FindEndingWith(kFindWords));
         const ImGuiItemRecord& play = Require(FindEndingWith(kPlayWord));
-        const ImGuiItemRecord& speed = Require(Find("speed"));
-        const ImGuiItemRecord& newChat = Require(Find("newChat"));
+        const ImGuiItemRecord& speed = Require(FindControl("speed"));
+        const ImGuiItemRecord& newChat = Require(FindControl("newChat"));
         const ImGuiItemRecord& agent = Require(FindEndingWith(" Agent"));
-        EXPECT_EQ(Find("todo"), nullptr);
+        EXPECT_EQ(FindControl("todo"), nullptr);
 
-        const ImGuiItemRecord* row[] = {&menu, &scenes, &undo, &save, &search, &play, &Require(Find("pause")), &Require(Find("step")), &speed, &newChat, &agent};
+        const ImGuiItemRecord* row[] = {&menu, &scenes, &undo, &save, &search, &play, &Require(FindControl("pause")), &Require(FindControl("step")), &speed, &newChat, &agent};
         for (size_t i = 1; i < std::size(row); ++i) {
             EXPECT_LE(row[i - 1]->maxX, row[i]->minX) << row[i]->label.c_str();
             EXPECT_EQ(row[i]->minY, menu.minY) << row[i]->label.c_str();
@@ -512,7 +444,7 @@ namespace BECore::Tests {
         for (const ImVec2 size : {kDisplaySize, kWideDisplaySize}) {
             ImGui::GetIO().DisplaySize = size;
             Settle();
-            const ImGuiItemRecord& menu = Require(Find("mainMenu"));
+            const ImGuiItemRecord& menu = Require(FindControl("mainMenu"));
             const ImGuiItemRecord& agent = Require(FindEndingWith(" Agent"));
             EXPECT_EQ(agent.minY, menu.minY) << size.x;
             EXPECT_LE(agent.maxX, size.x) << size.x;
@@ -521,15 +453,15 @@ namespace BECore::Tests {
 
     TEST_F(MainToolbarAssetTest, AnAppsWorkspacesHaveAButtonEachThatRunsItsCommandAndTheLastAppliedIsFilled) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        EXPECT_EQ(FindText("Lab"), nullptr);
-        EXPECT_EQ(FindText("Scene"), nullptr) << "the engine's workspaces have no button";
+        EXPECT_EQ(FindExact("Lab"), nullptr);
+        EXPECT_EQ(FindExact("Scene"), nullptr) << "the engine's workspaces have no button";
 
         _host->appWorkspaces = {WorkspaceId("Lab"_intern), WorkspaceId("Bench"_intern)};
         _host->workspace = WorkspaceId("Lab"_intern);
         Settle();
 
-        const ImGuiItemRecord& lab = Require(FindText("Lab"));
-        const ImGuiItemRecord& bench = Require(FindText("Bench"));
+        const ImGuiItemRecord& lab = Require(FindExact("Lab"));
+        const ImGuiItemRecord& bench = Require(FindExact("Bench"));
         EXPECT_LT(Require(FindEndingWith(kFindWords)).maxX, lab.minX);
         EXPECT_LT(lab.maxX, bench.minX);
         EXPECT_LT(bench.maxX, Require(FindEndingWith(kPlayWord)).minX);
@@ -537,21 +469,21 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsFilled("Lab"));
         EXPECT_FALSE(IsFilled("Bench"));
 
-        ASSERT_NO_FATAL_FAILURE(ClickText("Bench"));
+        ASSERT_NO_FATAL_FAILURE(ClickExact("Bench"));
         EXPECT_EQ(_commands.Count("workspace.app.Bench"_intern), 1u);
         EXPECT_EQ(_commands.Count("workspace.app.Lab"_intern), 0u);
     }
 
     TEST_F(MainToolbarAssetTest, UndoIsDisabledWithNothingToUndoAndFollowsTheUndoTarget) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        ASSERT_NO_FATAL_FAILURE(Click("undo"));
+        ASSERT_NO_FATAL_FAILURE(ClickControl("undo"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kEditUndo), 0u) << "a disabled button gives no click";
 
         UndoTargetProbe target;
         target.AddStep();
         EditorUndoRegistry::GetInstance().Focus(target);
         Settle();
-        ASSERT_NO_FATAL_FAILURE(Click("undo"));
+        ASSERT_NO_FATAL_FAILURE(ClickControl("undo"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kEditUndo), 1u);
     }
 
@@ -564,14 +496,14 @@ namespace BECore::Tests {
             },
             [](StringView) {});
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        ASSERT_NO_FATAL_FAILURE(Click("save"));
+        ASSERT_NO_FATAL_FAILURE(ClickControl("save"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kFileSaveAll), 0u) << "a disabled button gives no click";
 
         dirty = true;
-        ASSERT_NO_FATAL_FAILURE(Click("undo"));  // any released click is a reason to read the documents again
+        ASSERT_NO_FATAL_FAILURE(ClickControl("undo"));  // any released click is a reason to read the documents again
         Settle();
         ASSERT_NE(FindEndingWith(" Save 2###save"), nullptr);
-        ASSERT_NO_FATAL_FAILURE(Click("save"));
+        ASSERT_NO_FATAL_FAILURE(ClickControl("save"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kFileSaveAll), 1u);
     }
 
@@ -586,30 +518,30 @@ namespace BECore::Tests {
     TEST_F(MainToolbarAssetTest, EveryMenuIsInThePopupOfTheMenuButtonAndAnItemRunsItsCommandAndClosesIt) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         ASSERT_NO_FATAL_FAILURE(StartMenu());
-        EXPECT_EQ(Find("file"), nullptr) << "the menus are not drawn before the button is pressed";
+        EXPECT_EQ(FindControl("file"), nullptr) << "the menus are not drawn before the button is pressed";
 
-        ASSERT_NO_FATAL_FAILURE(Click("mainMenu"));
+        ASSERT_NO_FATAL_FAILURE(ClickControl("mainMenu"));
         for (const StringView menu : kMenus) {
-            EXPECT_NE(Find(menu), nullptr) << String(menu.data(), menu.size()).c_str();
+            EXPECT_NE(FindControl(menu), nullptr) << String(menu.data(), menu.size()).c_str();
         }
 
-        ASSERT_NO_FATAL_FAILURE(Click("view"));
-        ASSERT_NO_FATAL_FAILURE(Click("commandPalette"));
+        ASSERT_NO_FATAL_FAILURE(ClickControl("view"));
+        ASSERT_NO_FATAL_FAILURE(ClickControl("commandPalette"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kViewCommandPalette), 1u);
-        EXPECT_EQ(Find("view"), nullptr) << "a click on an item closes the menu and the popup";
+        EXPECT_EQ(FindControl("view"), nullptr) << "a click on an item closes the menu and the popup";
     }
 
     TEST_F(MainToolbarAssetTest, TheScenesRowOfTheSceneMenuOpensTheListOfTheSwitcher) {
         ASSERT_NO_FATAL_FAILURE(StartScenes());
         ASSERT_NO_FATAL_FAILURE(StartMenu());
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        EXPECT_EQ(Find("newName"), nullptr);
-        ASSERT_NO_FATAL_FAILURE(Click("mainMenu"));
-        ASSERT_NO_FATAL_FAILURE(Click("scene"));
+        EXPECT_EQ(FindControl("newName"), nullptr);
+        ASSERT_NO_FATAL_FAILURE(ClickControl("mainMenu"));
+        ASSERT_NO_FATAL_FAILURE(ClickControl("scene"));
 
         ClickItem(Require(FindRow("Scenes")));
 
-        EXPECT_NE(Find("newName"), nullptr) << "the list is open";
+        EXPECT_NE(FindControl("newName"), nullptr) << "the list is open";
         EXPECT_EQ(FindRow("Scenes"), nullptr) << "the menu closed";
     }
 
@@ -619,13 +551,13 @@ namespace BECore::Tests {
         release.url = "https://releases.example/latest.json";
         ReleaseCheck::GetInstance().Start(release);
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        EXPECT_FALSE(HasColor(Require(Find("mainMenu")), GetImGuiPalette().warning));
+        EXPECT_FALSE(HasColor(Require(FindControl("mainMenu")), GetImGuiPalette().warning));
 
         services.answer = String(R"({"version": "999.0.0", "url": "https://releases.example/download"})");
         // The model of the menus does this in the editor
         ReleaseCheck::GetInstance().Update();
         Settle();
-        EXPECT_TRUE(HasColor(Require(Find("mainMenu")), GetImGuiPalette().warning));
+        EXPECT_TRUE(HasColor(Require(FindControl("mainMenu")), GetImGuiPalette().warning));
     }
 
     TEST_F(MainToolbarAssetTest, AnAppsCopyOfTheAssetKeepsAWorkspaceButtonThatIsFilledAsTheLastApplied) {
@@ -646,13 +578,13 @@ namespace BECore::Tests {
         _host->workspace = EditorWorkspace::Chat;
         Settle();
         EXPECT_TRUE(IsFilled("Chat"));
-        ASSERT_NO_FATAL_FAILURE(ClickText("Chat"));
+        ASSERT_NO_FATAL_FAILURE(ClickExact("Chat"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kWorkspaceChat), 1u);
     }
 
     TEST_F(MainToolbarAssetTest, ThePlusButtonOpensANewChat) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        ASSERT_NO_FATAL_FAILURE(Click("newChat"));
+        ASSERT_NO_FATAL_FAILURE(ClickControl("newChat"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kTerminalNewChat), 1u);
     }
 
@@ -672,10 +604,10 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(StartMenu());
 
         EXPECT_EQ(FindEndingWith(kPlayWord), nullptr);
-        EXPECT_EQ(Find("undo"), nullptr);
-        EXPECT_EQ(Find("speed"), nullptr);
-        ASSERT_NO_FATAL_FAILURE(Click("mainMenu"));
-        EXPECT_NE(Find("file"), nullptr);
+        EXPECT_EQ(FindControl("undo"), nullptr);
+        EXPECT_EQ(FindControl("speed"), nullptr);
+        ASSERT_NO_FATAL_FAILURE(ClickControl("mainMenu"));
+        EXPECT_NE(FindControl("file"), nullptr);
     }
 
     TEST_F(MainToolbarAssetTest, ASteadyFrameWithTheSpeedDropdownOpenAllocatesNothing) {
@@ -685,7 +617,7 @@ namespace BECore::Tests {
         _host->playModel.Sync(false, false, 2.0);
         Settle();
         ASSERT_NO_FATAL_FAILURE(OpenSpeed());
-        ASSERT_NE(FindText(kSpeedButtons.front().label), nullptr);
+        ASSERT_NE(FindExact(kSpeedButtons.front().label), nullptr);
         _index.Disarm();
         Settle();
 

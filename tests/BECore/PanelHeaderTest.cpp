@@ -1,4 +1,3 @@
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/PanelWidgetHarness.h>
 #include <Common/AllocCheck.h>
 #include <Common/Printers.h>
@@ -16,16 +15,6 @@ namespace BECore::Tests {
     /// The header buttons of two panels of the real dock, pressed with the mouse of an ImGui context with no backend
     class PanelHeaderTest : public PanelWidgetHarness {
     protected:
-        void SetUp() override {
-            PanelWidgetHarness::SetUp();
-            _index.Arm(*ImGui::GetCurrentContext());
-        }
-
-        void TearDown() override {
-            _index.Disarm();
-            PanelWidgetHarness::TearDown();
-        }
-
         /// Opens both as tabs under the viewport, `Sheet` the one that is seen
         void OpenBoth() {
             _notes->open = true;
@@ -36,12 +25,8 @@ namespace BECore::Tests {
 
         /// The header buttons on screen, from the left
         [[nodiscard]] Vector<const ImGuiItemRecord*> Buttons() const {
-            Vector<const ImGuiItemRecord*> buttons;
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && eastl::find(eastl::begin(kButtonLabels), eastl::end(kButtonLabels), StringView(item.label)) != eastl::end(kButtonLabels)) {
-                    buttons.push_back(&item);
-                }
-            }
+            Vector<const ImGuiItemRecord*> buttons =
+                Matching([](const ImGuiItemRecord& item) { return eastl::find(eastl::begin(kButtonLabels), eastl::end(kButtonLabels), StringView(item.label)) != eastl::end(kButtonLabels); });
             eastl::sort(buttons.begin(), buttons.end(), [](const ImGuiItemRecord* left, const ImGuiItemRecord* right) { return left->minX < right->minX; });
             return buttons;
         }
@@ -54,15 +39,6 @@ namespace BECore::Tests {
             return labels;
         }
 
-        [[nodiscard]] const ImGuiItemRecord* Find(StringView label) const {
-            for (const ImGuiItemRecord* button : Buttons()) {
-                if (StringView(button->label) == label) {
-                    return button;
-                }
-            }
-            return nullptr;
-        }
-
         void MoveMouse(ImVec2 position) {
             ImGui::GetIO().AddMousePosEvent(position.x, position.y);
             Settle();
@@ -73,19 +49,9 @@ namespace BECore::Tests {
             Settle();
         }
 
-        void Click(StringView label) {
-            const ImGuiItemRecord* const button = Find(label);
-            ASSERT_NE(button, nullptr) << String(label).c_str();
-            MoveMouse(ImVec2(button->CenterX(), button->CenterY()));
-            HoldMouse(true);
-            HoldMouse(false);
-        }
-
         [[nodiscard]] static const ImGuiWindow& Window(const char* name) {
             return *ImGui::FindWindowByName(name);
         }
-
-        ImGuiItemIndex _index;
     };
 
     TEST_F(PanelHeaderTest, ThePanelThatIsSeenHasAButtonForEachOtherPlaceAndAPinAtTheEndOfItsTabBar) {
@@ -182,11 +148,9 @@ namespace BECore::Tests {
     }
 
     TEST_F(PanelHeaderTest, APagedLayoutHasNoButtons) {
-        _index.Disarm();
         Stop();
         SetDefaultEditorLayout(EditorLayoutKind::Phone);
         Start();
-        _index.Arm(*ImGui::GetCurrentContext());
         OpenBoth();
 
         EXPECT_TRUE(Buttons().empty());

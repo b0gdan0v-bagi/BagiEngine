@@ -82,8 +82,7 @@ namespace BECore::Tests {
 
         /// A new editor over the same folder
         void Start() {
-            // Without the index of the harness: the suites over this one arm their own
-            StartImGui({.displaySize = ImVec2(1280.0f, 720.0f), .configFlags = ImGuiConfigFlags_DockingEnable, .itemIndex = false});
+            StartImGui({.displaySize = ImVec2(1280.0f, 720.0f), .configFlags = ImGuiConfigFlags_DockingEnable});
             _notes.emplace("Notes"_intern);
             _sheet.emplace("Sheet"_intern);
             _widget = New<EditorLayoutWidget>();

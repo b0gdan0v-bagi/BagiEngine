@@ -1,7 +1,6 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/PanelWidgetHarness.h>
 #include <BECore/ScopedEditorHost.h>
 #include <Common/AllocCheck.h>
@@ -48,12 +47,10 @@ namespace BECore::Tests {
                 Add(asset.id);
             }
             Add(kShippedPanel);
-            _index.Arm(*ImGui::GetCurrentContext());
             Settle();
         }
 
         void TearDown() override {
-            _index.Disarm();
             _panels.clear();
             PanelWidgetHarness::TearDown();
         }
@@ -72,13 +69,11 @@ namespace BECore::Tests {
             }
         }
 
-        [[nodiscard]] const ImGuiItemRecord* Find(StringView label, StringView window = {}) const {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && StringView(item.label) == label && (window.empty() || item.window.find(window.data(), 0, window.size()) != String::npos)) {
-                    return &item;
-                }
-            }
-            return nullptr;
+        /// The item of exactly this label, since one panel's label is part of others', in a window whose name holds @p window
+        [[nodiscard]] const ImGuiItemRecord* FindIn(StringView label, StringView window = {}) const {
+            return Only(
+                [label, window](const ImGuiItemRecord& item) { return StringView(item.label) == label && (window.empty() || item.window.find(window.data(), 0, window.size()) != String::npos); },
+                label);
         }
 
         /// The labels of the rows of "All"; empty while it is closed
@@ -93,28 +88,14 @@ namespace BECore::Tests {
             return rows;
         }
 
-        void Click(StringView label, StringView window = {}) {
-            const ImGuiItemRecord* const item = Find(label, window);
+        void ClickIn(StringView label, StringView window = {}) {
+            const ImGuiItemRecord* const item = FindIn(label, window);
             ASSERT_NE(item, nullptr) << String(label).c_str();
-            const ImVec2 center(item->CenterX(), item->CenterY());
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(center.x, center.y);
-            Settle();
-            io.AddMouseButtonEvent(0, true);
-            Settle();
-            io.AddMouseButtonEvent(0, false);
-            Settle();
+            ClickItem(*item);
         }
 
         void OpenAll() {
             Run(EditorCommandIds::kViewAllPanels, "");
-        }
-
-        void PressEscape() {
-            ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
-            Settle();
-            ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, false);
-            Settle();
         }
 
         [[nodiscard]] bool IsOpen(StringView id) const {
@@ -134,14 +115,13 @@ namespace BECore::Tests {
         Optional<ScopedEditorHost> _host;
         FileSystem _fileSystem;
         ConfigManager _configs{_fileSystem};
-        ImGuiItemIndex _index;
         Vector<IntrusivePtr<AssetPanelWidget>> _panels;
     };
 
     TEST_F(PanelAllTest, TheLastTabOfTheRailOpensAListOfEveryPanel) {
         EXPECT_TRUE(Rows().empty());
 
-        ASSERT_NO_FATAL_FAILURE(Click("All", "##PanelRail"));
+        ASSERT_NO_FATAL_FAILURE(ClickIn("All", "##PanelRail"));
 
         EXPECT_EQ(Rows(), (Vector<String>{"Console##all", "History##all", "Notes##all", "Profiler##all", "Sheet##all"}));
     }
@@ -153,20 +133,20 @@ namespace BECore::Tests {
         Settle();
 
         EXPECT_EQ(Rows(), (Vector<String>{"Console##all"}));
-        PressEscape();
+        PressKey(ImGuiKey_Escape);
         OpenAll();
         EXPECT_EQ(Rows().size(), 5U) << "each opening starts with an empty search";
     }
 
     TEST_F(PanelAllTest, APressOnAClosedPanelOpensItAndClosesTheList) {
         OpenAll();
-        ASSERT_NO_FATAL_FAILURE(Click("Console##all"));
+        ASSERT_NO_FATAL_FAILURE(ClickIn("Console##all"));
 
         EXPECT_TRUE(IsOpen("Console"));
         EXPECT_TRUE(Rows().empty());
 
         OpenAll();
-        ASSERT_NO_FATAL_FAILURE(Click("Notes##all"));
+        ASSERT_NO_FATAL_FAILURE(ClickIn("Notes##all"));
         EXPECT_TRUE(_notes->IsOpen()) << "a panel with no command is opened on the dock";
     }
 
@@ -176,12 +156,12 @@ namespace BECore::Tests {
         ASSERT_TRUE(IsInFront("Profiler###Profiler"));
 
         OpenAll();
-        ASSERT_NO_FATAL_FAILURE(Click("Console##all"));
+        ASSERT_NO_FATAL_FAILURE(ClickIn("Console##all"));
         EXPECT_TRUE(IsInFront("Console###Console"));
         EXPECT_TRUE(IsOpen("Profiler"));
 
         OpenAll();
-        ASSERT_NO_FATAL_FAILURE(Click("Console##all"));
+        ASSERT_NO_FATAL_FAILURE(ClickIn("Console##all"));
         EXPECT_TRUE(IsOpen("Console"));
         EXPECT_TRUE(IsInFront("Console###Console"));
     }
@@ -200,20 +180,20 @@ namespace BECore::Tests {
 
     TEST_F(PanelAllTest, APinAddsATabToTheRailAndKeepsTheListOpen) {
         OpenAll();
-        EXPECT_EQ(Find("History", "##PanelRail"), nullptr);
+        EXPECT_EQ(FindIn("History", "##PanelRail"), nullptr);
 
-        ASSERT_NO_FATAL_FAILURE(Click("##pin.History"));
-        EXPECT_NE(Find("History", "##PanelRail"), nullptr);
+        ASSERT_NO_FATAL_FAILURE(ClickIn("##pin.History"));
+        EXPECT_NE(FindIn("History", "##PanelRail"), nullptr);
         EXPECT_FALSE(Rows().empty());
         EXPECT_FALSE(IsOpen("History"));
 
-        ASSERT_NO_FATAL_FAILURE(Click("##pin.History"));
-        EXPECT_EQ(Find("History", "##PanelRail"), nullptr);
+        ASSERT_NO_FATAL_FAILURE(ClickIn("##pin.History"));
+        EXPECT_EQ(FindIn("History", "##PanelRail"), nullptr);
     }
 
     TEST_F(PanelAllTest, EscapeAndAPressOutsideCloseIt) {
         OpenAll();
-        PressEscape();
+        PressKey(ImGuiKey_Escape);
         EXPECT_TRUE(Rows().empty());
 
         OpenAll();
@@ -232,8 +212,8 @@ namespace BECore::Tests {
 
         OpenAll();
 
-        const ImGuiItemRecord* const row = Find("Console##all");
-        const ImGuiItemRecord* const last = Find("Sheet##all");
+        const ImGuiItemRecord* const row = FindIn("Console##all");
+        const ImGuiItemRecord* const last = FindIn("Sheet##all");
         ASSERT_TRUE(row != nullptr || last != nullptr);
         const ImGuiWindow* const list = ImGui::FindWindowByName((row != nullptr ? row : last)->window.c_str());
         ASSERT_NE(list, nullptr);
@@ -255,12 +235,10 @@ namespace BECore::Tests {
     }
 
     TEST_F(PanelAllTest, APagedLayoutHasNoList) {
-        _index.Disarm();
         _panels.clear();
         Stop();
         SetDefaultEditorLayout(EditorLayoutKind::Phone);
         Start();
-        _index.Arm(*ImGui::GetCurrentContext());
 
         OpenAll();
 
