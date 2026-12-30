@@ -164,6 +164,16 @@ namespace BECore::Tests {
             return *_manager->GetSceneByName("Main"_intern);
         }
 
+        /// One step of the history that changes a field of the canvas element @p name
+        void EditElement(const char* name) {
+            SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+            const Array<IComponent*, 1> components{_canvas.Get()};
+            SceneEditCapture capture;
+            history.BeginEdit(MainScene(), capture, components);
+            El(name).style.fontSize += 5.0f;
+            ASSERT_TRUE(history.CommitEdit(MainScene(), capture, "Move"));
+        }
+
         /// The names of the root's children, in order, separated by spaces
         String Roots() const {
             String names;
@@ -407,6 +417,84 @@ namespace BECore::Tests {
 
         EXPECT_EQ(history.GetSteps().GetStepCount(), 0u);
         EXPECT_TRUE(history.IsDirty()) << "what was not saved stays so";
+    }
+
+    TEST_F(UIDocumentHotReloadTest, AChangedScreenDropsTheElementStepsOfACanvasThatIsOutOfTheScene) {
+        Write("screen.ui.xml", Screen(Panel("Old", 10)));
+        ASSERT_NO_FATAL_FAILURE(LoadCanvas());
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        ASSERT_NO_FATAL_FAILURE(EditElement("Old"));
+        ASSERT_TRUE(history.RemoveNode(MainScene(), _canvas->GetNode()));
+
+        Write("screen.ui.xml", Screen(Panel("New", 10)));
+        Deliver();
+
+        EXPECT_EQ(history.GetSteps().GetStepCount(), 0u);
+        EXPECT_TRUE(history.IsDirty()) << "what was not saved stays so";
+    }
+
+    TEST_F(UIDocumentHotReloadTest, AScreenThatLeftTheCacheStillDropsTheElementStepsOfTheGoneCanvas) {
+        Write("screen.ui.xml", Screen(Panel("Old", 10)));
+        ASSERT_NO_FATAL_FAILURE(LoadCanvas());
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        ASSERT_NO_FATAL_FAILURE(EditElement("Old"));
+        ASSERT_TRUE(history.RemoveNode(MainScene(), _canvas->GetNode()));
+        _canvas.Reset();
+        CoreManager::GetResourceManager().TrimCache();
+        ASSERT_FALSE(CoreManager::GetResourceManager().GetCache().Contains(PoolString::Intern(kScreen)));
+
+        Write("screen.ui.xml", Screen(Panel("New", 10)));
+        DeliverPath(FileOf("screen.ui.xml"));
+
+        EXPECT_EQ(history.GetSteps().GetStepCount(), 0u);
+    }
+
+    TEST_F(UIDocumentHotReloadTest, ACanvasAddedInPlaceOfTheEditedOneCountsAsGone) {
+        Write("screen.ui.xml", Screen(Panel("Old", 10)));
+        ASSERT_NO_FATAL_FAILURE(LoadCanvas());
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        ASSERT_NO_FATAL_FAILURE(EditElement("Old"));
+        ASSERT_TRUE(history.AddComponent(MainScene(), _canvas->GetNode(), New<UICanvasComponent>()));
+
+        Write("screen.ui.xml", Screen(Panel("New", 10)));
+        Deliver();
+
+        EXPECT_EQ(history.GetSteps().GetStepCount(), 0u);
+    }
+
+    TEST_F(UIDocumentHotReloadTest, AScreenRebuiltDuringAPlayDropsTheElementStepsOfACanvasRemovedBeforeIt) {
+        Write("screen.ui.xml", Screen(Panel("Old", 10)));
+        ASSERT_NO_FATAL_FAILURE(LoadCanvas());
+        PlaySession& play = CoreManager::GetPlaySession();
+        play.BeginEditing();
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        ASSERT_NO_FATAL_FAILURE(EditElement("Old"));
+        ASSERT_TRUE(history.RemoveNode(MainScene(), _canvas->GetNode()));
+
+        play.Play(true);
+        Write("screen.ui.xml", Screen(Panel("New", 10)));
+        Deliver();
+        play.Stop();
+
+        EXPECT_EQ(history.GetSteps().GetStepCount(), 0u);
+    }
+
+    TEST_F(UIDocumentHotReloadTest, AnUnrelatedScreenAndTheSameContentKeepTheElementSteps) {
+        Write("screen.ui.xml", Screen(Panel("Old", 10)));
+        Write("other.ui.xml", Screen(Panel("Other", 10)));
+        ASSERT_NO_FATAL_FAILURE(LoadCanvas());
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        const auto other = CoreManager::GetResourceManager().Load<UIDocument>("assets/ui_hot_reload_test/other.ui.xml");
+        ASSERT_TRUE(other);
+        ASSERT_NO_FATAL_FAILURE(EditElement("Old"));
+
+        Write("other.ui.xml", Screen(Panel("Changed", 10)));
+        Deliver("other.ui.xml");
+        EXPECT_EQ(history.GetSteps().GetStepCount(), 1u) << "the edited canvas is there and shows another screen";
+
+        ASSERT_TRUE(history.RemoveNode(MainScene(), _canvas->GetNode()));
+        Deliver();
+        EXPECT_EQ(history.GetSteps().GetStepCount(), 2u) << "the screen of the gone canvas holds what it held";
     }
 
     TEST_F(UIDocumentHotReloadTest, ASaveOfTheScreenDocumentRebuildsTheCanvasAtTheCall) {
