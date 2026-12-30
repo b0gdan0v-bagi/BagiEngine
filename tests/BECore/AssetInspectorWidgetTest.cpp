@@ -1,9 +1,9 @@
 #include <BECore/AssetInspectorProbe.h>
 #include <BECore/FileSystem/FileSystem.h>
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
@@ -13,8 +13,6 @@
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -24,8 +22,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 4;
         constexpr int kSteadyFrames = 8;
         constexpr ImGuiID kDockNodeId = 0x41535354;
         constexpr const char* kSceneEditorWindow = "Scene Editor";
@@ -49,7 +45,7 @@ namespace BECore::Tests {
     }  // namespace
 
     /// The widget in an ImGui context with no backend, over a content root of its own and probe inspectors for textures and sounds
-    class AssetInspectorWidgetTest : public ::testing::Test {
+    class AssetInspectorWidgetTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -66,16 +62,7 @@ namespace BECore::Tests {
             _fileSystem.AddContentRoot(_dir);
             _fileSystem.Initialize();
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui({.displaySize = kDisplaySize, .configFlags = ImGuiConfigFlags_DockingEnable});
 
             _scenePanel = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kSceneEditor, _sceneEditor);
             _registry.RegisterKind("probe"_intern, AssetKind::Texture, _probes.Factory());
@@ -93,39 +80,35 @@ namespace BECore::Tests {
             SetActiveEditorLayout(_layout);
             ClearPhonePageArea();
             _scenePanel.Reset();
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             RemoveDirectory(_dir);
         }
 
-        /// A frame of the editor as far as the widget sees it; @p before runs inside it, ahead of the widget
-        void Frame(FunctionRef<void()> before) {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
-            before();
+        /// A frame of the editor as far as the widget sees it
+        void OnDraw() override {
+            if (_before != nullptr) {
+                (*_before)();
+            }
             if (_sceneEditor.open) {
                 ImGui::Begin(kSceneEditorWindow);
                 ImGui::End();
             }
             _widget->Update();
-            ImGui::Render();
         }
 
-        void Frame() {
-            Frame([] {});
+        using ImGuiHarness::Frame;
+
+        /// A frame in which @p before runs ahead of the widget
+        void Frame(FunctionRef<void()> before) {
+            _before = &before;
+            Frame();
+            _before = nullptr;
         }
 
         /// The Phone layout as the layout widget leaves it for the windows: a bar of kBarHeight over the work area
         void EnterPhone() {
             SetActiveEditorLayout(EditorLayoutKind::Phone);
             SetPhonePageArea({}, kBarHeight);
-        }
-
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
         }
 
         /// Asks for the asset as the Asset Browser does and draws until the window stands
@@ -164,9 +147,10 @@ namespace BECore::Tests {
             return probe->draws != before;
         }
 
-        void ClickAt(float x, float y) {
+        /// One frame after the release, unlike `ClickItem`: a close is checked before the frame that destroys the inspector
+        void ClickWithoutSettling(const ImGuiItemRecord& item) {
             ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(x, y);
+            io.AddMousePosEvent(item.CenterX(), item.CenterY());
             Frame();
             io.AddMouseButtonEvent(0, true);
             Frame();
@@ -174,21 +158,15 @@ namespace BECore::Tests {
             Frame();
         }
 
-        /// The first visible item of the window of @p path that @p matches takes
+        /// The one visible item of the window of @p path that @p matches takes
         const ImGuiItemRecord* FindItem(StringView path, FunctionRef<bool(const ImGuiItemRecord&)> matches) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && item.MatchesWindow(Window(path).title) && matches(item)) {
-                    return &item;
-                }
-            }
-            return nullptr;
+            const String& title = Window(path).title;
+            return Only([&title, matches](const ImGuiItemRecord& item) { return item.MatchesWindow(title) && matches(item); }, "the item asked for in the window of {}"_format(path));
         }
 
         Path _dir;
         FileSystem _fileSystem;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
+        const FunctionRef<void()>* _before = nullptr;
         SceneEditorStandIn _sceneEditor;
         EditorPanelHandle _scenePanel;
         InspectorProbes _probes;
@@ -295,7 +273,7 @@ namespace BECore::Tests {
         const ImGuiItemRecord* close = FindItem(kBoard, [closeId](const ImGuiItemRecord& item) { return item.id == closeId; });
         ASSERT_NE(close, nullptr);
 
-        ClickAt(close->CenterX(), close->CenterY());
+        ClickWithoutSettling(*close);
 
         ASSERT_TRUE(Window(kBoard).closing);
         EXPECT_EQ(_probes.destroyed, 0) << "the draw data of this frame may name what it drew";
@@ -331,7 +309,7 @@ namespace BECore::Tests {
         const ImGuiItemRecord* button = FindItem(kClick, [](const ImGuiItemRecord& item) { return item.label.find("Check again") != String::npos; });
         ASSERT_NE(button, nullptr);
 
-        ClickAt(button->CenterX(), button->CenterY());
+        ClickItem(*button);
 
         ASSERT_EQ(Window(kClick).references.uses.size(), 1u);
         EXPECT_EQ(At(Window(kClick).references.uses, 0).file, "config/SoundConfig.xml");
@@ -436,7 +414,7 @@ namespace BECore::Tests {
         const ImGuiID closeId = ImHashStr("#CLOSE", 0, board->ID);
         const ImGuiItemRecord* close = FindItem(kBoard, [closeId](const ImGuiItemRecord& item) { return item.id == closeId; });
         ASSERT_NE(close, nullptr);
-        ClickAt(close->CenterX(), close->CenterY());
+        ClickWithoutSettling(*close);
         EXPECT_TRUE(Window(kBoard).closing);
     }
 

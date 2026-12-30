@@ -76,23 +76,6 @@ namespace BECore::Tests {
             return ReadFileBytes(_dir / kGround);
         }
 
-        /// `Click` for an item of any window, a popup among them
-        void ClickItem(StringView part) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && item.label.find(part.data(), 0, part.size()) != String::npos) {
-                    ImGuiIO& io = ImGui::GetIO();
-                    io.AddMousePosEvent(item.CenterX(), item.CenterY());
-                    Frame();
-                    io.AddMouseButtonEvent(0, true);
-                    Frame();
-                    io.AddMouseButtonEvent(0, false);
-                    Settle();
-                    return;
-                }
-            }
-            ADD_FAILURE() << "no item '" << String(part).c_str() << "'";
-        }
-
         TerrainFileEdits _edits;
         IntrusivePtr<SceneManager> _manager;
     };
@@ -199,11 +182,11 @@ namespace BECore::Tests {
 
         Click(kGround, "Paint");
         EXPECT_TRUE(Shows("Paint over it?"));
-        ClickItem("Cancel");
+        Click("Cancel");
         EXPECT_EQ(ReadFileBytes(_dir / kWeights).size(), 3u);
 
         Click(kGround, "Paint");
-        ClickItem("Paint over");
+        Click("Paint over");
         EXPECT_GT(ReadFileBytes(_dir / kWeights).size(), 3u);
     }
 

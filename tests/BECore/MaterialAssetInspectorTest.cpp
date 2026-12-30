@@ -154,20 +154,6 @@ namespace BECore::Tests {
             return Inspector().GetView().GetAsset();
         }
 
-        void ClickItem(const ImGuiItemRecord& item) {
-            ClickAt(ImVec2(item.CenterX(), item.CenterY()));
-        }
-
-        void ClickAt(ImVec2 point) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(point.x, point.y);
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Settle();
-        }
-
         /// The window of the file's inspector
         const ImGuiWindow* Window() {
             return ImGui::FindWindowByName(Require(_widget->GetHost().Find(kWaterPath)).title.c_str());
@@ -203,13 +189,10 @@ namespace BECore::Tests {
             const ImGuiItemRecord* const box = _index.FindById(combo);
             ASSERT_NE(box, nullptr);
             ClickItem(*box);
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && StringView(item.window).starts_with("##Combo") && item.MatchesLabel(entry)) {
-                    ClickItem(item);
-                    return;
-                }
-            }
-            ADD_FAILURE() << "no entry '" << String(entry).c_str() << "' in the combo";
+            const ImGuiItemRecord* const row =
+                Only([entry](const ImGuiItemRecord& item) { return StringView(item.window).starts_with("##Combo") && item.MatchesLabel(entry); }, "the combo entry '{}'"_format(entry));
+            ASSERT_NE(row, nullptr) << "no entry '" << String(entry).c_str() << "' in the combo";
+            ClickItem(*row);
         }
 
         /// The id the window gives to the row @p row
@@ -236,18 +219,6 @@ namespace BECore::Tests {
         void Release() {
             ImGui::GetIO().AddMouseButtonEvent(0, false);
             Settle();
-        }
-
-        /// Clicks the first visible item whose label holds @p part, in the window or in a popup of it
-        void ClickAnywhere(StringView part) {
-            SCOPED_TRACE(String(part).c_str());
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && item.label.find(part.data(), 0, part.size()) != String::npos) {
-                    ClickItem(item);
-                    return;
-                }
-            }
-            ADD_FAILURE() << "no item '" << String(part).c_str() << "'";
         }
 
         /// The red of `tint` as the resource of the file has it, which every user of the path draws
@@ -288,7 +259,7 @@ namespace BECore::Tests {
         /// Picks what OfferModel() put there, with the shape `Model` chosen
         void PickOfferedModel() {
             Click(kWaterPath, "previewModel");
-            ClickAnywhere("##assets/probe.glb");
+            Click("##assets/probe.glb");
         }
 
         /// The 3D draws of one more frame
@@ -354,12 +325,7 @@ namespace BECore::Tests {
 
         /// The item of the picture of the preview; null without one
         const ImGuiItemRecord* PictureItem() const {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && item.label.find("##view") != String::npos) {
-                    return &item;
-                }
-            }
-            return nullptr;
+            return Find("##view");
         }
 
         /// Its middle
@@ -453,7 +419,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(Shows("unsaved changes"));
         Pick("Cull", "None");
         Pick("Blend", "Add");
-        ClickAnywhere("Depth write");
+        Click("Depth write");
         EXPECT_EQ(Asset().cull, CullMode::None);
         EXPECT_EQ(Asset().blend, BlendMode::Add);
         EXPECT_FALSE(Asset().depthWrite);
@@ -587,7 +553,7 @@ namespace BECore::Tests {
         ASSERT_LT(DrawnRed(), before) << "the typed number is held";
 
         // One click both leaves the field and ticks the box
-        ClickAnywhere("Depth test");
+        Click("Depth test");
 
         EXPECT_FALSE(Asset().depthTest);
         ASSERT_FALSE(Asset().parameters.empty());
@@ -682,8 +648,8 @@ namespace BECore::Tests {
         Write(kOwnShader);
         Open(kWaterPath);
 
-        ClickAnywhere("speed_reset");
-        ClickAnywhere("foam_reset");
+        Click("speed_reset");
+        Click("foam_reset");
 
         EXPECT_EQ(Parameters(Inspector().GetView()), (Vector<String>{"tint", "speed", "+?old"}));
         EXPECT_EQ(Textures(Inspector().GetView()), (Vector<String>{"baseColor", "foam"}));
@@ -695,7 +661,7 @@ namespace BECore::Tests {
         Open(kWaterPath);
         ASSERT_TRUE(Shows("Not in the shader"));
 
-        ClickAnywhere("old_remove");
+        Click("old_remove");
 
         EXPECT_EQ(Parameters(Inspector().GetView()), (Vector<String>{"tint", "+speed"}));
         EXPECT_FALSE(Shows("Not in the shader"));
@@ -707,8 +673,8 @@ namespace BECore::Tests {
         SetAssetPickerFileSystem(&_fileSystem);
         Open(kWaterPath);
 
-        ClickAnywhere("baseColor_texture");
-        ClickAnywhere("##assets/probe.png");
+        Click("baseColor_texture");
+        Click("##assets/probe.png");
 
         ASSERT_EQ(Asset().textures.size(), 1u);
         EXPECT_EQ(Asset().textures.front().texturePath.ToStringView(), "assets/probe.png");
@@ -727,8 +693,8 @@ namespace BECore::Tests {
         EXPECT_EQ(_index.FindById(ImHashStr("Wrap U", 0, RowId("foam_wrap"))), nullptr) << "a sprite reads no wrap";
 
         PickAt(ImHashStr("Wrap V", 0, RowId("baseColor_wrap")), "Repeat");
-        ClickAnywhere("baseColor_texture");
-        ClickAnywhere("##assets/probe.png");
+        Click("baseColor_texture");
+        Click("##assets/probe.png");
 
         ASSERT_EQ(Asset().textures.size(), 2u);
         const MaterialTexture& base = Asset().textures.front();

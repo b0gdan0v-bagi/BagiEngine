@@ -1,13 +1,11 @@
 #include <BECore/Audio/AudioSourceComponent.h>
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Widgets/AssetBrowser/AssetDrag.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/ComponentInspectors.h>
 #include <Widgets/SceneEditor/ImGuiPropertyVisitor.h>
 #include <gtest/gtest.h>
@@ -18,12 +16,9 @@ namespace BECore::Tests {
 
     namespace {
 
-        constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
         constexpr ImVec2 kSourceWindowSize{200.0f, 200.0f};
         constexpr ImVec2 kTargetWindowPos{300.0f, 0.0f};
         constexpr ImVec2 kTargetWindowSize{800.0f, 880.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
         constexpr const char* kSource = "drag source";
 
         AssetKind AssetOfField(StringView type, StringView field) {
@@ -42,33 +37,21 @@ namespace BECore::Tests {
     }  // namespace
 
     /// A drag source in one window and an inspector in another, in an ImGui context with no backend, driven by the mouse
-    class AssetDropInspectorTest : public ::testing::Test {
+    class AssetDropInspectorTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
         }
 
         void SetUp() override {
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui();
         }
 
         void TearDown() override {
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
             ImGui::SetNextWindowSize(kSourceWindowSize);
             ImGui::Begin("Source");
@@ -90,23 +73,6 @@ namespace BECore::Tests {
             }
             ImGui::EndDisabled();
             ImGui::End();
-            ImGui::Render();
-        }
-
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
-        }
-
-        /// The first visible item whose label holds @p part
-        const ImGuiItemRecord* Find(StringView part) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && StringView(item.label).find(part) != StringView::npos) {
-                    return &item;
-                }
-            }
-            return nullptr;
         }
 
         /// Drags a file from the source onto @p target and releases it there; returns whether the target showed the highlight before the release
@@ -138,9 +104,6 @@ namespace BECore::Tests {
             return highlighted;
         }
 
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
         AssetKind _dragKind = AssetKind::None;
         StringView _dragPath;
         IComponent* _component = nullptr;

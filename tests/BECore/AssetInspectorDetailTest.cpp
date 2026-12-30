@@ -1,9 +1,9 @@
 #include <BECore/AssetInspectorProbe.h>
 #include <BECore/FileSystem/FileSystem.h>
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
@@ -11,8 +11,6 @@
 #include <Widgets/AssetBrowser/AssetDetail.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -21,10 +19,7 @@ namespace BECore::Tests {
 
     namespace {
 
-        constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
         constexpr ImVec2 kPanelSize{300.0f, 600.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 4;
         constexpr int kSteadyFrames = 8;
         constexpr const char* kPanelWindow = "files";
         constexpr const char* kOtherWindow = "other";
@@ -36,7 +31,7 @@ namespace BECore::Tests {
     }  // namespace
 
     /// The detail view of the widget, drawn into a window of the test's own as the Files panel draws it: in the frame, ahead of the widget's `Update`
-    class AssetInspectorDetailTest : public ::testing::Test {
+    class AssetInspectorDetailTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -52,15 +47,7 @@ namespace BECore::Tests {
             _fileSystem.AddContentRoot(_dir);
             _fileSystem.Initialize();
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui();
 
             _registry.RegisterKind("probe"_intern, AssetKind::Texture, _probes.Factory());
             _registry.RegisterKind("probe"_intern, AssetKind::Sound, _probes.Factory());
@@ -75,21 +62,17 @@ namespace BECore::Tests {
 
         void TearDown() override {
             _widget.Reset();
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             RemoveDirectory(_dir);
         }
 
-        /// A frame in which the panel draws the details of @p paths, one after the other, and then the widget updates
-        void Frame(std::initializer_list<const char*> paths) {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        /// The panel draws the details of `_shown`, one after the other, and then the widget updates
+        void OnDraw() override {
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
             ImGui::SetNextWindowSize(kPanelSize);
             if (ImGui::Begin(kPanelWindow)) {
                 IAssetDetailView* const view = AssetDetailViewRegistry::GetInstance().Get();
-                for (const char* const path : paths) {
+                for (const char* const path : _shown) {
                     if (view != nullptr) {
                         view->DrawDetail(PoolString::Intern(path), KindOf(path));
                     }
@@ -97,13 +80,17 @@ namespace BECore::Tests {
             }
             ImGui::End();
             _widget->Update();
-            ImGui::Render();
         }
 
-        void Settle(const char* path) {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame({path});
-            }
+        /// A frame with the details of @p paths in the panel, as every frame after it has until the next call
+        void Show(std::initializer_list<const char*> paths) {
+            _shown.assign(paths.begin(), paths.end());
+            Frame();
+        }
+
+        void SettleOn(const char* path) {
+            _shown.assign(1, path);
+            Settle();
         }
 
         static AssetKind KindOf(StringView path) {
@@ -121,27 +108,9 @@ namespace BECore::Tests {
             return probe;
         }
 
-        void ClickItem(const char* path, StringView label) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && item.label.find(label.data(), 0, label.size()) != String::npos) {
-                    ImGuiIO& io = ImGui::GetIO();
-                    io.AddMousePosEvent(item.CenterX(), item.CenterY());
-                    Frame({path});
-                    io.AddMouseButtonEvent(0, true);
-                    Frame({path});
-                    io.AddMouseButtonEvent(0, false);
-                    Settle(path);
-                    return;
-                }
-            }
-            ADD_FAILURE() << "no item '" << String(label).c_str() << "'";
-        }
-
         Path _dir;
         FileSystem _fileSystem;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
+        Vector<const char*> _shown;
         InspectorProbes _probes;
         AssetInspectorRegistry _registry;
         IntrusivePtr<AssetInspectorWidget> _widget;
@@ -156,40 +125,40 @@ namespace BECore::Tests {
     }
 
     TEST_F(AssetInspectorDetailTest, AnotherFileReplacesTheDetailAndTheOldInspectorOutlivesTheFrameThatDrewIt) {
-        Settle(kBoard);
+        SettleOn(kBoard);
         const ProbeInspector* const board = DetailProbe();
         ASSERT_NE(board, nullptr);
-        ASSERT_EQ(board->draws, kSettleFrames);
+        ASSERT_EQ(board->draws, kDefaultSettleFrames);
         ASSERT_EQ(board->hides, 0);
 
         // Drawn and replaced in one frame: the frame's draw data may name what it drew
-        Frame({kBoard, kClick});
+        Show({kBoard, kClick});
 
         EXPECT_EQ(_probes.destroyed, 0);
         EXPECT_GT(board->hides, 0) << "it hears at once that it no longer shows";
         EXPECT_EQ(Detail().path.ToStringView(), kClick);
 
-        Frame({kClick});
+        Show({kClick});
 
         EXPECT_EQ(_probes.destroyed, 1);
         EXPECT_EQ(_probes.made, 2);
     }
 
     TEST_F(AssetInspectorDetailTest, ADetailThatIsNotDrawnIsHiddenAndKeptAndOneThatIsClosedIsDestroyed) {
-        Settle(kBoard);
+        SettleOn(kBoard);
         const ProbeInspector* const board = DetailProbe();
         ASSERT_NE(board, nullptr);
 
-        Frame({});
-        Frame({});
+        Show({});
+        Show({});
 
         EXPECT_GT(board->hides, 0);
         EXPECT_EQ(_probes.destroyed, 0);
-        Settle(kBoard);
+        SettleOn(kBoard);
         EXPECT_EQ(_probes.made, 1) << "the same inspector shows again";
 
         AssetDetailViewRegistry::GetInstance().Get()->CloseDetail();
-        Frame({});
+        Show({});
 
         EXPECT_EQ(_widget->GetHost().GetDetail(), nullptr);
         EXPECT_EQ(_probes.destroyed, 1);
@@ -197,10 +166,10 @@ namespace BECore::Tests {
 
     TEST_F(AssetInspectorDetailTest, TheInspectorHearsTheFocusOfTheDrawingWindowAndIsOfferedTheCommandsAfterTheWindows) {
         _widget->Open(kBoard);
-        Frame({});
-        Frame({});
+        Show({});
+        Show({});
         ImGui::SetWindowFocus(kPanelWindow);
-        Settle(kBoard);
+        SettleOn(kBoard);
         const ProbeInspector* const detail = DetailProbe();
         const AssetInspectorWindow* const shown = _widget->GetHost().Find(kBoard);
         ASSERT_NE(shown, nullptr);
@@ -220,52 +189,52 @@ namespace BECore::Tests {
         EXPECT_EQ(detail->commands.size(), 1u);
 
         ImGui::SetWindowFocus(shown->title.c_str());
-        Settle(kBoard);
+        SettleOn(kBoard);
         ImGui::SetWindowFocus(kPanelWindow);
-        Settle(kBoard);
+        SettleOn(kBoard);
 
         EXPECT_EQ(detail->focuses, 2);
     }
 
     TEST_F(AssetInspectorDetailTest, TheUsersAreReadOnlyWhenTheSectionIsOpenedAndForAnotherFileItIsClosedAgain) {
-        Settle(kBoard);
+        SettleOn(kBoard);
         EXPECT_FALSE(Detail().referencesRead);
         EXPECT_TRUE(Detail().references.uses.empty());
 
-        ClickItem(kBoard, "Used by");
+        Click("Used by");
 
         ASSERT_EQ(Detail().references.uses.size(), 1u);
         EXPECT_EQ(At(Detail().references.uses, 0).file, "config/GameConfig.xml");
 
-        Settle(kClick);
+        SettleOn(kClick);
         EXPECT_FALSE(Detail().referencesRead);
-        Settle(kBoard);
+        SettleOn(kBoard);
         EXPECT_FALSE(Detail().referencesRead) << "choosing a file never reads the content";
     }
 
     TEST_F(AssetInspectorDetailTest, AChangeOfTheFileIsTakenInBeforeTheNextDraw) {
-        Settle(kBoard);
+        SettleOn(kBoard);
         const ProbeInspector* const board = DetailProbe();
         ASSERT_NE(board, nullptr);
 
         _widget->GetHost().CheckFiles();
-        Frame({});
+        Show({});
         EXPECT_EQ(board->changes, 0) << "nothing is read for a detail that does not show";
-        Frame({kBoard});
+        Show({kBoard});
 
         EXPECT_EQ(board->changes, 1);
 
         RemoveFileIfPresent(_dir / kBoard);
         _widget->GetHost().CheckFiles();
         const int draws = board->draws;
-        Frame({kBoard});
+        Show({kBoard});
 
         EXPECT_TRUE(Detail().missing);
         EXPECT_EQ(board->draws, draws) << "a file that is gone is not drawn";
     }
 
     TEST_F(AssetInspectorDetailTest, AFileNoTypeTakesAndASceneFileHaveNoInspector) {
-        Settle(kNotes);
+        SettleOn(kNotes);
         EXPECT_FALSE(Detail().inspector);
         EXPECT_EQ(Detail().file, _fileSystem.ResolvePath(kNotes));
 
@@ -276,12 +245,12 @@ namespace BECore::Tests {
     }
 
     TEST_F(AssetInspectorDetailTest, SteadyFramesWithADetailAllocateNothing) {
-        Settle(kBoard);
-        ClickItem(kBoard, "Used by");
+        SettleOn(kBoard);
+        Click("Used by");
 
         ExpectNoAllocations([&] {
             for (int i = 0; i < kSteadyFrames; ++i) {
-                Frame({kBoard});
+                Show({kBoard});
             }
         });
     }
