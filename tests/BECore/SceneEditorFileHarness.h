@@ -18,6 +18,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/ScopedShippedConfig.h>
@@ -57,13 +58,9 @@ namespace BECore::Tests {
     };
 
     /// The widget, its window closed unless a case asks; no watcher runs, so a change of the file is read by a ReloadConfig alone
-    class SceneEditorFileHarness {
+    class SceneEditorFileHarness : public ImGuiHarness {
     public:
-        SceneEditorFileHarness() = default;
-        SceneEditorFileHarness(const SceneEditorFileHarness&) = delete;
-        SceneEditorFileHarness& operator=(const SceneEditorFileHarness&) = delete;
-
-        ~SceneEditorFileHarness() {
+        ~SceneEditorFileHarness() override {
             Stop();
         }
 
@@ -86,7 +83,7 @@ namespace BECore::Tests {
             _scenes->Initialize();
             EngineEnvironment::UseSceneManager(_scenes);
             CoreManager::GetPlaySession().BeginEditing();
-            ImGui::CreateContext();
+            StartImGui({.displaySize = kEditorDisplaySize, .fonts = ImGuiHarnessFonts::Default});
             _editor = New<SceneEditorWidget>();
             _editor->SetOpen(start.open);
             if (start.nodeFiles) {
@@ -99,24 +96,16 @@ namespace BECore::Tests {
                 _editor->Update();
                 return;
             }
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kEditorDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            io.ConfigMacOSXBehaviors = false;
-            io.Fonts->AddFontDefault();
+            ImGui::GetIO().ConfigMacOSXBehaviors = false;
             Frame();
             ImGui::SetWindowSize("Scene Editor", kEditorDisplaySize);
             Frame();
         }
 
-        /// A frame of the open window
-        void Frame() const {
-            ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
-            ImGui::NewFrame();
+        /// What a frame of the open window draws
+        void OnDraw() override {
             ImGui::SetNextWindowPos({0.0f, 0.0f});
             _editor->Update();
-            ImGui::Render();
         }
 
         /// Takes back what Start() did; nothing without one
@@ -125,7 +114,7 @@ namespace BECore::Tests {
                 return;
             }
             _editor.Reset();
-            ImGui::DestroyContext();
+            StopImGui();
             CoreManager::GetPlaySession().Reset();
             EngineEnvironment::UseSceneManager({});
             _scenes.Reset();

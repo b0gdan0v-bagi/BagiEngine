@@ -16,6 +16,7 @@
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
@@ -38,8 +39,6 @@ namespace BECore::Tests {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 1600.0f};
         constexpr ImVec2 kEditorSize{1200.0f, 1500.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 4;
         constexpr StringView kInspectorAsset = "SceneInspectorPanel";
 
         constexpr StringView kFirstCard = "ScriptComponent (scripts/a.luau)###card";
@@ -51,7 +50,7 @@ namespace BECore::Tests {
         constexpr StringView kNodes = R"(<node name="Hero"><components><component type="TransformComponent"/>)"
                                       R"(<component type="ScriptComponent" script="scripts/a.luau"/><component type="ScriptComponent" script="scripts/b.luau"/></components></node>)";
 
-        class SceneEditorScriptCardsTest : public ::testing::Test {
+        class SceneEditorScriptCardsTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
@@ -76,15 +75,7 @@ namespace BECore::Tests {
                 EngineEnvironment::UseSceneManager(_manager);
                 CoreManager::GetPlaySession().BeginEditing();
 
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                _fonts = LoadImGuiFonts(io, _buffers);
-                SetActiveImGuiFonts(_fonts);
-                ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-                _index.Arm(*ImGui::GetCurrentContext());
+                StartImGui({.displaySize = kDisplaySize});
 
                 _inspector = New<AssetPanelWidget>();
                 _inspector->SetConfigManager(_config);
@@ -106,9 +97,7 @@ namespace BECore::Tests {
                 TouchHighlights::GetInstance().Reset();
                 _editor.Reset();
                 _inspector.Reset();
-                _index.Disarm();
-                ImGui::DestroyContext();
-                SetActiveImGuiFonts({});
+                StopImGui();
                 CoreManager::GetPlaySession().Reset();
                 EngineEnvironment::UseSceneManager({});
                 _manager.Reset();
@@ -120,42 +109,22 @@ namespace BECore::Tests {
                 return CoreManager::GetSceneEditHistory();
             }
 
-            void Frame() {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
+            void OnDraw() override {
                 _inspector->Update();
                 ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
                 _editor->Update();
-                ImGui::Render();
-            }
-
-            void Settle() {
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    Frame();
-                }
             }
 
             /// The visible item whose label holds @p part; with @p row the one that stands at that height
             [[nodiscard]] const ImGuiItemRecord* Find(StringView part, Optional<float> row = {}) const {
-                for (const ImGuiItemRecord& item : _index.Items()) {
-                    if (item.visible && StringView(item.label).find(part) != StringView::npos && (!row || item.minY == *row)) {
-                        return &item;
-                    }
-                }
-                return nullptr;
+                return Only([part, row](const ImGuiItemRecord& item) { return LabelHolds(item, part) && (!row || item.minY == *row); }, "labelled '{}'"_format(part));
             }
 
             void Click(StringView part, Optional<float> row = {}) {
                 Settle();
                 const ImGuiItemRecord* const item = Find(part, row);
                 ASSERT_NE(item, nullptr) << "no item " << String(part).c_str();
-                ImGuiIO& io = ImGui::GetIO();
-                io.AddMousePosEvent(item->CenterX(), item->CenterY());
-                Frame();
-                io.AddMouseButtonEvent(0, true);
-                Frame();
-                io.AddMouseButtonEvent(0, false);
-                Settle();
+                ClickItem(*item);
             }
 
             /// Clicks the control of this label on the header row of @p card
@@ -197,9 +166,6 @@ namespace BECore::Tests {
             FileSystem _fileSystem;
             ConfigManager _config{_fileSystem};
             IntrusivePtr<SceneManager> _manager;
-            ImGuiFontBuffers _buffers;
-            ImGuiFonts _fonts;
-            ImGuiItemIndex _index;
             IntrusivePtr<AssetPanelWidget> _inspector;
             IntrusivePtr<SceneEditorWidget> _editor;
         };

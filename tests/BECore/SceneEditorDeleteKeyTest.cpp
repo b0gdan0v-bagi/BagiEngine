@@ -3,6 +3,7 @@
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/ViewportWidgetHarness.h>
 #include <Common/ControlTestSupport.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Events/SubscriptionHolder.h>
@@ -57,7 +58,7 @@ namespace BECore::Tests {
             }
         };
 
-        class SceneEditorDeleteKeyTest : public ::testing::Test {
+        class SceneEditorDeleteKeyTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
@@ -77,13 +78,8 @@ namespace BECore::Tests {
                 _scenes->DrawAll();
                 EngineEnvironment::UseSceneManager(_scenes);
 
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                io.ConfigMacOSXBehaviors = false;
-                io.Fonts->AddFontDefault();
+                StartImGui({.displaySize = kDisplaySize, .fonts = ImGuiHarnessFonts::Default, .itemIndex = false, .frameSeconds = kFrameSeconds});
+                ImGui::GetIO().ConfigMacOSXBehaviors = false;
 
                 _editor = New<SceneEditorWidget>();
                 _editor->SetControlService(_service);
@@ -94,7 +90,7 @@ namespace BECore::Tests {
 
             void TearDown() override {
                 _editor.Reset();
-                ImGui::DestroyContext();
+                StopImGui();
                 CoreManager::GetPlaySession().Reset();
                 EngineEnvironment::UseSceneManager({});
                 _scenes.Reset();
@@ -106,9 +102,7 @@ namespace BECore::Tests {
                 return CoreManager::GetSceneEditHistory();
             }
 
-            void Frame() {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
+            void OnDraw() override {
                 ImGui::SetNextWindowPos({0.0f, 0.0f});
                 _editor->Update();
                 if (_typing) {
@@ -117,19 +111,11 @@ namespace BECore::Tests {
                     ImGui::InputText("##field", _text.data(), _text.size());
                     ImGui::End();
                 }
-                ImGui::Render();
             }
 
             void Frames(int count) {
                 for (int i = 0; i < count; ++i) {
                     Frame();
-                }
-            }
-
-            void PressKey(ImGuiKey key) {
-                for (const bool down : {true, false}) {
-                    ImGui::GetIO().AddKeyEvent(key, down);
-                    Frames(2);
                 }
             }
 

@@ -6,6 +6,7 @@
 #include <BECore/SceneEditorHostProbe.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -25,8 +26,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 720.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
         constexpr int kSteadyFrames = 10;
         constexpr StringView kToolbarAsset = "SceneEditorToolbarPanel";
         constexpr StringView kInspectorAsset = "SceneInspectorPanel";
@@ -77,7 +76,7 @@ namespace BECore::Tests {
     /// The two shipped bars of the Scene Editor hosted by real `AssetPanelWidget`s over their real models and a fake `ISceneEditorHost`, drawn the way
     /// `SceneEditorWidget` draws them (the toolbar at the top of its window, the inspector inside its `##inspector` child) in an ImGui context with no
     /// backend; the components slot is the test's own counter
-    class SceneEditorAssetTest : public ::testing::Test {
+    class SceneEditorAssetTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -98,15 +97,7 @@ namespace BECore::Tests {
                 _slotInInspector = window != nullptr && window->Name != nullptr && std::strstr(window->Name, kInspectorChild) != nullptr;
             });
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui({.displaySize = kDisplaySize});
 
             ASSERT_NO_FATAL_FAILURE(StartWidget(_toolbar, kToolbarAsset));
             ASSERT_NO_FATAL_FAILURE(StartWidget(_inspector, kInspectorAsset));
@@ -116,9 +107,7 @@ namespace BECore::Tests {
         void TearDown() override {
             _toolbar.Reset();
             _inspector.Reset();
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             _slot.Reset();
             _hostHandle.Reset();
             RemoveDirectory(_dir);
@@ -135,9 +124,7 @@ namespace BECore::Tests {
         }
 
         /// What the editor does in a frame: the bars' widgets update, then the Scene Editor's window draws them
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             _toolbar->Update();
             _inspector->Update();
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
@@ -149,64 +136,26 @@ namespace BECore::Tests {
                 ImGui::EndChild();
             }
             ImGui::End();
-            ImGui::Render();
-        }
-
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
         }
 
         /// The visible item whose label ends with the element id @p id (`<text>##<id>`)
-        const ImGuiItemRecord* Find(StringView id) {
-            const String link = Format("##{}", id);
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && EndsWith(StringView(item.label.data(), item.label.size()), StringView(link.data(), link.size()))) {
-                    return &item;
-                }
-            }
-            return nullptr;
-        }
-
-        /// The visible item whose label holds @p text
-        const ImGuiItemRecord* FindText(StringView text) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && StringView(item.label.data(), item.label.size()).find(text) != StringView::npos) {
-                    return &item;
-                }
-            }
-            return nullptr;
+        const ImGuiItemRecord* FindElement(StringView id) const {
+            const String link = "##{}"_format(id);
+            return Only([&link](const ImGuiItemRecord& item) { return StringView(item.label).ends_with(StringView(link)); }, "the element '{}'"_format(id));
         }
 
         /// The visible item labelled exactly @p label
-        const ImGuiItemRecord* FindLabel(StringView label) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && StringView(item.label.data(), item.label.size()) == label) {
-                    return &item;
-                }
-            }
-            return nullptr;
+        const ImGuiItemRecord* FindLabel(StringView label) const {
+            return Only([label](const ImGuiItemRecord& item) { return StringView(item.label) == label; }, "labelled exactly '{}'"_format(label));
         }
 
-        void ClickAt(const ImGuiItemRecord* item) {
+        void ClickFound(const ImGuiItemRecord* item) {
             ASSERT_NE(item, nullptr);
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(item->CenterX(), item->CenterY());
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Settle();
+            ClickItem(*item);
         }
 
-        void Click(StringView id) {
-            ClickAt(Find(id));
-        }
-
-        void Type(StringView text) {
-            ImGui::GetIO().AddInputCharactersUTF8(String(text.data(), text.size()).c_str());
-            Settle();
+        void ClickElement(StringView id) {
+            ClickFound(FindElement(id));
         }
 
         Path _dir;
@@ -217,30 +166,27 @@ namespace BECore::Tests {
         PanelSlotHandle _slot;
         int _slotCalls = 0;
         bool _slotInInspector = false;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
         IntrusivePtr<AssetPanelWidget> _toolbar;
         IntrusivePtr<AssetPanelWidget> _inspector;
         CommandRecorder _commands;
     };
 
     TEST_F(SceneEditorAssetTest, WithNoSelectionTheInspectorShowsNoFormAndNoComponents) {
-        EXPECT_EQ(Find("node_name"), nullptr);
-        EXPECT_EQ(Find("node_layer"), nullptr);
-        EXPECT_EQ(FindText(kAddComponentText), nullptr);
+        EXPECT_FALSE(Shows("##node_name"));
+        EXPECT_FALSE(Shows("##node_layer"));
+        EXPECT_FALSE(Shows(kAddComponentText));
         EXPECT_EQ(_slotCalls, 0);
     }
 
     TEST_F(SceneEditorAssetTest, TheNameFieldHoldsTheNodesNameAndAClickAwayRenamesItThroughTheHost) {
         _host.SelectOne(kNodeName);
         Settle();
-        ASSERT_NE(Find("node_name"), nullptr);
+        ASSERT_NE(FindElement("node_name"), nullptr);
 
-        ASSERT_NO_FATAL_FAILURE(Click("node_name"));
-        Type(kTyped);
+        ASSERT_NO_FATAL_FAILURE(ClickElement("node_name"));
+        Type(kTyped.data());
         EXPECT_TRUE(_host.renames.empty()) << "typing is no edit";
-        ASSERT_NO_FATAL_FAILURE(ClickAt(FindText(kAddComponentText)));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find(kAddComponentText)));
 
         const String expected = Format("{}{}", kNodeName, kTyped);
         ASSERT_EQ(_host.renames.size(), 1u);
@@ -253,7 +199,7 @@ namespace BECore::Tests {
         _host.inspected.layer = kLayer;
         Settle();
 
-        ASSERT_NO_FATAL_FAILURE(ClickAt(FindLabel("+")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindLabel("+")));
 
         EXPECT_EQ(_host.inspected.layer, kLayer + 1);
     }
@@ -263,10 +209,10 @@ namespace BECore::Tests {
         _host.inspected.locked = true;
         Settle();
 
-        ASSERT_NO_FATAL_FAILURE(Click("node_name"));
-        Type(kTyped);
-        ASSERT_NO_FATAL_FAILURE(ClickAt(FindLabel("+")));
-        ASSERT_NO_FATAL_FAILURE(ClickAt(FindText(kAddComponentText)));
+        ASSERT_NO_FATAL_FAILURE(ClickElement("node_name"));
+        Type(kTyped.data());
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindLabel("+")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find(kAddComponentText)));
 
         EXPECT_TRUE(_host.renames.empty());
         EXPECT_TRUE(_host.layers.empty());
@@ -277,19 +223,19 @@ namespace BECore::Tests {
     TEST_F(SceneEditorAssetTest, SaveIsDisabledWhileTheSceneIsCleanAndRunsSceneSaveWhileItIsDirty) {
         _host.SelectOne(kNodeName);
         Settle();
-        ASSERT_NO_FATAL_FAILURE(ClickAt(FindText(kSaveText)));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find(kSaveText)));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kSceneSave), 0u);
 
         _host.inspected.dirty = true;
         Settle();
-        ASSERT_NO_FATAL_FAILURE(ClickAt(FindText(kSaveText)));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find(kSaveText)));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kSceneSave), 1u);
     }
 
     TEST_F(SceneEditorAssetTest, AddComponentRunsItsCommandAndFillsTheLine) {
         _host.SelectOne(kNodeName);
         Settle();
-        const ImGuiItemRecord* button = FindText(kAddComponentText);
+        const ImGuiItemRecord* button = Find(kAddComponentText);
         ASSERT_NE(button, nullptr);
 
         const ImGuiWindow* inspector = nullptr;
@@ -302,7 +248,7 @@ namespace BECore::Tests {
         EXPECT_NEAR(button->minX, inspector->WorkRect.Min.x, kWidthTolerance);
         EXPECT_NEAR(button->maxX, inspector->WorkRect.Max.x, kWidthTolerance);
 
-        ASSERT_NO_FATAL_FAILURE(ClickAt(button));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(button));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kSceneEditorAddComponent), 1u);
     }
 

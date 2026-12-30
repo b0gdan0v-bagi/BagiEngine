@@ -242,13 +242,13 @@ namespace BECore::Tests {
                 return Node("Part");
             }
 
-            void Frames(int count) const {
+            void Frames(int count) {
                 for (int i = 0; i < count; ++i) {
                     Frame();
                 }
             }
 
-            void Select(const SceneNode& node) const {
+            void Select(const SceneNode& node) {
                 SelectSceneNodeRequestEvent::Emit(&Main(), &node);
                 Frames(3);
             }
@@ -284,46 +284,30 @@ namespace BECore::Tests {
         protected:
             void SetUp() override {
                 ASSERT_NO_FATAL_FAILURE(SetUpScene(GetParam().target));
-                _index.Arm(*ImGui::GetCurrentContext());
                 _dialogs = New<SceneDialogsModel>();
                 _dialogs->Initialize();
                 Select(Node("Authored"));
                 // Whether a card is open is kept by its type: the fields of the next selected node are drawn too, also where they are disabled
-                ASSERT_NO_FATAL_FAILURE(ClickItem(Find("TransformComponent##card")));
+                ASSERT_NO_FATAL_FAILURE(ClickFound(Find("TransformComponent##card")));
                 Select(Node("Mover"));
                 Select(Target());
             }
 
             void TearDown() override {
                 _dialogs.Reset();
-                _index.Disarm();
                 SavedEditsFixture::TearDown();
-            }
-
-            /// The last visible item that @p matches
-            [[nodiscard]] const ImGuiItemRecord* FindItem(FunctionRef<bool(const ImGuiItemRecord&)> matches) const {
-                const ImGuiItemRecord* found = nullptr;
-                for (const ImGuiItemRecord& item : _index.Items()) {
-                    if (item.visible && matches(item)) {
-                        found = &item;
-                    }
-                }
-                return found;
-            }
-
-            [[nodiscard]] const ImGuiItemRecord* Find(StringView part) const {
-                return FindItem([part](const ImGuiItemRecord& item) { return StringView(item.label).find(part) != StringView::npos; });
             }
 
             /// An item of an open menu
             [[nodiscard]] const ImGuiItemRecord* FindInMenu(StringView part) const {
-                return FindItem([part](const ImGuiItemRecord& item) { return StringView(item.window).find("##Popup") != StringView::npos && StringView(item.label).find(part) != StringView::npos; });
+                return Only([part](const ImGuiItemRecord& item) { return StringView(item.window).find("##Popup") != StringView::npos && LabelHolds(item, part); }, "a menu item '{}'"_format(part));
             }
 
             [[nodiscard]] ImVec2 RowPoint(const SceneNode& node) const {
                 const String suffix = Format(" {}", node.GetName().ToStringView());
-                const ImGuiItemRecord* const row = FindItem(
-                    [&suffix](const ImGuiItemRecord& item) { return StringView(item.window).find("##hierarchy") != StringView::npos && StringView(item.label).ends_with(StringView(suffix)); });
+                const ImGuiItemRecord* const row =
+                    Only([&suffix](const ImGuiItemRecord& item) { return StringView(item.window).find("##hierarchy") != StringView::npos && StringView(item.label).ends_with(StringView(suffix)); },
+                         "the row ending with '{}'"_format(suffix));
                 if (row == nullptr) {
                     ADD_FAILURE() << "no row of " << node.GetName().CStr();
                     return {};
@@ -331,42 +315,28 @@ namespace BECore::Tests {
                 return {row->minX + (row->maxX - row->minX) * 0.4f, row->CenterY()};
             }
 
-            void MoveTo(ImVec2 at) const {
+            void MoveTo(ImVec2 at) {
                 ImGui::GetIO().AddMousePosEvent(at.x, at.y);
                 Frames(2);
             }
 
-            void Button(ImGuiMouseButton button, bool down) const {
+            void Button(ImGuiMouseButton button, bool down) {
                 ImGui::GetIO().AddMouseButtonEvent(button, down);
                 Frame();
             }
 
-            void ClickAt(ImVec2 at, ImGuiMouseButton button = ImGuiMouseButton_Left) const {
-                MoveTo(at);
-                Button(button, true);
-                Button(button, false);
-                Frames(2);
-            }
-
-            void ClickItem(const ImGuiItemRecord* item) const {
+            void ClickFound(const ImGuiItemRecord* item) {
                 ASSERT_NE(item, nullptr);
-                ClickAt({item->CenterX(), item->CenterY()});
+                ClickItem(*item);
             }
 
-            void PressKey(ImGuiKey key) const {
-                ImGui::GetIO().AddKeyEvent(key, true);
-                Frame();
-                ImGui::GetIO().AddKeyEvent(key, false);
-                Frames(2);
-            }
-
-            void ClickRowMenu(StringView item) const {
+            void ClickRowMenu(StringView item) {
                 ClickAt(RowPoint(Target()), ImGuiMouseButton_Right);
-                ASSERT_NO_FATAL_FAILURE(ClickItem(FindInMenu(item)));
+                ASSERT_NO_FATAL_FAILURE(ClickFound(FindInMenu(item)));
             }
 
             /// Mover dragged in the hierarchy onto the middle of the row of the target
-            void DragMoverOntoTheTarget() const {
+            void DragMoverOntoTheTarget() {
                 const ImVec2 from = RowPoint(Node("Mover"));
                 const ImVec2 to = RowPoint(Target());
                 MoveTo(from);
@@ -380,10 +350,11 @@ namespace BECore::Tests {
             }
 
             /// Ctrl+click on the x of the transform card, a digit and Enter, as far as the field takes them
-            void TypeIntoX() const {
+            void TypeIntoX() {
                 // The first number of the inspector; its name is an item apart
                 const ImGuiItemRecord* const field =
-                    FindItem([](const ImGuiItemRecord& item) { return StringView(item.window).find("##inspector") != StringView::npos && StringView(item.label) == StringView("##0"); });
+                    Only([](const ImGuiItemRecord& item) { return StringView(item.window).find("##inspector") != StringView::npos && StringView(item.label) == StringView("##0"); },
+                         "the number of the inspector");
                 ASSERT_NE(field, nullptr);
                 MoveTo({field->CenterX(), field->CenterY()});
                 ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, true);
@@ -429,24 +400,26 @@ namespace BECore::Tests {
                         _dialogs->Update();
                         _dialogs->RunCommand(EditorCommandIds::kSceneDialogsAddComponent.View(), "TextComponent");
                         break;
-                    case SavedOperation::RemoveComponent:
+                    case SavedOperation::RemoveComponent: {
                         // The menu of the last card, the quad's
-                        ASSERT_NO_FATAL_FAILURE(ClickItem(Find("card_menu")));
+                        const Vector<const ImGuiItemRecord*> menus = Matching([](const ImGuiItemRecord& item) { return LabelHolds(item, "card_menu"); });
+                        ASSERT_FALSE(menus.empty());
+                        ASSERT_NO_FATAL_FAILURE(ClickFound(menus.back()));
                         if (const ImGuiItemRecord* const remove = FindInMenu(" Remove")) {
-                            ASSERT_NO_FATAL_FAILURE(ClickItem(remove));
+                            ASSERT_NO_FATAL_FAILURE(ClickFound(remove));
                         }
                         break;
+                    }
                     case SavedOperation::EditField:
                         ASSERT_NO_FATAL_FAILURE(TypeIntoX());
                         break;
                     case SavedOperation::ToggleEnabled:
-                        ASSERT_NO_FATAL_FAILURE(ClickItem(Find("##card_enabled")));
+                        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("##card_enabled")));
                         break;
                 }
                 Frames(3);
             }
 
-            ImGuiItemIndex _index;
             IntrusivePtr<SceneDialogsModel> _dialogs;
         };
 
