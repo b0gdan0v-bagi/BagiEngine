@@ -15,13 +15,13 @@
 #include <BECore/Scene/SceneControlUndo.h>
 #include <BECore/Scene/SceneManager.h>
 #include <Common/ControlTestSupport.h>
+#include <Common/EditorCommandRecorder.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Events/SubscriptionHolder.h>
 #include <LuauHost/ScriptControl.h>
 #include <Widgets/EditorLayout/EditorCommandControl.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -584,28 +584,9 @@ namespace BECore::Tests {
         EXPECT_EQ(Back(texts), "no 3D here");
     }
 
-    namespace {
-
-        /// Hears the commands the way a panel does, so a test sees what `editor_command` emitted
-        class CommandListener : public SubscriptionHolder {
-        public:
-            CommandListener() {
-                Subscribe<EditorCommandEvent, &CommandListener::OnCommand>(this);
-            }
-
-            Vector<String> ids;
-
-        private:
-            void OnCommand(const EditorCommandEvent& event) {
-                ids.push_back(String(event.commandId.ToStringView()));
-            }
-        };
-
-    }  // namespace
-
     TEST_F(McpProtocolTest, AnEditorCommandOverTheRealControlAnswersAfterItsFrameAndADeniedRowIsARefusedResult) {
         RegisterEditorCommandControl(_service, [] { return GetEditorCommands(); }, [] { return Vector<String>(); });
-        CommandListener listener;
+        EditorCommandRecorder listener;
 
         Send(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"editor_command","arguments":{"id":"edit.undo"}}})");
         EXPECT_FALSE(_answered) << "the answer is the frame's, not the handler's";
@@ -614,13 +595,13 @@ namespace BECore::Tests {
         const ControlReply ran(ContentOf(ControlReply(Require(_response)), "text"));
         EXPECT_EQ(BoolOf(ran.View(), "ran"), true);
         EXPECT_EQ(StringOf(ran.View(), "command"), "edit.undo");
-        ASSERT_EQ(listener.ids.size(), 1u);
-        EXPECT_EQ(listener.ids.front(), "edit.undo");
+        ASSERT_EQ(listener.recorded.size(), 1u);
+        EXPECT_EQ(listener.recorded.front().commandId.ToStringView(), "edit.undo");
 
         const ControlReply denied = CallTool("editor_command", R"({"id":"terminal.newChat"})");
         EXPECT_TRUE(IsToolError(denied));
         EXPECT_TRUE(StringView(ContentOf(denied, "text")).starts_with("command_denied: ")) << ContentOf(denied, "text").c_str();
-        EXPECT_EQ(listener.ids.size(), 1u) << "a denied row reaches no subscriber";
+        EXPECT_EQ(listener.recorded.size(), 1u) << "a denied row reaches no subscriber";
         UnregisterEditorCommandControl(_service);
     }
 

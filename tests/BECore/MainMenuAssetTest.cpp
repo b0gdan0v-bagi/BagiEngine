@@ -4,7 +4,6 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/RefCounted/New.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/ReleaseServicesProbe.h>
 #include <BECore/Scene/SceneManager.h>
@@ -13,6 +12,7 @@
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <Common/AllocCheck.h>
 #include <Common/AppFakeUpdate.h>
+#include <Common/EditorCommandRecorder.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/ImGuiHarness.h>
 #include <Common/PanelTreeHelpers.h>
@@ -21,7 +21,6 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/Wait.h>
-#include <Events/SubscriptionHolder.h>
 #include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/EditorLayout/EditorChordText.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -43,29 +42,6 @@ namespace BECore::Tests {
         constexpr StringView kAlpha = "Alpha";
         constexpr StringView kBeta = "Beta";
         constexpr StringView kPauseId = "play.pause";
-
-        /// The commands a panel's subscriber would see, with their arguments
-        class CommandRecorder : public SubscriptionHolder {
-        public:
-            CommandRecorder() {
-                Subscribe<EditorCommandEvent, &CommandRecorder::OnCommand>(this);
-            }
-
-            [[nodiscard]] size_t Count(PoolString id) const {
-                size_t count = 0;
-                for (const EditorCommandEvent& seen : events) {
-                    count += seen.commandId == id ? 1 : 0;
-                }
-                return count;
-            }
-
-            Vector<EditorCommandEvent> events;
-
-        private:
-            void OnCommand(const EditorCommandEvent& event) {
-                events.push_back(event);
-            }
-        };
 
         /// The menu of each command category: its element id in the shipped asset
         struct CategoryMenu {
@@ -206,7 +182,7 @@ namespace BECore::Tests {
         Optional<ProbeEditorLayoutHost> _host;
         EditorLayoutHostHandle _hostHandle;
         IntrusivePtr<AssetPanelWidget> _widget;
-        CommandRecorder _commands;
+        EditorCommandRecorder _commands;
     };
 
     TEST_F(MainMenuAssetTest, TheMenusAreTitlesInTheBarAndQuitRunsItsCommandAfterFileOpens) {
@@ -557,7 +533,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(ClickFound(FindRow(kAlpha)));
 
         ASSERT_EQ(_commands.Count(EditorCommandIds::kLayoutsDelete), 1u);
-        for (const EditorCommandEvent& event : _commands.events) {
+        for (const EditorCommandEvent& event : _commands.recorded) {
             if (event.commandId == EditorCommandIds::kLayoutsDelete) {
                 EXPECT_EQ(event.argument, kAlpha);
             }

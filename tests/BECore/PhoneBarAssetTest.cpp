@@ -2,11 +2,11 @@
 #include <BECore/EditorLayoutHostProbe.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
-#include <BECore/RefCounted/New.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/TestAppDocument.h>
 #include <Common/AllocCheck.h>
+#include <Common/EditorCommandRecorder.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/FakeEditorPanel.h>
 #include <Common/ImGuiHarness.h>
@@ -15,7 +15,6 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Events/SubscriptionHolder.h>
 #include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
@@ -42,30 +41,6 @@ namespace BECore::Tests {
         constexpr const char* kHostName = "##Host";
         constexpr auto kViewport = "Viewport"_intern;
         constexpr auto kConsole = "Console"_intern;
-
-        class CommandRecorder : public SubscriptionHolder {
-        public:
-            CommandRecorder() {
-                Subscribe<EditorCommandEvent, &CommandRecorder::OnCommand>(this);
-            }
-
-            [[nodiscard]] size_t Count(PoolString id) const {
-                size_t count = 0;
-                for (const PoolString seen : ids) {
-                    count += seen == id ? 1 : 0;
-                }
-                return count;
-            }
-
-            Vector<PoolString> ids;
-            String lastArgument;
-
-        private:
-            void OnCommand(const EditorCommandEvent& event) {
-                ids.push_back(event.commandId);
-                lastArgument = event.argument;
-            }
-        };
 
         Path ShippedFile(StringView asset = kAsset) {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / Format("{}.xml", asset).c_str();
@@ -244,7 +219,7 @@ namespace BECore::Tests {
         IntrusivePtr<AssetPanelWidget> _widget;
         IntrusivePtr<AssetPanelWidget> _scenes;
         PanelSlotHandle _scenesSlot;
-        CommandRecorder _commands;
+        EditorCommandRecorder _commands;
         String _log;
         bool _logFrame = false;
     };
@@ -321,7 +296,7 @@ namespace BECore::Tests {
         ASSERT_NE(console, nullptr);
         ClickItem(*console);
         EXPECT_EQ(_commands.Count(EditorCommandIds::kPhoneOpen), 1u);
-        EXPECT_EQ(StringView(_commands.lastArgument), "Console");
+        EXPECT_EQ(StringView(_commands.recorded.back().argument), "Console");
         EXPECT_TRUE(_console.isOpen);
         EXPECT_EQ(_host->phonePages.GetCurrent(), kConsole);
         EXPECT_EQ(FindLabelled("Viewport"), nullptr) << "the pick closed the list";

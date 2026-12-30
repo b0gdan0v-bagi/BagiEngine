@@ -55,6 +55,7 @@ ctest --preset macos-debug -j1                                   # one at a time
 - A test finds an ImGui control on the screen with `LocateImGuiItem` (`tests/Common/ImGuiLocate.h`), not with a mouse sweep of its own.
 - An ImGui test builds on `ImGuiHarness` (`tests/Common/ImGuiHarness.h`), not on frame, settle, find or click helpers of its own. `Click` needs a label that names one item: name it more precisely (a longer label, `##id`, the window through `Only`), and use `FindNth` only for items nothing tells apart.
 - A test records toasts with `ToastRecorder` (`tests/Common/ToastRecorder.h`) and states the level: it keeps every level, so a check asks for the one it means.
+- A test records editor commands with `EditorCommandRecorder` (`tests/Common/EditorCommandRecorder.h`); one that acts on a command keeps its own listener.
 - The engine's `Run<T>(program, context)` is written `BECore::Run<T>` in a `TEST`: `testing::Test` has a private `Run()` of its own, and `cl` finds that one first.
 - Use gtest macros (`EXPECT_*`, `ASSERT_*`), **not** the engine `ASSERT` / `EXPECT`: the engine ones are compiled out in Release presets, which would make a test pass without checking anything. `ASSERT_*` where the next line depends on the check, `EXPECT_*` otherwise. In a helper that must stop the test, use `ASSERT_*` and call it through `ASSERT_NO_FATAL_FAILURE(...)`.
 - A failed engine `ASSERT` / `EXPECT` / `FATALERROR` inside the tested code is reported as a gtest failure by `AssertBridge` (Debug presets only, because the engine macros are off in Release).

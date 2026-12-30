@@ -7,6 +7,7 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/PanelHotReloadProbe.h>
 #include <Common/AllocCheck.h>
+#include <Common/EditorCommandRecorder.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/ImGuiHarness.h>
 #include <Common/ImGuiLocate.h>
@@ -688,25 +689,6 @@ namespace BECore::Tests {
         });
     }
 
-    namespace {
-
-        /// The ids of the commands emitted while it lives
-        class CommandRecorder : public SubscriptionHolder {
-        public:
-            CommandRecorder() {
-                Subscribe<EditorCommandEvent, &CommandRecorder::OnCommand>(this);
-            }
-
-            Vector<String> ids;
-
-        private:
-            void OnCommand(const EditorCommandEvent& event) {
-                ids.push_back(String(event.commandId.ToStringView()));
-            }
-        };
-
-    }  // namespace
-
     /// The widget while the games run: `AppManager` is initialized, so its registry is empty and inactive until a test makes a game active, and is empty again at the end
     class PanelAssetAppCommandTest : public PanelAssetHotReloadTest {
     protected:
@@ -752,7 +734,7 @@ namespace BECore::Tests {
             ClickAt(*point);
         }
 
-        CommandRecorder _recorder;
+        EditorCommandRecorder _recorder;
     };
 
     TEST_F(PanelAssetAppCommandTest, AButtonNamingAnActiveGamesCommandIsValidAndItsClickEmitsTheMethodId) {
@@ -762,8 +744,8 @@ namespace BECore::Tests {
         EXPECT_TRUE(_widget->GetHolder().Issues().empty());
         ASSERT_NO_FATAL_FAILURE(ClickGo("Deal"));
 
-        ASSERT_EQ(_recorder.ids.size(), 1U);
-        EXPECT_EQ(StringView(_recorder.ids.front()), kDeal);
+        ASSERT_EQ(_recorder.recorded.size(), 1U);
+        EXPECT_EQ(_recorder.recorded.front().commandId.ToStringView(), kDeal);
     }
 
     TEST_F(PanelAssetAppCommandTest, AnEditorCommandStillEmitsItsOwnRowWhileAGameIsActive) {
@@ -772,8 +754,8 @@ namespace BECore::Tests {
 
         ASSERT_NO_FATAL_FAILURE(ClickGo("Go"));
 
-        ASSERT_EQ(_recorder.ids.size(), 1U);
-        EXPECT_EQ(_recorder.ids.front(), "fileChanges.rescan");
+        ASSERT_EQ(_recorder.recorded.size(), 1U);
+        EXPECT_EQ(_recorder.recorded.front().commandId.ToStringView(), "fileChanges.rescan");
     }
 
     TEST_F(PanelAssetAppCommandTest, AnActiveGameThatLacksTheNameIsAnIssueAndTheLastGoodAssetStays) {
@@ -798,7 +780,7 @@ namespace BECore::Tests {
         ASSERT_EQ(_widget->GetHolder().Issues().size(), 1U);
         EXPECT_NE(_widget->GetHolder().Issues().front().message.find("unknown command"), String::npos);
         EXPECT_FALSE(TryLocate(ButtonId("Deal")).has_value()) << "a first load that failed shows the banner alone";
-        EXPECT_TRUE(_recorder.ids.empty());
+        EXPECT_TRUE(_recorder.recorded.empty());
 
         const uint32_t before = _widget->GetHolder().Version();
         AppManager::GetInstance().Initialize();
@@ -807,15 +789,15 @@ namespace BECore::Tests {
         EXPECT_TRUE(_widget->GetHolder().Issues().empty());
         EXPECT_NE(_widget->GetHolder().Version(), before) << "the asset was not read again";
         ASSERT_NO_FATAL_FAILURE(ClickGo("Deal"));
-        ASSERT_EQ(_recorder.ids.size(), 1U);
-        EXPECT_EQ(StringView(_recorder.ids.front()), kDeal);
+        ASSERT_EQ(_recorder.recorded.size(), 1U);
+        EXPECT_EQ(_recorder.recorded.front().commandId.ToStringView(), kDeal);
 
-        _recorder.ids.clear();
+        _recorder.recorded.clear();
         ActivateFake(false);
         Settle();
         EXPECT_FALSE(_widget->GetHolder().Issues().empty());
         ASSERT_NO_FATAL_FAILURE(ClickGo("Deal"));
-        EXPECT_TRUE(_recorder.ids.empty()) << "the game that registered the command is gone";
+        EXPECT_TRUE(_recorder.recorded.empty()) << "the game that registered the command is gone";
     }
 
     TEST_F(PanelAssetAppCommandTest, AnAssetWithEditorCommandsOnlyIsNotReadAgainWhenTheRegistryMoves) {

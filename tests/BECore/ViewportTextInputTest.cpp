@@ -8,6 +8,7 @@
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Time/PlayPause.h>
+#include <Common/EditorCommandRecorder.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
@@ -15,7 +16,6 @@
 #include <Common/RecordingTextHandler.h>
 #include <Common/RecordingTextWindow.h>
 #include <Common/Require.h>
-#include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/HotkeyDispatch.h>
 #include <Widgets/EditorLayout/HotkeyMap.h>
@@ -31,21 +31,6 @@ namespace BECore::Tests {
         constexpr ImVec2 kDisplaySize{1280.0f, 720.0f};
         constexpr const char* kViewport = "Viewport";
         constexpr const char* kOtherWindow = "Other";
-
-        /// The commands the hotkeys ran
-        class CommandRecorder : public SubscriptionHolder {
-        public:
-            CommandRecorder() {
-                Subscribe<EditorCommandEvent, &CommandRecorder::OnCommand>(this);
-            }
-
-            Vector<PoolString> commands;
-
-        private:
-            void OnCommand(const EditorCommandEvent& event) {
-                commands.push_back(event.commandId);
-            }
-        };
 
     }  // namespace
 
@@ -173,14 +158,14 @@ namespace BECore::Tests {
     }
 
     TEST_F(ViewportTextInputTest, TheUndoChordIsNotTheEditorsWhileAFieldOfTheGameGetsTheKeys) {
-        const CommandRecorder recorder;
+        const EditorCommandRecorder recorder;
         CoreManager::GetUIInput().GetTextInput().Focus(_field);
 
         PressUndo(kViewport);
-        EXPECT_TRUE(recorder.commands.empty());
+        EXPECT_TRUE(recorder.recorded.empty());
 
         PressUndo(kOtherWindow);
-        EXPECT_EQ(recorder.commands, (Vector<PoolString>{EditorCommandIds::kEditUndo})) << "the keys of another panel are not the field's";
+        EXPECT_EQ(recorder.Ids(), (Vector<PoolString>{EditorCommandIds::kEditUndo})) << "the keys of another panel are not the field's";
     }
 
     TEST_F(ViewportTextInputTest, TheInputMethodIsToldWhereTheFieldIsOnTheImage) {

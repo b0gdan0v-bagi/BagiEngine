@@ -2,15 +2,14 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Input/ImGuiItemIndex.h>
-#include <BECore/RefCounted/New.h>
 #include <BECore/SceneEditorHostProbe.h>
 #include <Common/AllocCheck.h>
+#include <Common/EditorCommandRecorder.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
@@ -39,29 +38,6 @@ namespace BECore::Tests {
         /// A button with a text is labelled `<icon> <text>`, so it is found by its visible text, as the QA moves find Save
         constexpr StringView kSaveText = "Save";
         constexpr StringView kAddComponentText = "Add Component";
-
-        /// The commands a panel's subscriber would see
-        class CommandRecorder : public SubscriptionHolder {
-        public:
-            CommandRecorder() {
-                Subscribe<EditorCommandEvent, &CommandRecorder::OnCommand>(this);
-            }
-
-            [[nodiscard]] size_t Count(PoolString id) const {
-                size_t count = 0;
-                for (const PoolString seen : ids) {
-                    count += seen == id ? 1 : 0;
-                }
-                return count;
-            }
-
-            Vector<PoolString> ids;
-
-        private:
-            void OnCommand(const EditorCommandEvent& event) {
-                ids.push_back(event.commandId);
-            }
-        };
 
         Path ShippedFile(StringView asset) {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / Format("{}.xml", asset);
@@ -168,7 +144,7 @@ namespace BECore::Tests {
         bool _slotInInspector = false;
         IntrusivePtr<AssetPanelWidget> _toolbar;
         IntrusivePtr<AssetPanelWidget> _inspector;
-        CommandRecorder _commands;
+        EditorCommandRecorder _commands;
     };
 
     TEST_F(SceneEditorAssetTest, WithNoSelectionTheInspectorShowsNoFormAndNoComponents) {

@@ -10,6 +10,7 @@
 #include <BECore/Terrain/TerrainShaping.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/ControlTestSupport.h>
+#include <Common/EditorCommandRecorder.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/GlbBuilder.h>
 #include <Common/PngBuilder.h>
@@ -47,18 +48,6 @@ namespace BECore::Tests {
                 XmlDocument document;
                 return document.LoadFromString("<config/>") && library->WriteInto(document.GetRoot().GetPugiNode()) && document.SaveToFile(file);
             }
-        };
-
-        struct RescanRecorder : SubscriptionHolder {
-            RescanRecorder() {
-                Subscribe<EditorCommandEvent, &RescanRecorder::OnCommand>(this);
-            }
-
-            void OnCommand(const EditorCommandEvent& event) {
-                rescans += event.commandId == EditorCommandIds::kAssetBrowserRescan ? 1 : 0;
-            }
-
-            int rescans = 0;
         };
 
         struct MoveRecorder : SubscriptionHolder {
@@ -450,7 +439,7 @@ namespace BECore::Tests {
         WriteFile(_dir / "game" / "assets/scripts/dead.luau", "return {}");
         _evicted.clear();
         MoveRecorder moves;
-        RescanRecorder recorder;
+        EditorCommandRecorder recorder;
 
         const ControlReply picture = Call("asset_delete", R"({"path":"assets/textures/hero.png"})");
         const ControlReply script = Call("asset_delete", R"({"path":"assets/scripts/dead.luau"})");
@@ -463,7 +452,7 @@ namespace BECore::Tests {
         const Vector<String> deleted = {"assets/textures/hero.png", "assets/scripts/dead.luau"};
         EXPECT_EQ(_evicted, deleted);
         EXPECT_EQ(moves.gone, deleted);
-        EXPECT_EQ(recorder.rescans, 2);
+        EXPECT_EQ(recorder.Count(EditorCommandIds::kAssetBrowserRescan), 2u);
     }
 
     TEST_F(AssetFilesControlTest, AFileThatContentOrAScriptNamesStaysAndTheRefusalListsTheUsers) {
@@ -670,14 +659,14 @@ namespace BECore::Tests {
     }
 
     TEST_F(AssetFilesControlTest, AnImportAsksTheBrowserToListAgainWhereNoWatchReportsIt) {
-        RescanRecorder recorder;
+        EditorCommandRecorder recorder;
         ASSERT_FALSE(_widget->GetHost().IsWatching());
 
         ASSERT_TRUE(Call("asset_import", Params(PictureSource("hero.png"))).IsOk());
-        EXPECT_EQ(recorder.rescans, 1);
+        EXPECT_EQ(recorder.Count(EditorCommandIds::kAssetBrowserRescan), 1u);
 
         EXPECT_FALSE(Call("asset_import", Params(PictureSource("hero.png"))).IsOk());
-        EXPECT_EQ(recorder.rescans, 1);
+        EXPECT_EQ(recorder.Count(EditorCommandIds::kAssetBrowserRescan), 1u);
     }
 
 }  // namespace BECore::Tests

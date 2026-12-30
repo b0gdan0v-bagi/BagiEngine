@@ -3,10 +3,10 @@
 #include <BECore/Widgets/PanelAssets/PanelBindingWriter.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <Common/AllocCheck.h>
+#include <Common/EditorCommandRecorder.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/FakeEditorPanel.h>
 #include <Common/Printers.h>
-#include <Events/SubscriptionHolder.h>
 #include <Widgets/Console/ConsolePanelModel.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
@@ -22,22 +22,6 @@ namespace BECore::Tests {
         constexpr int kSteadyFrames = 8;
         constexpr StringView kAgentFile = "a/src/Modules/Agent/McpJournal";
         constexpr StringView kShowClient = "console.showClient";
-
-        /// What a panel that listens to the commands sees of ShowConsoleOnClient
-        class CommandRecorder : public SubscriptionHolder {
-        public:
-            CommandRecorder() {
-                Subscribe<EditorCommandEvent, &CommandRecorder::OnCommand>(this);
-            }
-
-            void OnCommand(const EditorCommandEvent& event) {
-                commands.push_back(String(event.commandId.ToStringView()));
-                arguments.push_back(event.argument);
-            }
-
-            Vector<String> commands;
-            Vector<String> arguments;
-        };
 
         void AddLine(LogHistory& history, LogLevel level, StringView message, StringView file = {}) {
             const LogSite site{file.empty() ? nullptr : file.data(), file.empty() ? 0U : 1U};
@@ -350,20 +334,20 @@ namespace BECore::Tests {
     TEST(ShowConsoleOnClientTest, OpensTheRegisteredConsoleAndSendsTheCommandWithTheName) {
         FakeEditorPanel console;
         EditorPanelHandle handle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kConsole, console);
-        CommandRecorder recorder;
+        EditorCommandRecorder recorder;
 
         ShowConsoleOnClient("terminal-3");
 
         EXPECT_TRUE(console.isOpen);
-        ASSERT_EQ(recorder.commands.size(), 1u);
-        EXPECT_EQ(recorder.commands[0], kShowClient);
-        EXPECT_EQ(recorder.arguments[0], "terminal-3");
+        ASSERT_EQ(recorder.recorded.size(), 1u);
+        EXPECT_EQ(recorder.recorded[0].commandId.ToStringView(), kShowClient);
+        EXPECT_EQ(recorder.recorded[0].argument, "terminal-3");
     }
 
     TEST(ShowConsoleOnClientTest, WithNoConsoleRegisteredNothingIsSent) {
-        CommandRecorder recorder;
+        EditorCommandRecorder recorder;
         ShowConsoleOnClient("terminal-3");
-        EXPECT_TRUE(recorder.commands.empty());
+        EXPECT_TRUE(recorder.recorded.empty());
     }
 
 }  // namespace BECore::Tests

@@ -1,45 +1,24 @@
+#include <Common/EditorCommandRecorder.h>
 #include <Common/Printers.h>
-#include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
 
-    namespace {
-
-        /// Keeps what the subscriber of a panel would see
-        class CommandRecorder : public SubscriptionHolder {
-        public:
-            CommandRecorder() {
-                Subscribe<EditorCommandEvent, &CommandRecorder::OnCommand>(this);
-            }
-
-            Vector<PoolString> ids;
-            Vector<String> arguments;
-
-        private:
-            void OnCommand(const EditorCommandEvent& event) {
-                ids.push_back(event.commandId);
-                arguments.push_back(event.argument);
-            }
-        };
-
-    }  // namespace
-
     TEST(EditorCommandArgumentTest, EmitWithArgumentReachesSubscriber) {
-        CommandRecorder recorder;
+        EditorCommandRecorder recorder;
         EditorCommandEvent::Emit("fileChanges.apply"_intern, String("assets/a.png"));
-        ASSERT_EQ(recorder.ids.size(), 1u);
-        EXPECT_EQ(recorder.ids[0], "fileChanges.apply"_intern);
-        EXPECT_EQ(recorder.arguments[0], "assets/a.png");
+        ASSERT_EQ(recorder.recorded.size(), 1u);
+        EXPECT_EQ(recorder.recorded[0].commandId, "fileChanges.apply"_intern);
+        EXPECT_EQ(recorder.recorded[0].argument, "assets/a.png");
     }
 
     TEST(EditorCommandArgumentTest, EmitWithoutArgumentGivesEmptyOne) {
-        CommandRecorder recorder;
+        EditorCommandRecorder recorder;
         EditorCommandEvent::Emit(EditorCommandIds::kViewConsole);
-        ASSERT_EQ(recorder.ids.size(), 1u);
-        EXPECT_EQ(recorder.ids[0], EditorCommandIds::kViewConsole);
-        EXPECT_TRUE(recorder.arguments[0].empty());
+        ASSERT_EQ(recorder.recorded.size(), 1u);
+        EXPECT_EQ(recorder.recorded[0].commandId, EditorCommandIds::kViewConsole);
+        EXPECT_TRUE(recorder.recorded[0].argument.empty());
     }
 
     TEST(EditorCommandArgumentTest, TableCommandIsStillFound) {

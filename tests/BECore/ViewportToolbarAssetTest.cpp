@@ -3,19 +3,18 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/RefCounted/New.h>
 #include <BECore/Renderer/Render3D/RenderQuality.h>
 #include <BECore/UI/UIPreview.h>
 #include <BECore/Widgets/PanelAssets/PanelAsset.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
 #include <Common/AllocCheck.h>
+#include <Common/EditorCommandRecorder.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/ImGuiHarness.h>
 #include <Common/PanelTreeHelpers.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Events/SubscriptionHolder.h>
 #include <Physics/PhysicsDebugDraw.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
@@ -60,29 +59,6 @@ namespace BECore::Tests {
         constexpr float kPhoneWidth = 390.0f;
         constexpr float kNarrowWidth = 300.0f;
         constexpr float kSameLine = 1.0f;
-
-        /// The commands a panel's subscriber would see
-        class CommandRecorder : public SubscriptionHolder {
-        public:
-            CommandRecorder() {
-                Subscribe<EditorCommandEvent, &CommandRecorder::OnCommand>(this);
-            }
-
-            [[nodiscard]] size_t Count(PoolString id) const {
-                size_t count = 0;
-                for (const PoolString seen : ids) {
-                    count += seen == id ? 1 : 0;
-                }
-                return count;
-            }
-
-            Vector<PoolString> ids;
-
-        private:
-            void OnCommand(const EditorCommandEvent& event) {
-                ids.push_back(event.commandId);
-            }
-        };
 
         Path ShippedFile() {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "ViewportToolbarPanel.xml";
@@ -243,7 +219,7 @@ namespace BECore::Tests {
         FileSystem _fileSystem;
         ConfigManager _manager{_fileSystem};
         IntrusivePtr<AssetPanelWidget> _widget;
-        CommandRecorder _commands;
+        EditorCommandRecorder _commands;
     };
 
     TEST_F(ViewportToolbarAssetTest, ADeviceRowOfTheSizeComboIsTheShapeAndBringsTheDeviceSafeArea) {
@@ -308,7 +284,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ViewportToolbarAssetTest, SavePictureInTheMenuRunsTheCaptureCommandAndClosesIt) {
-        const CommandRecorder recorder;
+        const EditorCommandRecorder recorder;
 
         ASSERT_NO_FATAL_FAILURE(OpenMenu());
         ASSERT_NO_FATAL_FAILURE(Click(kSavePictureText));

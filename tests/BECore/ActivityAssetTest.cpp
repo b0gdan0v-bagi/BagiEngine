@@ -5,12 +5,12 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
+#include <Common/EditorCommandRecorder.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Events/SubscriptionHolder.h>
 #include <Generated/ActivityTestModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
@@ -131,19 +131,17 @@ namespace BECore::Tests {
 
     namespace {
 
-        /// The arguments the panel's `activity.selectNode` buttons sent
-        struct SelectNodeRecorder : SubscriptionHolder {
-            SelectNodeRecorder() {
-                Subscribe<EditorCommandEvent, &SelectNodeRecorder::OnCommand>(this);
-            }
-
-            void OnCommand(const EditorCommandEvent& event) {
-                if (event.commandId == EditorCommandIds::kActivitySelectNode) {
-                    arguments.push_back(event.argument);
+        struct SelectNodeRecorder : EditorCommandRecorder {
+            /// Of the panel's `activity.selectNode` buttons
+            [[nodiscard]] Vector<String> Arguments() const {
+                Vector<String> arguments;
+                for (const EditorCommandEvent& command : recorded) {
+                    if (command.commandId == EditorCommandIds::kActivitySelectNode) {
+                        arguments.push_back(command.argument);
+                    }
                 }
+                return arguments;
             }
-
-            Vector<String> arguments;
         };
 
     }  // namespace
@@ -168,11 +166,11 @@ namespace BECore::Tests {
         const SelectNodeRecorder recorder;
 
         ClickItem(buttons[0]);
-        EXPECT_TRUE(recorder.arguments.empty());
+        EXPECT_TRUE(recorder.Arguments().empty());
         ClickItem(buttons[1]);
 
-        ASSERT_EQ(recorder.arguments.size(), 1u);
-        EXPECT_EQ(recorder.arguments.front(), "42");
+        ASSERT_EQ(recorder.Arguments().size(), 1u);
+        EXPECT_EQ(recorder.Arguments().front(), "42");
     }
 
     TEST_F(ActivityAssetTest, AFrameOverAStandingJournalAllocatesNothing) {

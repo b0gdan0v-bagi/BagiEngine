@@ -1,7 +1,7 @@
 #include <BECore/TestAppDocument.h>
+#include <Common/EditorCommandRecorder.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/ImGuiHarness.h>
-#include <Events/SubscriptionHolder.h>
 #include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
@@ -15,20 +15,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ImVec2 kDisplaySize{640.0f, 480.0f};
-
-        class SavedCommands : public SubscriptionHolder {
-        public:
-            SavedCommands() {
-                Subscribe<EditorCommandEvent, &SavedCommands::OnCommand>(this);
-            }
-
-            Vector<PoolString> ids;
-
-        private:
-            void OnCommand(const EditorCommandEvent& event) {
-                ids.push_back(event.commandId);
-            }
-        };
 
         class AppDocumentsHotkeyTest : public ::testing::Test, public ImGuiHarness {
         protected:
@@ -71,16 +57,16 @@ namespace BECore::Tests {
         document.files[String("first")] = 1;
         ASSERT_TRUE(AppDocuments::GetInstance().Add(std::move(added)));
         ASSERT_TRUE(AppDocuments::GetInstance().RequestOpen(document, "first").has_value());
-        SavedCommands commands;
+        EditorCommandRecorder commands;
         Settle();
 
         PressSave();
-        EXPECT_EQ(commands.ids, Vector<PoolString>{EditorCommandIds::kDocumentSave});
+        EXPECT_EQ(commands.Ids(), Vector<PoolString>{EditorCommandIds::kDocumentSave});
 
-        commands.ids.clear();
+        commands.recorded.clear();
         EditorUndoRegistry::GetInstance().FocusScene();
         PressSave();
-        EXPECT_EQ(commands.ids, Vector<PoolString>{EditorCommandIds::kSceneSave});
+        EXPECT_EQ(commands.Ids(), Vector<PoolString>{EditorCommandIds::kSceneSave});
     }
 
 }  // namespace BECore::Tests

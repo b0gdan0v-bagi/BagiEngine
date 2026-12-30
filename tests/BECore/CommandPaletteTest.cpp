@@ -5,6 +5,7 @@
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
+#include <Common/EditorCommandRecorder.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
@@ -40,12 +41,11 @@ namespace BECore::Tests {
             JumpRecorder() {
                 Subscribe<AssetRevealRequestEvent, &JumpRecorder::OnReveal>(this);
                 Subscribe<SelectSceneNodeRequestEvent, &JumpRecorder::OnSelect>(this);
-                Subscribe<EditorCommandEvent, &JumpRecorder::OnCommand>(this);
             }
 
             Vector<PoolString> revealed;
             Vector<const SceneNode*> selected;
-            Vector<String> commands;  // "id" or "id argument"
+            EditorCommandRecorder commands;
             ToastRecorder toasts;
 
         private:
@@ -55,15 +55,6 @@ namespace BECore::Tests {
 
             void OnSelect(const SelectSceneNodeRequestEvent& event) {
                 selected.push_back(event.node);
-            }
-
-            void OnCommand(const EditorCommandEvent& event) {
-                String text(event.commandId.ToStringView());
-                if (!event.argument.empty()) {
-                    text.push_back(' ');
-                    text.append(event.argument.begin(), event.argument.end());
-                }
-                commands.push_back(std::move(text));
             }
         };
 
@@ -210,8 +201,9 @@ namespace BECore::Tests {
         OpenWith("zed panel");
         PressKey(ImGuiKey_Enter);
         EXPECT_EQ(_shown.size(), 1u);
-        ASSERT_EQ(_sent.commands.size(), 1u);
-        EXPECT_EQ(_sent.commands[0], "phone.open SceneEditor");
+        ASSERT_EQ(_sent.commands.recorded.size(), 1u);
+        EXPECT_EQ(_sent.commands.recorded[0].commandId.ToStringView(), "phone.open");
+        EXPECT_EQ(_sent.commands.recorded[0].argument, "SceneEditor");
     }
 
     TEST_F(CommandPaletteTest, ARowThatEndsTheSessionIsNotRunByAPlainEnter) {
@@ -226,8 +218,9 @@ namespace BECore::Tests {
         PressKey(ImGuiKey_DownArrow);
         PressKey(ImGuiKey_Enter);
         ASSERT_EQ(_chosen.size(), 1u);
-        ASSERT_EQ(_sent.commands.size(), 1u);
-        EXPECT_EQ(_sent.commands[0], "file.quit");
+        ASSERT_EQ(_sent.commands.recorded.size(), 1u);
+        EXPECT_EQ(_sent.commands.recorded[0].commandId.ToStringView(), "file.quit");
+        EXPECT_TRUE(_sent.commands.recorded[0].argument.empty());
     }
 
     TEST_F(CommandPaletteTest, AChosenRowIsTheFirstOneOfTheNextEmptyQuery) {
@@ -315,9 +308,11 @@ namespace BECore::Tests {
         ASSERT_TRUE(hotkeys.Unbind(EditorCommandIds::kViewCommandPalette));
         PressCtrlK(hotkeys);
 
-        ASSERT_EQ(_sent.commands.size(), 2u);
-        EXPECT_EQ(_sent.commands[0], "view.commandPalette");
-        EXPECT_EQ(_sent.commands[1], "view.commandPalette");
+        ASSERT_EQ(_sent.commands.recorded.size(), 2u);
+        EXPECT_EQ(_sent.commands.recorded[0].commandId.ToStringView(), "view.commandPalette");
+        EXPECT_TRUE(_sent.commands.recorded[0].argument.empty());
+        EXPECT_EQ(_sent.commands.recorded[1].commandId.ToStringView(), "view.commandPalette");
+        EXPECT_TRUE(_sent.commands.recorded[1].argument.empty());
     }
 
     TEST_F(SearchChordTest, ACtrlKTheUserGaveToAnotherCommandRunsThatOneAlone) {
@@ -325,8 +320,9 @@ namespace BECore::Tests {
         ASSERT_EQ(hotkeys.Assign(EditorCommandIds::kSceneSave, kCtrlK).status, AssignStatus::Assigned);
         PressCtrlK(hotkeys);
 
-        ASSERT_EQ(_sent.commands.size(), 1u);
-        EXPECT_EQ(_sent.commands[0], "scene.save");
+        ASSERT_EQ(_sent.commands.recorded.size(), 1u);
+        EXPECT_EQ(_sent.commands.recorded[0].commandId.ToStringView(), "scene.save");
+        EXPECT_TRUE(_sent.commands.recorded[0].argument.empty());
     }
 
 }  // namespace BECore::Tests

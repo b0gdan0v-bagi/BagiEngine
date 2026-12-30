@@ -3,19 +3,18 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
-#include <BECore/RefCounted/New.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/SpriteLibraryTestModel.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <Common/AllocCheck.h>
+#include <Common/EditorCommandRecorder.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Events/SubscriptionHolder.h>
 #include <Generated/SpriteLibraryTestModel.gen.hpp>
 #include <Widgets/ArtGen/ArtGenDrag.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -116,29 +115,6 @@ namespace BECore::Tests {
                 }
                 return loaded;
             }
-        };
-
-        /// The commands the panel's buttons emitted
-        class CommandRecorder : public SubscriptionHolder {
-        public:
-            CommandRecorder() {
-                Subscribe<EditorCommandEvent, &CommandRecorder::OnCommand>(this);
-            }
-
-            [[nodiscard]] size_t Count(PoolString id) const {
-                size_t count = 0;
-                for (const PoolString seen : _seen) {
-                    count += seen == id ? 1 : 0;
-                }
-                return count;
-            }
-
-        private:
-            void OnCommand(const EditorCommandEvent& event) {
-                _seen.push_back(event.commandId);
-            }
-
-            Vector<PoolString> _seen;
         };
 
     }  // namespace
@@ -589,7 +565,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(SpriteLibraryAssetTest, TheDropDialogOpensFromTheModelAndAcceptIsOffForARefusedName) {
-        const CommandRecorder commands;
+        const EditorCommandRecorder commands;
         SpriteLibraryDrop drop;
         drop.row = -1;
         drop.payload = MakeArtGenDragPayload(ArtGenDragKind::Image, 1, {}, {}, "knight");

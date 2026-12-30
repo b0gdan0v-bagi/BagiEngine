@@ -5,6 +5,7 @@
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
+#include <Common/EditorCommandRecorder.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/FakeEditorPanel.h>
 #include <Common/ImGuiHarness.h>
@@ -74,18 +75,12 @@ namespace BECore::Tests {
         class Recorder : public SubscriptionHolder {
         public:
             Recorder() {
-                Subscribe<EditorCommandEvent, &Recorder::OnCommand>(this);
                 Subscribe<TodoNewEntryRequestEvent, &Recorder::OnNewEntry>(this);
                 Subscribe<ApplicationEvents::StartMcpServerRequestEvent, &Recorder::OnStartRequest>(this);
             }
 
             void OnNewEntry(const TodoNewEntryRequestEvent& event) {
                 newEntries.push_back(Format("{}|{}", event.tabTitle, event.program));
-            }
-
-            void OnCommand(const EditorCommandEvent& event) {
-                commands.push_back(String(event.commandId.ToStringView()));
-                arguments.push_back(event.argument);
             }
 
             void OnStartRequest(const ApplicationEvents::StartMcpServerRequestEvent&) {
@@ -95,8 +90,7 @@ namespace BECore::Tests {
                 }
             }
 
-            Vector<String> commands;
-            Vector<String> arguments;
+            EditorCommandRecorder commands;
             ToastRecorder toasts;
             /// `title|program` of each `TodoNewEntryRequestEvent`
             Vector<String> newEntries;
@@ -600,9 +594,9 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click("Show calls"));
 
         EXPECT_TRUE(console.isOpen);
-        ASSERT_EQ(recorder.commands.size(), 1u);
-        EXPECT_EQ(recorder.commands[0], "console.showClient");
-        EXPECT_EQ(recorder.arguments[0], "terminal-1");
+        ASSERT_EQ(recorder.commands.recorded.size(), 1u);
+        EXPECT_EQ(recorder.commands.recorded[0].commandId.ToStringView(), "console.showClient");
+        EXPECT_EQ(recorder.commands.recorded[0].argument, "terminal-1");
         EXPECT_TRUE(_model->TakeConsoleFocusRequest()) << "the window brings the Console to the front";
         EXPECT_FALSE(_model->TakeConsoleFocusRequest());
     }
@@ -618,7 +612,7 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(_model->RunCommand("terminal.showCalls", ""));
         EXPECT_FALSE(console.isOpen);
-        EXPECT_TRUE(recorder.commands.empty());
+        EXPECT_TRUE(recorder.commands.recorded.empty());
         ASSERT_EQ(recorder.toasts.recorded.size(), 1u);
         EXPECT_EQ(recorder.toasts.recorded[0].level, ToastLevel::Warning);
         EXPECT_TRUE(Contains(recorder.toasts.recorded[0].text, "no MCP client")) << recorder.toasts.recorded[0].text.c_str();

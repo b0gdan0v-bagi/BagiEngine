@@ -5,6 +5,7 @@
 #include <BECore/Mcp/McpTable.h>
 #include <BECore/ScopedEditorHost.h>
 #include <Common/AllocCheck.h>
+#include <Common/EditorCommandRecorder.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/FakeEditorPanel.h>
 #include <Common/Printers.h>
@@ -36,14 +37,8 @@ namespace BECore::Tests {
         class Recorder : public SubscriptionHolder {
         public:
             Recorder() {
-                Subscribe<EditorCommandEvent, &Recorder::OnCommand>(this);
                 Subscribe<ApplicationEvents::StartMcpServerRequestEvent, &Recorder::OnStart>(this);
                 Subscribe<ApplicationEvents::StopMcpServerRequestEvent, &Recorder::OnStop>(this);
-            }
-
-            void OnCommand(const EditorCommandEvent& event) {
-                commands.push_back(String(event.commandId.ToStringView()));
-                arguments.push_back(event.argument);
             }
 
             void OnStart(const ApplicationEvents::StartMcpServerRequestEvent&) {
@@ -55,8 +50,7 @@ namespace BECore::Tests {
             }
 
             ToastRecorder toasts;
-            Vector<String> commands;
-            Vector<String> arguments;
+            EditorCommandRecorder commands;
             int starts = 0;
             int stops = 0;
         };
@@ -361,8 +355,8 @@ namespace BECore::Tests {
         EXPECT_TRUE(Run(EditorCommandIds::kMcpConnectShowCalls, "terminal-3"));
 
         EXPECT_TRUE(console.isOpen);
-        ASSERT_FALSE(recorder.arguments.empty());
-        EXPECT_EQ(recorder.arguments.back(), "terminal-3");
+        ASSERT_FALSE(recorder.commands.recorded.empty());
+        EXPECT_EQ(recorder.commands.recorded.back().argument, "terminal-3");
     }
 
     TEST_F(McpConnectPanelModelTest, EveryCommandHasThePrefixAndAnUnknownOneIsNotTaken) {
