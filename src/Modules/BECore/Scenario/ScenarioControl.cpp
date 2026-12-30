@@ -209,6 +209,7 @@ namespace BECore {
         }
         std::expected<void, ControlError> started = _runner.Start(std::move(entries), updateReferences, std::move(asker));
         if (started) {
+            _recorder.ForgetOutcome();
             _job.NoteStarted();
         }
         return started;

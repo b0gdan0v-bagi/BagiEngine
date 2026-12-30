@@ -83,6 +83,11 @@ namespace BECore {
             return _recorder.GetName();
         }
 
+        /// A run that started afterwards takes the name and the error away
+        [[nodiscard]] const ScenarioRecordingOutcome& GetRecordingOutcome() const {
+            return _recorder.GetOutcome();
+        }
+
         /// ScenarioRunner::SetPictureCodec()
         void SetPictureCodec(const ScenarioPictureCodec& codec) {
             _runner.SetPictureCodec(codec);

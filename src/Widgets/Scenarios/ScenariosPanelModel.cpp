@@ -46,7 +46,8 @@ namespace BECore {
     ScenariosPanelModel::State ScenariosPanelModel::ReadState() const {
         const ScenarioControl& scenarios = Scenarios();
         const ScenarioProgress progress = scenarios.GetProgress();
-        return {scenarios.GetRunSerial(), scenarios.GetWriteSerial(), progress.scenario, progress.step, scenarios.CountEnded(), scenarios.IsRunning(), scenarios.IsRecording()};
+        return {scenarios.GetRunSerial(), scenarios.GetWriteSerial(), scenarios.GetRecordingOutcome().serial, progress.scenario, progress.step, scenarios.CountEnded(),
+                scenarios.IsRunning(),    scenarios.IsRecording()};
     }
 
     void ScenariosPanelModel::Update() {
@@ -83,12 +84,7 @@ namespace BECore {
             _recorded.clear();
             ShowError(Scenarios().StartRecording(name));
         } else if (id == EditorCommandIds::kScenarioStopRecording.View()) {
-            const String name = Scenarios().GetRecordingName();
-            const std::expected<void, ControlError> stopped = Scenarios().StopRecording();
-            if (stopped) {
-                _recorded = name;
-            }
-            ShowError(stopped);
+            ShowError(Scenarios().StopRecording());
         } else {
             return false;
         }
@@ -111,6 +107,15 @@ namespace BECore {
         if (state.runSerial != _shown.runSerial) {
             _view.error.clear();
             _recorded.clear();
+        }
+        // After the run's clearing: an outcome a later run made stale is already forgotten
+        if (state.recordingSerial != _shown.recordingSerial) {
+            const ScenarioRecordingOutcome& outcome = Scenarios().GetRecordingOutcome();
+            _view.error = outcome.error;
+            _recorded.clear();
+            if (outcome.error.empty()) {
+                _recorded = outcome.name;
+            }
         }
         _built = true;
         _shown = state;

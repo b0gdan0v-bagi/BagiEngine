@@ -213,11 +213,18 @@ namespace BECore {
         } else {
             LOG_WARNING("[Scenario] The recording '{}' was not written: {}", _name, result.error().message);
         }
+        NoteOutcome(result ? StringView() : StringView(result.error().message));
         Detach();
         if (stopsPlay) {
             Post("stop", "", &ScenarioRecorder::OnStopReply);
         }
         return result;
+    }
+
+    void ScenarioRecorder::NoteOutcome(StringView error) {
+        ++_outcome.serial;
+        _outcome.name = _name;
+        _outcome.error.assign(error.begin(), error.end());
     }
 
     void ScenarioRecorder::Detach() {
@@ -265,6 +272,7 @@ namespace BECore {
         String message;
         response.Find("error").value_or(JsonView{}).Find("message").value_or(JsonView{}).ReadText(message);
         LOG_WARNING("[Scenario] The recording '{}' did not start: {}", _name, message);
+        NoteOutcome(message);
         Detach();
     }
 
