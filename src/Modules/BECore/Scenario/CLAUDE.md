@@ -54,8 +54,8 @@ A failure does not stop the next scenario. A run is refused while a Play runs, a
 
 A person's input and a client's come through different doors, so neither is written twice:
 
-- **A person's** is seen by `IInputObserver` (`Input/CLAUDE.md`, "Watching the input") outside a control call. A left press that a canvas takes on an element is `ui_click {name, canvas}` when one element alone has the name and the middle of it does what the press did (not a slider, a text field or a control that is held); every other click is `click_at`, a moved press `drag_at`, in scene units. Text is `ui_type`, merged while nothing else happens; a key that edits a field is `ui_type {keys}`; other keys are `key_down` / `key_up`; the movement of the mouse is summed into `mouse_move` over a few frames.
-- **A client's** is the call itself, the input and `ui_*` methods that succeeded, seen whole through `IControlCallObserver` (the journal cuts the params). Its `step` is not copied.
+- **A person's** is seen by `IInputObserver` (`Input/CLAUDE.md`, "Watching the input") outside a control call. A left press that a canvas takes on an element is `ui_click {name, canvas}` when one element alone has the name and the middle of it does what the press did (not a slider, a text field or a control that is held); every other click is `click_at`, a moved press `drag_at`, in scene units. Text is `ui_type`, merged while nothing else happens; a key that edits a field is `ui_type {keys}`; other keys are `key_down` / `key_up`; the movement of the mouse, when the bindings give an axis to it, is summed into `mouse_move` over a few frames.
+- **A client's** is the call itself, the input and `ui_*` methods, `perform_action`, `set_state`, `reset` and `set_window` that succeeded, seen whole through `IControlCallObserver` (the journal cuts the params). Its `step` is not copied.
 
 The time between lines is the game time that passed, written as `step` at 1/60, whatever the frame rate was. A client's `input_play` and `walk_to` run frames of their own, which their replay runs again, so those are left out. A person who walks by the keys is recorded as keys.
 
