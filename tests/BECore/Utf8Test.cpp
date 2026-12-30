@@ -145,6 +145,8 @@ namespace BECore::Tests {
         EXPECT_TRUE(Utf8::HasControlCharacter("a\xC2\x85"));  // U+0085, a C1 control
         // Cyrillic holds continuation bytes of the C1 range, and U+00A0 shares the lead byte of C1
         EXPECT_FALSE(Utf8::HasControlCharacter("Привет, Ёж \xC2\xA0"));
+        EXPECT_FALSE(Utf8::HasControlCharacter("\xC2"
+                                               "A"));  // a lead byte of C1 with no continuation
         EXPECT_FALSE(Utf8::HasControlCharacter(""));
     }
 

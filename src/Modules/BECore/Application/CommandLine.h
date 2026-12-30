@@ -33,6 +33,16 @@ namespace BECore {
             return _programPath;
         }
 
+        /// The working folder the program was started in, which the relative paths of its arguments were written for (`Application` sets it, before
+        /// anything can leave that folder). Empty when nobody set it
+        void SetStartFolder(StringView folder) {
+            _startFolder.assign(folder.data(), folder.size());
+        }
+
+        [[nodiscard]] StringView GetStartFolder() const {
+            return _startFolder;
+        }
+
         Span<const String> GetArguments() const {
             return _arguments;
         }
@@ -51,6 +61,7 @@ namespace BECore {
     private:
         Vector<String> _arguments;
         String _programPath;
+        String _startFolder;
     };
 
 }  // namespace BECore

@@ -98,7 +98,7 @@ EDGE_TOLERANCE = 1.0  # output pixels
 PANEL_CLOSE_FRAMES = 12  # at the default step, longer than the fade of a closing panel, whose window is drawn until it ends
 CARDS_CHILD = "##agentChanges"  # the child window that holds the cards of what agents changed, in a chat window or in the chat column's own
 CARD_CHILD = "/##card_"  # one card, newest first
-FILES_CARD_CHILD = "/##files_"  # the block of the files made or deleted, which can only be kept
+FILES_CARD_CHILD = "/##files_"  # the block of the files made, rewritten or deleted, which can only be kept
 KEEP_BUTTON = "Keep"
 REVERT_BUTTON = "Revert"
 
@@ -601,7 +601,7 @@ def revert_change(session: Any, card: int = 0) -> None:
 
 
 def keep_file_change(session: Any, row: int = 0) -> None:
-    """Keeps a file an agent made or deleted."""
+    """Keeps a file an agent made, rewrote or deleted."""
     _press_on_card(session, FILES_CARD_CHILD, KEEP_BUTTON, row)
 
 

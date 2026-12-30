@@ -442,7 +442,8 @@ namespace BECore {
         BE_EDITOR_COMMAND(kPhysicsStep, "physics.step", CATEGORY = App);
         /// Show and hide the Scenarios panel (the `command` of its asset); hidden at start, no default chord
         BE_EDITOR_COMMAND(kViewScenarios, "view.scenarios", CATEGORY = App);
-        /// The buttons of the Scenarios panel: ScenariosPanelModel runs the scenario the argument names, every one, or ends the run, only while its panel is open
+        /// The buttons of the Scenarios panel: ScenariosPanelModel runs the scenario the argument names or every one, ends the run, records a scenario and ends the recording, only while its panel is
+        /// open
         BE_EDITOR_COMMAND(kScenarioRun, "scenario.run", CATEGORY = App);
         BE_EDITOR_COMMAND(kScenarioRunAll, "scenario.runAll", CATEGORY = App);
         BE_EDITOR_COMMAND(kScenarioStop, "scenario.stop", CATEGORY = App);

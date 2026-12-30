@@ -13,7 +13,7 @@
         <element type="PanelButton" id="burst" icon="sparkles" text="Burst" command="particles.burst" tooltip="Fire the effect's burst count at the center of the node"/>
       </elements>
     </element>
-    <element type="PanelText" id="locked" icon="lock" text="Locked in the editor: unlock the node to edit its effect" style="Disabled" visible="panel.locked"/>
+    <element type="PanelText" id="locked" icon="lock" bind="panel.lockedText" style="Disabled" wrap="true" visible="panel.locked"/>
     <element type="PanelSection" id="presets" title="Presets" icon="list" visible="panel.canEdit">
       <elements>
         <element type="PanelTable" id="presetList" source="panel.presets" header="false" borders="true" scrollRows="6">

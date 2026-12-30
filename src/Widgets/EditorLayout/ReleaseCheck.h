@@ -10,7 +10,7 @@ namespace BECore {
 
     class ConfigManager;
 
-    /// `ReleaseConfig.xml`, which only a package made for releases holds (EditorLayout/CLAUDE.md, "The check for a newer release")
+    /// `ReleaseConfig.xml`, which only a package made for releases holds (EditorLayout/AppUpdate/CLAUDE.md, "The check for a newer release")
     struct ReleaseSettings {
         BE_CLASS(ReleaseSettings)
 

@@ -302,6 +302,24 @@ namespace BECore::Tests {
         EXPECT_FALSE(_dock->GetModel().IsChatShown());
     }
 
+    TEST_F(PanelDockTest, AResetMakesAWindowByItsAssetThatStoodInAColumnAWindowOfItsOwnAgain) {
+        Settle();
+        Open(kHistory);
+        ASSERT_TRUE(_dock->Move(kHistory, PanelPlace::Left));
+        Settle();
+        ASSERT_TRUE(IsOnTheLeft(kHistory));
+        const ImVec2 columnPos = WindowOf(kHistory)->Pos;
+        const ImVec2 columnSize = WindowOf(kHistory)->Size;
+
+        _dock->Reset();
+        Settle();
+        Open(kHistory);
+
+        ASSERT_TRUE(IsAWindowInTheWorkArea(kHistory));
+        EXPECT_NE(WindowOf(kHistory)->Size.y, columnSize.y);
+        EXPECT_TRUE(WindowOf(kHistory)->Pos.x != columnPos.x || WindowOf(kHistory)->Pos.y != columnPos.y);
+    }
+
     TEST_F(PanelDockTest, NoWindowCanSplitTheSkeletonOrLieOverTheViewportOrTheChats) {
         _chats.push_back(MakeUnique<FakeChat>(1));
         Settle();

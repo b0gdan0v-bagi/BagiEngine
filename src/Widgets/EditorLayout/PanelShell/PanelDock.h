@@ -206,7 +206,8 @@ namespace BECore {
         bool _readIni = false;      // the run began in a paged layout, so ImGui has not read its file
         bool _drawn = false;
         bool _paged = false;
-        bool _movingChat = false;  // a chat window was being dragged at the last frame
+        bool _movingChat = false;      // a chat window was being dragged at the last frame
+        bool _movingViewport = false;  // the Viewport was being dragged at the last frame
     };
 
 }  // namespace BECore

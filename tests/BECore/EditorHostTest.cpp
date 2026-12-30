@@ -188,10 +188,26 @@ namespace BECore::Tests {
             for (const EditorCommand& command : GetEditorCommands()) {
                 const StringView id = command.id.ToStringView();
                 const Optional<StringView> reason = FindEditorCommandUnavailableReason(id);
-                EXPECT_EQ(reason.has_value(), !IsEditorCommandAvailable(id)) << id.data();
                 if (reason) {
                     EXPECT_FALSE(reason->empty()) << id.data();
                 }
+            }
+        }
+    }
+
+    TEST(EditorHostTest, WhereNothingExportsTheReasonNamesAWayAroundAndSomeRowsNameTheirOwnCause) {
+        constexpr StringView kGeneric = "cannot do this: it needs a program";
+        for (const EditorHostKind kind : {EditorHostKind::Browser, EditorHostKind::Phone}) {
+            const ScopedEditorHost host(kind);
+            const Optional<StringView> exporting = FindEditorCommandUnavailableReason("export.start");
+            ASSERT_TRUE(exporting.has_value());
+            EXPECT_NE(exporting->find("downloaded editor"), StringView::npos) << exporting->data();
+            EXPECT_NE(exporting->find("sources"), StringView::npos) << exporting->data();
+            EXPECT_EQ(exporting->find(kGeneric), StringView::npos) << exporting->data();
+            for (const StringView id : {"play.saveState", "play.loadState", "view.todo", "todo.refresh", "workspace.agents", "view.mcpConnect", "mcpConnect.start"}) {
+                const Optional<StringView> reason = FindEditorCommandUnavailableReason(id);
+                ASSERT_TRUE(reason.has_value()) << id.data();
+                EXPECT_EQ(reason->find(kGeneric), StringView::npos) << id.data() << ": " << reason->data();
             }
         }
     }

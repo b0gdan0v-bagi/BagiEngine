@@ -1,6 +1,7 @@
 #include "AgentChangesView.h"
 
 #include <BECore/Scene/Scene.h>
+#include <BECore/Text/Utf8.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/SceneNodeJump.h>
@@ -272,7 +273,7 @@ namespace BECore {
         void DrawFiles(Span<const AgentFileChange> files, Press& press) {
             const ImGuiPalette& palette = GetImGuiPalette();
             if (BeginAgentBox("##files")) {
-                ImGui::TextUnformatted("Files made or deleted by an agent");
+                ImGui::TextUnformatted("Files made, rewritten or deleted by an agent");
                 for (const AgentFileChange& file : files) {
                     ImGui::PushID(static_cast<int>(file.id));
                     if (IconTextButton(ICON_LC_CHECK, "Keep", kKeepFileTooltip)) {
@@ -348,7 +349,7 @@ namespace BECore {
         if (measure(path) <= width) {
             return path;
         }
-        const auto isBoundary = [path](size_t at) { return at >= path.size() || (static_cast<uint8_t>(path[at]) & 0xC0) != 0x80; };
+        const auto isBoundary = [path](size_t at) { return at >= path.size() || !Utf8::IsContinuation(static_cast<uint8_t>(path[at])); };
         const auto compose = [path, buffer](size_t head, size_t tail) {
             const FormatResult made = FormatToN(buffer.data(), buffer.size(), "{}{}{}", path.substr(0, head), kCutMark, path.substr(tail));
             return made.truncated ? StringView() : StringView(buffer.data(), made.size);

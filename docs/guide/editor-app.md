@@ -209,7 +209,7 @@ The agent is Claude Code on your own computer. Install it and sign in once, by r
 
 In the editor, the column on the right is for your agent's chats. Press **New chat...** in it (or **+** in the toolbar) and pick **Claude**: the chat opens in that column, with a token of its own for the editor's server. With the MCP server off the window offers **Start MCP and begin**; press it, and Claude starts knowing that it runs inside the editor. Type what you want, for example "add a button that counts how many times I press it". What a chat does, and how to take back what the agent did, is in [Chats](editor.md#chats).
 
-If you prefer the agent in your own terminal, press **Start MCP** and then **Copy setup** in the MCP panel and paste the three lines (two `export` lines and the `claude mcp add` line) into the terminal. In a terminal opened in the folder of a new project the two `export` lines are enough. They hold a secret token, so paste them nowhere else.
+If you prefer the agent in your own terminal, press **Start MCP** and then **Copy setup** in the MCP panel and paste the three lines (two `export` lines and the `claude mcp add` line) into the terminal. In a terminal opened in the folder of a new project the two `export` lines are enough. They hold a secret token, so paste them nowhere else. That token stops working when you quit the editor or press **Stop MCP**. For a setup that works again after a new start, write the lines by hand with the token of the file `mcp-token` in the editor's folder.
 
 The editor looks for `claude` on the `PATH` and in the usual install folders; a program it does not find is greyed out in the list of the **New chat** button.
 

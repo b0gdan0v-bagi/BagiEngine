@@ -150,7 +150,11 @@ namespace BECore {
         const bool has = node != nullptr;
         _view.hasEmitter = has;
         _view.noEmitter = !has;
-        _view.locked = has && (node->HasEditorFlag(EditorFlags::Locked) || HierarchyModel::IsRefusedAsGenerated(*node));
+        const StringView refusal = has ? HierarchyModel::EditRefusal(*node) : StringView{};
+        _view.locked = !refusal.empty();
+        if (StringView(_view.lockedText) != refusal) {
+            _view.lockedText.assign(refusal.data(), refusal.size());
+        }
         _view.canEdit = has && !_view.locked;
         const PoolString name = has ? node->GetName() : PoolString();
         if (name != _shownName) {
@@ -222,8 +226,8 @@ namespace BECore {
             SetStatus("Select a node with a ParticleEmitterComponent first");
             return;
         }
-        if (_emitter->GetNode().HasEditorFlag(EditorFlags::Locked) || HierarchyModel::IsRefusedAsGenerated(_emitter->GetNode())) {
-            SetStatus("The node is locked in the editor: unlock it to apply a preset");
+        if (const StringView refusal = HierarchyModel::EditRefusal(_emitter->GetNode()); !refusal.empty()) {
+            SetStatus(refusal);
             return;
         }
         const ParticleEffect* const preset = _presets.Find(name);

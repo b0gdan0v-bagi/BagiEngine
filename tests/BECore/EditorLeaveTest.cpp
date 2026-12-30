@@ -674,7 +674,6 @@ namespace BECore::Tests {
         // TextStillBeingTypedIsAskedAboutAndNotLost, the update by AppUpdaterTest.TextStillBeingTypedHoldsTheRestartAndTheBuildIsKept. A quit request in
         // the Play run mode: AQuitInThePlayRunMode..., which also holds that the chord there only switches back and asks nothing.
         // No editor hears the File commands, mode.toggle or the update in the Play run mode, and it has no field of the editor to type into.
-        // Back with typed text and nothing else unsaved is not here: today it emits QuitEvent and the text is lost.
         // Back in the Play run mode is not here: today it emits QuitEvent over unsaved scene edits.
         constexpr LeaveCell kLeaveCells[] = {
             {LeaveWay::ProjectOpen, LeaveState::Editing, LeaveWork::Document},
@@ -684,6 +683,7 @@ namespace BECore::Tests {
             {LeaveWay::FileRestart, LeaveState::Editing, LeaveWork::TypedText},
             {LeaveWay::ModeToggle, LeaveState::Editing, LeaveWork::TypedText},
             {LeaveWay::ProjectOpen, LeaveState::Editing, LeaveWork::TypedText},
+            {LeaveWay::Back, LeaveState::Editing, LeaveWork::TypedText},
             {LeaveWay::FileQuit, LeaveState::EditorPlay, LeaveWork::Document},
             {LeaveWay::FileRestart, LeaveState::EditorPlay, LeaveWork::Document},
             {LeaveWay::QuitRequest, LeaveState::EditorPlay, LeaveWork::Document},
@@ -699,6 +699,7 @@ namespace BECore::Tests {
             {LeaveWay::Chord, LeaveState::EditorPlay, LeaveWork::TypedText},
             {LeaveWay::ProjectOpen, LeaveState::EditorPlay, LeaveWork::TypedText},
             {LeaveWay::UpdateRestart, LeaveState::EditorPlay, LeaveWork::TypedText},
+            {LeaveWay::Back, LeaveState::EditorPlay, LeaveWork::TypedText},
             {LeaveWay::ProjectOpen, LeaveState::PlayMode, LeaveWork::Document},
         };
 

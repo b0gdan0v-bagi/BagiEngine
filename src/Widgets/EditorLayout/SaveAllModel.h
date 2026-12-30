@@ -20,7 +20,7 @@ namespace BECore {
      * @brief The model of the toolbar's Save button: what `file.saveAll` would write, by name, and what it would leave
      *
      * The list of the documents allocates, so it is read a few frames after something that may have made or saved an edit (an editor command, a released click,
-     * Enter, a step of the scene history, a call of a control client, a Play or an attach) and on no other frame.
+     * Enter or Tab, a step of the scene history, a call of a control client, a Play or an attach) and on no other frame.
      */
     class SaveAllModel : public IPanelModel {
         BE_CLASS(SaveAllModel)

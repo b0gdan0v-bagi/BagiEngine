@@ -1,3 +1,4 @@
+#include <BECore/Application/CommandLine.h>
 #include <BECore/AssetFakePanel.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -6,6 +7,7 @@
 #include <BECore/Widgets/WidgetManager.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/ApplicationEvents.h>
 #include <Widgets/EditorLayout/EditorCommandAccess.h>
@@ -108,7 +110,12 @@ namespace BECore::Tests {
         class EditorCommandControlTest : public ::testing::Test {
         protected:
             void SetUp() override {
-                RegisterEditorCommandControl(service, [this] { return Span<const EditorCommand>(rows.data(), rows.size()); }, [this] { return unsaved; }, [this] { return drawn; });
+                RegisterEditorCommandControl(
+                    service, [this] { return Span<const EditorCommand>(rows.data(), rows.size()); }, [this] { return unsaved; },
+                    [this] {
+                        ++readyAsked;
+                        return drawn;
+                    });
                 for (const EditorCommand& row : GetEditorCommands()) {
                     rows.push_back(row);
                 }
@@ -166,6 +173,7 @@ namespace BECore::Tests {
             Vector<EditorCommand> rows;
             Vector<String> unsaved;
             bool drawn = true;  // the editor has drawn its first frame
+            int readyAsked = 0;
             int64_t lastId = 0;
         };
 
@@ -187,6 +195,22 @@ namespace BECore::Tests {
         EXPECT_EQ(recorder.ids.front(), kOpener);
         service.EndFrame();
         EXPECT_TRUE(reply.IsOk()) << reply.Text().data();
+    }
+
+    TEST_F(EditorCommandControlTest, ACallStillWaitingWhenTheRegistrationEndsIsNotEditorAndAsksNoMore) {
+        CommandRecorder recorder;
+        drawn = false;
+        ControlReply reply;
+        service.Post(MakeRequestText(++lastId, "editor_command", R"({"id":"view.poolStrings"})"), [&reply](const String& text) { reply = ControlReply(StringView(text.c_str(), text.size())); });
+        service.Drain();
+        service.EndFrame();
+        const int asked = readyAsked;
+
+        UnregisterEditorCommandControl(service);
+        service.EndFrame();
+        EXPECT_EQ(reply.ErrorCode(), String(EditorControlErrors::kNotEditor)) << reply.Text().data();
+        EXPECT_EQ(readyAsked, asked);
+        EXPECT_TRUE(recorder.ids.empty());
     }
 
     TEST_F(EditorCommandControlTest, GroupsCountTheRowsAnAgentMayRun) {
@@ -256,6 +280,8 @@ namespace BECore::Tests {
 
         const ControlReply ran = Run(R"({"id":"edit.undo","discard":null})");
         EXPECT_TRUE(ran.IsOk()) << ran.ErrorMessage().c_str();
+        const ControlReply bare = Run(R"({"id":"edit.undo","argument":null})");
+        EXPECT_TRUE(bare.IsOk()) << bare.ErrorMessage().c_str();
     }
 
     TEST_F(EditorCommandControlTest, ALongListingSaysTruncated) {
@@ -348,6 +374,28 @@ namespace BECore::Tests {
         EXPECT_FALSE(MemberOf(plain.Result(), "closing").IsValid());
     }
 
+    TEST_F(EditorCommandControlTest, TheStartLineHoldsTheRelativeFoldersAsTheStartFolderResolvesThem) {
+        CommandLine& commandLine = CoreManager::GetCommandLine();
+        const Vector<String> previousArguments(commandLine.GetArguments().begin(), commandLine.GetArguments().end());
+        const String previousFolder(commandLine.GetStartFolder().data(), commandLine.GetStartFolder().size());
+        const Path folder = TestTempDirectory("start_line");
+        commandLine.Set(Vector<String>{"--project=rel/project", "--content-overlay=overlay"});
+        commandLine.SetStartFolder(folder.View());
+
+        CommandRecorder recorder;
+        recorder.asksToEnd = true;
+        const ControlReply quit = Run(R"({"id":"file.quit"})");
+        commandLine.Set(previousArguments);
+        commandLine.SetStartFolder(previousFolder);
+
+        ASSERT_TRUE(quit.IsOk()) << quit.Text().data();
+        const String reconnect(StringOf(quit.Result(), "reconnect"));
+        for (const auto& [flag, relative] : {Pair<StringView, StringView>{"--project", "rel/project"}, {"--content-overlay", "overlay"}}) {
+            const String expected = Format("{}={}", flag, (folder / relative).LexicallyNormal().View());
+            EXPECT_NE(reconnect.find(expected), String::npos) << reconnect.c_str();
+        }
+    }
+
     TEST_F(EditorCommandControlTest, AProjectRowEndsTheEditorOnlyWhenItOpensAnotherProject) {
         const ScopedProjectTemplates templates(true);
         unsaved = {"scene"};
@@ -401,7 +449,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(Run(R"({"id":"edit.undo"})").ErrorCode(), String(EditorControlErrors::kNotEditor));
         EXPECT_EQ(Run(R"({"id":"mode.toggle","argument":"x"})").ErrorCode(), String(ControlErrors::kInvalidParams));
-        const ControlReply back = Run(R"({"id":"mode.toggle"})");
+        const ControlReply back = Run(R"({"id":"mode.toggle","argument":null})");
         ASSERT_TRUE(back.IsOk()) << back.Text().data();
         EXPECT_EQ(StringOf(back.Result(), "command"), "mode.toggle");
         ASSERT_TRUE(widgets.ApplyPendingMode());

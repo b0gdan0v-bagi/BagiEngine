@@ -6,20 +6,11 @@ namespace BECore {
 
     namespace {
 
-        constexpr char32_t kFirstPrintable = 0x20;
-        constexpr char32_t kFirstControlAfterAscii = 0x7F;  // DEL, then the C1 controls
-        constexpr char32_t kLastC1Control = 0x9F;
-        constexpr char32_t kLineSeparator = 0x2028;
-        constexpr char32_t kParagraphSeparator = 0x2029;
         constexpr char kCarriageReturn = '\r';
         constexpr char kEscape = '\x1b';
         constexpr char kInterrupt = 'c';  // with Ctrl
         // With Ctrl: kill to the start of the line, the word behind, to the end of the line
         constexpr StringView kKillChords = "uwk";
-
-        bool IsControl(char32_t c) {
-            return c < kFirstPrintable || (c >= kFirstControlAfterAscii && c <= kLastC1Control) || c == kLineSeparator || c == kParagraphSeparator;
-        }
 
     }  // namespace
 
@@ -60,7 +51,7 @@ namespace BECore {
         for (size_t pos = 0; pos < utf8.size();) {
             const char32_t c = Utf8::DecodeNext(utf8, pos);
             _last = c;
-            if (c == U' ' || IsControl(c)) {
+            if (c == U' ' || Utf8::BreaksLine(c)) {
                 _wordStart = true;
                 _completing = false;
                 _lineStart = _lineStart || c == U'\n' || c == U'\r';

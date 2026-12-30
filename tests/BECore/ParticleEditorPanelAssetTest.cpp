@@ -348,7 +348,7 @@ namespace BECore::Tests {
         Node("Loop").SetEditorFlags(EditorFlags::Locked);
         Select("Loop");
         Settle();
-        EXPECT_NE(DrawnText().find("Locked in the editor"), String::npos);
+        EXPECT_NE(DrawnText().find("locked in the editor"), String::npos);
         EXPECT_EQ(Find("looping"), nullptr);
         EXPECT_EQ(Find("Emission"), nullptr);
         EXPECT_NE(Find("Pause"), nullptr);

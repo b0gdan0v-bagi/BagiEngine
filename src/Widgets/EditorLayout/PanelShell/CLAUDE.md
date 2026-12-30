@@ -60,8 +60,19 @@ The editor's panels as a person finds them: which panels there are, where each o
 
 ## Workspaces of an app
 
-The file is `src/Widgets/EditorLayout/CLAUDE.md`, "Workspaces of an app".
+An app adds workspaces in `config/EditorWorkspaces.xml`; the engine ships none. The file is read when the editor starts and at a mode switch; there is no hot reload. The rows and buttons they get: `src/Widgets/EditorLayout/CLAUDE.md`, "Workspaces of an app".
 
+```xml
+<root><workspaces>
+    <item name="Lab" chat="false" leftWidth="0.2" centerBottomHeight="0.3">
+        <panels><item panel="Experiment" slot="Left"/><item panel="Console" slot="CenterBottom" front="true"/><item panel="Viewport" slot="Center"/></panels>
+        <pins><item panel="Console"/></pins>
+    </item>
+</workspaces></root>
+```
+
+- **Shape.** `name`: a letter, then letters, digits and `_`, taken by no other workspace in any case. A panel may say `open` and `front`; the workspace `chat`, `rightWidth`, `leftWidth`, `centerBottomHeight`, `rightBottomHeight` (shares of the dock) and `<pins>`, the whole set in order. What is not said stays as the person has it.
+- **Slot words.** `Left`, `Right`, `CenterBottom`, `Window`, `Center` for the Viewport. `LeftBottom`, or `Center` on another panel, is read as `CenterBottom` and `RightBottom` as `Right`, with a warning.
 - **Slots:** all `Left` panels stand in the left column and all `Right` ones in the right, and one of each is open there; a press on the tab of another swaps them. The shares a workspace says are applied when it is taken; a share it does not say, and every one of an engine's workspace, stays the person's.
 - **What can be placed:** a panel of `PanelCatalog`, by its id: a panel asset needs a `command`, a document's panel none. Dialog hosts, bars, an app's debug panels and chat windows are none.
 - **Closing.** A panel of the app that some declared workspace names is closed by every workspace that does not name it, the engine's too; a document's panel only by the declared ones, and an engine's workspace taken after such a one opens it again, in a column only one and only where no panel stands.
@@ -78,7 +89,7 @@ The file is `src/Widgets/EditorLayout/CLAUDE.md`, "Workspaces of an app".
 - **Docking:** no window splits a node or lies over the Viewport or the chats (the guard is lifted while the Viewport or a chat is dragged back), and a dragged chat cannot lie over the panels under them. A catalogued panel may be docked whatever its asset's kind; one with no stored place that opens as a window takes the next step of a cascade.
 - **A column no panel stands in** takes no room and no drop: a panel gets there by a preset, a loaded layout or a move by a command.
 - **A command's move** (`view.movePanel*`) re-docks an open window too, and makes the skeleton anew when the window took its node away. The pins (`view.pinPanel`, `view.unpinPanel`) touch the model alone. A paged layout, an unknown id and a panel with no place (the Viewport, a debug panel, a chat) are a toast.
-- **A window of its own** that a workspace or a command made (`IsPutInWindow`), with no place in ImGui or docked until now, takes a step of the cascade and the size its asset asks for, also when the panel is listed later. One that is a window by its asset places itself.
+- **A window of its own** that a workspace or a command made (`IsPutInWindow`), with no place in ImGui or docked until now, takes a step of the cascade and the size its asset asks for, also when the panel is listed later. One that is a window by its asset places itself, unless it is still docked (a reset after a move into a column): then it is floated the same way.
 - **Reset to Defaults** (`PanelDock::Reset`) is `ResetToStart`, then the workspace of the start unless that is `Scene` or `Chat`. A first start applies that workspace alone, so a panel no workspace names stays as its asset says until a reset.
 - **Chats** of `EditorChatWindows` dock into the column, those made later too; one of an earlier run stays where it was left, a preset or reset takes them all back.
 - **A first start** applies the configured workspace once; `Scene` and `Chat` give the start layout. It stays due until a preset, a reset or a loaded layout has set the panels: a `panels.json` written before that (a run of a paged layout) says `startDue`. One that is there and cannot be read now is no first start, since the start layout would be merged over the person's panels once it reads: the model waits and then follows what it read (`PanelShellModel::Retry`).

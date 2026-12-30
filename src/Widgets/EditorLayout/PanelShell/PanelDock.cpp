@@ -666,10 +666,10 @@ namespace BECore {
         } else if (place == PanelPlace::Right) {
             wanted = PanelNodeRole::Right;
         }
-        // A window a workspace or a command made one of its own gets a size and a place when ImGui has none or keeps those of a node. One that is a window by
-        // its asset draws itself so
+        // A window of its own that is still in a node of the dock gets a size and a place, or it would keep those of the node. One ImGui has no record of gets
+        // them only when a workspace or a command made it so: a window by its asset draws itself
         const bool made = ImGui::FindWindowByID(panel.windowId) != nullptr || ImGui::FindWindowSettingsByID(panel.windowId) != nullptr;
-        const bool floats = place == PanelPlace::Window && _model.IsPutInWindow(panel.id) && (!made || RoleOf(current) != PanelNodeRole::Outside);
+        const bool floats = place == PanelPlace::Window && (RoleOf(current) != PanelNodeRole::Outside || (!made && _model.IsPutInWindow(panel.id)));
         // A window of its own that floats in a group of the person's stays there
         if (RoleOf(current) != wanted) {
             ImGui::DockBuilderDockWindow(panel.window.c_str(), target);
@@ -738,9 +738,11 @@ namespace BECore {
     void PanelDock::GuardNodes() {
         const ImGuiWindow* const moving = GImGui->MovingWindow;
         // The viewport and a chat window can still be dragged back to their own places
-        SetNodeGuard(_nodes.viewport, moving == nullptr || moving->ID != ImHashStr(WorkspaceWindowName(EditorPanelIds::kViewport).data()));
-        const bool movingChat = moving != nullptr && IsChatWindow(moving->ID);
         // ImGui delivers a drop in the frame of the release, in which nothing moves any more
+        const bool movingViewport = moving != nullptr && moving->ID == ImHashStr(WorkspaceWindowName(EditorPanelIds::kViewport).data());
+        const bool draggedViewport = std::exchange(_movingViewport, movingViewport) || movingViewport;
+        SetNodeGuard(_nodes.viewport, !draggedViewport);
+        const bool movingChat = moving != nullptr && IsChatWindow(moving->ID);
         const bool draggedChat = std::exchange(_movingChat, movingChat) || movingChat;
         SetNodeGuard(_nodes.chat, !draggedChat);
         SetNodeGuard(_nodes.right, draggedChat);
