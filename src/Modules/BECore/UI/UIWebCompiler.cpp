@@ -3,6 +3,7 @@
 #include <BECore/UI/UIChartComponent.h>
 #include <BECore/UI/UICssParser.h>
 #include <BECore/UI/UIHtmlParser.h>
+#include <BECore/UI/UILayout.h>
 #include <BECore/UI/UITextEdit.h>
 #include <BECore/UI/UIValueText.h>
 #include <BECore/UI/UIWebAttributes.h>
@@ -30,8 +31,7 @@ namespace BECore {
             StringView other;
         };
         constexpr ColumnSize kColumnSizes[] = {{"width", "width", ""}, {"flex", "flex", "flex-grow"}, {"minWidth", "min-width", ""}, {"maxWidth", "max-width", ""}};
-        // The children of a chart are its series: what they are made from, and the key among the attributes of the chart's node under which the colour of each is (so a variant
-        // or a state that changes it is reported as any other change)
+        // The children of a chart are its series: what they are made from
         constexpr const char* kSeriesOnlyAttributes[] = {kSeriesAttribute, "data-label", "data-mode", "data-width"};
 
         // Every `data-*` name the compile reads, so another one is a typo or a wish
@@ -138,6 +138,10 @@ namespace BECore {
                                                        {"anchor", "TopLeft"},
                                                        {"x", "0"},
                                                        {"y", "0"},
+                                                       {"anchorMin", ""},  // the three edge fields are spelled out on both sides before they are compared
+                                                       {"anchorMax", ""},
+                                                       {"pivot", ""},
+                                                       {"margin", "0"},
                                                        {"width", "0"},
                                                        {"height", "0"},
                                                        {"direction", "Vertical"},
@@ -158,9 +162,31 @@ namespace BECore {
                                                        {"tint", kWhiteText}};
         constexpr StringView kPseudoColorKeys[] = {"hoverColor", "pressedColor", "disabledColor", "selectedColor"};  // what the `:hover`... rules become
         constexpr StringView kBackgroundPrefix = "background";                                                       // the properties that give a fill
-        constexpr StringView kEdgeKeys[] = {"anchorMin", "anchorMax", "pivot"};                                      // the placement no variant writes
-        constexpr StringView kPlacementKeys[] = {"anchor", "x", "y"};                                                // what only means something with the edges it was made for
-        constexpr StringView kVariantCan = "a variant can change only visibility, anchor, offset, size, direction, font size, colors, the border, shadows and opacity";
+        constexpr StringView kEdgeKeys[] = {"anchorMin", "anchorMax", "pivot"};                                      // the fields of a rect that replace parts of its `anchor`
+        constexpr StringView kVariantCan = "a variant can change only visibility, anchor, edge anchors, pivot, offset, margin, size, direction, font size, colors, the border, shadows and opacity";
+
+        /// The edge anchors and the pivot that lay an element with @p attrs out: each explicit field, else what its `anchor` stands for
+        UIEffectiveAnchors EdgesOf(const Attrs& attrs) {
+            const auto fraction = [&attrs](StringView key) {
+                const String* text = attrs.Find(key);
+                return text != nullptr ? UIText::ParseFraction2(*text) : Optional<Vec2>{};
+            };
+            UIRectSpec spec;
+            if (const String* anchor = attrs.Find("anchor")) {
+                spec.anchor = EnumUtils<UIAnchor>::Cast(StringView(*anchor)).value_or(spec.anchor);
+            }
+            spec.anchorMin = fraction("anchorMin");
+            spec.anchorMax = fraction("anchorMax");
+            spec.pivot = fraction("pivot");
+            return UILayout::EffectiveAnchors(spec);
+        }
+
+        void SpellOutEdges(Attrs& attrs) {
+            const UIEffectiveAnchors edges = EdgesOf(attrs);
+            attrs.Set("anchorMin", UIText::FormatFraction2(edges.min));
+            attrs.Set("anchorMax", UIText::FormatFraction2(edges.max));
+            attrs.Set("pivot", UIText::FormatFraction2(edges.pivot));
+        }
 
         const OverridableKey* FindOverridable(StringView key) {
             for (const OverridableKey& candidate : kOverridableKeys) {
@@ -206,7 +232,7 @@ namespace BECore {
                 BuildTree(UIHtmlDocument::kRootIndex, -1, base);
                 _baseAttrs.reserve(_nodes.size());
                 for (size_t i = 0; i < _nodes.size(); ++i) {
-                    _baseAttrs.push_back(BuildAttrs(static_cast<int>(i), base, &_report));
+                    _baseAttrs.push_back(BuildAttrs(static_cast<int>(i), base, _baseAttrs, &_report));
                     ReportUnshown(static_cast<int>(i), base, &_report);
                 }
                 ApplyStates(-1, nullptr, _baseAttrs);
@@ -596,13 +622,26 @@ namespace BECore {
                 }
             }
 
+            static void ReportPlacedByStack(const Resolved& r, const CssNotes& notes) {
+                constexpr StringView kPlaced = "a display: flex parent places its elements itself: left, top, right, bottom and inset on them are left out";
+                const Pair<bool, StringView> sides[] = {{r.left.has_value(), "left"}, {r.top.has_value(), "top"}, {r.right.has_value(), "right"}, {r.bottom.has_value(), "bottom"}};
+                for (const auto& [set, side] : sides) {
+                    if (set) {
+                        notes.Add({side, "inset"}, kPlaced);
+                    }
+                }
+            }
+
             /// The row of a toggle is a stack of its own, so each property of the style's stack is left out
             static void ReportToggleStack(const Resolved& r, const CssNotes& notes) {
                 const bool spaced = r.gap && *r.gap != 0.0f;
                 const bool padded = r.padding && !(*r.padding == UIEdges{});
-                notes.AddEach({"display", r.flexDirection.empty() ? "" : "flex-direction", spaced ? "gap" : "", spaced ? "row-gap" : "", spaced ? "column-gap" : "", padded ? "padding" : "",
-                               r.wrapChildren.value_or(false) ? "flex-wrap" : "", r.alignItems.empty() ? "" : "align-items"},
-                              "a toggle lays its caption and switch out itself: display: flex, gap, padding, flex-direction, flex-wrap and align-items on it are left out");
+                constexpr StringView kOwnStack = "a toggle lays its caption and switch out itself: display: flex, gap, padding, flex-direction, flex-wrap and align-items on it are left out";
+                notes.AddEach({"display", r.flexDirection.empty() ? "" : "flex-direction"}, kOwnStack);
+                if (spaced) {
+                    notes.Add({"gap", "row-gap", "column-gap"}, kOwnStack);
+                }
+                notes.AddEach({padded ? "padding" : "", r.wrapChildren.value_or(false) ? "flex-wrap" : "", r.alignItems.empty() ? "" : "align-items"}, kOwnStack);
             }
 
             /// `hidden` wins over the styles; only a rule that comes and goes reads as meant to show the element
@@ -610,7 +649,14 @@ namespace BECore {
                 for (const UICssDeclaration* declaration : list) {
                     const String value = AsciiText::ToLowerString(declaration->value);
                     const bool shows = (declaration->property == "display" && value != "none") || (declaration->property == "visibility" && value == "visible");
-                    if (shows && eastl::find(base.begin(), base.end(), declaration) == base.end()) {
+                    if (!shows) {
+                        continue;
+                    }
+                    // Both lists are as long as the rules make them, so the searches are part of the work of the compile
+                    if (!SpendCascadeWork(base.size())) {
+                        return;
+                    }
+                    if (eastl::find(base.begin(), base.end(), declaration) == base.end()) {
                         _report.AddOnce(SourceOf(_sheet, *declaration), declaration->line,
                                         Format("'{}: {}' does not show an element with the hidden attribute: hidden wins", declaration->property.c_str(), UIText::Excerpt(value).c_str()));
                     }
@@ -1406,8 +1452,15 @@ namespace BECore {
 
             // ---- the attributes ----
 
-            /// The attributes of node @p index when @p styles are in effect. @p report is null when the cascade was cut short: what it left out says nothing of the styles
-            [[nodiscard]] Attrs BuildAttrs(int index, const Vector<DeclarationList>& styles, UIWebReport* report) const {
+            /// Whether the parent of node @p index is a stack, which places its children itself. @p built holds the attributes of the nodes before it
+            [[nodiscard]] bool IsInStack(int index, const Vector<Attrs>& built) const {
+                const int parent = _nodes[index].parent;
+                return parent >= 0 && built[parent].Find("layout") != nullptr;
+            }
+
+            /// The attributes of node @p index when @p styles are in effect, @p built those of the nodes before it under the same styles. @p report is null when the cascade was cut
+            /// short: what it left out says nothing of the styles
+            [[nodiscard]] Attrs BuildAttrs(int index, const Vector<DeclarationList>& styles, const Vector<Attrs>& built, UIWebReport* report) const {
                 const WebNode& node = _nodes[index];
                 const UIHtmlNode& html = _document.nodes[node.html];
                 Resolved r = Resolve(styles[node.html]);
@@ -1428,6 +1481,9 @@ namespace BECore {
                 AddPosition(attrs, r, notes);
                 AddSize(attrs, r, node.kind);
                 AddStack(attrs, r, notes);
+                if (IsInStack(index, built)) {
+                    ReportPlacedByStack(r, notes);
+                }
                 if (node.kind == WebKind::Toggle && r.flex) {
                     ReportToggleStack(r, notes);
                 }
@@ -1706,7 +1762,7 @@ namespace BECore {
                 actual.reserve(_nodes.size());
                 UIWebReport* const report = CascadeSpent() ? nullptr : &_report;
                 for (size_t i = 0; i < _nodes.size(); ++i) {
-                    actual.push_back(BuildAttrs(static_cast<int>(i), styles, report));
+                    actual.push_back(BuildAttrs(static_cast<int>(i), styles, actual, report));
                     ReportUnshown(static_cast<int>(i), styles, report);
                 }
                 const bool repaints = ChangesFill(media, states);
@@ -1743,8 +1799,13 @@ namespace BECore {
 
                 VariantOutput variant{media, states, {}};
                 const VariantInput input{media, states, base, styles};
+                // Asked before the loop: it takes the attributes of a parent away before it comes to the children
+                Vector<bool> inStack(_nodes.size());
                 for (size_t i = 0; i < _nodes.size(); ++i) {
-                    Override entry = DiffForVariant(static_cast<int>(i), before[i], std::move(actual[i]), input);
+                    inStack[i] = IsInStack(static_cast<int>(i), actual);
+                }
+                for (size_t i = 0; i < _nodes.size(); ++i) {
+                    Override entry = DiffForVariant(static_cast<int>(i), std::move(before[i]), std::move(actual[i]), inStack[i], input);
                     if (!entry.values.empty()) {
                         variant.overrides.push_back(std::move(entry));
                     }
@@ -1779,8 +1840,14 @@ namespace BECore {
                 });
             }
 
-            /// Spells out in @p after what an absent attribute cannot say in a variant: a gradient made flat and a state color taken away are the fill itself
-            static void CompleteForVariant(const Attrs& before, Attrs& after) {
+            /// Spells out what an absent attribute cannot say in a variant: a gradient made flat and a state color taken away are the fill itself, and an edge field
+            /// taken away is what the `anchor` of that side stands for
+            static void CompleteForVariant(Attrs& before, Attrs& after) {
+                const bool explicitEdges = std::any_of(std::begin(kEdgeKeys), std::end(kEdgeKeys), [&](StringView key) { return before.Find(key) != nullptr || after.Find(key) != nullptr; });
+                if (explicitEdges) {
+                    SpellOutEdges(before);
+                    SpellOutEdges(after);
+                }
                 const String* color = after.Find("color");
                 const String fill = color != nullptr ? *color : String(kNoColor);
                 if (const String* direction = before.Find("gradientDirection"); direction != nullptr && after.Find("gradientDirection") == nullptr) {
@@ -1796,8 +1863,12 @@ namespace BECore {
                 }
             }
 
-            [[nodiscard]] Override DiffForVariant(int index, const Attrs& before, Attrs after, const VariantInput& input) {
+            /// What the variant of @p input writes for node @p index, whose edges say nothing of its size when @p inStack
+            [[nodiscard]] Override DiffForVariant(int index, Attrs before, Attrs after, bool inStack, const VariantInput& input) {
                 CompleteForVariant(before, after);
+                const UIEffectiveAnchors edges = EdgesOf(after);
+                const bool sizeUnreadX = !inStack && edges.min.x < edges.max.x;
+                const bool sizeUnreadY = !inStack && edges.min.y < edges.max.y;
                 Override entry;
                 entry.node = index;
                 auto consider = [&](StringView key) {
@@ -1813,6 +1884,10 @@ namespace BECore {
                     if (wasText == isText) {
                         return;
                     }
+                    // A stretched axis takes its size from the parent, and a size of 0 there reads as an element that is gone
+                    if (is == nullptr && ((sizeUnreadX && key == "width") || (sizeUnreadY && key == "height"))) {
+                        return;
+                    }
                     if (overridable != nullptr) {
                         entry.values.emplace_back(String(key), String(isText));
                     } else if (!IsAccountedFor(index, key, after, input) && IsFirstChange(index, key, isText, input)) {
@@ -1826,15 +1901,6 @@ namespace BECore {
                     if (before.Find(key) == nullptr) {
                         consider(key);
                     }
-                }
-                // A new anchor or offset over the edges of the base would move the element by half (a filled one collapses), so its placement stays the base's
-                const bool otherEdges = std::any_of(std::begin(kEdgeKeys), std::end(kEdgeKeys), [&](StringView key) {
-                    const String* was = before.Find(key);
-                    const String* is = after.Find(key);
-                    return was == nullptr || is == nullptr ? was != is : *was != *is;
-                });
-                if (otherEdges) {
-                    eastl::erase_if(entry.values, [](const Pair<String, String>& value) { return IsKeyOf(kPlacementKeys, value.first); });
                 }
                 const bool fades = std::any_of(entry.values.begin(), entry.values.end(), [](const Pair<String, String>& value) { return value.first == "opacity"; });
                 if (fades && input.states != nullptr && input.media == -1 && _baseAttrs[index].Find("stateDuration") == nullptr && _stateDurations[index].empty()) {
@@ -1921,7 +1987,7 @@ namespace BECore {
                         const int index = static_cast<int>(i);
                         UIWebReport* const report = whole ? &_report : nullptr;
                         ReportUnshown(index, styles, report);
-                        const Attrs stateAttrs = BuildAttrs(index, styles, report);
+                        const Attrs stateAttrs = BuildAttrs(index, styles, attrs, report);
                         Attrs& plain = attrs[i];
                         const WebKind kind = _nodes[i].kind;
                         // The pressable parts of a table show their states as a button does: `:checked` is the sorted column and the chosen row

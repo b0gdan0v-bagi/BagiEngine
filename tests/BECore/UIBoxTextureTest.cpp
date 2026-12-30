@@ -15,14 +15,6 @@ namespace BECore::Tests {
 
         constexpr int kSideTolerance = 1;  // one step of an 8-bit channel: the stretched middle and the whole box differ only by the rounding of the same float
 
-        /// A renderer that asks for what the SDL software renderer does
-        class ReducedRecorder : public RecordingRenderer {
-        public:
-            [[nodiscard]] GeometryDetail GetGeometryDetail() const override {
-                return GeometryDetail::Reduced;
-            }
-        };
-
         /// A skin with every layer: the rim of a shadow and a glow, a gradient, a border and a highlight
         UIBoxStyle SkinnedStyle(UIGradientDirection direction) {
             UIBoxStyle style;

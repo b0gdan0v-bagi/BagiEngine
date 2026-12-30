@@ -104,7 +104,7 @@ namespace BECore {
             const String wrapped = Format(R"({{"{}":{}}})", name, value.Raw());
             JsonTape tape;
             if (!tape.Parse(wrapped)) {
-                return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}': the value is no JSON", path)));
+                return RefuseInvalidParams(Format("'{}': the value is no JSON", path));
             }
             const auto made = LoadNewComponent(component.GetTypeMeta(), JsonView(tape, 0), path, PoolNameMode::Intern);
             if (!made) {
@@ -481,7 +481,7 @@ namespace BECore {
 
     std::expected<NodeFileDocument::Loaded, ControlError> NodeFileDocument::Load(const ContentAddress& address) {
         if (address.node && address.node->id != 0) {
-            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "a node of a node file is named by its path below the file's node: it has no id"));
+            return RefuseInvalidParams("a node of a node file is named by its path below the file's node: it has no id");
         }
         if (auto fresh = Refresh(); !fresh) {
             return std::unexpected(std::move(fresh.error()));
@@ -591,7 +591,7 @@ namespace BECore {
             JsonDeserializer reader;
             SetUpClientReader(reader);
             if (!reader.Load(StringView(given))) {
-                return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}': 'value' does not parse", address.path)));
+                return RefuseInvalidParams(Format("'{}': 'value' does not parse", address.path));
             }
             inserted = InsertLoadedListElement(TypedRef::Of(component), address.path, at, reader);
             reader.FinishLoad();
@@ -661,7 +661,7 @@ namespace BECore {
         ParseForm(form, changed);
         String kept = FormOfElement(form.document_element());
         if (mustLoadAsWritten && kept != changed) {
-            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("{}: the node file does not load as it would be written with this change", ClientName())));
+            return RefuseInvalidParams(Format("{}: the node file does not load as it would be written with this change", ClientName()));
         }
         Commit(std::move(kept), label);
         return {};
@@ -673,7 +673,7 @@ namespace BECore {
         };
         const auto segments = SplitSceneNodePath(path);
         if (!segments) {
-            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'node': {}", segments.error())));
+            return RefuseInvalidParams(Format("'node': {}", segments.error()));
         }
         pugi::xml_node node = form;
         for (const SceneNodePathSegment& segment : *segments) {
@@ -697,7 +697,7 @@ namespace BECore {
 
     std::expected<void, ControlError> NodeFileDocument::ChangeForm(const ContentAddress& where, FunctionRef<StructureEdit(NodeFormEdit&)> change, StringView label) {
         if (where.node && where.node->id != 0) {
-            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "a node of a node file is named by its path below the file's node: it has no id"));
+            return RefuseInvalidParams("a node of a node file is named by its path below the file's node: it has no id");
         }
         if (auto fresh = Refresh(); !fresh) {
             return std::unexpected(std::move(fresh.error()));

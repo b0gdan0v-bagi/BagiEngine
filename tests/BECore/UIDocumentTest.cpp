@@ -1,4 +1,5 @@
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Resource/ResourceManager.h>
@@ -100,6 +101,24 @@ namespace BECore::Tests {
                 }
             }
             return {};
+        }
+
+        /// A write of `source` by name, as a tool makes it
+        static void Write(UICanvasComponent& canvas, const String& path) {
+            ASSERT_TRUE(SetProperty(TypedRef::Of(canvas), "source", PropertyValue(path), {.allowInterning = true}).has_value());
+            canvas.OnPropertyWritten("source");
+        }
+
+        /// The names of the root's children, in order, separated by spaces
+        static String Names(UICanvasComponent& canvas) {
+            String names;
+            for (const auto& element : canvas.GetRoot().children) {
+                if (!names.empty()) {
+                    names.append(" ");
+                }
+                names.append(element->name.CStr());
+            }
+            return names;
         }
 
         static String SourceAttribute(const String& path) {
@@ -283,6 +302,57 @@ namespace BECore::Tests {
 
         ExpectSameElements(canvas->GetRoot().children, loaded->GetRoot().children);
         EXPECT_TRUE(canvas->GetLayout().variants == loaded->GetLayout().variants);
+    }
+
+    // ---- a written source -------------------------------------------------------------------------------------------------
+
+    TEST_F(UIDocumentTest, AWrittenSourceShowsTheNewScreenAndKeepsTheInlineAndAddedElements) {
+        const String first = _temp.Write("first.ui.xml", DocumentXml(R"(<elements><element type="UIElement" name="First"/></elements>
+<variants><variant when="orientation:portrait"><overrides><set element="First" x="1"/></overrides></variant></variants>)"));
+        const String second = _temp.Write("second.ui.xml", DocumentXml(R"(<elements><element type="UIElement" name="Second"/><element type="UIElement" name="More"/></elements>)"));
+        const auto canvas = LoadCanvas(SourceAttribute(first), R"(<elements><element type="UIElement" name="Inline"/></elements>
+<variants><variant when="orientation:portrait"><overrides><set element="Inline" x="2"/></overrides></variant></variants>)");
+        ASSERT_TRUE(canvas);
+        static_cast<void>(canvas->GetRoot().AddChild("Added"_intern));
+
+        Write(*canvas, second);
+        EXPECT_EQ(Names(*canvas), "Second More Inline Added");
+        ASSERT_EQ(canvas->GetLayout().variants.size(), 1u) << "the variants of the old file are gone";
+
+        Write(*canvas, first);
+        EXPECT_EQ(Names(*canvas), "First Inline Added");
+        EXPECT_EQ(canvas->GetLayout().variants.size(), 2u);
+
+        Write(*canvas, "");
+        EXPECT_EQ(Names(*canvas), "Inline Added");
+        EXPECT_EQ(canvas->GetDocument(), nullptr);
+
+        Write(*canvas, second);
+        Write(*canvas, _temp.PathOf("missing.ui.xml"));
+        EXPECT_EQ(Names(*canvas), "Inline Added");
+        EXPECT_EQ(canvas->GetLayout().variants.size(), 1u);
+    }
+
+    TEST_F(UIDocumentTest, ACanvasWithNoSourceLoadsTheOneThatIsWritten) {
+        const String path = _temp.Write("hud.ui.xml", DocumentXml(kScreenBody));
+        const auto canvas = LoadCanvas("", R"(<elements><element type="UIElement" name="Inline"/></elements>)");
+        ASSERT_TRUE(canvas);
+
+        Write(*canvas, path);
+
+        EXPECT_EQ(Names(*canvas), "Panel Inline");
+    }
+
+    TEST_F(UIDocumentTest, AWriteThatLeavesTheSourceAloneRebuildsNothing) {
+        const String path = _temp.Write("hud.ui.xml", DocumentXml(kScreenBody));
+        const auto canvas = LoadCanvas(SourceAttribute(path), "");
+        ASSERT_TRUE(canvas);
+        const IntrusivePtr<UIElement> shown = canvas->GetRoot().children.front();
+
+        canvas->OnPropertyWritten("");
+        canvas->OnPropertyWritten("source");
+
+        EXPECT_EQ(canvas->GetRoot().children.front(), shown);
     }
 
     // ---- failures ---------------------------------------------------------------------------------------------------------

@@ -343,8 +343,9 @@ namespace BECore {
 
         class SheetReader {
         public:
-            SheetReader(UICssSheet& sheet, StringView text, uint32_t firstLine, uint32_t sourceId, UIWebReport& report)
-                : _sheet(sheet), _text(text), _lines(text, firstLine), _sourceId(sourceId), _report(report) {}
+            /// @p cut: @p text is the head of a sheet the size limit cut, which is reported already
+            SheetReader(UICssSheet& sheet, StringView text, uint32_t firstLine, uint32_t sourceId, UIWebReport& report, bool cut)
+                : _sheet(sheet), _text(text), _lines(text, firstLine), _sourceId(sourceId), _report(report), _cut(cut) {}
 
             void ReadRules(size_t begin, size_t end, int media) {
                 size_t pos = begin;
@@ -381,7 +382,7 @@ namespace BECore {
             /// FindClosingBrace for the rule or at-rule at @p pos; a block that is never closed is a sheet that is not whole
             size_t CloseOfBlock(size_t open, size_t pos) {
                 const size_t close = FindClosingBrace(_text, open);
-                if (close == _text.size()) {
+                if (close == _text.size() && !_cut) {
                     Report(pos, "a '{' is never closed");
                     _report.broken = true;
                 }
@@ -483,13 +484,15 @@ namespace BECore {
             LineIndex _lines;
             uint32_t _sourceId;
             UIWebReport& _report;
+            bool _cut = false;
             bool _stopped = false;
         };
 
     }  // namespace
 
     void UICssParser::ParseInto(UICssSheet& sheet, StringView css, StringView sourceName, uint32_t firstLine, UIWebReport& report) {
-        if (css.size() > kMaxSheetBytes) {
+        const bool cut = css.size() > kMaxSheetBytes;
+        if (cut) {
             report.AddOnce(sourceName, firstLine, Format("the style sheet is longer than {} bytes: the rest is left out", kMaxSheetBytes));
             report.broken = true;
             css = css.substr(0, kMaxSheetBytes);
@@ -498,11 +501,11 @@ namespace BECore {
         const String text = StripComments(css, unclosedComment);
         const uint32_t sourceId = static_cast<uint32_t>(sheet.sources.size());
         sheet.sources.push_back(UIText::TidyMessage(sourceName));
-        if (unclosedComment) {
+        if (unclosedComment && !cut) {
             report.AddOnce(sourceName, LineIndex(text, firstLine).LineOf(text.data() + *unclosedComment), "a comment is never closed");
             report.broken = true;
         }
-        SheetReader(sheet, text, firstLine, sourceId, report).ReadRules(0, text.size(), -1);
+        SheetReader(sheet, text, firstLine, sourceId, report, cut).ReadRules(0, text.size(), -1);
     }
 
     Vector<UICssDeclaration> UICssParser::ParseDeclarations(StringView text, uint32_t line, uint32_t sourceId, UIWebReport& report) {

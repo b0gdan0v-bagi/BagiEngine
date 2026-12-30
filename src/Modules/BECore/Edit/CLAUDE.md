@@ -24,7 +24,7 @@ An editor makes one step of what one active item of its UI does (a drag, typing)
 A field edit is a state diff, so one mechanism serves whatever writes an object: capture before, diff after (`ReflectedEditState`, `ComponentEditState`).
 
 - **Captured:** every field with both `save` and `load` (hidden and readonly too). `load` replaces a field whole, so pointers come back as new objects. A field whose load reads a scope (a `Value<T>`) needs the caller to open it.
-- **A canvas** is captured per element (code-added and `source` ones too) and UI component, and applied in place, so a held element pointer stays good. An element or a UI component added, removed or moved is no field change: only a history list edit is undoable.
+- **A canvas** is captured per element (code-added and `source` ones too) and UI component, and applied in place, so a held element pointer stays good. An element or a UI component added, removed or moved is no field change: only a history list edit is undoable. A written `source` swaps the elements of the screen file, which the field itself takes back.
 - **A removed node or component** is made again from data through the loader (`SceneSnapshot.h`), since a node kept detached would keep its subscriptions and sounds running. A node keeps its place, runtime ids, flags and source references, so later steps resolve. `RemoveNode` sends `SceneNodeRemovingEvent` ahead of taking that data, so a drag in progress gives back its values first; an undo, a redo or a rollback removes without it.
 - **Lost by that:** state outside reflected fields, pointers into the removed objects, ids of generated descendants, and canvas elements that code added (those of its `source` come back as the file has them).
 

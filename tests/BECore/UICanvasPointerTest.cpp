@@ -3,6 +3,7 @@
 #include <BECore/Input/PointerId.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIScrollView.h>
 #include <Common/Printers.h>
 #include <Common/UIInputEvents.h>
 #include <Common/UITestSupport.h>
@@ -208,14 +209,73 @@ namespace BECore::Tests {
         // What the window sends for a finger lifted during a pause
         CoreManager::GetUIInput().EndHover(kFirstFinger);
         EXPECT_FALSE(El("First").pressed);
+        EXPECT_FALSE(_canvas->HoldsPress());
+        EXPECT_FALSE(Move(kFirstFinger, 600.0f, 400.0f));
         ExpectNobodyIsBlocked(kFirstFinger);
     }
 
     TEST_F(UICanvasPointerTest, AMouseThatMovesWithNoButtonBlocksNobody) {
         ASSERT_TRUE(Down(kMouse, 50.0f, 50.0f));
-        Move(kMouse, 60.0f, 50.0f, 0);
+        EXPECT_FALSE(Move(kMouse, 600.0f, 400.0f, 0));
         EXPECT_FALSE(El("First").pressed);
+        EXPECT_FALSE(_canvas->HoldsPress());
+        EXPECT_FALSE(Move(kMouse, 610.0f, 400.0f));
         ExpectNobodyIsBlocked(kMouse);
+    }
+
+    TEST_F(UICanvasPointerTest, ASecondFingersDragOverAButtonLightsNothingAndTheFirstPressGoesOn) {
+        const ActionLog log;
+        const GameRecorder game;
+        ASSERT_TRUE(Touch(kFirstFinger, 50.0f, 50.0f));
+
+        Touch(kSecondFinger, 600.0f, 400.0f);
+        EXPECT_FALSE(Move(kSecondFinger, 250.0f, 50.0f));
+        EXPECT_FALSE(El("Second").hovered);
+        Move(kSecondFinger, 600.0f, 400.0f);
+        Lift(kSecondFinger, 600.0f, 400.0f);
+
+        EXPECT_EQ(game.Of(kSecondFinger), "mdmmu");
+        EXPECT_TRUE(El("First").pressed);
+        Lift(kFirstFinger, 50.0f, 50.0f);
+        EXPECT_EQ(log.Count("First"), 1u);
+    }
+
+    TEST_F(UICanvasPointerTest, ASecondFingersDragOverAButtonLeavesTheFirstItsScroll) {
+        LoadScene(R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Main"><nodes>
+    <node name="Hud"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UIScrollView" name="List" x="0" y="0" width="200" height="100">
+            <children><element type="UIElement" width="200" height="1000"/></children>
+          </element>
+          <element type="UIElement" name="Second" x="200" y="0" width="100" height="100">
+            <components><component type="UIInputClicker" action="Second"/></components>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
+</scenes></SceneManager>)");
+        Draw();
+        const UIScrollView* list = El("List").AsScrollView();
+        ASSERT_NE(list, nullptr);
+        const GameRecorder game;
+        ASSERT_TRUE(Touch(kFirstFinger, 50.0f, 80.0f));
+        ASSERT_TRUE(Move(kFirstFinger, 50.0f, 50.0f));
+        const float offset = list->GetOffset();
+
+        Touch(kSecondFinger, 600.0f, 400.0f);
+        EXPECT_FALSE(Move(kSecondFinger, 250.0f, 50.0f));
+        EXPECT_FALSE(El("Second").hovered);
+        Move(kSecondFinger, 600.0f, 400.0f);
+        Lift(kSecondFinger, 600.0f, 400.0f);
+
+        EXPECT_EQ(game.Of(kSecondFinger), "mdmmu");
+        EXPECT_TRUE(Move(kFirstFinger, 50.0f, 20.0f));
+        EXPECT_GT(list->GetOffset(), offset);
+        Lift(kFirstFinger, 50.0f, 20.0f);
     }
 
     TEST_F(UICanvasPointerTest, AReleaseOfAllInputLetsThePressGo) {

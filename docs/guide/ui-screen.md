@@ -221,7 +221,7 @@ A rule with the state's name as a class then says how the element looks while th
 
 Two ways turn a state on. `hinted` is bound to the variable `puzzle.hinted`, so it is on while your app has that variable at `true`, with `UIVars::Set` as for any control. `warning` has no variable: code turns it on with `SetState` on the element (also from a script), or by name with `UICanvasComponent::SetElementStateByName`.
 
-A state reaches inside its element, as the rule `.card.hinted .title` does, and leaves the next card alone. A state can change what a `@media` block can: what is shown, the place, the size, the colours, the border, the shadows and the opacity. The rest is left out and the engine says so. A colour eases when the element has a `transition`.
+A state reaches inside its element, as the rule `.card.hinted .title` does, and leaves the next card alone. A state can change what a `@media` block can: what is shown, the place (`anchor`, and the `anchorMin`, `anchorMax` and `pivot` that `left`, `right` and `inset` make), the `margin`, the size, the colours, the border, the shadows and the opacity. So a rule can stretch an element across its parent, or give it a width again. The rest is left out and the engine says so. A colour eases when the element has a `transition`.
 
 The screen is checked with each state on, so a state that pushes a button off the screen is a finding. In XML the same thing is `<variant when="state:hinted">` and a `UIStatesComponent`.
 

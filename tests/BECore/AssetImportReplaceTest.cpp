@@ -289,7 +289,25 @@ namespace BECore::Tests {
         EXPECT_EQ(IntOf(imported.Result(), "failed"), 0);
         EXPECT_EQ(StringsOf(imported.Result(), "written"), (Vector<String>{"assets/textures/a.png", "assets/textures/b.png"}));
         EXPECT_EQ(StringsOf(imported.Result(), "skipped"), (Vector<String>{"deeper/", "notes.txt"}));
+        EXPECT_EQ(IntOf(imported.Result(), "skippedCount"), 2);
         EXPECT_FALSE(MemberOf(imported.Result(), "restorePoint").IsValid());
+    }
+
+    TEST_F(AssetImportReplaceTest, AFolderOfManyOtherFilesListsTheFirstOfThemAndCountsAll) {
+        constexpr int kOtherFiles = 60;
+        MakeDirectory(_dir / "many");
+        for (int i = 0; i < kOtherFiles; ++i) {
+            WriteFile(_dir / "many" / "note{:02}.txt"_format(i), "x");
+        }
+
+        const ControlReply imported = Call("asset_import", Format(R"({{"source":"{}"}})", (_dir / "many").View()));
+
+        ASSERT_TRUE(imported.IsOk()) << imported.ErrorMessage().c_str();
+        const Vector<String> skipped = StringsOf(imported.Result(), "skipped");
+        ASSERT_EQ(skipped.size(), 50u);
+        EXPECT_EQ(skipped.front(), "note00.txt");
+        EXPECT_EQ(skipped.back(), "note49.txt");
+        EXPECT_EQ(IntOf(imported.Result(), "skippedCount"), kOtherFiles);
     }
 
     TEST_F(AssetImportReplaceTest, ARefusedFileOfAListStopsNoneOfTheOthersAndOnePointTakesTheCallBack) {

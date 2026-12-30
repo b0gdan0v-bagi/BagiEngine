@@ -804,13 +804,19 @@ namespace BECore::Tests {
     <node name="Hud" layer="10"><components>
       <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
         <elements>
-          <element type="UIScrollView" name="Sheet" x="100" y="100" width="300" height="200" layout="Stack" direction="Vertical">
+          <element type="UIScrollView" name="Sheet" x="100" y="100" width="300" height="300" layout="Stack" direction="Vertical">
             <children>
               <element type="UIElement" name="Item" width="300" height="60" color="40,90,60,255"><components><component type="UIInputClicker" action="UIControlApiItem"/></components></element>
               <element type="UIElement" name="Level" width="300" height="60" color="40,90,60,255">
                 <components>
                   <component type="UIInputClicker" stateLook="false"/>
                   <component type="UISliderComponent" bind="uiApiLevel" action="UIControlApiLevel"/>
+                </components>
+              </element>
+              <element type="UIElement" name="Mute" width="300" height="60" color="40,90,60,255">
+                <components>
+                  <component type="UIInputClicker"/>
+                  <component type="UIToggleComponent" bind="uiApiMute" action="UIControlApiMute"/>
                 </components>
               </element>
               <element type="UIElement" width="300" height="300"/>
@@ -3684,7 +3690,7 @@ namespace BECore::Tests {
             input.DispatchMouseButtonUp(Button(250.0f, 230.0f, false));
         };
 
-        for (const char* name : {"Item", "Level"}) {
+        for (const char* name : {"Item", "Level", "Mute"}) {
             fling();
             const ControlReply response = Call("ui_click", Click(name));
             ASSERT_TRUE(response.IsOk()) << response.ErrorMessage();
@@ -3694,6 +3700,7 @@ namespace BECore::Tests {
         }
         EXPECT_EQ(recorder.Count("UIControlApiItem"), 0);
         EXPECT_EQ(recorder.Count("UIControlApiLevel"), 0);
+        EXPECT_EQ(recorder.Count("UIControlApiMute"), 0);
     }
 
     TEST_F(UIControlApiTest, ATreeSaysTheStateOfAScrollViewAndWhatItCutsAway) {
@@ -4188,6 +4195,44 @@ namespace BECore::Tests {
         ASSERT_TRUE(Canvas("Tree", "Hud")->SetElementVisible("Assets"_intern, false));
         _manager->DrawAll();
         EXPECT_EQ(ClickNode("1").ErrorCode(), "not_clickable");
+        EXPECT_EQ(recorder.Total(), 0u);
+    }
+
+    TEST_F(UIControlApiTreeViewTest, ANodeClickDuringAShowTransitionIsRefused) {
+        CoreManager::GetTime().Reset();
+        const auto canvas = Canvas("Tree", "Hud");
+        ASSERT_TRUE(canvas);
+        canvas->_transitionDuration = 0.2f;
+        canvas->_visible = false;
+        _manager->DrawAll();
+        CoreManager::GetTime().Advance(0.3f);
+        _manager->DrawAll();
+        canvas->_visible = true;
+        _manager->DrawAll();
+        const Recorder recorder;
+
+        const ControlReply early = ClickNode("1");
+        EXPECT_EQ(early.ErrorCode(), "not_clickable");
+        EXPECT_NE(early.ErrorMessage().find("transition"), String::npos) << early.ErrorMessage().c_str();
+        EXPECT_EQ(recorder.Total(), 0u);
+        CoreManager::GetTime().Reset();
+    }
+
+    TEST_F(UIControlApiTreeViewTest, ANodeClickThatStopsACoastingTreeAnswersNothing) {
+        UIInput& input = CoreManager::GetUIInput();
+        // Past the top, so the tree springs back once it is let go
+        input.DispatchMouseButtonDown(Button(150.0f, 40.0f, true));
+        input.DispatchMouseMotion(Motion(150.0f, 140.0f, SDL_BUTTON_LMASK));
+        _manager->DrawAll();
+        input.DispatchMouseButtonUp(Button(150.0f, 140.0f, false));
+        const Recorder recorder;
+
+        // A row that is wholly in view, so bringing it there does not move the tree by itself
+        const ControlReply stopped = ClickNode("1");
+        ASSERT_TRUE(stopped.IsOk()) << stopped.ErrorMessage();
+        EXPECT_TRUE(BoolMember(stopped.Result(), "consumed"));
+        EXPECT_EQ(StringMember(stopped.Result(), "action"), "");
+        EXPECT_EQ(StringMember(stopped.Result(), "value"), "");
         EXPECT_EQ(recorder.Total(), 0u);
     }
 

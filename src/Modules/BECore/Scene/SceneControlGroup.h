@@ -31,7 +31,7 @@ namespace BECore {
      *
      * The writes of a client between `edit_begin` and `edit_commit` are one step of @p history, which a rollback takes back without a trace. While a group
      * of the active scene is open the gate refuses the scene's writes (and `doc_set`, `artgen_accept`) of every client but the owner, and `undo`, `redo`,
-     * `scene_save` and `doc_save` of all, the owner included, with `edit_open`. A group of another scene than the active one is stale: the next write drops it
+     * `scene_save`, `files_apply`, `asset_delete` and `doc_save` of all, the owner included, with `edit_open`. A group of another scene than the active one is stale: the next write drops it
      * (SceneEditHistory::Bind), so the gate lets everything through. Code that is no control call (the inspector) is never refused and joins the group.
      *
      * `editor_command` is not judged here: the rule is the command row's, and the module that owns the table asks RefuseInOpenGroup().

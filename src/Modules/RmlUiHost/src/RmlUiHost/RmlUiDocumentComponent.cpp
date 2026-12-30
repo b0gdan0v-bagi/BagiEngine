@@ -266,6 +266,10 @@ namespace BECore {
         if (!renderer || !_visible || !_context || !_document) {
             return;
         }
+        // After the input order, which a shot leaves as it was
+        if (_space != CanvasSpace::World && GetScene().GetShotOverride().hideScreenUI) {
+            return;
+        }
         UpdateLayout(renderer->GetOutputWidth(), renderer->GetOutputHeight());
 
         // The context draws in its own pixels: a transform of scale 1 that moves its corner to where the scaler put it
@@ -340,14 +344,14 @@ namespace BECore {
             return false;
         }
         // A button is held and this document did not take its press: a drag of the game, which passing over the UI does not interrupt or light up
-        const bool gameDrag = event.state != 0 && !_input.HoldsAnyButton();
+        const bool gameDrag = event.state != 0 && !_input.HoldsAnyButton(event.which);
         bool over = false;
         if (gameDrag) {
             _context->ProcessMouseLeave();
         } else {
             over = MovePointer(event.x, event.y);
         }
-        if (_modal || _input.HoldsAnyButton()) {
+        if (_modal || _input.HoldsAnyButton(event.which)) {
             return true;
         }
         return over;

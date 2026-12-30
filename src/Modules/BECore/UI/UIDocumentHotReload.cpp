@@ -30,6 +30,24 @@ namespace BECore {
             }
         }
 
+        /// A screen or a sheet one may link, by the name of the file
+        bool IsScreenFile(StringView path) {
+            return path.ends_with(".ui.xml") || path.ends_with(".ui.html") || path.ends_with(".css");
+        }
+
+        /// The canvas that steps address may be out of the scene, where no rebuild reaches it and nothing says which screen it showed
+        void DropStepsOfGoneCanvases(SceneEditHistory& history) {
+            const SceneManager* const scenes = CoreManager::FindSceneManager();
+            if (!scenes) {
+                return;
+            }
+            for (const IntrusivePtr<Scene>& scene : scenes->GetScenes()) {
+                if (scene && history.AddressesGoneCanvas(*scene)) {
+                    history.DropSteps();
+                }
+            }
+        }
+
         /// Whether a change of @p changed concerns the screen @p path: it is the file, a folder above it or a file it links
         bool Concerns(StringView changed, PoolString path, const UIDocument* document) {
             return PathIsUnder(path.ToStringView(), changed) || (document && document->Links(changed));
@@ -50,12 +68,16 @@ namespace BECore {
 
     void UIDocumentHotReload::DropStepsAfterPlay() {
         const Vector<PoolString> rebuilt = eastl::exchange(_rebuiltInPlay, {});
+        if (rebuilt.empty()) {
+            return;
+        }
         SceneEditHistory& history = CoreManager::GetSceneEditHistory();
         ForEachCanvas([&](Scene& scene, UICanvasComponent& canvas) {
             if (history.IsBoundTo(scene) && eastl::find(rebuilt.begin(), rebuilt.end(), canvas._source) != rebuilt.end()) {
                 history.DropSteps();
             }
         });
+        DropStepsOfGoneCanvases(history);
     }
 
     bool UIDocumentHotReload::Reload(StringView path) {
@@ -74,7 +96,15 @@ namespace BECore {
         if (!_fileSystem.Exists(changed)) {
             return;
         }
-        for (const PoolString path : FindScreens(changed)) {
+        const Vector<PoolString> screens = FindScreens(changed);
+        // A screen with no canvas left may have left the cache too: there is nothing to compare it with, so it counts as changed
+        if (screens.empty() && IsScreenFile(changed)) {
+            if (!CoreManager::GetPlaySession().IsEditing()) {
+                _rebuiltInPlay.push_back(change.virtualPath);
+            }
+            DropStepsOfGoneCanvases(CoreManager::GetSceneEditHistory());
+        }
+        for (const PoolString path : screens) {
             if (_fileSystem.Exists(path.ToStringView())) {
                 TakeInScreen(path, change);
             }
@@ -116,7 +146,8 @@ namespace BECore {
         // Noted by the screen, not by the canvas: the Stop may bring back one that the Play took away
         const IntrusivePtr<IResource> shown = _resources.GetCache().Get(path);
         const auto* const old = dynamic_cast<const UIDocument*>(shown.Get());
-        if (!CoreManager::GetPlaySession().IsEditing() && !(old && old->HasSameContent(*document))) {
+        const bool differs = !(old && old->HasSameContent(*document));
+        if (!CoreManager::GetPlaySession().IsEditing() && differs) {
             _rebuiltInPlay.push_back(path);
         }
         _resources.Replace(path, loaded);
@@ -129,6 +160,9 @@ namespace BECore {
                 history.DropSteps();
             }
         });
+        if (differs) {
+            DropStepsOfGoneCanvases(history);
+        }
     }
 
 }  // namespace BECore

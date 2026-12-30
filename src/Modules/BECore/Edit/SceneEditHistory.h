@@ -289,6 +289,12 @@ namespace BECore {
             return _setAside.has_value();
         }
 
+        /**
+         * @brief Whether a step, undone or not, or the open group addresses elements of a canvas that @p scene no longer holds: its node or component is
+         * gone, a step took it away and another stands in its place, or a step writes its `source`. False for a scene the history is not bound to
+         */
+        [[nodiscard]] bool AddressesGoneCanvas(Scene& scene) const;
+
         /// Appends to @p into the node files that the steps, the redo tail and the open group hold data of, to bring back what is not in the scene
         /// (SceneEditCommand::AppendHeldSources)
         void CollectHeldSources(Vector<PoolString>& into) const;

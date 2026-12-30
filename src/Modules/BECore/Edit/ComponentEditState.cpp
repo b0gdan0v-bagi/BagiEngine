@@ -99,6 +99,7 @@ namespace BECore {
             return edit;
         }
         UICanvasComponent* const canvas = component.Cast<UICanvasComponent>();
+        bool sourceWritten = false;
         for (const Object& object : _objects) {
             UIElement* const element = object.element.Get();
             if (element != nullptr) {
@@ -122,12 +123,17 @@ namespace BECore {
                         change.part = object.part->GetTypeMeta().typeName;
                     }
                 }
+                sourceWritten = sourceWritten || (canvas != nullptr && element == nullptr && field.field->name == "source");
                 edit.fields.push_back(eastl::move(change));
             }
         }
         // Every captured object that stayed is another one of those there now, so a larger number means new ones
         if (canvas != nullptr && 1 + CountBelow(canvas->GetRoot()) != _objects.size()) {
             edit.elementTreeChanged = true;
+        }
+        // A written source swaps the elements of the screen file for those of another, which writing it back takes back
+        if (sourceWritten) {
+            edit.elementTreeChanged = false;
         }
         return edit;
     }

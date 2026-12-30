@@ -122,7 +122,8 @@ namespace BECore {
         BE_REFLECT_FIELD uint64_t imported = 0;
         BE_REFLECT_FIELD Optional<uint64_t> restorePoint;  ///< one for the whole call: holds every replaced version
         BE_REFLECT_FIELD ArenaVector<AssetImportResult> results;
-        BE_REFLECT_FIELD Optional<ArenaVector<TextView>> skipped;  ///< of a folder
+        BE_REFLECT_FIELD Optional<ArenaVector<TextView>> skipped;  ///< of a folder: the first names by order
+        BE_REFLECT_FIELD Optional<uint64_t> skippedCount;          ///< all of them, given with `skipped`
         BE_REFLECT_FIELD ArenaVector<TextView> written;            ///< every file the call wrote
     };
 

@@ -24,8 +24,8 @@ namespace BECore {
     class UIWebCompiler {
     public:
         /// Steps of matching that all cascades of one compile may take together: one per element (plus its rules and inherited declarations), per selector tried and per compound
-        /// checked, and the declarations that matched; the look for an own style of an element inside a text pays the same way. The largest screen of the engine takes a few
-        /// thousand. The matcher stops at once when they are spent
+        /// checked, and the declarations that matched; the look for an own style of an element inside a text pays the same way, and the look for what would show a `hidden` element pays for the list
+        /// it searches. The largest screen of the engine takes a few thousand. The matcher stops at once when they are spent
         static constexpr size_t kMaxCascadeWork = 1'000'000;
         /// Bytes of a `class` attribute scanned for one step: a compound with classes pays for a scan of the whole attribute per class (a miss reads all of it)
         static constexpr size_t kClassScanUnit = 16;

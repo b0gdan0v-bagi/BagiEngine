@@ -167,10 +167,8 @@ namespace BECore::Tests {
         void Destroy() override {
             DiscardBatch();
         }
-        void BeginFrame(const Color& clearColor) override {
+        void BeginFrame(const Color&) override {
             Flush();
-            frameClearColor = clearColor;
-            ++beginFrameCalls;
         }
         void EndFrame() override {
             Flush();
@@ -297,8 +295,6 @@ namespace BECore::Tests {
         /// CreateColorTarget() gives no target once colorTargetsMade has reached this: a test of a renderer that runs out of memory sets it
         uint32_t colorTargetLimit = std::numeric_limits<uint32_t>::max();
         uint32_t waitIdleCalls = 0;
-        Color frameClearColor{0, 0, 0, 0};  ///< the colour of the last BeginFrame()
-        uint32_t beginFrameCalls = 0;
 
     protected:
         void SubmitBatch(const RenderBatch& batch) override {
@@ -408,6 +404,14 @@ namespace BECore::Tests {
         ImageDecodeFunction _poolImageDecoder = nullptr;
         Vector<GeometryStorage> _spareGeometry;
         RenderBatch _turned;  // the quad of a turned or mirrored draw made at once
+    };
+
+    /// A recorder that asks for what the SDL software renderer does
+    class ReducedRecorder : public RecordingRenderer {
+    public:
+        [[nodiscard]] GeometryDetail GetGeometryDetail() const override {
+            return GeometryDetail::Reduced;
+        }
     };
 
     /// An opaque white texture of @p width by @p height made by @p renderer

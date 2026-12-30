@@ -696,7 +696,7 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(input.DispatchMouseButtonDown(Button(120.0f, 120.0f, true)));
         EXPECT_TRUE(hud->HoldsPress());
-        EXPECT_TRUE(input.DispatchMouseMotion(Motion(700.0f, 500.0f)));  // dragged out of the button
+        EXPECT_TRUE(input.DispatchMouseMotion(Motion(700.0f, 500.0f, SDL_BUTTON_LMASK)));  // dragged out of the button
         EXPECT_TRUE(input.DispatchMouseButtonUp(Button(700.0f, 500.0f, false)));
         EXPECT_FALSE(hud->HoldsPress());
         EXPECT_EQ(game.ups, 0);

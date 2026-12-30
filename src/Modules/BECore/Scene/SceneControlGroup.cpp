@@ -25,11 +25,12 @@ namespace BECore {
             "scene_list_insert", "scene_list_remove", "scene_put",      "artgen_accept",     "scene_duplicate_node", "scene_import_layout", "scene_move_component",
         };
 
-        /// The methods no client may call while a group is open, its owner included: an undo would take back what the group's commands address, and a save
-        /// would write a state that a rollback takes away. `undo` and `redo` only while they reach the scene's history, `doc_save` only for a document the
-        /// scenes read (a node file that is saved is taken in by the scenes, which drops the group); AskGate reads the `document` of those three. A method
-        /// that writes a document the scenes read is added there
-        constexpr StringView kNeverInGroup[] = {"scene_save"};
+        /// The methods no client may call while a group is open, its owner included: an undo would take back what the group's commands address, a save
+        /// would write a state that a rollback takes away, `files_apply` takes in files the scenes read, which drops the group, and `asset_delete` looks
+        /// for references in saved files only, not in what the group wrote. `undo` and `redo` only while they reach the scene's history, `doc_save` only
+        /// for a document the scenes read (a node file or a screen that is saved is taken in by the scenes, which drops the group or its steps); AskGate
+        /// reads the `document` of those three. A method that writes a document the scenes read is added there
+        constexpr StringView kNeverInGroup[] = {"scene_save", "files_apply", "asset_delete"};
 
         template <size_t N>
         bool Contains(const StringView (&names)[N], StringView method) {
@@ -113,7 +114,9 @@ namespace BECore {
                 return NamesDocumentOf(call, EditorDocumentKind::Scene) ? SceneGroupRule::Others : SceneGroupRule::Nothing;
             }
             if (method == "doc_save") {
-                return NamesDocumentOf(call, EditorDocumentKind::Scene) || NamesDocumentOf(call, EditorDocumentKind::NodeFile) ? SceneGroupRule::Never : SceneGroupRule::Nothing;
+                const bool readByScenes =
+                    NamesDocumentOf(call, EditorDocumentKind::Scene) || NamesDocumentOf(call, EditorDocumentKind::NodeFile) || NamesDocumentOf(call, EditorDocumentKind::UIDocument);
+                return readByScenes ? SceneGroupRule::Never : SceneGroupRule::Nothing;
             }
             if (method == "undo" || method == "redo") {
                 // A `document` that is no string reads as none: the handler would answer invalid_params, but the gate cannot tell which history was

@@ -58,7 +58,7 @@ namespace BECore::Tests {
         /// The params of a call about the document of the active scene: what the gate treats as a write to the scene
         constexpr StringView kSceneDocument = R"({"document":"scene:Main"})";
 
-        constexpr StringView kStubbed[] = {"doc_set", "doc_put", "doc_list_insert", "doc_list_remove", "artgen_accept", "doc_save", "scene_save"};
+        constexpr StringView kStubbed[] = {"doc_set", "doc_put", "doc_list_insert", "doc_list_remove", "artgen_accept", "doc_save", "scene_save", "files_apply", "asset_delete"};
 
         class SceneControlGroupTest : public ::testing::Test {
         protected:
@@ -383,7 +383,7 @@ namespace BECore::Tests {
         ExpectOk(_alpha, "edit_begin", R"({"label":"Mine"})");
 
         for (const IntrusivePtr<ControlClient>& client : {_alpha, _beta}) {
-            for (const StringView method : {"undo", "redo", "scene_save"}) {
+            for (const StringView method : {"undo", "redo", "scene_save", "files_apply", "asset_delete"}) {
                 EXPECT_EQ(CallAs(client, method).ErrorCode(), "edit_open") << String(method).c_str() << " by " << client->GetName().c_str();
             }
             EXPECT_EQ(CallAs(client, "doc_save", kSceneDocument).ErrorCode(), "edit_open") << client->GetName().c_str();
@@ -395,6 +395,7 @@ namespace BECore::Tests {
         }
         EXPECT_TRUE(Beta("scene_tree").IsOk());
 
+        EXPECT_NE(_history.GetOpenGroup(), nullptr);
         ASSERT_TRUE(Alpha("edit_commit").IsOk());
         EXPECT_TRUE(Beta("scene_save").IsOk()) << "the group is over";
         EXPECT_EQ(_stubCalls, 1);
@@ -448,12 +449,12 @@ namespace BECore::Tests {
         ExpectOk(_alpha, "edit_begin", R"({"label":"Mine"})");
 
         for (const IntrusivePtr<ControlClient>& client : {_alpha, _beta}) {
-            for (const StringView id : {"scene:Main", "nodeFile:x"}) {
+            for (const StringView id : {"scene:Main", "nodeFile:x", "uiDocument:x"}) {
                 EXPECT_EQ(CallAs(client, "doc_save", Format(R"({{"document":"{}"}})", id)).ErrorCode(), "edit_open") << id.data() << " by " << client->GetName().c_str();
             }
         }
         EXPECT_EQ(_stubCalls, 0);
-        for (const StringView id : {"config:x", "library:sprites", "uiDocument:x"}) {
+        for (const StringView id : {"config:x", "library:sprites", "material:x"}) {
             ExpectOk(_beta, "doc_save", Format(R"({{"document":"{}"}})", id));
         }
         EXPECT_EQ(_stubCalls, 3);

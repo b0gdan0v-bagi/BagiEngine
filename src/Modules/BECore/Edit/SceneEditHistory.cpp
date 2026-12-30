@@ -1050,6 +1050,43 @@ namespace BECore {
         }
     }
 
+    bool SceneEditHistory::AddressesGoneCanvas(Scene& scene) const {
+        if (!IsBoundTo(scene)) {
+            return false;
+        }
+        Vector<ComponentAddress> edited;  // canvases whose elements a command addresses
+        Vector<ComponentAddress> taken;   // components that an applied command took away, and canvases an undo or a redo puts another screen on
+        const auto collect = [&](const Vector<UniquePtr<IEditCommand>>& commands, bool applied) {
+            for (const UniquePtr<IEditCommand>& command : commands) {
+                if (const auto* const fields = dynamic_cast<const ComponentEditCommand*>(command.get())) {
+                    if (!fields->GetEdit().elements.empty()) {
+                        edited.push_back(fields->GetAddress());
+                    }
+                    const auto isSource = [](const EditedField& field) { return !field.element && field.field->name == "source"; };
+                    if (fields->GetAddress().type == UICanvasComponent::GetStaticTypeName() && eastl::any_of(fields->GetEdit().fields.begin(), fields->GetEdit().fields.end(), isSource)) {
+                        taken.push_back(fields->GetAddress());
+                    }
+                } else if (const auto* const list = dynamic_cast<const CanvasListElementCommand*>(command.get())) {
+                    edited.push_back(list->GetAddress());
+                } else if (const auto* const presence = dynamic_cast<const SceneComponentPresenceCommand*>(command.get()); presence && applied && !presence->IsPresentAfter()) {
+                    taken.push_back(presence->GetAddress());
+                }
+            }
+        };
+        for (size_t i = 0; i < _steps.GetStepCount(); ++i) {
+            collect(_steps.GetStep(i).commands, i < _steps.GetPosition());
+        }
+        if (_group) {
+            collect(_group->commands, true);
+        }
+        return eastl::any_of(edited.begin(), edited.end(), [&](const ComponentAddress& canvas) {
+            // By class and not by place: a component that left from ahead of the canvas moves it
+            const SceneNode* const node = FindNodeByRuntimeId(scene.GetRootNode(), canvas.node);
+            const auto isCanvas = [&canvas](const ComponentAddress& other) { return other.node == canvas.node && other.type == canvas.type; };
+            return node == nullptr || !node->GetComponent(canvas.type) || eastl::any_of(taken.begin(), taken.end(), isCanvas);
+        });
+    }
+
     void SceneEditHistory::DropSteps() {
         DiscardGroup();
         const uint64_t version = Version();

@@ -129,14 +129,6 @@ namespace BECore::Tests {
             return elements;
         }
 
-        /// A recorder that asks for what the software renderer asks for
-        class ReducedRecorder : public RecordingRenderer {
-        public:
-            [[nodiscard]] GeometryDetail GetGeometryDetail() const override {
-                return GeometryDetail::Reduced;
-            }
-        };
-
         /// What the elements ask of the software rasterizer at @p scale: the mesh triangles and the texture blits (a blit is a blended quad) counted on the recorded output pixels
         struct ScreenCost {
             SoftwareRasterCost mesh;

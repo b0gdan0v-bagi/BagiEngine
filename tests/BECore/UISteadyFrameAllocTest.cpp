@@ -23,7 +23,7 @@
 #include <Common/UITestSupport.h>
 #include <gtest/gtest.h>
 
-// The allocations are counted only in a build with ENGINE_PROFILER_ALLOC (macos-profile); elsewhere the cases end skipped.
+// The allocations are counted only in a build with ENGINE_PROFILER_ALLOC (the profile presets); elsewhere the cases end skipped.
 
 namespace BECore::Tests {
 

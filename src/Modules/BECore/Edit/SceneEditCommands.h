@@ -63,6 +63,15 @@ namespace BECore {
         /// Of @p component, which is attached to a node now. @p presentAfter as in SceneNodePresenceCommand
         SceneComponentPresenceCommand(const IComponent& component, bool presentAfter);
 
+        [[nodiscard]] const ComponentAddress& GetAddress() const {
+            return _address;
+        }
+
+        /// False that applying `After` takes the component away
+        [[nodiscard]] bool IsPresentAfter() const {
+            return _presentAfter;
+        }
+
         [[nodiscard]] bool Apply(Scene& scene, EditSide side, SceneEditEffect& effect) override;
 
         void Describe(EditDescription& into) const override;
@@ -191,6 +200,11 @@ namespace BECore {
          * @param saved What the removal saved, when @p presentAfter is false
          */
         CanvasListElementCommand(const IComponent& canvas, PropertyPath path, size_t at, bool presentAfter, Vector<uint8_t> saved);
+
+        /// Of the canvas
+        [[nodiscard]] const ComponentAddress& GetAddress() const {
+            return _address;
+        }
 
         [[nodiscard]] bool Apply(Scene& scene, EditSide side, SceneEditEffect& effect) override;
 
