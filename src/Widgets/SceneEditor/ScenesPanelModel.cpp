@@ -351,7 +351,8 @@ namespace BECore {
         if (!why.empty()) {
             scenes.SetActiveScene(previous->GetName());
             CoreManager::GetSceneEditHistory().Forget(*made);
-            scenes.RemoveScene(*made);
+            [[maybe_unused]] const bool removed = scenes.RemoveScene(*made);
+            ASSERT(removed);  // the previous scene is the active one again
             Fail(why);
             return;
         }
@@ -479,7 +480,8 @@ namespace BECore {
         if (scene == scenes.GetActiveScene()) {
             scenes.SetActiveScene(FindSceneToShow(name));
         }
-        scenes.RemoveScene(*held);
+        [[maybe_unused]] const bool dropped = scenes.RemoveScene(*held);
+        ASSERT(dropped);  // a delete needs a second scene, which is active by now
         _removed.push_back(held);
         _updatesSinceDelete = 0;
     }

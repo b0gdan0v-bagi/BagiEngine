@@ -37,14 +37,14 @@ namespace BECore {
          *
          * @return false, with nothing changed, for a null scene or a name a loaded scene has
          */
-        bool AddScene(IntrusivePtr<Scene> scene);
+        [[nodiscard]] bool AddScene(IntrusivePtr<Scene> scene);
 
         /**
          * @brief Takes @p scene out of the list; it dies unless somebody holds it. For the editor's rollback of a scene it added
          *
          * @return false, with nothing changed, for the active scene or one this manager does not hold
          */
-        bool RemoveScene(Scene& scene);
+        [[nodiscard]] bool RemoveScene(Scene& scene);
 
         /**
          * @brief Takes every scene of @p from, which is left empty, in place of the ones here, which die

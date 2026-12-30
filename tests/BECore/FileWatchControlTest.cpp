@@ -99,6 +99,17 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(FileWatchControlTest, ANullListOfPathsAppliesEveryPendingChange) {
+        StartWatching();
+        EditHot("<HotConfig value=\"two\"/>\n");
+        ASSERT_TRUE(Call("files_rescan").IsOk());
+
+        const ControlReply applied = Call("files_apply", R"({"paths": null})", 1);
+
+        ASSERT_TRUE(applied.IsOk());
+        EXPECT_EQ(HotValue(), "two");
+    }
+
     TEST_F(FileWatchControlTest, AnEscapedPathIsDecodedBeforeItIsApplied) {
         StartWatching();
         EditHot("<HotConfig value=\"two\"/>\n");

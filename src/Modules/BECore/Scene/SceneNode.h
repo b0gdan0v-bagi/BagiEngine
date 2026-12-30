@@ -104,6 +104,13 @@ namespace BECore {
          * start. A caller that stands for the editor (the "Add node" of the scene editor) clears the flag of what it makes.
          */
         IntrusivePtr<SceneNode> AddChild(PoolString name);
+        /**
+         * @brief Takes @p child out of this node with everything below it; nothing happens for null or a node that is no child of this one
+         *
+         * The components of the subtree are told OnDetached() first, while it still stands in the tree, and the scene refuses inserts and moves
+         * meanwhile. A hook may take the child out itself: the call then does nothing more. The node dies with its last holder, so a caller that
+         * uses it afterwards holds an IntrusivePtr
+         */
         void RemoveChild(SceneNode* child);
 
         /// Makes GetParent() answer below this node in a tree that was read and never wired, attaching nothing; nothing happens to a node of a scene

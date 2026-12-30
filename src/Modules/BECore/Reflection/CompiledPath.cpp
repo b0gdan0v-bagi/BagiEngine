@@ -127,6 +127,24 @@ namespace BECore {
             return TypedRef{static_cast<char*>(base.object) + path.ownerOffset, path.owner, base.isConst};
         }
 
+        std::unexpected<PropertyError> RefuseCompiled(const CompiledPath& path, PropertyErrorCode code, const String& reason) {
+            return Refuse(code, FormatPropertyPath(path.tail.segments, path.tail.segments.size()), reason);
+        }
+
+        /// What refuses any write through @p path: nothing below the embedded object sees the attributes of the fields above it
+        std::expected<void, PropertyError> CheckCompiledWrite(const CompiledPath& path, TypedRef base) {
+            if (base.isConst) {
+                return RefuseCompiled(path, PropertyErrorCode::read_only, "the object is const");
+            }
+            if (path.hidden) {
+                return RefuseCompiled(path, PropertyErrorCode::hidden, "a hidden field cannot be written");
+            }
+            if (path.readOnly) {
+                return RefuseCompiled(path, PropertyErrorCode::read_only, "the field is read-only");
+            }
+            return {};
+        }
+
     }  // namespace
 
     std::expected<CompiledPath, PropertyError> CompilePath(const TypeInfo& root, StringView path, const TypeRegistry& registry) {
@@ -247,27 +265,32 @@ namespace BECore {
         if (!base) {
             return std::unexpected(base.error());
         }
-        // Before anything else: `SetProperty` on the embedded object below does not see the attributes of the fields above it
-        const auto refused = [&path](PropertyErrorCode code, const String& reason) { return Refuse(code, FormatPropertyPath(path.tail.segments, path.tail.segments.size()), reason); };
-        if (base->isConst) {
-            return refused(PropertyErrorCode::read_only, "the object is const");
-        }
-        if (path.hidden) {
-            return refused(PropertyErrorCode::hidden, "a hidden field cannot be written");
-        }
-        if (path.readOnly) {
-            return refused(PropertyErrorCode::read_only, "the field is read-only");
+        if (auto allowed = CheckCompiledWrite(path, *base); !allowed) {
+            return allowed;
         }
 
         if (path.IsFixed()) {
             if (const auto written = WriteByKind(path.type->kind, static_cast<char*>(base->object) + path.offset, value, path.leaf)) {
                 if (!written->has_value()) {
-                    return refused(written->error().code, written->error().reason);
+                    return RefuseCompiled(path, written->error().code, written->error().reason);
                 }
                 return {};
             }
         }
         return SetProperty(EmbeddedOwner(path, *base), path.tail, value, options);
+    }
+
+    std::expected<void, PropertyError> AccessCompiled(const CompiledPath& path, TypedRef object, FieldTypeId type, bool write, FunctionRef<void(void*)> access, const TypeRegistry& registry) {
+        const auto base = CompiledBase(path, object, registry);
+        if (!base) {
+            return std::unexpected(base.error());
+        }
+        if (write) {
+            if (auto allowed = CheckCompiledWrite(path, *base); !allowed) {
+                return allowed;
+            }
+        }
+        return AccessValue(EmbeddedOwner(path, *base), path.tail, type, write, access);
     }
 
 }  // namespace BECore

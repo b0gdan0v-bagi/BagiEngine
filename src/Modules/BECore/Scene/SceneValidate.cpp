@@ -6,6 +6,7 @@
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Cook/DocumentCook.h>
+#include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Scene/ComponentProblems.h>
@@ -34,20 +35,20 @@ namespace BECore {
         constexpr StringView kScreenExtension = ".ui.xml";
 
         /// Where a finding of a node stands
-        struct NodePlace {
+        struct FindingPlace {
             String path;
             uint64_t id = 0;
         };
 
-        NodePlace PlaceOfLive(const SceneNode& node) {
-            NodePlace place;
+        FindingPlace PlaceOfLive(const SceneNode& node) {
+            FindingPlace place;
             AppendSceneNodePath(place.path, node);
             place.id = node.GetRuntimeId();
             return place;
         }
 
         /// A finding at the node of @p place, with no component and no field yet
-        ContentFinding AtNode(const NodePlace& place, ContentFindingKind kind, ContentSeverity severity) {
+        ContentFinding AtNode(const FindingPlace& place, ContentFindingKind kind, ContentSeverity severity) {
             ContentFinding finding;
             finding.node = place.path;
             finding.id = place.id;
@@ -56,7 +57,7 @@ namespace BECore {
             return finding;
         }
 
-        ContentFinding AtComponent(const NodePlace& place, const IComponent& component, StringView field, ContentFindingKind kind, ContentSeverity severity) {
+        ContentFinding AtComponent(const FindingPlace& place, const IComponent& component, StringView field, ContentFindingKind kind, ContentSeverity severity) {
             ContentFinding finding = AtNode(place, kind, severity);
             finding.component = String(component.GetTypeMeta().typeName.data());
             finding.field = String(field);
@@ -66,19 +67,9 @@ namespace BECore {
         /// Starts the message with which component it is of: one with an instance label is named by it, and one of several of its class by its index too
         void NameInstance(ContentFinding& finding, const SceneNode& node, const IComponent& component) {
             const StringView type = component.GetTypeMeta().typeName;
-            size_t index = 0;
-            size_t count = 0;
-            for (const auto& other : node.GetComponents()) {
-                if (other.Get() == &component) {
-                    index = count;
-                }
-                if (other->GetTypeMeta().typeName == type) {
-                    ++count;
-                }
-            }
             const StringView label = component.GetInstanceLabel();
-            if (count > 1) {
-                finding.message = Format("{} at index {}, '{}': {}", type, index, ShownClientText(label), finding.message);
+            if (CountOfClass(node, type) > 1) {
+                finding.message = Format("{} at index {}, '{}': {}", type, ComponentOrdinalOf(node, component), ShownClientText(label), finding.message);
             } else if (!label.empty()) {
                 finding.message = Format("{} '{}': {}", type, ShownClientText(label), finding.message);
             }
@@ -266,7 +257,7 @@ namespace BECore {
                 }
             }
 
-            void CheckNode(const SceneNode& node, const NodePlace& place) {
+            void CheckNode(const SceneNode& node, const FindingPlace& place) {
                 CheckNodeFile(node, place);
                 for (const auto& component : node.GetComponents()) {
                     CheckComponent(node, place, *component);
@@ -284,7 +275,7 @@ namespace BECore {
                     if (child->IsGenerated()) {
                         continue;
                     }
-                    NodePlace place{parentPath, _scene != nullptr ? child->GetRuntimeId() : 0};
+                    FindingPlace place{parentPath, _scene != nullptr ? child->GetRuntimeId() : 0};
                     if (!place.path.empty()) {
                         place.path += '/';
                     }
@@ -338,7 +329,7 @@ namespace BECore {
                 return component && !component->IsFieldSaved(StringView(problem.field).substr(0, problem.field.find_first_of(".[")));
             }
 
-            void CheckLayout(const SceneNode& node, const NodePlace& place, UICanvasComponent& canvas) {
+            void CheckLayout(const SceneNode& node, const FindingPlace& place, UICanvasComponent& canvas) {
                 if (_scene == nullptr) {
                     _hasUnlaidCanvas = true;
                     return;
@@ -348,7 +339,7 @@ namespace BECore {
             }
 
             /// The findings of the layout @p canvas has, made for @p target, and of the screen with each of its named states on
-            void AddLayoutFindings(const NodePlace& place, UICanvasComponent& canvas, const UILayoutContext& target) {
+            void AddLayoutFindings(const FindingPlace& place, UICanvasComponent& canvas, const UILayoutContext& target) {
                 const float scale = canvas.GetLayout().GetResolved().scale;
                 const UILayoutValidatorOptions options = canvas.MakeValidatorOptions();
                 for (const UILayoutIssue& issue : canvas.ValidateLayoutStates()) {
@@ -371,7 +362,7 @@ namespace BECore {
                 }
             }
 
-            void CheckNodeFile(const SceneNode& node, const NodePlace& place) {
+            void CheckNodeFile(const SceneNode& node, const FindingPlace& place) {
                 const PoolString ref = node.GetSourceRef();
                 if (ref.Empty() || !_loader) {
                     return;
@@ -386,7 +377,7 @@ namespace BECore {
                 }
             }
 
-            void CheckComponent(const SceneNode& node, const NodePlace& place, IComponent& component) {
+            void CheckComponent(const SceneNode& node, const FindingPlace& place, IComponent& component) {
                 FindBrokenReferences([&component](IPropertyVisitor& visitor) { component.AcceptPropertyVisitor(visitor); }, _sources.references,
                                      [&](StringView field, StringView message) {
                                          // What the component makes again when it is attached is no part of the file
@@ -400,7 +391,7 @@ namespace BECore {
             }
 
             /// What the component itself says is wrong with where it stands
-            void CheckPlacing(const SceneNode& node, const NodePlace& place, const IComponent& component) {
+            void CheckPlacing(const SceneNode& node, const FindingPlace& place, const IComponent& component) {
                 ComponentProblems problems(_sources.references.files);
                 component.ReportProblems(node, problems);
                 for (const ComponentProblem& problem : problems.GetAll()) {
@@ -412,7 +403,7 @@ namespace BECore {
             }
 
             /// The file of a canvas's `source`, whose elements the canvas does not keep as a field. A missing one is a finding of the field already
-            void CheckScreen(const NodePlace& place, const UICanvasComponent& canvas) {
+            void CheckScreen(const FindingPlace& place, const UICanvasComponent& canvas) {
                 const StringView source = canvas._source.ToStringView();
                 const FileSystem* const files = _sources.references.files;
                 if (files == nullptr || !source.ends_with(kScreenExtension) || !ContentFileExists(*files, source)) {

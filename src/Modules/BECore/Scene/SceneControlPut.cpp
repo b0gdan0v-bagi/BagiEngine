@@ -9,7 +9,6 @@
 #include <BECore/Edit/SceneEditCommands.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Edit/SceneSnapshot.h>
-#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/NodeFileEdit/NodeFileReferences.h>
 #include <BECore/Scene/NodeFileImages.h>
@@ -87,8 +86,6 @@ namespace BECore {
                                              return !change.element && change.field->name == reference.GetReflectedField();
                                          });
                 if (writesField) {
-                    // The fields a script declares are presented only once it is initialized
-                    put.wanted->Initialize();
                     return !HoldsReference(*put.wanted, reference);
                 }
             }
@@ -108,9 +105,12 @@ namespace BECore {
             }
             CheckedPut put{std::move(*plan), {}};
             if (const Vector<PlannedMove> moves = MovesOf(put.plan); !moves.empty()) {
-                const auto nodeFiles = [](StringView path, pugi::xml_document& out, String& error) { return CoreManager::GetNodeFileImages().MakeLoader()(path, out, error); };
+                // The check of what a put writes reads fields a script declares, which are presented only once it is initialized
+                for (const ComponentPut& component : put.plan.components) {
+                    component.wanted->Initialize();
+                }
                 const auto isDropped = [&put](const FollowedReference& reference) { return IsDroppedByPut(put.plan, reference); };
-                auto followed = CollectReferencesBrokenByMoves(scene, {moves.data(), moves.size()}, nodeFiles, isDropped);
+                auto followed = CollectReferencesBrokenByMoves(scene, {moves.data(), moves.size()}, LoadFromNodeFileImages, isDropped);
                 if (!followed) {
                     return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("the put cannot move its nodes: {}", followed.error())));
                 }

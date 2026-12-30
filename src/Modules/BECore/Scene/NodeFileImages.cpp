@@ -1,6 +1,7 @@
 #include "NodeFileImages.h"
 
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
 
 namespace BECore {
@@ -60,6 +61,10 @@ namespace BECore {
         auto document = MakeUnique<pugi::xml_document>();
         document->reset(*found->second.document);
         return Change{String(ref), eastl::move(document)};
+    }
+
+    bool LoadFromNodeFileImages(StringView ref, pugi::xml_document& out, String& error) {
+        return CoreManager::GetNodeFileImages().Load(ref, out, error);
     }
 
 }  // namespace BECore

@@ -5,7 +5,6 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Edit/SceneSnapshot.h>
-#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeFileEdit/NodeFileReferences.h>
@@ -316,8 +315,7 @@ namespace BECore {
                 call.Fail(fits.error());
                 return;
             }
-            const auto nodeFiles = [](StringView path, pugi::xml_document& out, String& error) { return CoreManager::GetNodeFileImages().MakeLoader()(path, out, error); };
-            const std::expected<bool, String> moved = MoveNodeKeepingReferences(source.history, **scene, *named->node, parent->node, *index, nodeFiles);
+            const std::expected<bool, String> moved = MoveNodeKeepingReferences(source.history, **scene, *named->node, parent->node, *index, LoadFromNodeFileImages);
             if (!moved) {
                 call.Fail(ControlErrors::kInvalidParams, moved.error());
                 return;

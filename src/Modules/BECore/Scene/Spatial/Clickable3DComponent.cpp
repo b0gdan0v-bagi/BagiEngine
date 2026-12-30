@@ -9,12 +9,16 @@
 namespace BECore {
 
     void Clickable3DComponent::OnPropertyWritten(StringView field) {
-        if ((field.empty() || field == "actionName") && !_actionName.Empty()) {
-            CoreManager::GetActionsLibrary().Add(_actionName);
+        if (field.empty() || field == "actionName") {
+            RegisterAction();
         }
     }
 
     void Clickable3DComponent::OnTargetAttached() {
+        RegisterAction();
+    }
+
+    void Clickable3DComponent::RegisterAction() {
         if (!_actionName.Empty()) {
             CoreManager::GetActionsLibrary().Add(_actionName);
         }

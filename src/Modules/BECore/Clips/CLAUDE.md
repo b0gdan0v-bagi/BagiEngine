@@ -72,7 +72,7 @@ A clip is a config (`config/<Name>.xml`, the key of `LoadClip` is the file stem;
 
 ## Events
 
-An event of `events` is `AnimationEvents::ClipEvent` (`ClipEvents.h`: `name`, `value`, `clip`, `node` as names, `clip` being `<embedded>` for the component's own `clip`; not the `AnimatorComponent`'s `AnimationClipEvent`), which code subscribes to. It is sent from a callback clip of the timeline: once when its time is passed, once per iteration of a `repeat`, at the mirrored time on a `yoyo`'s backward leg; an event past the last key lengthens the clip. A handler may stop the clip.
+An event of `events` is `AnimationEvents::ClipEvent` (`ClipEvents.h`: `name`, `value`, `clip`, `node` as names, `clip` being `<embedded>` for the component's own `clip`; not the `AnimatorComponent`'s `AnimationClipEvent`), which code subscribes to. It is sent from a callback clip of the timeline: once when its time is passed, once per iteration of a `repeat`, at the mirrored time on a `yoyo`'s backward leg, except that a step past the walk budget skips iterations with their events and sounds (`Animation/CLAUDE.md`, rule 13); an event past the last key lengthens the clip. A handler may stop the clip.
 
 - **Never on a `Seek`**: a seek is a look, the events at or before it count as fired.
 - **A muted layer is silent**: a plain clip is always heard, a layer (its events, particles and sounds) only while it is alive and its weight is above 0.

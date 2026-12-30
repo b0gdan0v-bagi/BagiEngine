@@ -40,7 +40,7 @@ namespace BECore {
 
         /// The `paths` of a request into @p paths; false when it is not a list of strings. @p present tells whether it was given
         bool ReadPaths(JsonView params, Vector<String>& paths, bool& present) {
-            const Optional<JsonView> member = FindParam(params, "paths");
+            const Optional<JsonView> member = FindGivenParam(params, "paths");
             present = member.has_value();
             if (!member) {
                 return true;

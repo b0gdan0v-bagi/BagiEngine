@@ -146,6 +146,15 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadFile(_path), String(kWithComments));
     }
 
+    TEST_F(XmlDocumentTest, ADocumentOverTheSizeLimitIsNotSaved) {
+        WriteFile(_path, kWithComments);
+        XmlDocument document;
+        ASSERT_TRUE(document.LoadFromString(Format("<root text=\"{}\"/>", String(ReaderLimits::kMaxXmlDocumentBytes, 'x'))));
+
+        EXPECT_FALSE(document.SaveToFile(_path));
+        EXPECT_EQ(ReadFile(_path), String(kWithComments));
+    }
+
     TEST_F(XmlDocumentTest, ASaveLeavesNoTemporaryFile) {
         Saved("<root />");
         EXPECT_FALSE(PathExists(Path(Format("{}{}", _path.View(), kAtomicTempSuffix))));

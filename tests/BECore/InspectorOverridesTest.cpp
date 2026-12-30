@@ -697,6 +697,31 @@ namespace BECore::Tests {
         EXPECT_NE(TextWhileHovering(kUndoApply).find("Nothing to take back"), String::npos);
     }
 
+    TEST_F(InspectorOverridesTest, UndoLastApplyRefusedWhileTheAppliedInstanceIsDeletedKeepsTheRecordForAfterItsReturn) {
+        SceneNode& leaf = Node("Leaf");
+        EditX(leaf, 40.0f);
+        Select(leaf);
+        Click(kApplyAll);
+        const String applied = NodeFileText("Leaf");
+        ASSERT_TRUE(History().RemoveNode(ActiveScene(), Node("Leaf")));
+        Select(Node("Badge"));
+        const ToastRecorder toasts;
+
+        Click(kUndoApply);
+
+        ASSERT_EQ(toasts.texts.size(), 1u);
+        EXPECT_NE(toasts.texts[0].find("no longer in the scene"), String::npos) << toasts.texts[0].c_str();
+        EXPECT_EQ(NodeFileText("Leaf"), applied) << "nothing was changed";
+        EXPECT_NE(TextWhileHovering(kUndoApply).find("Take back the last apply"), String::npos) << "the record is still offered";
+
+        Undo();
+        Click(kUndoApply);
+
+        ASSERT_EQ(toasts.texts.size(), 2u);
+        EXPECT_NE(toasts.texts[1].find("Took back the apply to nodes/Leaf"), String::npos) << toasts.texts[1].c_str();
+        EXPECT_NE(NodeFileText("Leaf"), applied);
+    }
+
     TEST_F(InspectorOverridesTest, TheInspectorKeepsTheLastEightAppliesToTakeBack) {
         PrefabOverridesInspector inspector(_images, _documents, _sync);
         constexpr size_t kKept = 8;
