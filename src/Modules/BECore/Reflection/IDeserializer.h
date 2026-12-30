@@ -182,6 +182,16 @@ namespace BECore {
             _poolNameMode = mode;
         }
 
+        /// Refuses a text or a name that holds a NUL byte, which a saved XML file would keep only up to that byte. Honoured by JsonDeserializer;
+        /// set it before the load, it stays for the next one
+        void SetRefusesNul(bool refuses) {
+            _refusesNul = refuses;
+        }
+
+        bool GetRefusesNul() const {
+            return _refusesNul;
+        }
+
         PoolNameMode GetPoolNameMode() const {
             return _poolNameMode;
         }
@@ -544,6 +554,7 @@ namespace BECore {
         DiagnosticsMode _diagnostics = DiagnosticsMode::Off;
         bool _attributeChecks = true;
         PoolNameMode _poolNameMode = PoolNameMode::Intern;
+        bool _refusesNul = false;
         bool _hasRefusedName = false;
         Optional<AssetPurpose> _purposeFilter;
     };

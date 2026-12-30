@@ -379,4 +379,15 @@ namespace BECore::Tests {
         _active = _scene;
     }
 
+    TEST_F(SceneControlPutTest, ATextWithANulInAWholeValueIsRefusedAndNothingChanges) {
+        const String before = Snapshot();
+        for (const auto& [node, from, to] :
+             {Array<const char*, 3>{"Box", R"("label":"probe")", R"("label":"pro\u0000be")"}, Array<const char*, 3>{"Hud", R"("text":"Title")", R"("text":"Ti\u0000tle")"}}) {
+            const ControlReply reply = Put(node, With(Snapshot(node), from, to));
+            EXPECT_EQ(reply.ErrorCode(), "bad_snapshot") << node;
+            EXPECT_NE(reply.ErrorMessage().find("NUL"), String::npos) << reply.ErrorMessage().c_str();
+        }
+        EXPECT_EQ(Snapshot(), before);
+    }
+
 }  // namespace BECore::Tests
