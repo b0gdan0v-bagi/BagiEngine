@@ -40,6 +40,14 @@ namespace BECore::Tests {
         return Detail::IsAmongSdlDrivers("software", SDL_GetNumRenderDrivers(), &SDL_GetRenderDriver);
     }
 
+    /// Why a headless window with the software renderer cannot be made here, else null
+    inline const char* HeadlessSoftwareRendererSkip() {
+        if (!HasDummyVideoDriver()) {
+            return kNoDummyVideoDriverSkip;
+        }
+        return HasSoftwareRenderDriver() ? nullptr : kNoSoftwareRenderDriverSkip;
+    }
+
     inline bool HasEnginePython() {
         return FindProgram(EnginePython()).has_value();
     }

@@ -2,6 +2,7 @@
 
 #include <BECore/Profiler/Alloc/AllocRouting.h>
 #include <BECore/Renderer/JpegSides.h>
+#include <BECore/Utils/ByteStream.h>
 #include <BECore/Utils/ScopeGuard.h>
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
@@ -83,28 +84,18 @@ namespace BECore {
             return bytes.size() >= 2 && bytes[0] == 'B' && bytes[1] == 'M';
         }
 
-        /// The little-endian number of type T at @p at; the caller has checked that it lies in @p bytes
-        template <typename T>
-        T ReadLittleEndian(Span<const uint8_t> bytes, size_t at) {
-            uint32_t value = 0;
-            for (size_t i = 0; i < sizeof(T); ++i) {
-                value |= static_cast<uint32_t>(bytes[at + i]) << (8 * i);
-            }
-            return static_cast<T>(value);
-        }
-
         /// Refuses a BMP by the sides of its header, read as SDL_LoadBMP_IO reads them
         std::expected<void, String> CheckBmpSides(Span<const uint8_t> bytes, uint32_t maxSide) {
             const auto cut = []() { return std::unexpected(String("cannot read the BMP: its header is cut")); };
             if (bytes.size() < kBmpWidthAt) {
                 return cut();
             }
-            const uint32_t headerBytes = ReadLittleEndian<uint32_t>(bytes, kBmpInfoAt);
+            const uint32_t headerBytes = LoadU32(bytes.data() + kBmpInfoAt);
             if (headerBytes == kBmpCoreHeaderBytes) {
                 if (bytes.size() < kBmpWidthAt + 2 * sizeof(uint16_t)) {
                     return cut();
                 }
-                return CheckSides(ReadLittleEndian<uint16_t>(bytes, kBmpWidthAt), ReadLittleEndian<uint16_t>(bytes, kBmpWidthAt + sizeof(uint16_t)), maxSide);
+                return CheckSides(LoadU16(bytes.data() + kBmpWidthAt), LoadU16(bytes.data() + kBmpWidthAt + sizeof(uint16_t)), maxSide);
             }
             if (headerBytes < kBmpInfoHeaderBytes) {
                 return std::unexpected(Format("cannot read the BMP: a header of {} bytes is unknown", headerBytes));
@@ -112,8 +103,8 @@ namespace BECore {
             if (bytes.size() < kBmpWidthAt + 2 * sizeof(int32_t)) {
                 return cut();
             }
-            const int32_t width = ReadLittleEndian<int32_t>(bytes, kBmpWidthAt);
-            const int32_t height = ReadLittleEndian<int32_t>(bytes, kBmpWidthAt + sizeof(int32_t));
+            const int32_t width = static_cast<int32_t>(LoadU32(bytes.data() + kBmpWidthAt));
+            const int32_t height = static_cast<int32_t>(LoadU32(bytes.data() + kBmpWidthAt + sizeof(int32_t)));
             // A negative height is a top-down picture; the lowest int has no positive counterpart
             if (height == std::numeric_limits<int32_t>::min()) {
                 return std::unexpected(String("cannot read the BMP: its height is out of range"));
