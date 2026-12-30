@@ -303,7 +303,7 @@ A document as JSON: `{document, value}`: the whole document, or what the address
 
 Writes the edits of a document to its file (the overlay's under `content_overlay`) and answers `{document, file, notes, persistent}`; with nothing unsaved it writes nothing.
 
-- A scene or node file is refused with `edit_open` while an edit group is open: commit or roll back first.
+- A scene, node file or screen is refused with `edit_open` while an edit group is open: commit or roll back first.
 - Errors: `not_editor`, `unknown_document`, `not_editable`, `save_failed`, `edit_open`.
 - `save_failed` says why. A scene: as for `scene_save`. A config changed outside and not yet read again: once it is read the unsaved edits are dropped, so write them again, then save. A config deleted or moved: it refuses once, and the next `doc_save` writes it anew. A config that `tools/tables` generated is never written: change the sheets the message names and import them.
 
@@ -561,7 +561,7 @@ Copies a picture, sound, font, model or height map of this machine into the app'
 - `sprite` (a picture only): also adds a sprite library entry for the whole file and saves the library.
 - `height_map: true`: a square 16-bit grayscale PNG with a side of `2^m + 1` becomes a `.r16`.
 - A taken name is `asset_exists`. `replace: true` writes over the app's file of that path and its users follow (sprites of the whole picture take the new size, atlases are packed again; `warnings` names what did not). A file no agent made is `needs_consent`: ask the person, then `person_agreed: true`. `project_restore(point=restorePoint, paths=written)` brings the old one back.
-- Many: `source` naming a folder (its own files, the rest in `skipped`) or `sources: [...]`, at most 200, without `name`, `sprite`, `height_map`: `{results: [{source, ok, path?, error?}], imported, failed, skipped?, restorePoint?, written}`; a refused file stops no other.
+- Many: `source` naming a folder (its own files, at most 50 names of the rest in `skipped`, their number in `skippedCount`) or `sources: [...]`, at most 200, without `name`, `sprite`, `height_map`: `{results: [{source, ok, path?, error?}], imported, failed, skipped?, skippedCount?, restorePoint?, written}`; a refused file stops no other.
 - A failed call changes nothing. A field takes the answered `path`, never a path of this machine.
 - Errors: `invalid_params`, `source_not_found`, `unsupported_asset`, `asset_exists`, `needs_consent`, `asset_protected`, `sprite_exists`, `import_failed`.
 
@@ -584,7 +584,7 @@ Deletes a file of the app's `assets/`: `{path, lowerLayerShows}`. `undo` does no
 - It takes a picture, sound, font, model, material, screen, script or another listed file of the app's own `assets/`. A file of the engine or reached through a link, a config, a scene file and a run with a content overlay are `asset_protected`.
 - There is no force: any unsaved document is `unsaved_changes`; a file that saved content, a sprite entry or a script names is `asset_in_use`, which lists them (take the use out and save first); a file that could not be read is `check_incomplete`. A path that a script builds from parts is not seen: read the scripts that may.
 - `lowerLayerShows`: the path still leads to a file of the engine.
-- Errors: `invalid_params` (a path outside `assets/`), `asset_not_found`, `asset_protected`, `unsaved_changes`, `asset_in_use`, `check_incomplete`, `delete_failed`.
+- Errors: `edit_open` (an edit group is open), `invalid_params` (a path outside `assets/`), `asset_not_found`, `asset_protected`, `unsaved_changes`, `asset_in_use`, `check_incomplete`, `delete_failed`.
 
 ## model_check
 <!-- keywords: model_check, glb, model, check model, meshes, skins, blender export, warnings -->
