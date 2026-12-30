@@ -71,6 +71,7 @@ namespace BECore::Tests {
         constexpr float kAuthoredX = 10.0f;
         constexpr float kDrawnX = 50.0f;
         constexpr float kPersonX = 70.0f;
+        constexpr float kOtherDrawnX = 30.0f;
         constexpr int32_t kSettlingDraws = 3;
 
         PoolString AuthoredSprite() {
@@ -189,9 +190,36 @@ namespace BECore::Tests {
                 EXPECT_TRUE(history.CommitEdit(*_scene, _capture, "Move"));
             }
 
-            const FieldDesc* FindDriverXField() const {
-                for (const FieldRef& field : TypeRegistry::GetInstance().AllFields(*TypedRef::Of(DriverTransform()).type)) {
-                    if (field.field->name == "x") {
+            /// The same for the style of the element the draws hide
+            template <typename TWrite>
+            void EditSeat(TWrite&& write, StringView mergeTarget = {}) {
+                SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+                IComponent* const edited[] = {&Canvas()};
+                history.BeginEdit(*_scene, _capture, edited);
+                write(Element("Seat"_intern).style);
+                EXPECT_TRUE(history.CommitEdit(*_scene, _capture, "Edit the seat", mergeTarget));
+            }
+
+            void HideTheSeat() {
+                DrawOnce([this] { EXPECT_TRUE(UICanvasComponent::SetElementVisibleByName(*_scene, "Seat"_intern, false)); });
+            }
+
+            /// The undo of an edit over a drawn value, with a draw of @p secondDraw between the two
+            void ExpectUndoToGiveTheAuthoredXBack(float secondDraw) {
+                const String authored = Save();
+                DrawDriverX(kDrawnX);
+                EditDriverX(kPersonX);
+                DrawDriverX(secondDraw);
+
+                ASSERT_EQ(CoreManager::GetSceneEditHistory().Undo(*_scene), EditResult::Applied);
+
+                EXPECT_FLOAT_EQ(DriverTransform().GetPosition2D().x, kAuthoredX);
+                EXPECT_EQ(Save(), authored);
+            }
+
+            static const FieldDesc* FindField(const TypedRef& object, StringView name) {
+                for (const FieldRef& field : TypeRegistry::GetInstance().AllFields(*object.type)) {
+                    if (field.field->name == name) {
                         return field.field;
                     }
                 }
@@ -257,21 +285,85 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(DriverTransform().GetPosition2D().x, kDrawnX);
     }
 
-    TEST_F(DrawWriteLedgerTest, AnUndoThatBringsTheDrawnValueBackIsNoEdit) {
+    TEST_F(DrawWriteLedgerTest, AnUndoOfAnEditOverADrawnValueGivesTheAuthoredValueBack) {
         const String authored = Save();
         DrawDriverX(kDrawnX);
         EditDriverX(kPersonX);
-        _scene->Draw();
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
 
-        ASSERT_EQ(CoreManager::GetSceneEditHistory().Undo(*_scene), EditResult::Applied);
+        ASSERT_EQ(history.Undo(*_scene), EditResult::Applied);
+
+        EXPECT_FLOAT_EQ(DriverTransform().GetPosition2D().x, kAuthoredX);
+        EXPECT_EQ(Save(), authored);
+        ASSERT_EQ(history.Redo(*_scene), EditResult::Applied);
+        EXPECT_NE(Save().find(R"(x="70")"), String::npos);
+        ASSERT_EQ(history.Undo(*_scene), EditResult::Applied);
+        DrawDriverX(kDrawnX);
+        EXPECT_FLOAT_EQ(DriverTransform().GetPosition2D().x, kDrawnX);
+        EXPECT_EQ(Save(), authored);
+    }
+
+    TEST_F(DrawWriteLedgerTest, AnUndoAfterTheSameDrawOverAnEditGivesTheAuthoredValueBack) {
+        ExpectUndoToGiveTheAuthoredXBack(kDrawnX);
+    }
+
+    TEST_F(DrawWriteLedgerTest, AnUndoAfterAnotherDrawOverAnEditGivesTheAuthoredValueBack) {
+        ExpectUndoToGiveTheAuthoredXBack(kOtherDrawnX);
+    }
+
+    TEST_F(DrawWriteLedgerTest, AGestureOverAPartlyDrawnValueIsOneStepOfAuthoredValues) {
+        const String authored = Save();
+        HideTheSeat();
+        EditSeat([](UIElementStyle& style) { style.rect.width = UILength::Px(20.0f); }, "width");
+        EditSeat([](UIElementStyle& style) { style.rect.width = UILength::Px(30.0f); }, "width");
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        const String edited = Save();
+
+        EXPECT_NE(edited.find(R"(width="30")"), String::npos) << edited.c_str();
+        EXPECT_EQ(edited.find(R"(visible="false" width)"), String::npos) << edited.c_str();
+        EXPECT_FALSE(Element("Seat"_intern).style.visible);
+        EXPECT_EQ(history.GetSteps().GetStepCount(), 1u);
+        ASSERT_EQ(history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Save(), authored);
+        ASSERT_EQ(history.Redo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Save(), edited);
+    }
+
+    TEST_F(DrawWriteLedgerTest, ADrawThatTakesItsPartBackOutOfAnEditedValueEndsTheRecord) {
+        HideTheSeat();
+        // An attribute the authored style did not hold, which a merge puts at the end
+        EditSeat([](UIElementStyle& style) { style.rect.x = UILength::Px(5.0f); });
+
+        DrawOnce([this] { EXPECT_TRUE(UICanvasComponent::SetElementVisibleByName(*_scene, "Seat"_intern, true)); });
+
+        UIElement& seat = Element("Seat"_intern);
+        const FieldDesc& style = Require(FindField(TypedRef::Of(seat), "style"));
+        EXPECT_EQ(CoreManager::GetDrawWriteLedger().FindAuthoredText(Canvas(), &seat, nullptr, style), nullptr);
+    }
+
+    TEST_F(DrawWriteLedgerTest, ADrawUnderAnOpenEditPutsNothingOfItIntoTheStep) {
+        const String authored = Save();
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        IComponent* const edited[] = {&DriverTransform()};
+        history.BeginEdit(*_scene, _capture, edited);
+        MoveToY(DriverTransform(), kPersonX);
+        DrawDriverX(kDrawnX);
+        ASSERT_TRUE(history.CommitEdit(*_scene, _capture, "Move"));
+
+        ASSERT_EQ(history.Undo(*_scene), EditResult::Applied);
 
         EXPECT_FLOAT_EQ(DriverTransform().GetPosition2D().x, kDrawnX);
         EXPECT_EQ(Save(), authored);
-        // The redo brings the edit back as one, and its undo the drawn value, with no draw in between
-        ASSERT_EQ(CoreManager::GetSceneEditHistory().Redo(*_scene), EditResult::Applied);
-        EXPECT_NE(Save().find(R"(x="70")"), String::npos);
-        ASSERT_EQ(CoreManager::GetSceneEditHistory().Undo(*_scene), EditResult::Applied);
-        EXPECT_EQ(Save(), authored);
+    }
+
+    TEST_F(DrawWriteLedgerTest, BeginningAnEditOverDrawnValuesAgainAllocatesNothing) {
+        DrawDriverX(kDrawnX);
+        HideTheSeat();
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        IComponent* const edited[] = {&DriverTransform(), &Canvas()};
+        history.BeginEdit(*_scene, _capture, edited);
+
+        ExpectNoAllocations([&] { history.BeginEdit(*_scene, _capture, edited); });
     }
 
     TEST_F(DrawWriteLedgerTest, TheDrawnValueSetByHandStaysAnEditThroughTheUndoOfSomethingElse) {
@@ -291,7 +383,7 @@ namespace BECore::Tests {
 
     TEST_F(DrawWriteLedgerTest, ADrawThatWritesTheAuthoredValueBackLeavesNoRecord) {
         DrawWriteLedger& ledger = CoreManager::GetDrawWriteLedger();
-        const FieldDesc& x = Require(FindDriverXField());
+        const FieldDesc& x = Require(FindField(TypedRef::Of(DriverTransform()), "x"));
         DrawDriverX(kDrawnX);
         const String* const authored = ledger.FindAuthoredText(DriverTransform(), nullptr, nullptr, x);
         ASSERT_NE(authored, nullptr);

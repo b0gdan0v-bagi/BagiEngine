@@ -2,6 +2,7 @@
 
 #include <BECore/Edit/ComponentEditCommand.h>
 #include <BECore/Edit/ComponentEditState.h>
+#include <BECore/Edit/DrawWriteLedger.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Scene/IComponent.h>
@@ -37,6 +38,8 @@ namespace BECore {
         struct Target {
             IntrusivePtr<IComponent> component;
             ComponentEditState state;
+            /// The values a draw had written into `state`
+            DrawnNotes drawn;
             /// What the editor began from, kept from the first SceneEditHistory::RebaseEdit(), which makes `state` newer than that
             Optional<ComponentEditState> begun;
             /// What SuspendEdit() took back, for RebaseEdit() to make again; null for nothing

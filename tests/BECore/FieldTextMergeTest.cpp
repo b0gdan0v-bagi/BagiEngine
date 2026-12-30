@@ -1,5 +1,6 @@
 // MergeFieldText over the XML of one field: what one writer changed of a common base, made over what another one left
 
+#include <BECore/Config/StringXmlWriter.h>
 #include <BECore/Edit/FieldTextMerge.h>
 #include <Common/Printers.h>
 #include <gtest/gtest.h>
@@ -8,11 +9,14 @@ namespace BECore::Tests {
 
     namespace {
 
-        /// The merge without the XML declaration that its writer puts ahead of the element
+        /// The merge on one line and without its XML declaration
         String Merged(const String& base, const String& mine, const String& theirs) {
-            String text = MergeFieldText(base, mine, theirs);
-            const size_t declared = text.find("?>");
-            return declared == String::npos ? text : text.substr(declared + 2);
+            const String text = MergeFieldText(base, mine, theirs);
+            pugi::xml_document saved;
+            saved.load_buffer(text.data(), text.size());
+            StringXmlWriter writer;
+            saved.save(writer, "", pugi::format_raw | pugi::format_no_declaration);
+            return eastl::move(writer.text);
         }
 
         TEST(FieldTextMergeTest, TwoWritersOfDifferentAttributesKeepBoth) {

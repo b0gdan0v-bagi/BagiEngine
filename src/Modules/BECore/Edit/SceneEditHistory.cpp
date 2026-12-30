@@ -677,6 +677,7 @@ namespace BECore {
             SceneEditCapture::Target& target = capture._targets[i];
             target.component = IntrusivePtr<IComponent>(components[i]);
             target.state.Capture(*components[i]);
+            CoreManager::GetDrawWriteLedger().NoteApplying(*components[i], target.drawn);
             target.begun.reset();
             target.suspended.reset();
         }
@@ -735,6 +736,8 @@ namespace BECore {
             if (edit.elementTreeChanged) {
                 MarkChangedOutside();
             }
+            // A step holds no value a draw wrote: an undo would give it to a save as authored
+            CoreManager::GetDrawWriteLedger().MakeAuthored(component, target.drawn, edit);
             if (!edit.fields.empty()) {
                 KeysOfEdit(keys, _journal, component, edit);
                 step.commands.push_back(MakeUnique<ComponentEditCommand>(AddressOf(component), eastl::move(edit)));
@@ -806,6 +809,7 @@ namespace BECore {
                 target.begun = eastl::move(target.state);
             }
             target.state.Capture(component);
+            CoreManager::GetDrawWriteLedger().NoteApplying(component, target.drawn);
             if (suspended && attached) {
                 // False for an element that the steps moved or renamed, which the edit can no longer name
                 static_cast<void>(suspended->Apply(component, EditSide::After));

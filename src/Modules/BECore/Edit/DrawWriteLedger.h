@@ -18,6 +18,23 @@ namespace BECore {
     class Scene;
     class SceneNode;
 
+    /// A field that a record of the DrawWriteLedger applied to when an edit of its component began
+    struct DrawnField {
+        IntrusivePtr<UIElement> element;  ///< null for a field of the component itself
+        UIElementPath path;               ///< of the element
+        StringView part;                  ///< the class of the UI component that has the field; empty for the element and the component
+        const FieldDesc* field = nullptr;
+        String authored;
+        String drawn;
+        PoolString authoredName;  ///< of the element, where the field is its name
+    };
+
+    /// What DrawWriteLedger::NoteApplying() took of one component
+    struct DrawnNotes {
+        Vector<DrawnField> fields;
+        uint64_t hash = 0;  ///< moves when `fields` would be taken otherwise; 0 for none
+    };
+
     /**
      * @brief What the draws of the edited scenes wrote into authored components, with the values they wrote over, so that a save leaves those writes out.
      * `CoreManager::GetDrawWriteLedger()`. Main thread only
@@ -51,6 +68,18 @@ namespace BECore {
 
         /// The name @p element of the canvas @p component was authored with, for a reader as of FindAuthoredText()
         [[nodiscard]] PoolString FindAuthoredName(IComponent& component, const UIElement& element);
+
+        /// Takes into @p notes the records that apply to @p component, ahead of an edit of it. Allocates nothing while @p notes hold them already
+        void NoteApplying(IComponent& component, DrawnNotes& notes);
+
+        /**
+         * @brief Makes both sides of @p edit authored values, and takes what is authored now in the fields it names
+         *
+         * A field whose two sides are then the same leaves @p edit. Every field of @p notes is looked at, in the edit or not.
+         *
+         * @param edit What differs in @p component since @p notes were taken, as ComponentEditState::Diff() answers it
+         */
+        void MakeAuthored(IComponent& component, const DrawnNotes& notes, ComponentEdit& edit);
 
         /// Moves with the records that apply to the components of @p node and with their authored values; 0 when none applies. For a reader that keeps what it made of them
         [[nodiscard]] uint64_t HashApplying(SceneNode& node);
@@ -110,6 +139,15 @@ namespace BECore {
             UniquePtr<ComponentEditCommand> command;
         };
 
+        /// The field @p field of @p element of the canvas @p component, or of its UI component of the class @p part; without an element, of the component
+        [[nodiscard]] Optional<Target> TargetAt(IComponent& component, UIElement* element, StringView part, const FieldDesc& field);
+        /// The record of that field among those of a node; `end()` when there is none
+        [[nodiscard]] static Vector<Record>::iterator FindRecord(Vector<Record>& records, StringView componentType, uint32_t componentOrdinal, const UIElement* element, StringView part,
+                                                                 const FieldDesc* field);
+        /// Adds to @p edit, with the drawn value on both sides, every field of @p notes that it does not name and that still holds that value
+        void AddUnchanged(IComponent& component, const DrawnNotes& notes, ComponentEdit& edit);
+        /// For a record whose drawn value the object holds now
+        static void MarkDrawn(const Target& target, Record& record);
         /// Finds the field of @p record below @p node, following its element; nothing when the component, the element or the UI component is gone
         [[nodiscard]] Optional<Target> Resolve(SceneNode& node, Record& record);
         static void Look(const Target& target, Record& record);

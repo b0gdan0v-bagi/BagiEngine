@@ -63,7 +63,8 @@ namespace BECore {
         }
         MergeNode(was, now, held);
         StringXmlWriter writer;
-        held.save(writer, "", pugi::format_raw);
+        // The form of XmlSerializer::SaveToString: the texts of fields are compared as strings
+        held.save(writer, "  ");
         return eastl::move(writer.text);
     }
 
