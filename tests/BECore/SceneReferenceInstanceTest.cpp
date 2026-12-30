@@ -26,6 +26,7 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <gtest/gtest.h>
 #include <pugixml.hpp>
 
@@ -73,14 +74,6 @@ namespace BECore::Tests {
             for (const auto& child : node.GetChildren()) {
                 CollectTargets(*child, lines);
             }
-        }
-
-        size_t CountOf(StringView text, StringView part) {
-            size_t count = 0;
-            for (size_t at = text.find(part.data(), 0, part.size()); at != StringView::npos; at = text.find(part.data(), at + part.size(), part.size())) {
-                ++count;
-            }
-            return count;
         }
 
     }  // namespace

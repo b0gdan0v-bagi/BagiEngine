@@ -31,14 +31,6 @@ namespace BECore::Tests {
             R"x(<blocked expr="and_mask(caster.walls, shift(cast.walls, East))"/><reach expr="or_mask(shift(caster.walls, South), cast.walls)"/>)x"
             R"x(<crowd expr="popcount(and_mask(caster.walls, cast.walls)) + caster.turn"/><open expr="any(and_mask(caster.walls, cast.walls)) &amp;&amp; cast.turn &gt; 1"/>)x";
 
-        String Repeated(StringView part, size_t count) {
-            String text;
-            for (size_t i = 0; i < count; ++i) {
-                text.append(part.data(), part.size());
-            }
-            return text;
-        }
-
         /// Loads `<root><State>@p children</State></root>` into @p target; the caller has the link scope open. Every error and warning, one text
         String LoadXml(StringView children, DomainDocument& target) {
             XmlDeserializer reader;

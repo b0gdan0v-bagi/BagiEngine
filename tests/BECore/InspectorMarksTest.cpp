@@ -17,6 +17,7 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/TestText.h>
 #include <Widgets/Feedback/AgentChanges.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/Feedback/UIMotion.h>
@@ -34,14 +35,6 @@ namespace BECore::Tests {
         constexpr float kDragDistance = 40.0f;
         constexpr uint64_t kNode = 7;
         constexpr StringView kMarkText = "changed:";
-
-        size_t CountOf(StringView text, StringView part) {
-            size_t count = 0;
-            for (size_t at = text.find(part); at != StringView::npos; at = text.find(part, at + part.size())) {
-                ++count;
-            }
-            return count;
-        }
 
         class InspectorMarksTest : public ::testing::Test, public ImGuiHarness {
         protected:

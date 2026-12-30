@@ -8,6 +8,7 @@
 #include <BECore/Values/Programs/ProgramBuilder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/TestText.h>
 #include <EASTL/sort.h>
 #include <gtest/gtest.h>
 
@@ -139,14 +140,6 @@ namespace BECore::Tests {
 
         String Hex(const ProgramId id) {
             return Format("{:016x}", ProgramPool::Get(id).CodeHash());
-        }
-
-        size_t CountOf(StringView text, StringView needle) {
-            size_t count = 0;
-            for (size_t at = text.find(needle); at != StringView::npos; at = text.find(needle, at + needle.size())) {
-                ++count;
-            }
-            return count;
         }
 
         /// The hashes of the functions in the order the text defines them

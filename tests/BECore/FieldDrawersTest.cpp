@@ -14,6 +14,7 @@
 #include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/TestText.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/FieldDrawers/FieldDrawers.h>
 #include <Widgets/PanelAssets/PanelInterpreter.h>
@@ -73,14 +74,6 @@ namespace BECore::Tests {
                 }
                 return clicked;
             });
-        }
-
-        size_t CountOf(StringView text, StringView part) {
-            size_t count = 0;
-            for (size_t at = text.find(part); at != StringView::npos; at = text.find(part, at + part.size())) {
-                ++count;
-            }
-            return count;
         }
 
         class FieldDrawersTest : public ::testing::Test, public ImGuiHarness {

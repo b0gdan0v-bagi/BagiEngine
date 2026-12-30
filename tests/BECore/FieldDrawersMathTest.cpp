@@ -23,6 +23,7 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/TestText.h>
 #include <Widgets/SceneEditor/ComponentInspectors.h>
 #include <Widgets/SceneEditor/ImGuiPropertyVisitor.h>
 #include <Widgets/SceneEditor/SceneEditorEdits.h>
@@ -49,14 +50,6 @@ namespace BECore::Tests {
 <SceneManager><scenes><scene type="Scene" name="Main"><nodes>
   <node name="Quad"><components><component type="QuadRendererComponent"><color r="200" g="40" b="40" a="255"/></component></components></node>
 </nodes></scene></scenes></SceneManager>)";
-
-        size_t CountOf(StringView text, StringView part) {
-            size_t count = 0;
-            for (size_t at = text.find(part); at != StringView::npos; at = text.find(part, at + part.size())) {
-                ++count;
-            }
-            return count;
-        }
 
         class FieldDrawersMathTest : public ::testing::Test, public ImGuiHarness {
         protected:

@@ -6,6 +6,7 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <gtest/gtest.h>
 
 // A migration that meets a file it cannot read or write, or that an earlier run left half done. A file that must fail at its write
@@ -52,14 +53,6 @@ namespace BECore::Tests {
             auto registry = MigrationRegistry::Create(steps);
             EXPECT_TRUE(registry.has_value());
             return std::move(*registry);
-        }
-
-        size_t CountOf(const String& text, StringView part) {
-            size_t count = 0;
-            for (size_t at = text.find(part.data(), 0, part.size()); at != String::npos; at = text.find(part.data(), at + part.size(), part.size())) {
-                ++count;
-            }
-            return count;
         }
 
         /// A project of the test: two content files, a document and the manifest, all old

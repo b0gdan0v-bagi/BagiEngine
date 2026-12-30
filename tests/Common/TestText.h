@@ -29,6 +29,26 @@ namespace BECore::Tests {
         return result;
     }
 
+    [[nodiscard]] inline String Repeated(StringView part, size_t count) {
+        String text;
+        text.reserve(part.size() * count);
+        for (size_t i = 0; i < count; ++i) {
+            text.append(part.data(), part.size());
+        }
+        return text;
+    }
+
+    /// How many times @p part stands in @p text, matches that do not overlap; 0 for an empty part
+    [[nodiscard]] inline size_t CountOf(StringView text, StringView part) {
+        size_t count = 0;
+        if (!part.empty()) {
+            for (size_t at = text.find(part); at != StringView::npos; at = text.find(part, at + part.size())) {
+                ++count;
+            }
+        }
+        return count;
+    }
+
     /// The number of characters (code points) of a UTF-8 text: the length of a word, whatever the language
     [[nodiscard]] inline size_t Characters(StringView text) {
         size_t count = 0;

@@ -83,14 +83,6 @@ namespace BECore::Tests {
             return parsed.error();
         }
 
-        String Repeated(StringView part, size_t count) {
-            String text;
-            for (size_t i = 0; i < count; ++i) {
-                text.append(part.data(), part.size());
-            }
-            return text;
-        }
-
         /// What a parse promises about any text: an error is placed inside the text, a tree points only inside the text and at statements and arguments that exist
         void ExpectSound(StringView text) {
             const auto parsed = ParseScript(text);

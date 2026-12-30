@@ -9,6 +9,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/ImGuiHarness.h>
 #include <Common/Require.h>
+#include <Common/TestText.h>
 #include <Widgets/FieldDrawers/FieldDrawers.h>
 #include <Widgets/SceneEditor/ComponentInspectors.h>
 #include <Widgets/SceneEditor/ImGuiPropertyVisitor.h>
@@ -28,14 +29,6 @@ namespace BECore::Tests {
         constexpr float kDragPixels = 40.0f;
         constexpr StringView kLongName = "secondsBeforeTheNextWaveOfEnemiesArrives";
         constexpr StringView kHelp = "How long the calm lasts";
-
-        size_t CountOf(StringView text, StringView part) {
-            size_t count = 0;
-            for (size_t at = text.find(part); at != StringView::npos; at = text.find(part, at + part.size())) {
-                ++count;
-            }
-            return count;
-        }
 
         class InspectorFieldNamesTest : public ::testing::Test, public ImGuiHarness {
         protected:

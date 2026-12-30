@@ -3,6 +3,7 @@
 #include <BECore/UI/UIStrings.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/TestText.h>
 #include <Widgets/StringTable/StringTableDocument.h>
 #include <gtest/gtest.h>
 
@@ -179,14 +180,6 @@ namespace BECore::Tests {
                     table.SetText(row, Below(rng, table.GetLanguages().size()), kValues[Below(rng, eastl::size(kValues))]);
                 }
             }
-        }
-
-        size_t CountOf(StringView text, StringView part) {
-            size_t count = 0;
-            for (size_t at = text.find(part); at != StringView::npos; at = text.find(part, at + 1)) {
-                ++count;
-            }
-            return count;
         }
 
     }  // namespace
