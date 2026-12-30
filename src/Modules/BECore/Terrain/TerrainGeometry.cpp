@@ -102,6 +102,14 @@ namespace BECore {
             return std::max(2.0f * deviation, field.CutDepth()) + WallMargin(field);
         }
 
+        /// The vertex under @p top at height @p y, which ends a wall that takes the shadow of @p top (kWallFootNormalLength)
+        Vertex3D WallFoot(const Vertex3D& top, float y) {
+            Vertex3D foot = top;
+            foot.position.y = y;
+            foot.normal = top.normal * (kWallFootNormalLength + (top.position.y - y));
+            return foot;
+        }
+
         /// One side of a chunk's grid of vertices: from `first`, `step` apart, in the order that turns the wall under them outwards
         struct SkirtSide {
             int32_t first;
@@ -111,10 +119,9 @@ namespace BECore {
         void AppendSkirt(MeshData& mesh, const SkirtSide& side, uint32_t quads, float depth) {
             const uint32_t bottom = static_cast<uint32_t>(mesh.vertices.size());
             for (uint32_t i = 0; i <= quads; ++i) {
-                // The normal of the surface above is kept, so a skirt is lit like the ground whose gap it closes
-                Vertex3D vertex = mesh.vertices[static_cast<size_t>(side.first + static_cast<int32_t>(i) * side.step)];
-                vertex.position.y -= depth;
-                mesh.vertices.push_back(vertex);
+                // A copy: the push may move the vertices
+                const Vertex3D top = mesh.vertices[static_cast<size_t>(side.first + static_cast<int32_t>(i) * side.step)];
+                mesh.vertices.push_back(WallFoot(top, top.position.y - depth));
             }
             for (uint32_t i = 0; i < quads; ++i) {
                 const uint32_t top = static_cast<uint32_t>(side.first + static_cast<int32_t>(i) * side.step);
@@ -152,11 +159,9 @@ namespace BECore {
             const float margin = WallMargin(field);
             const auto append = [&mesh, &field, &edge, margin](uint32_t offset, float coarse) {
                 Vertex3D top = SampleVertex(field, edge.column + offset * edge.stepColumn, edge.row + offset * edge.stepRow);
-                Vertex3D bottom = top;
                 top.position.y = std::max(top.position.y, coarse);
-                bottom.position.y = coarse - margin;
                 mesh.vertices.push_back(top);
-                mesh.vertices.push_back(bottom);
+                mesh.vertices.push_back(WallFoot(top, coarse - margin));
             };
             float from = coarseAt(0);
             append(0, from);

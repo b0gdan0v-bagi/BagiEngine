@@ -94,7 +94,7 @@ namespace BECore {
         Subscribe<RenderEvents::RenderPresentEvent, &WebGpuRendererBackend::Present>(this);
         Subscribe<ApplicationEvents::ApplicationCleanUpEvent, &WebGpuRendererBackend::Destroy>(this);
         Subscribe<RenderEvents::ImGuiInitEvent, &WebGpuRendererBackend::OnImGuiInit>(this);
-        Subscribe<RenderEvents::ImGuiShutdownEvent, &WebGpuRendererBackend::ShutdownImGui>(this);
+        Subscribe<RenderEvents::ImGuiShutdownEvent, &WebGpuRendererBackend::OnImGuiShutdown>(this);
         Subscribe<RenderEvents::ImGuiNewFrameEvent, &WebGpuRendererBackend::OnImGuiNewFrame>(this);
         Subscribe<RenderEvents::ImGuiRenderEvent, &WebGpuRendererBackend::OnImGuiRender>(this);
 
@@ -441,14 +441,27 @@ namespace BECore {
         if (!_device) {
             return {};
         }
-        return WebGpuRenderTarget::Create(_device.get(), _maxTextureSide, _resources, width, height);
+        return ClearNewTarget(WebGpuRenderTarget::Create(_device.get(), _maxTextureSide, _resources, width, height));
     }
 
     IntrusivePtr<IRenderTarget> WebGpuRendererBackend::CreateColorTarget(uint32_t width, uint32_t height, ColorFormat format) {
         if (!_device) {
             return {};
         }
-        return WebGpuRenderTarget::Create(_device.get(), _maxTextureSide, _resources, width, height, format);
+        return ClearNewTarget(WebGpuRenderTarget::Create(_device.get(), _maxTextureSide, _resources, width, height, format));
+    }
+
+    IntrusivePtr<IRenderTarget> WebGpuRendererBackend::ClearNewTarget(IntrusivePtr<WebGpuRenderTarget> target) {
+        if (target) {
+            // Opaque black, as on the other backends, in an encoder and a submit of its own: the frame's encoder may have a pass open, and
+            // nothing recorded into it names the new texture
+            const WebGpuCommandEncoderPtr encoder(wgpuDeviceCreateCommandEncoder(_device.get(), nullptr));
+            ClearColorView(encoder.get(), target->GetView(), Vec4{0.0f, 0.0f, 0.0f, 1.0f}, nullptr);
+            const WebGpuCommandBufferPtr commands(wgpuCommandEncoderFinish(encoder.get(), nullptr));
+            const WGPUCommandBuffer submitted = commands.get();
+            wgpuQueueSubmit(_queue.get(), 1, &submitted);
+        }
+        return target;
     }
 
     bool WebGpuRendererBackend::CanDrawTexture(const ITexture& texture) const {

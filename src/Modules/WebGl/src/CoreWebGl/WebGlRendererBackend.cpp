@@ -141,7 +141,7 @@ void main() {
         Subscribe<RenderEvents::RenderPresentEvent, &WebGlRendererBackend::Present>(this);
         Subscribe<ApplicationEvents::ApplicationCleanUpEvent, &WebGlRendererBackend::Destroy>(this);
         Subscribe<RenderEvents::ImGuiInitEvent, &WebGlRendererBackend::OnImGuiInit>(this);
-        Subscribe<RenderEvents::ImGuiShutdownEvent, &WebGlRendererBackend::ShutdownImGui>(this);
+        Subscribe<RenderEvents::ImGuiShutdownEvent, &WebGlRendererBackend::OnImGuiShutdown>(this);
         Subscribe<RenderEvents::ImGuiNewFrameEvent, &WebGlRendererBackend::OnImGuiNewFrame>(this);
         Subscribe<RenderEvents::ImGuiRenderEvent, &WebGlRendererBackend::OnImGuiRender>(this);
         Subscribe<SDLEvents::RenderDeviceResetEvent, &WebGlRendererBackend::OnRenderDeviceReset>(this);
@@ -471,13 +471,14 @@ void main() {
         _output.UnbindTarget(false);
         _inFrame = false;
 
-        // SDL made a context of its default attributes current. With no context current, every delete below reaches none: a name of the
-        // old context may be a live object of the new one
+        // SDL made a context of its default attributes current
         SDL_GLContext made = SDL_GL_GetCurrentContext();
+#ifndef __EMSCRIPTEN__
+        // With no context current, every delete below reaches none: a name of the old context may be a live object of the new one. A page
+        // keeps one current instead, since its GL throws at a delete without: every context of its canvas is the same WebGL object and
+        // Emscripten gives no name twice, so a delete there reaches the old object alone
         SDL_GL_MakeCurrent(_window, nullptr);
-        if (made != nullptr && made != _context) {
-            SDL_GL_DestroyContext(made);
-        }
+#endif
 
         // Phase 1: every holder drops what it made of this renderer before anything is made in the new context
         RenderEvents::DeviceResetEvent::Emit(false);
@@ -495,6 +496,9 @@ void main() {
         _backBufferFramebuffer = 0;
         _presentProgram = 0;
         _presentVertexArray = 0;
+        if (made != nullptr && made != _context) {
+            SDL_GL_DestroyContext(made);
+        }
         if (_context) {
             SDL_GL_DestroyContext(_context);
             _context = nullptr;

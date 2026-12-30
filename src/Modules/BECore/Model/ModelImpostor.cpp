@@ -345,7 +345,7 @@ namespace BECore {
         });
         for (const Piece& piece : pieces) {
             const Vec4& factor = piece.surface.factor;
-            isFinite = isFinite && std::isfinite(factor.x) && std::isfinite(factor.y) && std::isfinite(factor.z) && std::isfinite(factor.w);
+            isFinite = isFinite && factor.IsFinite();
         }
         if (!around) {
             return std::unexpected("the model has nothing that a flat picture can show");

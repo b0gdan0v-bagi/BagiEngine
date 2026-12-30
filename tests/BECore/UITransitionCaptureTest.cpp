@@ -102,11 +102,8 @@ namespace BECore::Tests {
 
         void SetUp() override {
             CoreManager::GetTime().Reset();
-            if (!HasDummyVideoDriver()) {
-                GTEST_SKIP() << kNoDummyVideoDriverSkip;
-            }
-            if (!HasSoftwareRenderDriver()) {
-                GTEST_SKIP() << kNoSoftwareRenderDriverSkip;
+            if (const char* const skip = HeadlessSoftwareRendererSkip()) {
+                GTEST_SKIP() << skip;
             }
             window = New<SDLMainWindow>();
             window->SetHeadless(true);

@@ -16,7 +16,7 @@ namespace BECore {
         bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 
         VulkanBufferMemory result;
-        if (vkCreateBuffer(vkDevice, &bufferInfo, nullptr, &result.buffer) != VK_SUCCESS) {
+        if (!VulkanSucceeded(vkCreateBuffer(vkDevice, &bufferInfo, nullptr, &result.buffer), "vkCreateBuffer")) {
             return {};
         }
 
@@ -28,8 +28,14 @@ namespace BECore {
         allocInfo.allocationSize = requirements.size;
         allocInfo.memoryTypeIndex = device.FindMemoryType(requirements.memoryTypeBits, properties);
 
-        if (allocInfo.memoryTypeIndex == UINT32_MAX || vkAllocateMemory(vkDevice, &allocInfo, nullptr, &result.memory) != VK_SUCCESS ||
-            vkBindBufferMemory(vkDevice, result.buffer, result.memory, 0) != VK_SUCCESS) {
+        bool bound = false;
+        if (allocInfo.memoryTypeIndex == UINT32_MAX) {
+            LOG_ERROR("Vulkan: no memory type with the properties {} takes the buffer", static_cast<uint32_t>(properties));
+        } else {
+            bound = VulkanSucceeded(vkAllocateMemory(vkDevice, &allocInfo, nullptr, &result.memory), "vkAllocateMemory") &&
+                    VulkanSucceeded(vkBindBufferMemory(vkDevice, result.buffer, result.memory, 0), "vkBindBufferMemory");
+        }
+        if (!bound) {
             vkDestroyBuffer(vkDevice, result.buffer, nullptr);
             vkFreeMemory(vkDevice, result.memory, nullptr);
             return {};

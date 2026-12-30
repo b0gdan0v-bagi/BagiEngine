@@ -128,8 +128,9 @@ namespace BECore {
     struct ModelLod {
         /// Level 1 and lower, into ModelData::nodes: of each only `mesh` and `skin` are used, at the place of the node with the levels
         Vector<uint32_t> levels;
-        /// One per level with level 0 first, so `levels.size() + 1`, none above the one before it. A level is drawn while the model's size on
-        /// screen reaches its value and no earlier level's; below the last value nothing is
+        /// One per level with level 0 first, so `levels.size() + 1`, none above the one before it. A value is the size on screen at the middle
+        /// of the fade from its level to the next, or for the last one to nothing (`Model/CLAUDE.md`, "On the GPU"). A scattered field with a
+        /// flat picture does not read the last value
         Vector<float> screenSizes;
     };
 

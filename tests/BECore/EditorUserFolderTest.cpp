@@ -201,11 +201,8 @@ namespace BECore::Tests {
     }
 
     TEST_F(EditorUserFolderTest, TheImGuiOfAHeadlessRunHasNoIniFile) {
-        if (!HasDummyVideoDriver()) {
-            GTEST_SKIP() << kNoDummyVideoDriverSkip;
-        }
-        if (!HasSoftwareRenderDriver()) {
-            GTEST_SKIP() << kNoSoftwareRenderDriverSkip;
+        if (const char* const skip = HeadlessSoftwareRendererSkip()) {
+            GTEST_SKIP() << skip;
         }
         const IntrusivePtr<SDLMainWindow> window = MakeWindow(true, false);
         ASSERT_TRUE(window->Initialize("config/SDLWindowConfig.xml")) << SDL_GetError();

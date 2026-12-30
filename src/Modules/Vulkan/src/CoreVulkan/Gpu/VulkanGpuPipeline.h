@@ -77,6 +77,11 @@ namespace BECore {
         [[nodiscard]] uint32_t GetSetZero() const {
             return _setZero;
         }
+        /// Whether both layouts are made of the same description, so Vulkan counts them compatible: what is bound for one pipeline stays bound
+        /// for the other. Of pipelines of one owner, whose set layouts are shared
+        [[nodiscard]] bool HasSameLayout(const VulkanGpuPipeline& other) const {
+            return _setZero == other._setZero && _textureSlots == other._textureSlots && _desc.drawConstantsSize == other._desc.drawConstantsSize;
+        }
 
     private:
         PipelineDesc _desc;

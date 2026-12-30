@@ -171,11 +171,8 @@ namespace BECore::Tests {
     }
 
     TEST_F(PhysicsDebugDrawTest, TheSoftwareRendererShowsTheOutline) {
-        if (!HasDummyVideoDriver()) {
-            GTEST_SKIP() << kNoDummyVideoDriverSkip;
-        }
-        if (!HasSoftwareRenderDriver()) {
-            GTEST_SKIP() << kNoSoftwareRenderDriverSkip;
+        if (const char* const skip = HeadlessSoftwareRendererSkip()) {
+            GTEST_SKIP() << skip;
         }
         IntrusivePtr<SDLMainWindow> window = New<SDLMainWindow>();
         window->SetHeadless(true);

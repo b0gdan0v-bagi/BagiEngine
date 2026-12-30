@@ -14,6 +14,7 @@ namespace BECore {
     }
 
     IntrusivePtr<IResource> HeightMapLoader::Load(PoolString path) {
+        BE_PROFILE_SCOPE("HeightMapLoader::Load");
         auto bytes = ReadContentBytes(CoreManager::GetFileSystem(), path.ToStringView(), kMaxHeightMapBytes);
         if (!bytes) {
             if (bytes.error().failure == ContentReadFailure::NotAFile) {

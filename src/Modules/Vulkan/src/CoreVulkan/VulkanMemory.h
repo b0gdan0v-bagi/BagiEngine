@@ -27,7 +27,8 @@ namespace BECore {
     /// A view of the first @p levels levels of a 2D image of one layer. Null (logged) when it cannot be made.
     [[nodiscard]] VkImageView CreateImageView2D(VkDevice device, VkImage image, VkFormat format, VkImageAspectFlags aspect, uint32_t levels);
 
-    /// A buffer of @p size bytes (not zero) with memory of @p properties of its own. Both handles are null when it cannot be made.
+    /// A buffer of @p size bytes (not zero) with memory of @p properties of its own. Both handles are null when it cannot be made; the step that
+    /// failed is logged.
     [[nodiscard]] VulkanBufferMemory CreateBufferWithMemory(const VulkanDevice& device, VkDeviceSize size, VkBufferUsageFlags usage, VkMemoryPropertyFlags properties);
 
     /// A host-visible transfer source of @p size bytes: @p content first, @p appended right after it (together at most @p size bytes), the rest

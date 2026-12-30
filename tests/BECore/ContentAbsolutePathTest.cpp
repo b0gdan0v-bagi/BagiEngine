@@ -315,11 +315,8 @@ namespace BECore::Tests {
         protected:
             void SetUp() override {
                 ContentAbsolutePathTest::SetUp();
-                if (!HasDummyVideoDriver()) {
-                    GTEST_SKIP() << kNoDummyVideoDriverSkip;
-                }
-                if (!HasSoftwareRenderDriver()) {
-                    GTEST_SKIP() << kNoSoftwareRenderDriverSkip;
+                if (const char* const skip = HeadlessSoftwareRendererSkip()) {
+                    GTEST_SKIP() << skip;
                 }
                 _window = New<SDLMainWindow>();
                 _window->SetHeadless(true);
