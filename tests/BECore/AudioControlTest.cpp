@@ -157,4 +157,9 @@ namespace BECore::Tests {
         EXPECT_TRUE(set);
     }
 
+    TEST_F(AudioControlTest, ANullVolumeOrMuteIsOneLeftOut) {
+        EXPECT_TRUE(Call("audio_set", R"({"bus":"music","volume":0.5,"muted":null})").IsObject()) << lastError.c_str();
+        EXPECT_TRUE(Call("audio_set", R"({"bus":"music","volume":null,"muted":true})").IsObject()) << lastError.c_str();
+    }
+
 }  // namespace BECore::Tests

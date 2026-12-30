@@ -89,28 +89,28 @@ namespace BECore {
         /// `path`, which may be left out unless @p needsPath, and `node`, `component` and `index`, which the document takes or refuses
         std::expected<ContentAddress, ControlError> ReadAddress(JsonView params, bool needsPath) {
             ContentAddress address;
-            if (needsPath || FindParam(params, "path")) {
+            if (needsPath || FindGivenParam(params, "path")) {
                 std::expected<String, ControlError> path = RequireParamString(params, "path");
                 if (!path) {
                     return std::unexpected(std::move(path.error()));
                 }
                 address.path = std::move(*path);
             }
-            if (FindParam(params, "node")) {
+            if (FindGivenParam(params, "node")) {
                 auto node = RequireParamNode(params);
                 if (!node) {
                     return std::unexpected(std::move(node.error()));
                 }
                 address.node = std::move(*node);
             }
-            if (FindParam(params, "component")) {
+            if (FindGivenParam(params, "component")) {
                 std::expected<String, ControlError> component = RequireParamString(params, "component");
                 if (!component) {
                     return std::unexpected(std::move(component.error()));
                 }
                 address.component = std::move(*component);
             }
-            if (FindParam(params, "index")) {
+            if (FindGivenParam(params, "index")) {
                 if (!address.component) {
                     return Refused(ControlErrors::kInvalidParams, "'index' picks among the components of one type: it takes 'component'");
                 }
@@ -125,7 +125,7 @@ namespace BECore {
 
         /// The kind `doc_list` is asked for; nothing when the params name none
         std::expected<Optional<EditorDocumentKind>, ControlError> ReadKind(JsonView params) {
-            if (!FindParam(params, "kind")) {
+            if (!FindGivenParam(params, "kind")) {
                 return std::nullopt;
             }
             const std::expected<String, ControlError> name = RequireParamString(params, "kind");
@@ -142,7 +142,7 @@ namespace BECore {
 
         /// The scope `doc_list` is asked for: `all`, the default, is nothing
         std::expected<Optional<EditorDocumentScope>, ControlError> ReadScope(JsonView params) {
-            if (!FindParam(params, "scope")) {
+            if (!FindGivenParam(params, "scope")) {
                 return std::nullopt;
             }
             const std::expected<String, ControlError> name = RequireParamString(params, "scope");
@@ -199,7 +199,7 @@ namespace BECore {
         }
 
         void HandleList(ControlCall& call, DocumentContext& context) {
-            if (FindParam(call.Params(), "creatable")) {
+            if (FindGivenParam(call.Params(), "creatable")) {
                 const Optional<bool> creatable = GetParamBool(call.Params(), "creatable");
                 if (!creatable) {
                     call.Fail(ControlErrors::kInvalidParams, "'creatable' is a boolean");
@@ -288,7 +288,7 @@ namespace BECore {
                 call.Fail(word.error());
                 return;
             }
-            const bool namesOf = FindParam(call.Params(), "of").has_value();
+            const bool namesOf = FindGivenParam(call.Params(), "of").has_value();
             String of;
             if (namesOf) {
                 std::expected<String, ControlError> named = RequireParamString(call.Params(), "of");
@@ -324,7 +324,7 @@ namespace BECore {
                 call.Fail(path.error());
                 return;
             }
-            if (FindParam(call.Params(), "create")) {
+            if (FindGivenParam(call.Params(), "create")) {
                 HandleCreate(call, context, *path);
                 return;
             }
@@ -496,7 +496,7 @@ namespace BECore {
 
         /// `at` of a list call; absent when the member is, which an insert takes as the end
         std::expected<Optional<size_t>, ControlError> ReadPosition(JsonView params) {
-            if (!FindParam(params, "at")) {
+            if (!FindGivenParam(params, "at")) {
                 return Optional<size_t>{};
             }
             const auto at = ReadParamCount(params, "at", 0, 0, PropertyPathLimits::kMaxIndex);
@@ -572,7 +572,7 @@ namespace BECore {
                 return;
             }
             String type;
-            if (FindParam(call.Params(), "type")) {
+            if (FindGivenParam(call.Params(), "type")) {
                 auto text = RequireParamString(call.Params(), "type");
                 if (!text) {
                     call.Fail(text.error());
@@ -580,7 +580,7 @@ namespace BECore {
                 }
                 type = std::move(*text);
             }
-            const Optional<JsonView> element = FindParam(call.Params(), "value");
+            const Optional<JsonView> element = FindGivenParam(call.Params(), "value");
             if (element && !element->IsObject()) {
                 call.Fail(ControlErrors::kInvalidParams, "'value' has to be an object: the new element as a file holds it");
                 return;

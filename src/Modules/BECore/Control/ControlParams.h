@@ -35,7 +35,7 @@ namespace BECore {
     /// A string member the method cannot do without: GetParamString(), or the `invalid_params` that names @p key
     [[nodiscard]] std::expected<String, ControlError> RequireParamString(JsonView params, StringView key);
 
-    /// @p text of a client as an error message quotes it: its start when it is long
+    /// @p text of a client as an error message quotes it: its start when it is long, a control character as `?`, cut between characters
     [[nodiscard]] String ShownClientText(StringView text);
 
     /// The `invalid_params` of a member @p method does not take: the whole list @p names of those it does, so a client that guessed a name sees the real ones

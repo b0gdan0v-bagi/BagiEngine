@@ -77,8 +77,8 @@ namespace BECore {
 
         /// The object form of a request, or none when it has no `path` (the global form: `ReadEventType` then reports what is missing)
         std::expected<Optional<ObjectAddress>, ControlError> ReadObjectAddress(JsonView params) {
-            const bool hasPath = FindParam(params, "path").has_value();
-            if (hasPath && FindParam(params, "event")) {
+            const bool hasPath = FindGivenParam(params, "path").has_value();
+            if (hasPath && FindGivenParam(params, "event")) {
                 return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "give 'event' or 'path', not both"));
             }
             if (!hasPath) {
@@ -322,13 +322,13 @@ namespace BECore {
                 return;
             }
             const JsonView params = call.Params();
-            const Optional<JsonView> fields = FindParam(params, "fields");
+            const Optional<JsonView> fields = FindGivenParam(params, "fields");
             if (fields && !fields->IsObject()) {
                 call.Fail(ControlErrors::kInvalidParams, "'fields' has to be an object");
                 return;
             }
             bool allowInterning = false;
-            if (FindParam(params, "root")) {
+            if (FindGivenParam(params, "root")) {
                 const auto rootName = RequireParamString(params, "root");
                 if (!rootName) {
                     call.Fail(rootName.error());
@@ -372,7 +372,7 @@ namespace BECore {
                 call.Fail(EnumUtils<EventByNameStatus>::ToString(EventByNameStatus::not_emittable), Format("Event '{}' does not allow clients to emit it", member.event->name));
                 return;
             }
-            const Optional<JsonView> fields = FindParam(call.Params(), "fields");
+            const Optional<JsonView> fields = FindGivenParam(call.Params(), "fields");
             if (fields && !fields->IsObject()) {
                 call.Fail(ControlErrors::kInvalidParams, "'fields' has to be an object");
                 return;

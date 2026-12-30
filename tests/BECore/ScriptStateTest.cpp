@@ -309,4 +309,12 @@ end)"));
         EXPECT_EQ(_service.Activity().At(0).node, Node("Actor").GetRuntimeId());
     }
 
+    TEST_F(ScriptStateTest, ANullMemberOrRemoveIsOneLeftOut) {
+        ASSERT_NO_FATAL_FAILURE(Start("function S:start() end"));
+
+        const ControlReply reply = Call(R"({"node":"Actor","member":null,"remove":null})");
+
+        EXPECT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+    }
+
 }  // namespace BECore::Tests

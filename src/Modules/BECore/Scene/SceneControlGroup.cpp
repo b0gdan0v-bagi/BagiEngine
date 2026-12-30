@@ -239,7 +239,7 @@ namespace BECore {
 
         void HandleRollback(ControlCall& call, GroupSource& source) {
             bool force = false;
-            if (FindParam(call.Params(), "force")) {
+            if (FindGivenParam(call.Params(), "force")) {
                 const Optional<bool> given = GetParamBool(call.Params(), "force");
                 if (!given) {
                     call.Fail(ControlErrors::kInvalidParams, "'force' has to be a boolean");

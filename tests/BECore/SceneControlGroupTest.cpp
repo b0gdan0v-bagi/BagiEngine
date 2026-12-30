@@ -558,7 +558,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_history.GetOpenGroup(), nullptr);
 
         EXPECT_TRUE(Alpha("edit_begin", longest).IsOk());
-        for (const StringView params : {R"({"force":"yes"})", R"({"force":1})", R"({"force":null})"}) {
+        for (const StringView params : {R"({"force":"yes"})", R"({"force":1})"}) {
             EXPECT_EQ(Alpha("edit_rollback", params).ErrorCode(), "invalid_params") << String(params).c_str();
         }
         EXPECT_NE(_history.GetOpenGroup(), nullptr) << "a refused rollback closed nothing";
@@ -815,6 +815,14 @@ namespace BECore::Tests {
         ASSERT_EQ(history.GetSteps().GetStepCount(), 1u);
         EXPECT_EQ(history.GetSteps().GetStep(0).label, "Before the Play");
         EXPECT_EQ(Require(FindNodeBelow(_scene->GetRootNode(), "Thing")).GetLayer(), 3) << "the scene is what it was at the Play";
+    }
+
+    TEST_F(SceneControlGroupTest, ANullForceIsOneLeftOut) {
+        ASSERT_TRUE(Alpha("edit_begin", R"({"label":"probe"})").IsOk());
+
+        const ControlReply reply = Alpha("edit_rollback", R"({"force":null})");
+
+        EXPECT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
     }
 
 }  // namespace BECore::Tests

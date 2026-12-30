@@ -602,7 +602,7 @@ namespace BECore {
             if (request.index && request.script) {
                 return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "give 'index' or 'script', not both"));
             }
-            if (FindParam(params, "member")) {
+            if (FindGivenParam(params, "member")) {
                 const auto text = GetParamString(params, "member");
                 if (!text) {
                     return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "'member' has to be a path into the state, such as \"score\" or \"turns[1]\""));
@@ -615,7 +615,7 @@ namespace BECore {
                 request.member = std::move(*path);
             }
             bool remove = false;
-            if (FindParam(params, "remove")) {
+            if (FindGivenParam(params, "remove")) {
                 const Optional<bool> flag = GetParamBool(params, "remove");
                 if (!flag) {
                     return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "'remove' has to be a boolean"));

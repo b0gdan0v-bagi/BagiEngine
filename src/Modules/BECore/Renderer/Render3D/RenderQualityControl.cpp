@@ -63,8 +63,8 @@ namespace BECore {
                 call.Fail(*unknown);
                 return;
             }
-            const bool hasLevel = FindParam(params, "level").has_value();
-            const bool hasPlatform = FindParam(params, "platform").has_value();
+            const bool hasLevel = FindGivenParam(params, "level").has_value();
+            const bool hasPlatform = FindGivenParam(params, "platform").has_value();
             if (hasLevel && hasPlatform) {
                 call.Fail(ControlErrors::kInvalidParams, "give 'level' or 'platform', not both");
                 return;

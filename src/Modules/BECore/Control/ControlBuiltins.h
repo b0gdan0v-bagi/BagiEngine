@@ -27,7 +27,8 @@ namespace BECore {
     /**
      * @brief Registers the methods that need nothing but the core services.
      *
-     * Each method's params and summary are its `DescribeMethod` call, which `list_methods` answers; the shapes of the results are in `ControlBuiltinAnswers.h`.
+     * Each method's params and summary are its `DescribeMethod` call, which `list_methods` answers; the shapes of the results are in `ControlBuiltinAnswers.h`, except `log_since`, written by hand
+     * in `ControlBuiltins.cpp`: `.claude/rules/control-qa-api.md`.
      *
      * `status`, `log_mark` and `log_since` flush the log first, so a line logged earlier in the same frame is counted. This call also starts `ControlService::Log()`.
      *
