@@ -97,15 +97,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ArtGenModelAcceptTest, TheTrianglesOfAModelWithLevelsAreLevelZeros) {
-        const float positions[] = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f};
-        GlbBuilder glb;
-        const uint32_t full = glb.Accessor<float>("VEC3", Span<const float>(positions, 18));
-        const uint32_t low = glb.Accessor<float>("VEC3", Span<const float>(positions, 9));
-        const Vector<uint8_t> bytes =
-            glb.Build(Format(R"("extensionsUsed":["MSFT_lod"],"meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}}}}]}},{{"primitives":[{{"attributes":{{"POSITION":{}}}}}]}}],)"
-                             R"("nodes":[{{"mesh":0,"extensions":{{"MSFT_lod":{{"ids":[1]}}}}}},{{"mesh":1}}],"scenes":[{{"nodes":[0]}}],"scene":0)",
-                             full, low));
-        WriteFile(source, StringView(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+        WriteFile(source, MakeLevelsModelBytes());
 
         const auto written = WriteModelIntoAssets(source, provenance, folder / "assets", "rook");
 
@@ -284,6 +276,15 @@ namespace BECore::Tests {
         IntrusivePtr<SceneManager> _manager;
         Vector<Path> _assetLayers;
     };
+
+    TEST_F(ArtGenModelEditorTest, TheAcceptAnswerSaysTheTrianglesOfLevelZero) {
+        WriteFile(source, MakeLevelsModelBytes());
+
+        const auto answer = AcceptModelForControl(variant, "rook", nullptr);
+
+        ASSERT_TRUE(answer.has_value()) << answer.error().message.c_str();
+        EXPECT_EQ(Require(answer->triangles), 2u);
+    }
 
     TEST_F(ArtGenModelEditorTest, UseOnTheNodeIsOneUndoStepAndANewAcceptShowsTheNewFile) {
         ModelRendererComponent& renderer = Require(hero->GetComponent<ModelRendererComponent>().Get());

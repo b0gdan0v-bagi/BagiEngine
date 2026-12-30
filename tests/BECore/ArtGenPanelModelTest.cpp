@@ -1503,6 +1503,23 @@ namespace BECore::Tests {
         EXPECT_EQ(model.GetModelSlot().GetPreview(), nullptr);
     }
 
+    TEST_F(ArtGenPanelModelTest, TheRowOfAModelWithLevelsSaysTheTrianglesOfLevelZero) {
+        const TempGame game;
+        Call("artgen_poll", kModelPoll);
+        const Path crate = game.Root() / "crate.glb";
+        WriteFile(crate, MakeLevelsModelBytes());
+        const uint32_t id = Require(session.Request("crate", "Old Crate", 1, Optional<int64_t>(1)));
+        Call("artgen_poll", kModelPoll);
+        Call("artgen_image", Report(id, Format(R"("kind":"model","path":"{}","seed":1)", crate.View())));
+        Call("artgen_done", Report(id, R"("status":"ok")"));
+        model.Update();
+
+        const auto& rows = model.GetModelSlot().GetRows();
+        ASSERT_EQ(rows.size(), 1u);
+        EXPECT_NE(rows[0].label.find("  2 triangles,"), String::npos) << rows[0].label.c_str();
+        EXPECT_EQ(rows[0].counts.triangles, 3u);
+    }
+
     TEST_F(ArtGenPanelModelTest, ADroppedVariantIsAnsweredWhileThePanelIsClosed) {
         const TempGame game;
         session.SetAcceptor(&FakeAcceptor);

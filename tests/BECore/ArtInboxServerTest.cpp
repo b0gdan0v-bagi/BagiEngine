@@ -415,6 +415,26 @@ namespace BECore::Tests {
         EXPECT_EQ(Posted("o1").size(), 2u);
     }
 
+    TEST_F(ArtInboxServerTest, APickedOrderTheListDidNotNameDoneAsksForTheListOnce) {
+        List({{"o1"}});
+        Order("o1", {"a.png"});
+        Pump();
+        const String id = Row().id;
+        List({});
+        Reader().Refresh();
+        Pump();
+        const size_t lists = Asked(kArtGenGpuOrdersPath);
+
+        Reader().SetPicked(StringView(id));
+        Pump();
+        EXPECT_EQ(Asked(kArtGenGpuOrdersPath), lists + 1);
+
+        Reader().SetPicked("");
+        Reader().SetPicked(StringView(id));
+        Pump();
+        EXPECT_EQ(Asked(kArtGenGpuOrdersPath), lists + 1);
+    }
+
     TEST_F(ArtInboxServerTest, AMarkOfTheWebPageIsSeenAfterARefresh) {
         List({{"o1"}});
         Order("o1", {"a.png"});

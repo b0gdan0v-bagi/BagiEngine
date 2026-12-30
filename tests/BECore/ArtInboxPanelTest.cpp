@@ -324,6 +324,25 @@ namespace BECore::Tests {
         EXPECT_TRUE(Stored().IsRejected(StringView(id), 2));
     }
 
+    TEST_F(ArtInboxPanelTest, ChooseOnOneOfSeveralChosenLeavesItAlone) {
+        Put("x/a.png", R"({"seed":1,"subject":"pawn","preset":"wood"})");
+        Put("x/b.png", R"({"seed":2,"subject":"pawn","preset":"wood"})");
+        Open();
+        ASSERT_NO_FATAL_FAILURE(Click("pawn"));
+        const String id = View().orders[0].id;
+        ASSERT_TRUE(_session.GetInbox().ApplyServerChoices(StringView(id), {{1, ArtInboxChoice::Chosen}, {2, ArtInboxChoice::Chosen}}, {}).has_value());
+        Settle();
+        ASSERT_TRUE(View().picked.canChoose);
+
+        ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_CHECK " Choose"));
+
+        const ArtInbox inbox = Stored();
+        const ArtInboxOrder& order = *inbox.Find(StringView(id));
+        EXPECT_EQ(inbox.WordOf(order, 1), ArtInboxChoice::Chosen);
+        EXPECT_EQ(inbox.WordOf(order, 2), ArtInboxChoice::None);
+        EXPECT_FALSE(View().picked.canChoose);
+    }
+
     TEST_F(ArtInboxPanelTest, AnUnwrittenManifestIsSaidUntilTheRetryWritesIt) {
         ArtGenSet set;
         set.name = "pieces";
