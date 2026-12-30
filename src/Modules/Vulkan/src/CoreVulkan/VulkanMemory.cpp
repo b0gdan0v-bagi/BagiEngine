@@ -6,8 +6,9 @@
 
 namespace BECore {
 
-    VulkanBufferMemory CreateBufferWithMemory(const VulkanDevice& device, VkDeviceSize size, VkBufferUsageFlags usage, VkMemoryPropertyFlags properties) {
+    VulkanBufferMemory CreateBufferWithMemory(const VulkanDevice& device, VkDeviceSize size, VkBufferUsageFlags usage, VkMemoryPropertyFlags properties, bool logFailure) {
         const VkDevice vkDevice = device.GetDevice();
+        const auto succeeded = [logFailure](VkResult result, StringView what) { return logFailure ? VulkanSucceeded(result, what) : result == VK_SUCCESS; };
 
         VkBufferCreateInfo bufferInfo{};
         bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
@@ -16,7 +17,7 @@ namespace BECore {
         bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 
         VulkanBufferMemory result;
-        if (!VulkanSucceeded(vkCreateBuffer(vkDevice, &bufferInfo, nullptr, &result.buffer), "vkCreateBuffer")) {
+        if (!succeeded(vkCreateBuffer(vkDevice, &bufferInfo, nullptr, &result.buffer), "vkCreateBuffer")) {
             return {};
         }
 
@@ -29,11 +30,11 @@ namespace BECore {
         allocInfo.memoryTypeIndex = device.FindMemoryType(requirements.memoryTypeBits, properties);
 
         bool bound = false;
-        if (allocInfo.memoryTypeIndex == UINT32_MAX) {
+        if (allocInfo.memoryTypeIndex != UINT32_MAX) {
+            bound = succeeded(vkAllocateMemory(vkDevice, &allocInfo, nullptr, &result.memory), "vkAllocateMemory") &&
+                    succeeded(vkBindBufferMemory(vkDevice, result.buffer, result.memory, 0), "vkBindBufferMemory");
+        } else if (logFailure) {
             LOG_ERROR("Vulkan: no memory type with the properties {} takes the buffer", static_cast<uint32_t>(properties));
-        } else {
-            bound = VulkanSucceeded(vkAllocateMemory(vkDevice, &allocInfo, nullptr, &result.memory), "vkAllocateMemory") &&
-                    VulkanSucceeded(vkBindBufferMemory(vkDevice, result.buffer, result.memory, 0), "vkBindBufferMemory");
         }
         if (!bound) {
             vkDestroyBuffer(vkDevice, result.buffer, nullptr);

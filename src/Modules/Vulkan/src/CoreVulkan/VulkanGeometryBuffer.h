@@ -46,7 +46,7 @@ namespace BECore {
 
         void BeginFrame(uint32_t frameIndex);
 
-        /// False when the memory cannot be had (logged); the draw is then skipped. @p alignment: a power of two the offset of the piece is a
+        /// False when the memory cannot be had (logged once until a buffer is made again); the draw is then skipped. @p alignment: a power of two the offset of the piece is a
         /// multiple of besides 4, what a storage buffer descriptor asks for
         bool Allocate(uint32_t frameIndex, VkDeviceSize vertexBytes, VkDeviceSize indexBytes, Allocation& allocation, VkDeviceSize alignment = 1);
 
@@ -75,6 +75,8 @@ namespace BECore {
         bool CreateChunk(FrameSlot& slot, VkDeviceSize needed);
 
         const VulkanDevice* _device = nullptr;
+        // The last attempt to add a buffer failed: the draws try again every frame, and only the first failure is logged
+        bool _growFailing = false;
         Vector<FrameSlot> _slots;
     };
 
