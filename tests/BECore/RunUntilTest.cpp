@@ -7,6 +7,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Time/Time.h>
+#include <Common/ControlFrames.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <gtest/gtest.h>
@@ -109,32 +110,7 @@ namespace BECore::Tests {
 
             /// The application loop over the pause, as the clock of the test would run it, until @p answers answers are in. Returns the kinds of the frames that ran
             Vector<FrameKind> RunFrames(size_t answers) {
-                constexpr int kGuard = 1000;
-                Vector<FrameKind> kinds;
-                while (responses.size() < answers && static_cast<int>(kinds.size()) < kGuard) {
-                    if (service.IsManualClock() && !pause.IsStepDue()) {
-                        service.Drain();  // the idle cycle
-                        if (!pause.IsStepDue()) {
-                            break;
-                        }
-                    }
-                    const FrameDecision frame = pause.BeginFrame();
-                    switch (frame.kind) {
-                        case FrameKind::Running:
-                            CoreManager::GetTime().Advance(kRealFrameSeconds);
-                            break;
-                        case FrameKind::Stepped:
-                            CoreManager::GetTime().Advance(frame.seconds);
-                            break;
-                        case FrameKind::Held:
-                            CoreManager::GetTime().Hold();
-                            break;
-                    }
-                    kinds.push_back(frame.kind);
-                    service.Drain();
-                    service.EndFrame();
-                }
-                return kinds;
+                return RunFramesUntilAnswered(service, pause, responses, answers);
             }
 
             /// Posts a `run_until` and plays frames until it is answered; the answer is `responses.back()`
@@ -149,8 +125,6 @@ namespace BECore::Tests {
             JsonView Result(size_t index) const {
                 return index < responses.size() ? responses[index].Result() : JsonView();
             }
-
-            static constexpr double kRealFrameSeconds = 1.0 / 64;
 
             ControlService service;
             PlayPause pause;

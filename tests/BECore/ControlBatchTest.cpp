@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Time/Time.h>
+#include <Common/ControlFrames.h>
 #include <Common/ControlTestSupport.h>
 #include <Events/ApplicationEvents.h>
 #include <gtest/gtest.h>
@@ -153,19 +154,6 @@ namespace BECore::Tests {
                 return answer ? ControlReply(StringView(answer->c_str(), answer->size())) : ControlReply();
             }
 
-            /// The application loop of the manual clock: a frame runs while a step is due. Returns how many ran
-            int RunDueFrames() {
-                constexpr int kGuard = 1000;  // a loop that does not end would hang the test run
-                int frames = 0;
-                while (service.IsStepDue() && frames < kGuard) {
-                    CoreManager::GetTime().Advance(service.GetStepSeconds());
-                    service.Drain();
-                    service.EndFrame();
-                    ++frames;
-                }
-                return frames;
-            }
-
             JsonView ResultOf(size_t index) const {
                 return index < responses.size() ? responses[index].Result() : JsonView();
             }
@@ -217,7 +205,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(service.IsStepDue());
         EXPECT_EQ(order, (Vector<String>{"outer"}));  // `count` of the nested plan and the posted one both wait
 
-        EXPECT_EQ(RunDueFrames(), 3);
+        EXPECT_EQ(RunDueFrames(service), 3);
         ASSERT_EQ(responses.size(), 1u);  // the outer is answered; the request behind it is still in the inbox
         EXPECT_EQ(responses[0].IdText(), "1");
         EXPECT_EQ(IntOf(ResultOf(0), "ran").value_or(-1), 3);
@@ -236,7 +224,7 @@ namespace BECore::Tests {
         Post(MakeRequestText(1, "outer"));
         service.Drain();
 
-        EXPECT_EQ(RunDueFrames(), 5);
+        EXPECT_EQ(RunDueFrames(service), 5);
         ASSERT_EQ(responses.size(), 1u);
         EXPECT_TRUE(responses[0].IsOk());
         EXPECT_EQ(IntOf(ResultOf(0), "ran").value_or(-1), 3);
@@ -252,7 +240,7 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(service.IsStepDue());
         EXPECT_DOUBLE_EQ(service.GetStepSeconds(), kSeconds);
-        RunDueFrames();
+        RunDueFrames(service);
         ASSERT_EQ(responses.size(), 1u);
     }
 
@@ -352,7 +340,7 @@ namespace BECore::Tests {
         ASSERT_EQ(responses.size(), 1u);
         EXPECT_EQ(responses[0].IdText(), "2");
         EXPECT_EQ(responses[0].ErrorCode(), ControlErrors::kInternalError);
-        EXPECT_EQ(RunDueFrames(), 4);  // the step that was pending runs on undisturbed
+        EXPECT_EQ(RunDueFrames(service), 4);  // the step that was pending runs on undisturbed
         EXPECT_EQ(responses.size(), 2u);
     }
 
@@ -483,7 +471,7 @@ namespace BECore::Tests {
         EXPECT_EQ(order, (Vector<String>{"count"}));  // the call after the step and the request behind the batch both wait
         ASSERT_TRUE(service.IsStepDue());
 
-        EXPECT_EQ(RunDueFrames(), 2);
+        EXPECT_EQ(RunDueFrames(service), 2);
         ASSERT_EQ(responses.size(), 1u);
         EXPECT_EQ(responses[0].IdText(), "1");
         EXPECT_EQ(ResultCount(0), 3u);
@@ -499,7 +487,7 @@ namespace BECore::Tests {
         Post(MakeRequestText(1, "batch", BatchOf(Vector<String>{CallOf("count"), CallOf("step", FramesOf(3))})));
         service.Drain();
 
-        EXPECT_EQ(RunDueFrames(), 3);
+        EXPECT_EQ(RunDueFrames(service), 3);
         ASSERT_EQ(responses.size(), 1u);
         ASSERT_EQ(ResultCount(0), 2u);
         const JsonView clock = MemberOf(EntryOf(0, 1), "result");
@@ -511,7 +499,7 @@ namespace BECore::Tests {
         Post(MakeRequestText(1, "batch", BatchOf(Vector<String>{CallOf("step", FramesOf(2)), CallOf("count"), CallOf("step", FramesOf(3)), CallOf("count")})));
         service.Drain();
 
-        EXPECT_EQ(RunDueFrames(), 5);
+        EXPECT_EQ(RunDueFrames(service), 5);
         ASSERT_EQ(responses.size(), 1u);
         EXPECT_EQ(ResultCount(0), 4u);
         EXPECT_EQ(order, (Vector<String>{"count", "count"}));
@@ -521,7 +509,7 @@ namespace BECore::Tests {
         Post(MakeRequestText(1, "batch", BatchOf(Vector<String>{CallOf("step", FramesOf(2)), CallOf("fail"), CallOf("count")})));
         service.Drain();
 
-        EXPECT_EQ(RunDueFrames(), 2);
+        EXPECT_EQ(RunDueFrames(service), 2);
         ASSERT_EQ(responses.size(), 1u);
         EXPECT_EQ(ResultCount(0), 2u);
         EXPECT_EQ(IntOf(ResultOf(0), "stopped").value_or(-1), 1);
