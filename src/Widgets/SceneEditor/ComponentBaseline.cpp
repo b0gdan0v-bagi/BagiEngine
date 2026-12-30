@@ -1,6 +1,7 @@
 #include "ComponentBaseline.h"
 
 #include <BECore/Reflection/TypeRegistry.h>
+#include <BECore/Text/Utf8.h>
 
 namespace BECore {
 
@@ -38,17 +39,11 @@ namespace BECore {
 
         /// Cuts @p text to the longest text of a value, never inside a UTF-8 sequence
         void CutToOneTooltipLine(String& text) {
-            if (text.size() <= kMaxValueTextBytes) {
-                return;
+            const size_t size = Utf8::CutToBytes(StringView(text.data(), text.size()), kMaxValueTextBytes).size();
+            if (size < text.size()) {
+                text.resize(size);
+                text += "...";
             }
-            constexpr uint8_t kContinuationMask = 0xC0;
-            constexpr uint8_t kContinuationBits = 0x80;
-            size_t size = kMaxValueTextBytes;
-            while (size > 0 && (static_cast<uint8_t>(text[size]) & kContinuationMask) == kContinuationBits) {
-                --size;
-            }
-            text.resize(size);
-            text += "...";
         }
 
     }  // namespace

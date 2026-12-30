@@ -83,10 +83,12 @@ namespace BECore {
                 return std::unexpected(named.error());
             }
             const SceneNode& node = *named->node;
-            const Optional<JsonView> view = FindParam(params, "view");
-            if (view) {
-                const Optional<String> name = GetParamString(params, "view");
-                const auto found = std::find_if(std::begin(kViewNames), std::end(kViewNames), [&name](const ViewName& entry) { return name && entry.name == StringView(*name); });
+            const std::expected<Optional<String>, ControlError> view = ReadOptionalParam<String>(params, "view");
+            if (!view) {
+                return std::unexpected(view.error());
+            }
+            if (const Optional<String>& name = *view) {
+                const auto found = std::find_if(std::begin(kViewNames), std::end(kViewNames), [&name](const ViewName& entry) { return entry.name == StringView(*name); });
                 if (found == std::end(kViewNames)) {
                     return RefuseInvalidParams("'view' has to be corner, front, back, left, right or top");
                 }
@@ -101,7 +103,7 @@ namespace BECore {
             }
             if (const Optional<NodeBox> box = FindNodeBox(node)) {
                 if (const Rect bounds = box->GetBounds(); bounds.w > 0.0f && bounds.h > 0.0f) {
-                    if (view) {
+                    if (*view) {
                         return RefuseInvalidParams("'view' is a direction in 3D, and this node is framed by its 2D box");
                     }
                     shot.frame2D = bounds;
@@ -114,24 +116,22 @@ namespace BECore {
     }  // namespace
 
     std::expected<Optional<ViewportShot>, ControlError> ReadViewportShot(JsonView params) {
-        const Optional<JsonView> position = FindParam(params, "position");
-        const Optional<JsonView> target = FindParam(params, "target");
-        const bool hasNode = FindParam(params, "node").has_value();
+        const Optional<JsonView> position = FindGivenParam(params, "position");
+        const Optional<JsonView> target = FindGivenParam(params, "target");
+        const bool hasNode = FindGivenParam(params, "node").has_value();
         ViewportShot shot;
-        if (FindParam(params, "ui")) {
-            const Optional<bool> ui = GetParamBool(params, "ui");
-            if (!ui) {
-                return RefuseInvalidParams("'ui' has to be true or false");
-            }
-            shot.hideUI = !*ui;
+        const std::expected<Optional<bool>, ControlError> ui = ReadOptionalParam<bool>(params, "ui");
+        if (!ui) {
+            return std::unexpected(ui.error());
         }
+        shot.hideUI = !ui->value_or(true);
         if (position.has_value() != target.has_value()) {
             return RefuseInvalidParams("'position' and 'target' go together");
         }
         if (position && hasNode) {
             return RefuseInvalidParams("give 'node' or 'position' with 'target', not both");
         }
-        if (FindParam(params, "view") && !hasNode) {
+        if (FindGivenParam(params, "view") && !hasNode) {
             return RefuseInvalidParams("'view' is only for 'node'");
         }
         if (!position && !hasNode) {

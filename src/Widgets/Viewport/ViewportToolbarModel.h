@@ -104,7 +104,6 @@ namespace BECore {
         BE_REFLECT_FIELD bool cameraMoved = false;
         /// The canvases the viewport's pass last published, each with its switch
         BE_REFLECT_FIELD Vector<ViewportCanvasRow> canvases;
-        BE_REFLECT_FIELD bool hasCanvases = false;
         /// The shapes of the checked devices are laid out in landscape
         BE_REFLECT_FIELD bool landscape = false;
         /// One row per device of `UIPreview::GetDevices()` (at most `kMaxShapeDevices`)

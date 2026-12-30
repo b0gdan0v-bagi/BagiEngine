@@ -206,7 +206,7 @@ namespace BECore::Tests {
 
     TEST_F(ScenesPanelModelTest, TheTableListsEveryLoadedSceneAndTheActiveOneCannotBeOpened) {
         ASSERT_EQ(View().rows.size(), 3u);
-        EXPECT_TRUE(View().hasRows);
+        EXPECT_FALSE(View().rows.empty());
         EXPECT_TRUE(Require(Row("Main")).active);
         EXPECT_EQ(Require(Row("Main")).mark, "Open");
         EXPECT_TRUE(Require(Row("Menu")).mark.empty());
@@ -227,17 +227,17 @@ namespace BECore::Tests {
 
         EXPECT_EQ(ActiveName(), "Menu");
         EXPECT_FALSE(View().confirmOpen);
-        EXPECT_FALSE(View().hasError);
+        EXPECT_TRUE(View().error.empty());
         EXPECT_EQ(_host.saves, 0u);
     }
 
     TEST_F(ScenesPanelModelTest, AnUnknownSceneAndTheOpenOneAreAnErrorLineAndChangeNothing) {
         Command(EditorCommandIds::kSceneOpen, "Nowhere");
-        EXPECT_TRUE(View().hasError);
+        EXPECT_FALSE(View().error.empty());
         EXPECT_EQ(ActiveName(), "Main");
 
         Command(EditorCommandIds::kSceneOpen, "Main");
-        EXPECT_TRUE(View().hasError);
+        EXPECT_FALSE(View().error.empty());
         EXPECT_EQ(ActiveName(), "Main");
         EXPECT_FALSE(View().confirmOpen);
     }
@@ -278,7 +278,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(hud.IsGenerated());
         EXPECT_TRUE(savedWithReference) << "the first save must see the instance, so SceneConfig.xml has the <node ref>";
         EXPECT_TRUE(View().templateRef.empty());
-        EXPECT_FALSE(View().hasTemplateError);
+        EXPECT_TRUE(View().templateError.empty());
     }
 
     TEST_F(ScenesPanelModelTest, ATemplateThatCannotBeUsedIsALineAndMakesNoScene) {
@@ -287,7 +287,7 @@ namespace BECore::Tests {
 
         Command(EditorCommandIds::kSceneNew);
 
-        EXPECT_TRUE(View().hasTemplateError);
+        EXPECT_FALSE(View().templateError.empty());
         EXPECT_NE(View().templateError.find("nodes/Missing"), String::npos);
         EXPECT_EQ(_manager->GetSceneByName("Intro"_intern), nullptr);
         EXPECT_EQ(ActiveName(), "Main");
@@ -306,7 +306,7 @@ namespace BECore::Tests {
         View().templateRef = "nodes/Missing";
         Command(EditorCommandIds::kSceneOpenSave);
 
-        EXPECT_TRUE(View().hasTemplateError);
+        EXPECT_FALSE(View().templateError.empty());
         EXPECT_EQ(_manager->GetSceneByName("Intro"_intern), nullptr);
         EXPECT_EQ(ActiveName(), "Main");
     }
@@ -320,7 +320,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(ActiveName(), "Main");
         EXPECT_EQ(_manager->GetSceneByName("Intro"_intern), nullptr);
-        EXPECT_TRUE(View().hasError);
+        EXPECT_FALSE(View().error.empty());
         EXPECT_EQ(View().templateRef, "nodes/Hud");
     }
 
@@ -335,11 +335,11 @@ namespace BECore::Tests {
 
     TEST_F(ScenesPanelModelTest, AnEmptyAndATakenNameAreAnErrorLineAndMakeNoScene) {
         Command(EditorCommandIds::kSceneNew);
-        EXPECT_TRUE(View().hasError);
+        EXPECT_FALSE(View().error.empty());
 
         View().newName = "Menu";
         Command(EditorCommandIds::kSceneNew);
-        EXPECT_TRUE(View().hasError);
+        EXPECT_FALSE(View().error.empty());
         EXPECT_EQ(View().rows.size(), 3u);
         EXPECT_EQ(ActiveName(), "Main");
         EXPECT_EQ(_host.saves, 0u);
@@ -354,7 +354,7 @@ namespace BECore::Tests {
         EXPECT_EQ(ActiveName(), "Main");
         EXPECT_EQ(_manager->GetSceneByName("Intro"_intern), nullptr);
         EXPECT_EQ(View().rows.size(), 3u);
-        EXPECT_TRUE(View().hasError);
+        EXPECT_FALSE(View().error.empty());
     }
 
     TEST_F(ScenesPanelModelTest, AnOpenWithUnsavedChangesAsksAndCancelChangesNothing) {
@@ -400,7 +400,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(ActiveName(), "Main");
         EXPECT_FALSE(View().confirmOpen);
-        EXPECT_TRUE(View().hasError);
+        EXPECT_FALSE(View().error.empty());
         EXPECT_TRUE(HasNode("Main", "Renamed"));
     }
 
@@ -427,7 +427,7 @@ namespace BECore::Tests {
         Command(EditorCommandIds::kSceneOpenDiscard);
 
         EXPECT_EQ(ActiveName(), "Main");
-        EXPECT_TRUE(View().hasError);
+        EXPECT_FALSE(View().error.empty());
         EXPECT_FALSE(View().confirmOpen);
         EXPECT_TRUE(HasNode("Main", "Renamed")) << "the edits stay where the person can still save them";
     }
@@ -486,7 +486,7 @@ namespace BECore::Tests {
         EXPECT_EQ(ActiveName(), "Main");
         EXPECT_EQ(_manager->GetSceneByName("Intro"_intern), nullptr);
         EXPECT_EQ(warnings.count, 2u);
-        EXPECT_TRUE(View().hasError);
+        EXPECT_FALSE(View().error.empty());
     }
 
     TEST_F(ScenesPanelModelTest, InRemoteModeNothingIsSwitchedOrMade) {
@@ -498,7 +498,7 @@ namespace BECore::Tests {
         Command(EditorCommandIds::kSceneOpen, "Menu");
 
         EXPECT_EQ(ActiveName(), "Main");
-        EXPECT_TRUE(View().hasError);
+        EXPECT_FALSE(View().error.empty());
         session.Detach();
     }
 
@@ -508,7 +508,7 @@ namespace BECore::Tests {
         Command(EditorCommandIds::kSceneOpen, "Menu");
 
         EXPECT_EQ(ActiveName(), "Main");
-        EXPECT_TRUE(View().hasError);
+        EXPECT_FALSE(View().error.empty());
     }
 
     TEST_F(ScenesPanelModelTest, ASceneAddedByAClientAppearsInTheTable) {
@@ -553,7 +553,7 @@ namespace BECore::Tests {
         EXPECT_EQ(ActiveName(), "Main");
         EXPECT_TRUE(History().IsDirty()) << "the unsaved changes of the open scene stay";
         EXPECT_FALSE(View().deleteOpen);
-        EXPECT_FALSE(View().hasError);
+        EXPECT_TRUE(View().error.empty());
     }
 
     TEST_F(ScenesPanelModelTest, DeletingTheOpenSceneShowsTheStartSceneAndItsUnsavedMarkDoesNotFollow) {
@@ -615,7 +615,7 @@ namespace BECore::Tests {
 
         Command(EditorCommandIds::kSceneDelete, "Menu");
         EXPECT_FALSE(View().deleteOpen);
-        EXPECT_TRUE(View().hasError);
+        EXPECT_FALSE(View().error.empty());
         Command(EditorCommandIds::kSceneDelete, "Nowhere");
         EXPECT_FALSE(View().deleteOpen);
 
@@ -639,7 +639,7 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(IsLoaded("Menu"));
         EXPECT_TRUE(_removedFromFile.empty());
-        EXPECT_TRUE(View().hasError);
+        EXPECT_FALSE(View().error.empty());
     }
 
     TEST_F(ScenesPanelModelTest, WithoutAProjectTheSceneOfARegisteredGameIsNotDeleted) {
@@ -656,7 +656,7 @@ namespace BECore::Tests {
         Command(EditorCommandIds::kSceneDelete, "Menu");
 
         EXPECT_FALSE(View().deleteOpen);
-        EXPECT_TRUE(View().hasError);
+        EXPECT_FALSE(View().error.empty());
         EXPECT_FALSE(Require(Row("Menu")).canDelete);
         EXPECT_TRUE(Require(Row("Credits")).canDelete);
     }
@@ -676,7 +676,7 @@ namespace BECore::Tests {
         CoreManager::GetPlaySession().Play(true);
         Command(EditorCommandIds::kSceneDelete, "Menu");
         EXPECT_FALSE(View().deleteOpen);
-        EXPECT_TRUE(View().hasError);
+        EXPECT_FALSE(View().error.empty());
         CoreManager::GetPlaySession().Stop();
         CoreManager::GetPlaySession().Reset();
 

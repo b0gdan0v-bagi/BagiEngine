@@ -41,8 +41,6 @@ namespace BECore {
         BE_CLASS(ScenesView)
 
         BE_REFLECT_FIELD Vector<SceneRow> rows;
-        /// At least one scene is loaded
-        BE_REFLECT_FIELD bool hasRows = false;
         /// The text of the scene button: the open scene's name, with ` *` while it has unsaved changes; "No scene" without an open one. Empty in a paged layout,
         /// whose bar has room for the icon alone
         BE_REFLECT_FIELD String label;
@@ -57,10 +55,8 @@ namespace BECore {
         BE_REFLECT_FIELD String templateRef;
         /// Why the template cannot be used
         BE_REFLECT_FIELD String templateError;
-        BE_REFLECT_FIELD bool hasTemplateError = false;
         /// Why the last Create, Open or Delete did nothing
         BE_REFLECT_FIELD String error;
-        BE_REFLECT_FIELD bool hasError = false;
         /// The `open` of the question about the unsaved changes of the scene being left, and its text
         BE_REFLECT_FIELD bool confirmOpen = false;
         BE_REFLECT_FIELD String confirmText;

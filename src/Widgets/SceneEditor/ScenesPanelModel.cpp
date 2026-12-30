@@ -100,7 +100,6 @@ namespace BECore {
             row.canOpen = !row.active;
             row.canDelete = several && eastl::find(_startScenes.begin(), _startScenes.end(), scene->GetName()) == _startScenes.end();
         }
-        _view.hasRows = !_view.rows.empty();
         RefreshMarks();
     }
 
@@ -205,7 +204,6 @@ namespace BECore {
 
     void ScenesPanelModel::Fail(StringView text) {
         _view.error.assign(text.data(), text.size());
-        _view.hasError = true;
         EditorToastEvent::Emit(ToastLevel::Warning, text);
     }
 
@@ -224,7 +222,6 @@ namespace BECore {
 
     void ScenesPanelModel::ClearError() {
         _view.error.clear();
-        _view.hasError = false;
     }
 
     void ScenesPanelModel::RequestList() {
@@ -239,7 +236,6 @@ namespace BECore {
         CancelDelete();
         ClearError();
         _view.templateError.clear();
-        _view.hasTemplateError = false;
         if (!CanSwitch()) {
             return;
         }
@@ -269,7 +265,6 @@ namespace BECore {
         const std::expected<PoolString, String> ref = ValidateSceneTemplate(loader, StringView(_view.templateRef.data(), _view.templateRef.size()));
         if (!ref) {
             _view.templateError = ref.error();
-            _view.hasTemplateError = true;
             EditorToastEvent::Emit(ToastLevel::Warning, ref.error());
         }
         return ref;

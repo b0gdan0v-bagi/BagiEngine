@@ -82,7 +82,7 @@ namespace BECore::Tests {
         Block();
         Command(EditorCommandIds::kSceneOpen, "Other");
         Command(EditorCommandIds::kSceneOpenSave);
-        ASSERT_TRUE(_model->GetView().hasError);
+        ASSERT_FALSE(_model->GetView().error.empty());
         ASSERT_EQ(ActiveName(), "Main"_intern);
         ASSERT_TRUE(Has("Main"_intern, "Mine"));
         ASSERT_TRUE(_editor->GetInspected().dirty);
@@ -112,7 +112,7 @@ namespace BECore::Tests {
 
         Command(EditorCommandIds::kSceneNew, "Intro");
 
-        ASSERT_TRUE(_model->GetView().hasError);
+        ASSERT_FALSE(_model->GetView().error.empty());
         ASSERT_EQ(ActiveName(), "Main"_intern);
         EXPECT_EQ(_scenes->GetScenes().size(), 2u);
 

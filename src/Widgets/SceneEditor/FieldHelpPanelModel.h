@@ -36,7 +36,6 @@ namespace BECore {
         BE_REFLECT_FIELD Vector<String> classes;
         BE_REFLECT_FIELD int32_t classIndex = 0;
         BE_REFLECT_FIELD Vector<FieldHelpRow> rows;
-        BE_REFLECT_FIELD bool hasRows = false;
         BE_REFLECT_FIELD bool hasSelection = false;
         BE_REFLECT_FIELD String selectedField;
         /// The text of the multiline field: the description of the selected field, which the field itself writes
