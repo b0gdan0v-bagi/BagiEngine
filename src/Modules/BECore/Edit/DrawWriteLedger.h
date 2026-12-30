@@ -8,6 +8,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/UI/UIComponent.h>
 #include <BECore/UI/UIElement.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <cstddef>
 #include <cstdint>
 
@@ -17,6 +18,26 @@ namespace BECore {
     class IComponent;
     class Scene;
     class SceneNode;
+
+    /// A field that a record of the DrawWriteLedger applied to when an edit of its component began
+    struct DrawnField {
+        IntrusivePtr<UIElement> element;  ///< null for a field of the component itself
+        UIElementPath path;               ///< of the element
+        StringView part;                  ///< the class of the UI component that has the field; empty for the element and the component
+        const FieldDesc* field = nullptr;
+        String authored;
+        String drawn;
+        PoolString authoredName;  ///< of the element, where the field is its name
+    };
+
+    /// What DrawWriteLedger::NoteApplying() took of one component
+    struct DrawnNotes {
+        Vector<DrawnField> fields;
+        uint64_t hash = 0;  ///< moves when `fields` would be taken otherwise; 0 for none
+
+        /// The name the element at @p path was authored with when these were taken, where it showed @p captured
+        [[nodiscard]] PoolString AuthoredName(const UIElementPath& path, PoolString captured) const;
+    };
 
     /**
      * @brief What the draws of the edited scenes wrote into authored components, with the values they wrote over, so that a save leaves those writes out.
@@ -32,12 +53,19 @@ namespace BECore {
         /// After that draw: what it changed is recorded
         void EndDraw(Scene& scene);
 
-        /// Looks at the records of @p scene outside a draw: another value than the drawn one supersedes a record, and one whose component or element is gone
-        /// from its node is dropped
+        /// Looks at the records of @p scene outside a draw: of another value than the drawn one only what differs counts as written, a record with nothing
+        /// drawn left is superseded, and one whose component or element is gone from its node is dropped
         void Observe(Scene& scene);
 
-        /// Steps of the scene edit history were undone or redone in @p scene, which Observe() saw ahead of them: a superseded record whose drawn value they
-        /// brought back applies again
+        /// Ahead of an undo, a redo or a jump of the scene edit history in @p scene: looks as Observe(). Until StepsApplied() another value supersedes a
+        /// record whole, since a step holds authored values
+        void StepsApplying(Scene& scene);
+
+        /// One of those steps wrote @p field (of @p element and its UI component @p part as in FindAuthoredText()), so what it holds is authored, the drawn
+        /// value or not. Nothing outside of StepsApplying() to StepsApplied()
+        void StepWrote(IComponent& component, const UIElement* element, StringView part, const FieldDesc& field);
+
+        /// After those steps: a superseded record whose drawn value they brought back applies again
         void StepsApplied(Scene& scene);
 
         /**
@@ -51,6 +79,34 @@ namespace BECore {
 
         /// The name @p element of the canvas @p component was authored with, for a reader as of FindAuthoredText()
         [[nodiscard]] PoolString FindAuthoredName(IComponent& component, const UIElement& element);
+
+        /// Whether @p element of the canvas @p component goes by @p name, for whoever finds it by the name a step holds: it carries it, or was authored with it
+        [[nodiscard]] bool IsNamed(IComponent& component, const UIElement& element, PoolString name);
+
+        /// Takes into @p notes the records that apply to @p component, ahead of an edit of it. Allocates nothing while @p notes hold them already
+        void NoteApplying(IComponent& component, DrawnNotes& notes);
+
+        /**
+         * @brief Makes both sides of @p edit authored values, and takes what is authored now in the fields it names
+         *
+         * A field whose two sides are then the same leaves @p edit. Every field of @p notes, and every one a draw first wrote since the capture, is looked
+         * at, in the edit or not.
+         *
+         * @param captured The state of @p component that @p edit starts from, taken along with @p notes
+         * @param begun The notes of the capture the editor began from, where @p captured is a newer one; else empty. A part that was drawn then and still
+         * holds that drawn value is not the editor's change, and keeps what @p captured has authored
+         * @param edit What differs in @p component since then, as ComponentEditState::Diff() answers it
+         */
+        void MakeAuthored(IComponent& component, const ComponentEditState& captured, const DrawnNotes& notes, const DrawnNotes& begun, ComponentEdit& edit);
+
+        /**
+         * @brief For an edit of @p component that has taken back what it wrote: in the fields a draw wrote, what is authored is again what it was at the
+         * capture, whatever the draws made of their other parts since
+         *
+         * @param keepRecorded Gets those fields, `before` the authored value of the capture and `after` the live one, to put into `before` what somebody
+         * else has authored since
+         */
+        void TakeBack(IComponent& component, const ComponentEditState& captured, const DrawnNotes& notes, FunctionRef<void(ComponentEdit&)> keepRecorded);
 
         /// Moves with the records that apply to the components of @p node and with their authored values; 0 when none applies. For a reader that keeps what it made of them
         [[nodiscard]] uint64_t HashApplying(SceneNode& node);
@@ -98,6 +154,16 @@ namespace BECore {
             const FieldRef* field = nullptr;
         };
 
+        /// One field of one component, as a record names it
+        struct FieldPlace {
+            StringView componentType;
+            uint32_t componentOrdinal = 0;
+            UIElement* element = nullptr;
+            UIElementPath path;
+            StringView part;
+            const FieldDesc* field = nullptr;
+        };
+
         /// What BeginDraw() captured of one component
         struct Slot {
             IntrusivePtr<IComponent> component;
@@ -110,9 +176,24 @@ namespace BECore {
             UniquePtr<ComponentEditCommand> command;
         };
 
+        /// The field @p field of @p element of the canvas @p component, or of its UI component of the class @p part; without an element, of the component
+        [[nodiscard]] Optional<Target> TargetAt(IComponent& component, UIElement* element, StringView part, const FieldDesc& field);
+        /// The record of that field among those of a node; `end()` when there is none
+        [[nodiscard]] static Vector<Record>::iterator FindRecord(Vector<Record>& records, StringView componentType, uint32_t componentOrdinal, const UIElement* element, StringView part,
+                                                                 const FieldDesc* field);
+        /// Adds to @p edit, with the live value on both sides, every field it does not name that @p notes hold or a draw first wrote since the capture
+        void AddUnchanged(IComponent& component, const ComponentEditState& captured, const DrawnNotes& notes, ComponentEdit& edit);
+        /// Null when @p notes hold nothing of that field
+        [[nodiscard]] static const DrawnField* FindNote(const DrawnNotes& notes, const UIElement* element, StringView part, const FieldDesc* field);
+        /// Records that the field of @p place, which holds @p drawn, was authored as @p authored; the two the same end the record
+        void SetRecord(SceneNode& node, Vector<Record>& records, const FieldPlace& place, String authored, PoolString authoredName, String drawn);
+        /// For a record whose drawn value the object holds now
+        static void MarkDrawn(const Target& target, Record& record);
         /// Finds the field of @p record below @p node, following its element; nothing when the component, the element or the UI component is gone
         [[nodiscard]] Optional<Target> Resolve(SceneNode& node, Record& record);
-        static void Look(const Target& target, Record& record);
+        void Look(const Target& target, Record& record);
+        /// For a write of @p live over the drawn value of @p record: only what differs is the writer's, and what still is drawn stays so
+        static void KeepDrawnParts(const Target& target, Record& record, String live);
         /// Looks at the records of @p node that no view holds and drops those whose target is gone. @p undone: the history has just applied steps
         void LookAtNode(SceneNode& node, bool undone);
         void LookAtScene(Scene& scene, bool undone);
@@ -132,6 +213,7 @@ namespace BECore {
         size_t _slotCount = 0;
         ReflectedFieldLayouts _layouts;
         const Scene* _drawn = nullptr;  // the scene between BeginDraw() and EndDraw()
+        bool _applyingSteps = false;    // between StepsApplying() and StepsApplied()
         uint32_t _openViews = 0;
         uint32_t _lastView = 0;
     };

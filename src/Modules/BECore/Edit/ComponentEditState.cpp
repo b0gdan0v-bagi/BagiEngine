@@ -87,6 +87,11 @@ namespace BECore {
         return found != _objects.end() ? found->name : PoolString{};
     }
 
+    bool ComponentEditState::Holds(const UIElement& element, StringView part) const {
+        return eastl::any_of(_objects.begin(), _objects.end(),
+                             [&element, part](const Object& object) { return object.element.Get() == &element && (object.part ? object.part->GetTypeMeta().typeName == part : part.empty()); });
+    }
+
     ComponentEdit ComponentEditState::Diff(IComponent& component) const {
         ComponentEdit edit;
         ASSERT(&component == _component, "Diff of a component that was not captured");
