@@ -9,6 +9,7 @@
 #include <Widgets/ArtGen/Inbox/ArtInbox.h>
 #include <Widgets/ArtGen/Inbox/ArtInboxServer.h>
 #include <Widgets/ArtGen/Sets/ArtGenSetStore.h>
+#include <Widgets/EditorLayout/EditorFileLock.h>
 #include <gtest/gtest.h>
 
 // An inbox.json that cannot be read now is not one with no marks, and it holds the marks of every editor over the project
@@ -189,6 +190,99 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadFile(Out() / "inbox.json.bad.2"), String(kBrokenState));
         EXPECT_TRUE(inbox.IsRead());
         EXPECT_NE(StringView(inbox.GetNotice()).find("inbox.json.bad.2"), StringView::npos);
+    }
+
+    TEST_F(ArtInboxUnreadTest, AFailedSaveAfterAMoveAsideLosesNoMark) {
+        const Path other = Root("other");
+        // What a save writes first: a folder of that name makes every save fail
+        const Path blocker = Out() / "inbox.json.tmp";
+        ArtInbox inbox;
+        inbox.SetRoot(Root().View());
+        const String pawn = IdOf(inbox, "pawn");
+        const String rook = IdOf(inbox, "rook");
+        ASSERT_TRUE(inbox.SetChoice(StringView(rook), 2, ArtInboxChoice::Chosen).has_value());
+        ASSERT_TRUE(inbox.NoteFetched("s1").has_value());
+        ASSERT_TRUE(WriteFileAtomically(State().View(), kBrokenState).has_value());
+        MakeDirectory(blocker);
+
+        EXPECT_FALSE(inbox.MarkSeen(StringView(pawn)).has_value());
+        EXPECT_FALSE(PathExists(State()));
+        EXPECT_EQ(ReadFile(Out() / "inbox.json.bad"), String(kBrokenState));
+
+        // Leaving the project and coming back reads the state again, with no file to read
+        inbox.SetRoot(other.View());
+        inbox.SetRoot(Root().View());
+        EXPECT_TRUE(inbox.IsChosen(Require(inbox.Find(StringView(rook))), 2));
+        TryAgain(inbox);
+        RemoveDirectory(blocker);
+        _now += UserFileRetry::kWait;
+        inbox.Update(_now);
+
+        EXPECT_NE(StringView(inbox.GetNotice()).find("inbox.json.bad"), StringView::npos);
+        ArtInbox reloaded;
+        reloaded.SetRoot(Root().View());
+        EXPECT_TRUE(reloaded.IsSeen(StringView(pawn)));
+        EXPECT_TRUE(reloaded.IsChosen(Require(reloaded.Find(StringView(rook))), 2));
+        EXPECT_TRUE(reloaded.State().IsFetched("s1"));
+    }
+
+    TEST_F(ArtInboxUnreadTest, AFileWrittenAfterTheMoveAsideIsTheBaseAgain) {
+        const Path blocker = Out() / "inbox.json.tmp";
+        ArtInbox inbox;
+        inbox.SetRoot(Root().View());
+        const String pawn = IdOf(inbox, "pawn");
+        const String rook = IdOf(inbox, "rook");
+        ASSERT_TRUE(inbox.SetChoice(StringView(rook), 2, ArtInboxChoice::Chosen).has_value());
+        ASSERT_TRUE(WriteFileAtomically(State().View(), kBrokenState).has_value());
+        MakeDirectory(blocker);
+        EXPECT_FALSE(inbox.MarkSeen(StringView(pawn)).has_value());
+        RemoveDirectory(blocker);
+        {
+            ArtInbox other;
+            other.SetRoot(Root().View());
+            ASSERT_TRUE(other.NoteFetched("s2").has_value());
+        }
+
+        TryAgain(inbox);
+
+        ArtInbox reloaded;
+        reloaded.SetRoot(Root().View());
+        EXPECT_TRUE(reloaded.IsSeen(StringView(pawn)));
+        EXPECT_TRUE(reloaded.State().IsFetched("s2"));
+        EXPECT_EQ(reloaded.State().Find(StringView(rook)), nullptr);
+    }
+
+    TEST_F(ArtInboxUnreadTest, ABrokenStateIsNotMovedWhileAnotherEditorHoldsTheLock) {
+        ASSERT_TRUE(WriteFileAtomically(State().View(), kBrokenState).has_value());
+        auto acquired = EditorFileLock::Acquire(ArtInboxState::LockFileOf(Root()));
+        ASSERT_TRUE(acquired.has_value());
+        Optional<EditorFileLock> held(std::move(*acquired));
+
+        ArtInbox inbox;
+        inbox.SetRoot(Root().View());
+
+        EXPECT_FALSE(inbox.IsRead());
+        EXPECT_EQ(ReadFile(State()), String(kBrokenState));
+        EXPECT_FALSE(PathExists(Out() / "inbox.json.bad"));
+
+        held.reset();
+        TryAgain(inbox);
+
+        EXPECT_TRUE(inbox.IsRead());
+        EXPECT_EQ(ReadFile(Out() / "inbox.json.bad"), String(kBrokenState));
+    }
+
+    TEST_F(ArtInboxUnreadTest, ReadingAProjectWithNoStateMakesNothing) {
+        ArtInbox inbox;
+        inbox.SetRoot(Root().View());
+        EXPECT_FALSE(PathExists(ArtInboxState::LockFileOf(Root())));
+
+        const Path empty = Root("empty");
+        MakeDirectory(empty);
+        inbox.SetRoot(empty.View());
+
+        EXPECT_TRUE(inbox.IsRead());
+        EXPECT_FALSE(PathExists(empty / kArtGenOutFolder));
     }
 
     TEST_F(ArtInboxUnreadTest, APickWithNothingToNoteMakesNoStateFile) {

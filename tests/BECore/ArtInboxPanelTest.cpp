@@ -278,6 +278,26 @@ namespace BECore::Tests {
         EXPECT_TRUE(Stored().IsSeen(StringView(View().orders[1].id)));
     }
 
+    TEST_F(ArtInboxPanelTest, AVariantThatComesForThePickedOrderIsSeenAtOnce) {
+        Put("x/a.png", R"({"seed":1,"subject":"pawn","preset":"wood"})");
+        Put("x/b.png", R"({"seed":2,"subject":"king","preset":"wood"})");
+        Open();
+        ASSERT_NO_FATAL_FAILURE(Click("king"));
+        ASSERT_NO_FATAL_FAILURE(Click("pawn"));
+        const auto rowOf = [](StringView subject) -> const ArtInboxOrderView& {
+            return *std::find_if(View().orders.begin(), View().orders.end(), [subject](const ArtInboxOrderView& row) { return StringView(row.subject) == subject; });
+        };
+
+        Put("x/c.png", R"({"seed":3,"subject":"pawn","preset":"wood"})");
+        Put("x/d.png", R"({"seed":4,"subject":"king","preset":"wood"})");
+        _session.GetInbox().Rescan();
+        Settle();
+
+        EXPECT_EQ(rowOf("pawn").newMark, "");
+        EXPECT_EQ(rowOf("king").newMark, "new");
+        EXPECT_TRUE(Stored().IsSeen(StringView(rowOf("pawn").id)));
+    }
+
     TEST_F(ArtInboxPanelTest, ChooseRejectAndUnmarkAreWritten) {
         Put("x/a.png", R"({"seed":1,"subject":"pawn","preset":"wood"})");
         Put("x/b.png", R"({"seed":2,"subject":"pawn","preset":"wood"})");

@@ -43,7 +43,7 @@ namespace BECore {
                 row.madeFor = order.madeFor;
             }
             row.preset = order.preset;
-            row.seen = mark != nullptr && mark->seen;
+            row.seen = inbox.IsSeen(order);
             if (!order.set.empty()) {
                 row.set = order.set;
                 row.job = order.job;

@@ -171,6 +171,40 @@ namespace BECore::Tests {
         EXPECT_TRUE(inbox.IsSeen(StringView(id)));
     }
 
+    TEST_F(ArtInboxTest, ALaterVariantMakesASeenOrderNewAgain) {
+        Put("x/a.png", Record(1, "s"));
+        ArtInbox inbox;
+        inbox.SetRoot(StringView(Root()));
+        const String id = inbox.Orders().front().id;
+        ASSERT_TRUE(inbox.MarkSeen(StringView(id)).has_value());
+
+        Put("x/b.png", Record(2, "s"));
+        inbox.Rescan();
+        EXPECT_FALSE(inbox.IsSeen(StringView(id)));
+
+        ASSERT_TRUE(inbox.MarkSeen(StringView(id)).has_value());
+        ArtInbox reloaded;
+        reloaded.SetRoot(StringView(Root()));
+        EXPECT_TRUE(reloaded.IsSeen(StringView(id)));
+    }
+
+    TEST_F(ArtInboxTest, AMarkWithoutSeedsStaysSeenUntilItIsSeenAgain) {
+        Put("x/a.png", Record(1, "s"));
+        Put("x/b.png", Record(2, "s"));
+        const String id = ScanArtInbox(_folder.Root()).front().id;
+        ASSERT_TRUE(WriteFileAtomically((Out() / "inbox.json").View(), StringView(Format(R"({{"orders":{{"{}":{{"seen":true}}}}}})", id))).has_value());
+        ArtInbox inbox;
+        inbox.SetRoot(StringView(Root()));
+        EXPECT_TRUE(inbox.IsSeen(StringView(id)));
+
+        // Looking at the order writes the seeds, so the next variant makes it new
+        ASSERT_TRUE(inbox.MarkSeen(StringView(id)).has_value());
+        Put("x/c.png", Record(3, "s"));
+        inbox.Rescan();
+
+        EXPECT_FALSE(inbox.IsSeen(StringView(id)));
+    }
+
     TEST_F(ArtInboxTest, ASetRowsMarkIsTakenAwayAndStaysAway) {
         const String record = Record(100, "a knight");
         ArtGenSet set;

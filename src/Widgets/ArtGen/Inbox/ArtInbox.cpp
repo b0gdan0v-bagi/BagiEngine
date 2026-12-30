@@ -187,13 +187,12 @@ namespace BECore {
         }
 
         /**
-         * @brief Puts @p changes onto `inbox.json` of @p appRoot as it is now, under its lock, so that another editor's marks stay
+         * @brief Makes @p changes on `inbox.json` as it is now, under its lock, so that two editors over one project keep each other's marks
          *
-         * The answer is what the file holds then. A file that had to be moved aside is written from @p memory, when given, which has the
-         * changes already: every change can be made again.
+         * The answer is what the file holds then. @p movedAside says that the file was moved aside and not written since, here or before: while there
+         * is no file it is written from @p memory, when given, which has the changes already: every change can be made again.
          */
-        std::expected<ArtInboxState, String> WriteMarks(const Path& appRoot, Vector<ArtInboxStateChange>& changes, const ArtInboxState* memory, String& notice,
-                                                        uint32_t lockWaitMs = kEditorFileLockWaitMs) {
+        std::expected<ArtInboxState, String> WriteMarks(const Path& appRoot, Vector<ArtInboxStateChange>& changes, const ArtInboxState* memory, bool& movedAside, String& notice, uint32_t lockWaitMs) {
             const auto lock = EditorFileLock::Acquire(ArtInboxState::LockFileOf(appRoot), lockWaitMs);
             if (!lock) {
                 return std::unexpected(lock.error());
@@ -203,7 +202,9 @@ namespace BECore {
                 return file;
             }
             const String found = file->ToText();
-            if (!notice.empty() && memory != nullptr) {
+            // A file another editor wrote meanwhile is the base again
+            movedAside = !notice.empty() || (movedAside && !GetFileInfo(ArtInboxState::FileOf(appRoot).View()));
+            if (movedAside && memory != nullptr) {
                 *file = *memory;
             }
             for (ArtInboxStateChange& change : changes) {
@@ -215,7 +216,21 @@ namespace BECore {
                     return std::unexpected(std::move(saved.error()));
                 }
             }
+            movedAside = false;
             return file;
+        }
+
+        /// Reads `inbox.json` under its lock, since a broken one is moved aside and that must not meet another editor's write. With no file there is
+        /// nothing to move, and the lock would make a file and a folder in a project that has none
+        std::expected<ArtInboxState, String> ReadMarks(const Path& appRoot, String& notice, uint32_t lockWaitMs) {
+            if (!GetFileInfo(ArtInboxState::FileOf(appRoot).View())) {
+                return ArtInboxState::Load(appRoot, notice);
+            }
+            const auto lock = EditorFileLock::Acquire(ArtInboxState::LockFileOf(appRoot), lockWaitMs);
+            if (!lock) {
+                return std::unexpected(lock.error());
+            }
+            return ArtInboxState::Load(appRoot, notice);
         }
 
         class Collector {
@@ -400,12 +415,21 @@ namespace BECore {
         if (!Flush()) {
             LOG_WARNING("Art inbox: what was marked in '{}' is lost", _appRoot);
         }
-        for (auto& [root, changes] : _unkept) {
-            String notice;
-            if (!WriteMarks(Path(StringView(root)), changes, nullptr, notice)) {
+        for (auto& [root, left] : _unkept) {
+            if (!WriteLeft(StringView(root), left, kEditorFileLockWaitMs)) {
                 LOG_WARNING("Art inbox: what was marked in '{}' is lost", root);
             }
         }
+    }
+
+    bool ArtInbox::WriteLeft(StringView appRoot, Unkept& left, uint32_t lockWaitMs) {
+        String notice;
+        bool movedAside = left.aside.has_value();
+        const bool written = WriteMarks(Path(appRoot), left.changes, movedAside ? &*left.aside : nullptr, movedAside, notice, lockWaitMs).has_value();
+        if (!notice.empty()) {
+            left.notice = std::move(notice);
+        }
+        return written;
     }
 
     void ArtInbox::SetRoot(StringView appRoot) {
@@ -413,17 +437,28 @@ namespace BECore {
             return;
         }
         if (!Flush()) {
-            _unkept[_appRoot] = std::move(_pending);
+            Unkept& left = _unkept[_appRoot];
+            left.changes = std::move(_pending);
+            left.notice = _notice;
+            if (_movedAside) {
+                left.aside = std::move(_state);
+            }
         }
         _pending.clear();
         _appRoot = String(appRoot);
         _state = ArtInboxState();
         _unread = false;
+        _movedAside = false;
         _notice.clear();
         _trouble.clear();
         if (!_appRoot.empty()) {
             if (const auto left = _unkept.find(_appRoot); left != _unkept.end()) {
-                _pending = std::move(left->second);
+                _pending = std::move(left->second.changes);
+                _notice = std::move(left->second.notice);
+                _movedAside = left->second.aside.has_value();
+                if (_movedAside) {
+                    _state = std::move(*left->second.aside);
+                }
                 _unkept.erase(left);
             }
             Read();
@@ -434,20 +469,27 @@ namespace BECore {
         Rescan();
     }
 
-    void ArtInbox::Read() {
+    void ArtInbox::Read(uint32_t lockWaitMs) {
+        const Path root{StringView(_appRoot)};
         String notice;
-        std::expected<ArtInboxState, String> file = ArtInboxState::Load(Path(StringView(_appRoot)), notice);
+        std::expected<ArtInboxState, String> file = ReadMarks(root, notice, lockWaitMs);
         if (!file) {
             _unread = true;
             Trouble(StringView(file.error()));
             return;
         }
-        _state = std::move(*file);
+        // With no file after a move aside, memory keeps what the file held
+        _movedAside = _movedAside && (!notice.empty() || !GetFileInfo(ArtInboxState::FileOf(root).View()));
+        if (!_movedAside) {
+            _state = std::move(*file);
+        }
         for (ArtInboxStateChange& change : _pending) {
             change(_state);
         }
         _unread = false;
-        _notice = std::move(notice);
+        if (!notice.empty()) {
+            _notice = std::move(notice);
+        }
         _trouble.clear();
         ++_version;
     }
@@ -461,8 +503,7 @@ namespace BECore {
             _retry.Fail(ArtInboxState::kFileName, now);
         } else if (_retry.IsDue(now)) {
             for (auto left = _unkept.begin(); left != _unkept.end();) {
-                String notice;
-                if (WriteMarks(Path(StringView(left->first)), left->second, nullptr, notice, kEditorFileLockRetryWaitMs)) {
+                if (WriteLeft(StringView(left->first), left->second, kEditorFileLockRetryWaitMs)) {
                     left = _unkept.erase(left);
                 } else {
                     ++left;
@@ -471,7 +512,7 @@ namespace BECore {
             if (!_pending.empty()) {
                 (void)Flush(kEditorFileLockRetryWaitMs);
             } else if (_unread) {
-                Read();
+                Read(kEditorFileLockRetryWaitMs);
             }
             if (IsBehind()) {
                 _retry.Fail(ArtInboxState::kFileName, now);
@@ -506,8 +547,12 @@ namespace BECore {
             return {};
         }
         String notice;
-        // A memory that never read the file is no whole state of it
-        auto written = WriteMarks(Path(StringView(_appRoot)), _pending, _unread ? nullptr : &_state, notice, lockWaitMs);
+        // A memory that never read the file is no whole state of it, unless it was kept over a move aside
+        const ArtInboxState* memory = _unread && !_movedAside ? nullptr : &_state;
+        auto written = WriteMarks(Path(StringView(_appRoot)), _pending, memory, _movedAside, notice, lockWaitMs);
+        if (!notice.empty()) {
+            _notice = std::move(notice);
+        }
         if (!written) {
             return std::unexpected(Trouble(StringView(written.error())));
         }
@@ -515,9 +560,6 @@ namespace BECore {
         _pending.clear();
         _unread = false;
         _trouble.clear();
-        if (!notice.empty()) {
-            _notice = std::move(notice);
-        }
         ++_version;
         return {};
     }
@@ -542,7 +584,17 @@ namespace BECore {
         return it != _orders.end() ? &*it : nullptr;
     }
 
+    bool ArtInbox::IsSeen(const ArtInboxOrder& order) const {
+        const ArtInboxMark* mark = _state.Find(StringView(order.id));
+        // A mark without the seeds is of an editor that kept none: it says the order was seen, not which variants
+        return mark != nullptr && mark->seen &&
+               (mark->seenSeeds.empty() || std::all_of(order.variants.begin(), order.variants.end(), [mark](const ArtInboxVariant& variant) { return mark->HasSeen(variant.seed); }));
+    }
+
     bool ArtInbox::IsSeen(StringView id) const {
+        if (const ArtInboxOrder* order = Find(id)) {
+            return IsSeen(*order);
+        }
         const ArtInboxMark* mark = _state.Find(id);
         return mark != nullptr && mark->seen;
     }
@@ -589,13 +641,28 @@ namespace BECore {
     }
 
     std::expected<void, String> ArtInbox::MarkSeen(StringView id) {
-        if (Find(id) == nullptr) {
+        const ArtInboxOrder* order = Find(id);
+        if (order == nullptr) {
             return std::unexpected(Format("no order '{}'", id));
         }
-        if (IsSeen(id)) {
+        Vector<int64_t> seeds;
+        for (const ArtInboxVariant& variant : order->variants) {
+            seeds.push_back(variant.seed);
+        }
+        // Also writes the seeds into a mark that holds none, so that a later variant makes its order new
+        const ArtInboxMark* mark = _state.Find(id);
+        if (mark != nullptr && mark->seen && std::all_of(seeds.begin(), seeds.end(), [mark](int64_t seed) { return mark->HasSeen(seed); })) {
             return {};
         }
-        return Make([order = String(id)](ArtInboxState& state) { state.At(StringView(order)).seen = true; });
+        return Make([name = String(id), seeds = std::move(seeds)](ArtInboxState& state) {
+            ArtInboxMark& seen = state.At(StringView(name));
+            seen.seen = true;
+            for (const int64_t seed : seeds) {
+                if (!seen.HasSeen(seed)) {
+                    seen.seenSeeds.push_back(seed);
+                }
+            }
+        });
     }
 
     std::expected<const ArtInboxOrder*, String> ArtInbox::FindToChoose(StringView id, Optional<int64_t> seed, ArtInboxChoice choice) const {

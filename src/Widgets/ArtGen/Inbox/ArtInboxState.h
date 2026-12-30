@@ -21,6 +21,8 @@ namespace BECore {
     /// What the person did with one order
     struct ArtInboxMark {
         bool seen = false;
+        /// The variants there were when the order was seen; none in a mark of an editor that kept no seeds
+        Vector<int64_t> seenSeeds;
         /// The chosen seeds, possibly none; absent: nothing was said, so a row of a set follows the manifest's pick
         Optional<Vector<int64_t>> chosen;
         Vector<int64_t> rejected;
@@ -28,6 +30,7 @@ namespace BECore {
         Vector<ArtInboxWord> server;
         String accepted;  // the name a variant was last accepted as; empty: none
 
+        [[nodiscard]] bool HasSeen(int64_t seed) const;
         [[nodiscard]] bool IsRejected(int64_t seed) const;
         [[nodiscard]] ArtInboxChoice ServerWordOf(int64_t seed) const;
         void SetServerWord(int64_t seed, ArtInboxChoice word);
@@ -45,6 +48,7 @@ namespace BECore {
         /// cannot be used now (not readable, or broken and not moved), so it must not be written
         [[nodiscard]] static std::expected<ArtInboxState, String> Load(const Path& appRoot, String& notice);
         [[nodiscard]] std::expected<void, String> Save(const Path& appRoot) const;
+        [[nodiscard]] static Path FileOf(const Path& appRoot);
         /// The lock under which running editors read the file and write it again
         [[nodiscard]] static Path LockFileOf(const Path& appRoot);
         /// What Save() writes

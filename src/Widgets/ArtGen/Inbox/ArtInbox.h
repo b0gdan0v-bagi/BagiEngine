@@ -106,6 +106,8 @@ namespace BECore {
         [[nodiscard]] const ArtInboxState& State() const {
             return _state;
         }
+        /// Whether the person looked at the order as it is now: a variant that came since makes it new again
+        [[nodiscard]] bool IsSeen(const ArtInboxOrder& order) const;
         [[nodiscard]] bool IsSeen(StringView id) const;
         /// Whether the variant is chosen: here or by the server's word, else as the manifest's pick of a set row; never a rejected one
         [[nodiscard]] bool IsChosen(const ArtInboxOrder& order, int64_t seed) const;
@@ -136,8 +138,18 @@ namespace BECore {
         }
 
     private:
+        /// What a project left holds of the marks its file has not taken
+        struct Unkept {
+            Vector<ArtInboxStateChange> changes;
+            /// The whole memory, held while the file is moved aside and not written again
+            Optional<ArtInboxState> aside;
+            String notice;
+        };
+
+        /// Writes what a project left has not had written; false while its file does not take it
+        static bool WriteLeft(StringView appRoot, Unkept& left, uint32_t lockWaitMs);
         /// Reads `inbox.json` into `_state`, with the changes not written on top
-        void Read();
+        void Read(uint32_t lockWaitMs = kEditorFileLockWaitMs);
         /// Makes @p change in memory and writes it
         std::expected<void, String> Make(ArtInboxStateChange change);
         /// Writes what is not written onto the file as it is now
@@ -159,14 +171,16 @@ namespace BECore {
         /// The changes of `_appRoot` the file has not taken
         Vector<ArtInboxStateChange> _pending;
         /// By root, those of projects left while they were not written
-        HashMap<String, Vector<ArtInboxStateChange>> _unkept;
+        HashMap<String, Unkept> _unkept;
         UserFileRetry _retry;
         /// That the file was moved aside
         String _notice;
         /// Why the file is not read or not written now; empty while neither
         String _trouble;
-        /// The file of `_appRoot` was not read, so `_state` holds only what was marked since
+        /// The file of `_appRoot` was not read, so `_state` holds only what was marked since, or what was kept over a move aside
         bool _unread = false;
+        /// The broken file was moved aside and no write has succeeded since: while there is none, `_state` is all there is of its marks
+        bool _movedAside = false;
     };
 
 }  // namespace BECore

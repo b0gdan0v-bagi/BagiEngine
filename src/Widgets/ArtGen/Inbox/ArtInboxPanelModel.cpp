@@ -173,14 +173,19 @@ namespace BECore {
 
     void ArtInboxPanelModel::Refresh() {
         ArtGenSession& session = GetSession();
-        const ArtInbox& inbox = session.GetInbox();
+        ArtInbox& inbox = session.GetInbox();
+        // The picked order is on screen, so a variant that came for it is seen
+        if (const ArtInboxOrder* picked = inbox.Find(StringView(_selected)); picked != nullptr && !inbox.IsSeen(*picked)) {
+            // Kept in memory when the file does not take it, which the notice says
+            (void)inbox.MarkSeen(StringView(_selected));
+        }
 
         _view.orders.clear();
         for (const ArtInboxOrder& order : inbox.Orders()) {
             ArtInboxOrderView& row = _view.orders.emplace_back();
             row.id = order.id;
             row.selected = order.id == _selected;
-            row.newMark = inbox.IsSeen(StringView(order.id)) ? "" : "new";
+            row.newMark = inbox.IsSeen(order) ? "" : "new";
             row.subject = order.subject.empty() ? order.folder : order.subject;
             row.source = order.sourceTitle;
             row.date = MinuteOfTimestamp(StringView(order.date));

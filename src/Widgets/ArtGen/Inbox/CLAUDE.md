@@ -12,12 +12,14 @@ Every `.artgen.json` under `<app root>/artgen/out/` with a file of its stem besi
 
 ## What the person did
 
-`artgen/out/inbox.json` (`ArtInboxState`) holds per order: seen, `chosen`, `rejected`, `server` and the name of the last accept, plus the ids of server orders already fetched. It is read by the contract of `Widgets/EditorLayout/UserFile.h`.
+`artgen/out/inbox.json` (`ArtInboxState`) holds per order: seen, `chosen`, `rejected`, `server` and the name of the last accept, plus the ids of server orders already fetched. It is read by the contract of `Widgets/EditorLayout/UserFile.h`, under `inbox.json.lock` when the file is there: moving a broken one aside must not meet another editor's write.
 
+- **Seen is of variants** (`seenSeeds`): an order that gets a later one is new again, since its id stays. A mark with no seeds stays seen until the order is looked at again. The picked order of the panel is marked at once.
 - **`chosen`** is a list, since the server may mark several files of one order; a Choose or an Accept here leaves exactly one. Absent is not empty: a row of a set then follows the manifest's pick, and an empty list takes that mark away while the manifest keeps the pick. A choice here overrides the pick (an accept from the inbox must not switch a live row); a pick made anywhere drops the override. A single number is a list of one.
 - **`server`** is per seed the word the server was last known to hold. A variant whose word differs from it is not sent yet.
 - **Several editors over one project.** A write is the changes not yet written, each one stored as an `ArtInboxStateChange`, made on the file as it is then, under `inbox.json.lock`, never the whole of memory. So a new change of the marks goes through `ArtInbox::Make`, must give the same when made twice and judges by the state it is handed.
 - **A file that cannot be read or written now** keeps the changes in memory: the call answers an error, `GetNotice()` says why, `Update()` tries again, those of a project left are written to that project, and the inbox gets one last try when it goes. Until the file is read nothing says what is marked or fetched, so the server's reader asks for nothing.
+- **A broken file moved aside and not written again** leaves memory as all there is of the marks: while there is no file, a write takes the whole of memory and a re-read keeps it. A file another editor writes meanwhile is the base again.
 
 **The merge** with the server (`ArtInboxSync`), per variant of a server order (`gpu-<id>/`, by file name): a word said here since `server` wins, else one the server changed is taken, and it is sent to each file that holds another one. A model's files are the `.glb` and the pictures of its stem, which a web page may mark. What was sent is noted only once the server took it, and as it was sent. A word of the server goes into `inbox.json` alone, never into a set's manifest or the app.
 

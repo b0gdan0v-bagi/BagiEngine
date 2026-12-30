@@ -15,10 +15,6 @@ namespace BECore {
         constexpr size_t kMaxStateBytes = 8 * 1024 * 1024;
         constexpr int kStateIndent = 2;
 
-        Path StatePath(const Path& appRoot) {
-            return appRoot / kArtGenOutFolder / ArtInboxState::kFileName;
-        }
-
         void ReadSeeds(JsonView list, Vector<int64_t>& seeds) {
             for (const JsonView item : list.Items()) {
                 if (const Optional<int64_t> seed = item.AsInt64()) {
@@ -57,6 +53,9 @@ namespace BECore {
             if (const Optional<JsonView> seen = value.Find("seen")) {
                 mark.seen = seen->AsBool().value_or(false);
             }
+            if (const Optional<JsonView> seeds = value.Find("seenSeeds"); seeds && seeds->IsArray()) {
+                ReadSeeds(*seeds, mark.seenSeeds);
+            }
             if (const Optional<JsonView> chosen = value.Find("chosen")) {
                 if (chosen->IsArray()) {
                     ReadSeeds(*chosen, mark.chosen.emplace());
@@ -79,6 +78,10 @@ namespace BECore {
 
     }  // namespace
 
+    bool ArtInboxMark::HasSeen(int64_t seed) const {
+        return std::find(seenSeeds.begin(), seenSeeds.end(), seed) != seenSeeds.end();
+    }
+
     bool ArtInboxMark::IsRejected(int64_t seed) const {
         return std::find(rejected.begin(), rejected.end(), seed) != rejected.end();
     }
@@ -98,7 +101,7 @@ namespace BECore {
     std::expected<ArtInboxState, String> ArtInboxState::Load(const Path& appRoot, String& notice) {
         notice.clear();
         ArtInboxState state;
-        const Path path = StatePath(appRoot);
+        const Path path = FileOf(appRoot);
         const UserFileRead read = ReadUserFile(path, kMaxStateBytes);
         if (read.state == UserFileState::Absent) {
             return state;
@@ -137,7 +140,11 @@ namespace BECore {
     }
 
     std::expected<void, String> ArtInboxState::Save(const Path& appRoot) const {
-        return WriteFileAtomically(StatePath(appRoot).View(), StringView(ToText()));
+        return WriteFileAtomically(FileOf(appRoot).View(), StringView(ToText()));
+    }
+
+    Path ArtInboxState::FileOf(const Path& appRoot) {
+        return appRoot / kArtGenOutFolder / kFileName;
     }
 
     Path ArtInboxState::LockFileOf(const Path& appRoot) {
@@ -177,6 +184,9 @@ namespace BECore {
                 WriteSeeds(writer, "rejected", mark.rejected);
             }
             writer.Member("seen", mark.seen);
+            if (!mark.seenSeeds.empty()) {
+                WriteSeeds(writer, "seenSeeds", mark.seenSeeds);
+            }
             if (!mark.server.empty()) {
                 writer.Key("server");
                 writer.BeginObject();
