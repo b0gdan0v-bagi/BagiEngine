@@ -5,6 +5,7 @@
 #include <BECore/FileSystem/PackagedContent.h>
 #include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/ChildProcessPipes.h>
+#include <BECore/Utils/Environment.h>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_platform_defines.h>
 #include <SDL3/SDL_stdinc.h>
@@ -17,12 +18,12 @@ namespace BECore {
 #if defined(SDL_PLATFORM_WINDOWS)
         constexpr char kPathListSeparator = ';';
         constexpr bool kVariableNamesIgnoreCase = true;
-        constexpr StringView kHomeVariable = "USERPROFILE";
+        constexpr const char* kHomeVariable = "USERPROFILE";
         constexpr StringView kProgramExtension = ".exe";
 #else
         constexpr char kPathListSeparator = ':';
         constexpr bool kVariableNamesIgnoreCase = false;
-        constexpr StringView kHomeVariable = "HOME";
+        constexpr const char* kHomeVariable = "HOME";
         constexpr StringView kProgramExtension = "";
         constexpr Array<StringView, 2> kSystemProgramFolders = {"/opt/homebrew/bin", "/usr/local/bin"};
 #endif
@@ -30,7 +31,7 @@ namespace BECore {
         /// Below the home folder: where the installers of the agents' own programs put them
         constexpr Array<StringView, 3> kHomeProgramFolders = {".local/bin", ".claude/local", ".opencode/bin"};
 
-        constexpr StringView kPathVariable = "PATH";
+        constexpr const char* kPathVariable = "PATH";
         constexpr uint32_t kReadWaitMs = 20;
         /// Lines nobody has taken yet; past this the program waits on its full pipe
         constexpr size_t kMaxQueuedBytes = 64 * 1024 * 1024;
@@ -320,20 +321,9 @@ namespace BECore {
     }
 
     Optional<String> FindProgram(StringView name) {
-        // Not SDL_getenv: on Windows it answers in the ANSI code page, and a home folder may be spelled beyond it
-        const auto environment = ChildEnvironment();
-        if (!environment) {
-            return FindProgramIn(name, ProgramSearchFolders({}, {}));
-        }
-        const auto value = [&environment](StringView variable) {
-            for (const String& entry : *environment) {
-                if (const Optional<StringView> found = VariableValue(entry, variable)) {
-                    return *found;
-                }
-            }
-            return StringView();
-        };
-        return FindProgramIn(name, ProgramSearchFolders(value(kPathVariable), value(kHomeVariable)));
+        const String path = ReadEnvironmentVariable(kPathVariable).value_or(String());
+        const String home = ReadEnvironmentVariable(kHomeVariable).value_or(String());
+        return FindProgramIn(name, ProgramSearchFolders(path, home));
     }
 
     std::expected<String, String> ResolveStartProgram(StringView name) {

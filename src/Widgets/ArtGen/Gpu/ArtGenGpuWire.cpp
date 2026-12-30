@@ -4,6 +4,7 @@
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/File/Path.h>
 #include <BECore/Text/Utf8.h>
 #include <BECore/Utils/AsciiText.h>
 #include <Widgets/ArtGen/ArtGenFileText.h>
@@ -15,16 +16,10 @@ namespace BECore {
     namespace {
 
         constexpr size_t kSha256HexLength = 64;
-        constexpr size_t kNumberedDeviceLength = 4;  // "com1"
-        constexpr size_t kDevicePortLength = 3;
         constexpr int64_t kMaxPercent = 100;
 
-        bool IsIdCharacter(char symbol) {
-            return AsciiText::IsAlpha(symbol) || AsciiText::IsDigit(symbol) || symbol == '_' || symbol == '-';
-        }
-
         bool IsFileNameCharacter(char symbol) {
-            return IsIdCharacter(symbol) || symbol == ' ' || symbol == '.' || symbol == '(' || symbol == ')' || symbol == '+';
+            return AsciiText::IsNameCharacter(symbol) || symbol == ' ' || symbol == '.' || symbol == '(' || symbol == ')' || symbol == '+';
         }
 
         /// A string member cut at a character boundary; empty when it is missing or of another type
@@ -159,22 +154,7 @@ namespace BECore {
     }  // namespace
 
     bool IsArtGenGpuId(StringView id) {
-        return !id.empty() && id.size() <= kMaxArtGenGpuIdBytes && std::all_of(id.begin(), id.end(), IsIdCharacter);
-    }
-
-    bool IsArtGenGpuDeviceName(StringView name) {
-        const StringView stem = AsciiText::Trim(name.substr(0, name.find('.')), " ");
-        constexpr StringView kPlain[] = {"con", "prn", "aux", "nul"};
-        for (const StringView device : kPlain) {
-            if (AsciiText::EqualsIgnoreCase(stem, device)) {
-                return true;
-            }
-        }
-        if (stem.size() != kNumberedDeviceLength || !AsciiText::IsDigit(stem.back())) {
-            return false;
-        }
-        const StringView port = stem.substr(0, kDevicePortLength);
-        return AsciiText::EqualsIgnoreCase(port, "com") || AsciiText::EqualsIgnoreCase(port, "lpt");
+        return !id.empty() && id.size() <= kMaxArtGenGpuIdBytes && std::all_of(id.begin(), id.end(), AsciiText::IsNameCharacter);
     }
 
     bool IsArtGenGpuFileName(StringView name) {
@@ -185,7 +165,7 @@ namespace BECore {
         if (name.front() == '.' || name.front() == ' ' || name.back() == '.' || name.back() == ' ') {
             return false;
         }
-        return name.find("..") == StringView::npos && !IsArtGenGpuDeviceName(name);
+        return name.find("..") == StringView::npos && !PathIsDeviceName(name);
     }
 
     StringView ArtGenGpuChoiceWord(ArtGenGpuChoice choice) {

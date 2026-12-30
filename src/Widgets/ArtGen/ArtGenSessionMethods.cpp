@@ -140,18 +140,21 @@ namespace BECore {
 
         /// `artgen_cancel` with `job` or `set`: the one job, or the whole set
         std::expected<ArtGenCancelAnswer, ControlError> CancelFromParams(ArtGenSession& session, JsonView params) {
-            if (IsGiven(params, "job") && !GetParamString(params, "job")) {
-                return std::unexpected(InvalidParams("'job' must be a string"));
+            const std::expected<Optional<String>, ControlError> readJob = ReadOptionalParam<String>(params, "job");
+            if (!readJob) {
+                return std::unexpected(readJob.error());
             }
-            if (IsGiven(params, "set") && !GetParamString(params, "set")) {
-                return std::unexpected(InvalidParams("'set' must be a string"));
+            std::expected<Optional<String>, ControlError> readSet = ReadOptionalParam<String>(params, "set");
+            if (!readSet) {
+                return std::unexpected(readSet.error());
             }
-            if (IsGiven(params, "all") && !GetParamBool(params, "all")) {
-                return std::unexpected(InvalidParams("'all' must be a boolean"));
+            const std::expected<Optional<bool>, ControlError> readAll = ReadOptionalParam<bool>(params, "all");
+            if (!readAll) {
+                return std::unexpected(readAll.error());
             }
-            const bool all = GetParamBool(params, "all").value_or(false);
-            const Optional<String> job = IsGiven(params, "job") ? GetParamString(params, "job") : Optional<String>();
-            Optional<String> setName = IsGiven(params, "set") ? GetParamString(params, "set") : Optional<String>();
+            const bool all = readAll->value_or(false);
+            const Optional<String>& job = *readJob;
+            Optional<String> setName = std::move(*readSet);
 
             if (job) {
                 if (all) {
@@ -214,10 +217,11 @@ namespace BECore {
             if (!set) {
                 return std::unexpected(InvalidParams("'set' (string) is required"));
             }
-            if (IsGiven(params, "job") && !GetParamString(params, "job")) {
-                return std::unexpected(InvalidParams("'job' must be a string"));
+            const std::expected<Optional<String>, ControlError> readJob = ReadOptionalParam<String>(params, "job");
+            if (!readJob) {
+                return std::unexpected(readJob.error());
             }
-            const String job = IsGiven(params, "job") ? *GetParamString(params, "job") : String();
+            const String job = readJob->value_or(String());
             const ArtGenSet* known = session.FindSet(*set);
             const int32_t pendingBefore = known != nullptr ? CountJobs(*known, ArtGenSetJobState::Pending) : 0;
             if (session.RetryJobs(*set, StringView(job)) == ArtGenSetEdit::NoSet) {
@@ -235,10 +239,11 @@ namespace BECore {
             if (!set) {
                 return std::unexpected(InvalidParams("'set' (string) is required"));
             }
-            if (IsGiven(params, "job") && !GetParamString(params, "job")) {
-                return std::unexpected(InvalidParams("'job' must be a string"));
+            const std::expected<Optional<String>, ControlError> readJob = ReadOptionalParam<String>(params, "job");
+            if (!readJob) {
+                return std::unexpected(readJob.error());
             }
-            const String job = IsGiven(params, "job") ? *GetParamString(params, "job") : String();
+            const String job = readJob->value_or(String());
             auto answer = session.KeepSet(*set, StringView(job));
             if (!answer) {
                 AppendUnsaved(session, answer.error(), *set);
@@ -252,20 +257,17 @@ namespace BECore {
                 return std::unexpected(InvalidParams("'set' (string) is required"));
             }
             int32_t count = 1;
-            if (IsGiven(params, "count")) {
-                const auto given = GetParamInt(params, "count");
-                if (!given) {
-                    return std::unexpected(InvalidParams("'count' must be an integer"));
-                }
+            const std::expected<Optional<int64_t>, ControlError> readCount = ReadOptionalParam<int64_t>(params, "count");
+            if (!readCount) {
+                return std::unexpected(readCount.error());
+            }
+            if (const Optional<int64_t>& given = *readCount) {
                 // Out of the range of int32_t is out of the allowed range too: MoreVariants says so
                 count = *given > kArtGenSetMaxCount || *given < 0 ? 0 : static_cast<int32_t>(*given);
             }
-            Optional<int64_t> seed;
-            if (IsGiven(params, "seed")) {
-                seed = GetParamInt(params, "seed");
-                if (!seed) {
-                    return std::unexpected(InvalidParams("'seed' must be an integer"));
-                }
+            const std::expected<Optional<int64_t>, ControlError> seed = ReadOptionalParam<int64_t>(params, "seed");
+            if (!seed) {
+                return std::unexpected(seed.error());
             }
             Vector<String> jobs;
             if (IsGiven(params, "jobs")) {
@@ -284,7 +286,7 @@ namespace BECore {
                     return std::unexpected(InvalidParams("'jobs' is empty: name the rows or leave it out"));
                 }
             }
-            return session.MoreVariants(*set, count, seed, jobs);
+            return session.MoreVariants(*set, count, *seed, jobs);
         }
 
         std::expected<ArtGenAcceptSetAnswer, ControlError> HandleAcceptSet(ArtGenSession& session, JsonView params) {
@@ -467,13 +469,11 @@ namespace BECore {
         if (!count) {
             return std::unexpected(InvalidParams("'count' must be an integer"));
         }
-        Optional<int64_t> seed;
-        if (IsGiven(params, "seed")) {
-            seed = GetParamInt(params, "seed");
-            if (!seed) {
-                return std::unexpected(InvalidParams("'seed' must be an integer"));
-            }
+        const std::expected<Optional<int64_t>, ControlError> readSeed = ReadOptionalParam<int64_t>(params, "seed");
+        if (!readSeed) {
+            return std::unexpected(readSeed.error());
         }
+        const Optional<int64_t> seed = *readSeed;
         Optional<double> maxCost;
         if (IsGiven(params, "maxCost")) {
             maxCost = ArtGenAmountOf(params, "maxCost");
@@ -616,20 +616,19 @@ namespace BECore {
             return std::unexpected(InvalidParams(subjects.error()));
         }
         request.subjects = std::move(*subjects);
-        if (IsGiven(params, "count")) {
-            const auto count = GetParamInt(params, "count");
-            if (!count) {
-                return std::unexpected(InvalidParams("'count' must be an integer"));
-            }
+        const std::expected<Optional<int64_t>, ControlError> readCount = ReadOptionalParam<int64_t>(params, "count");
+        if (!readCount) {
+            return std::unexpected(readCount.error());
+        }
+        if (const Optional<int64_t>& count = *readCount) {
             // Out of the range of int32_t is out of the allowed range too: EnqueueSet says so
             request.count = *count > kArtGenSetMaxCount || *count < 0 ? 0 : static_cast<int32_t>(*count);
         }
-        if (IsGiven(params, "seed")) {
-            request.seed = GetParamInt(params, "seed");
-            if (!request.seed) {
-                return std::unexpected(InvalidParams("'seed' must be an integer"));
-            }
+        const std::expected<Optional<int64_t>, ControlError> readSeed = ReadOptionalParam<int64_t>(params, "seed");
+        if (!readSeed) {
+            return std::unexpected(readSeed.error());
         }
+        request.seed = *readSeed;
         if (IsGiven(params, "set")) {
             const auto name = GetParamString(params, "set");
             if (!name || name->empty()) {

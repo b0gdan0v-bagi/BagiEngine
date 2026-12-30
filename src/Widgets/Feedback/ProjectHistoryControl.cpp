@@ -31,14 +31,14 @@ namespace BECore {
             return count < paths.size();
         }
 
-        /// The member @p key as a whole number from 1; nothing when it is absent, an error when it is something else
+        /// The member @p key as a whole number from 1; nothing when it is left out, an error when it is something else
         std::expected<Optional<uint64_t>, ControlError> ReadCount(JsonView params, StringView key) {
+            if (!FindGivenParam(params, key)) {
+                return Optional<uint64_t>();
+            }
             const Optional<int64_t> number = GetParamInt(params, key);
             if (number && *number >= 1) {
                 return Optional<uint64_t>(static_cast<uint64_t>(*number));
-            }
-            if (!number && !FindParam(params, key)) {
-                return Optional<uint64_t>();
             }
             return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "'{}' has to be a whole number from 1"_format(key)));
         }

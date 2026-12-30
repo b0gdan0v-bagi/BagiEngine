@@ -4,6 +4,7 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogHistory.h>
+#include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/HexText.h>
 #include <Events/RenderEvents.h>
 #include <Generated/TodoPanelModel.gen.hpp>
@@ -258,7 +259,7 @@ namespace BECore {
 
     // Read at the moments the sign-in may be wanted (the panel opens, the sign-in is gone), never per frame: the CLI's file is a read
     void TodoPanelModel::FillLoginAddress() {
-        if (!TrimTodoText(_view.loginAddress).empty()) {
+        if (!AsciiText::TrimWhitespace(_view.loginAddress).empty()) {
             return;
         }
         const std::expected<Optional<TodoLogin>, String> cli = ImportTodoCliLogin(_cliLoginPath);
@@ -453,7 +454,7 @@ namespace BECore {
         _dirty = true;
         TodoSession& session = TodoSession::GetInstance();
         const bool rejected = session.IsSignInRejected();
-        const bool typed = !TrimTodoText(_view.loginAddress).empty();
+        const bool typed = !AsciiText::TrimWhitespace(_view.loginAddress).empty();
         // A rejected sign-in still knows its store, so the browser flow goes there with no address typed
         const String address = rejected && !typed ? String(session.GetStoreAddress()) : _view.loginAddress;
         if ((rejected || session.GetState() == TodoState::NoSignIn) && !session.IsBusy()) {
@@ -782,7 +783,7 @@ namespace BECore {
             return;
         }
         TodoNewEntry entry;
-        entry.title = String(TrimTodoText(_view.title));
+        entry.title = String(AsciiText::TrimWhitespace(_view.title));
         entry.body = _view.body;
         entry.area = _view.area;
         if (String problem = CheckTodoNewEntry(entry); !problem.empty()) {

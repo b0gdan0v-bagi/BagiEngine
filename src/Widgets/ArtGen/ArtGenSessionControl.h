@@ -47,8 +47,7 @@ namespace BECore::ArtGenControl {
 
     /// True when @p object has the member and it is not null (a client may send an optional param as null)
     inline bool IsGiven(JsonView object, StringView key) {
-        const Optional<JsonView> member = FindParam(object, key);
-        return member && !member->IsNull();
+        return FindGivenParam(object, key).has_value();
     }
 
     /// The text of a JSON string value that is not a member of an object (an item of a list); nullopt for any other type

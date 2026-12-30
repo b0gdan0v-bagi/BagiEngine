@@ -69,7 +69,7 @@ namespace BECore {
             if (folder.ends_with('/')) {
                 folder.remove_suffix(1);
             }
-            const String rule = Format("a folder is '{0}' or '{0}/<part>/...', each part made of A-Z a-z 0-9 _ - and at most {1} deep", kAssetsMount, kMaxImportFolderDepth);
+            const String rule = Format("a folder is '{0}' or '{0}/<part>/...', each part made of A-Z a-z 0-9 _ - and no Windows device name, at most {1} deep", kAssetsMount, kMaxImportFolderDepth);
             if (folder == kAssetsMount) {
                 return String(folder);
             }
@@ -230,16 +230,6 @@ namespace BECore {
             }
         }
 
-        /// A link on the way from the folder of the mount down to the target would lead the write to wherever it points
-        bool IsReachedThroughLink(const Path& target, const Path& mountRoot) {
-            for (Path step = target.Parent(); step != mountRoot && !step.Empty() && step.IsUnder(mountRoot); step = step.Parent()) {
-                if (IsSymbolicLink(step.View())) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
         /// The entry of @p directory that is the folder @p part, spelled as the highest layer that has the folder spells it (the part itself where that
         /// layer has it in that case)
         Optional<String> FindFolderSpelling(Span<const Path> layers, StringView directory, StringView part) {
@@ -330,8 +320,9 @@ namespace BECore {
         }
 
         if (stem.size() > kMaxImportNameLength || !IsAssetStem(stem, true)) {
-            return Refuse(AssetImportCode::InvalidParams, Format("The name '{}' is not a file name: it is made of A-Z a-z 0-9 _ - and single dots between them, at most {} long; give name",
-                                                                 ShownClientText(stem), kMaxImportNameLength));
+            return Refuse(AssetImportCode::InvalidParams,
+                          Format("The name '{}' is not a file name: it is made of A-Z a-z 0-9 _ - and single dots between them, no Windows device name, at most {} long; give name",
+                                 ShownClientText(stem), kMaxImportNameLength));
         }
 
         AssetNames names;
@@ -346,7 +337,8 @@ namespace BECore {
                 return Refuse(AssetImportCode::InvalidParams, String("The app has no sprite library to take a sprite entry"));
             }
             if (!IsValidSpriteName(sprite)) {
-                return Refuse(AssetImportCode::InvalidParams, Format("The sprite name '{}' is made of A-Z a-z 0-9 _ -, at most {} long", ShownClientText(sprite), kMaxSpriteNameLength));
+                return Refuse(AssetImportCode::InvalidParams,
+                              Format("The sprite name '{}' is made of A-Z a-z 0-9 _ -, is no Windows device name and is at most {} long", ShownClientText(sprite), kMaxSpriteNameLength));
             }
             names.sprite = String(sprite);
         }
@@ -359,7 +351,8 @@ namespace BECore {
         if (mountRoot.Empty() || target.Empty()) {
             return std::unexpected(String("The app has no assets folder to write into"));
         }
-        if (!target.IsUnder(mountRoot) || IsSymbolicLink(target.View()) || IsReachedThroughLink(target, mountRoot)) {
+        // A link on the way from the folder of the mount down to the target would lead the write to wherever it points
+        if (!target.IsUnder(mountRoot) || IsReachedByLink(mountRoot.View(), target.View())) {
             return std::unexpected(Format("'{}' would be written through a symbolic link or outside the assets folder {}", ShownClientText(path), mountRoot.View()));
         }
         return target;

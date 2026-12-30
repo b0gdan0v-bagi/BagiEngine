@@ -77,7 +77,7 @@ namespace BECore {
     int HitTestPreview(const AtlasPreview& preview, float x, float y) {
         for (int i = static_cast<int>(preview.rects.size()) - 1; i >= 0; --i) {
             const Rect& rect = preview.rects[static_cast<size_t>(i)].rect;
-            if (x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h) {
+            if (rect.Contains({x, y})) {
                 return i;
             }
         }

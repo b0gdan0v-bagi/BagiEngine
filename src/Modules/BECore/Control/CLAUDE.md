@@ -41,6 +41,7 @@ The `id` is echoed as written; an unparsable request gets `"id": null`. Error co
 - Stop the transport before `Shutdown()`, which answers everything pending with `shutting_down`.
 - A lookup by client text never interns, so a client cannot grow the `PoolString` pool.
 - **`SetActingCallWatch`** brackets each run (the handler, then every continuation of a deferred or parked call) of an outermost call of a client that runs a method not described `quiet` (the editor's restore points): a new method that only reads is described `quiet`, or each call of it costs a scan of the project.
+- **`ControlActingRunBeganEvent` / `EndedEvent`** (`ControlRunEvents.h`) bracket every run of acting code, with a client or without, so a module sets aside state no call may see or take over (the editor's open drags). Around each run and not the outermost call: a `batch` may write and then switch the scene, which meets that state again. A method that only reads is described `quiet`, or it reads with that state set aside.
 
 ## JSON rules
 

@@ -774,6 +774,8 @@ namespace BECore::Tests {
     TEST(ArtGenSpriteNameTest, OnlyPlainNamesAreSpriteNames) {
         EXPECT_TRUE(IsValidSpriteName("white_knight"));
         EXPECT_TRUE(IsValidSpriteName("Gem-Red-2"));
+        EXPECT_FALSE(IsValidSpriteName("con"));
+        EXPECT_FALSE(IsValidSpriteName("LPT1"));
         EXPECT_FALSE(IsValidSpriteName(""));
         EXPECT_FALSE(IsValidSpriteName("../config/x"));
         EXPECT_FALSE(IsValidSpriteName("a b"));

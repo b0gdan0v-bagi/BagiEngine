@@ -18,7 +18,6 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/TestText.h>
-#include <Events/SubscriptionHolder.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/AssetBrowser/AssetImport.h>
 #include <Widgets/AssetInspector/AssetFilesControl.h>
@@ -394,6 +393,7 @@ namespace BECore::Tests {
         } cases[] = {
             {R"({"path":"assets/models/tree.glb","ratios":[0.2,0.5]})", "invalid_params"},
             {R"({"path":"assets/models/tree.glb","screenSizes":["a"]})", "invalid_params"},
+            {R"({"path":"assets/models/tree.glb","ratios":[1e300]})", "invalid_params"},
             {R"({"path":"assets/models/tree.glb","levels":1.5})", "invalid_params"},
             {R"({"path":"assets/models/tree.glb","count":2})", "invalid_params"},
             {R"({"path":"assets/models/tree.glb","replace":1})", "invalid_params"},

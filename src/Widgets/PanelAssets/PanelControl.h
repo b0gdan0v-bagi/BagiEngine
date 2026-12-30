@@ -4,6 +4,7 @@
 #include <BECore/Utils/Singleton.h>
 #include <BECore/Widgets/PanelAssets/PanelAsset.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
+#include <Widgets/EditorLayout/SingleRegistry.h>
 #include <cstdint>
 
 namespace BECore {
@@ -40,30 +41,8 @@ namespace BECore {
 
     class PanelControlRegistry;
 
-    /// The registration of a panel; the panel is unregistered when the handle ends. Move-only
-    class PanelControlHandle {
-    public:
-        PanelControlHandle() = default;
-        ~PanelControlHandle();
-
-        PanelControlHandle(const PanelControlHandle&) = delete;
-        PanelControlHandle& operator=(const PanelControlHandle&) = delete;
-        PanelControlHandle(PanelControlHandle&& other) noexcept;
-        PanelControlHandle& operator=(PanelControlHandle&& other) noexcept;
-
-        /// Unregisters now (a no-op for an empty handle)
-        void Reset();
-
-        [[nodiscard]] explicit operator bool() const {
-            return _token != 0;
-        }
-
-    private:
-        friend class PanelControlRegistry;
-        explicit PanelControlHandle(uint64_t token) : _token(token) {}
-
-        uint64_t _token = 0;
-    };
+    /// The registration of a panel (`RegistrationHandle` in EditorLayout/SingleRegistry.h)
+    using PanelControlHandle = RegistrationHandle<PanelControlRegistry>;
 
     /**
      * @brief The panel assets that are alive and offered by this host, found by the control API
@@ -95,7 +74,7 @@ namespace BECore {
         [[nodiscard]] Vector<IPanelControl*> FindOwners(StringView commandId) const;
 
     private:
-        friend class PanelControlHandle;
+        friend PanelControlHandle;
 
         void Unregister(uint64_t token);
 

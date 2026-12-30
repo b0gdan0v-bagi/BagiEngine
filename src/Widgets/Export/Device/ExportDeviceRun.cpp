@@ -386,10 +386,7 @@ namespace BECore {
                 if (!_request.serial.empty()) {
                     const auto found = eastl::find_if(listed->begin(), listed->end(), [this](const ExportAdbDevice& device) { return device.serial == _request.serial; });
                     if (found == listed->end()) {
-                        String names;
-                        for (const ExportAdbDevice& device : *listed) {
-                            names += Format("{}{}", names.empty() ? "" : ", ", device.serial);
-                        }
+                        const String names = StringUtils::Join(*listed, ", ", [](const ExportAdbDevice& device) -> const auto& { return device.serial; });
                         return std::unexpected(Format("no device '{}' is connected: adb names {}", _request.serial, names));
                     }
                     if (found->state != ExportAdbState::Device) {

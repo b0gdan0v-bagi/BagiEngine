@@ -48,7 +48,7 @@ namespace BECore {
     /// The part of the file's name a rename replaces: all but the extension, which is `.ui.xml`, `.ui.html` or `.material.xml` for such a file; a view into @p virtualPath
     [[nodiscard]] StringView AssetRenameStem(StringView virtualPath);
 
-    /// Whether @p stem is a file name a rename or an import may give: letters, digits, `_` and `-`; with @p allowDots also single dots between them
+    /// Whether @p stem is a file name a rename or an import may give: letters, digits, `_` and `-`; with @p allowDots also single dots between them; never a Windows device name
     [[nodiscard]] bool IsAssetStem(StringView stem, bool allowDots);
 
     /// Whether @p path is a file under `assets/` in the very letters its listing has, so that a change takes no other spelling of it

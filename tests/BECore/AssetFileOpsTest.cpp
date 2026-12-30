@@ -180,6 +180,9 @@ namespace BECore::Tests {
         for (const char* stem : {"", "a b", "../b", "sub/b", "sub\\b", ".b", "b.", "b..c", "b:c", "\xd0\xb1"}) {
             ExpectRenameRefused("assets/a.png", stem);
         }
+        // Windows opens such a name as a device, whatever follows its first dot
+        EXPECT_FALSE(IsAssetStem("aux", false));
+        EXPECT_FALSE(IsAssetStem("nul.big", true));
         // A node's name is a part of its reference, which has no dot
         ExpectRenameRefused("config/nodes/Hud.xml", "Hud.big");
         ExpectRenameRefused("config/my nodes/Hud.xml", "Score");

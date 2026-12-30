@@ -2,8 +2,8 @@
 
 #include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/ChildProcess.h>
+#include <BECore/Utils/Environment.h>
 #include <SDL3/SDL_platform_defines.h>
-#include <SDL3/SDL_stdinc.h>
 
 namespace BECore {
 
@@ -15,10 +15,9 @@ namespace BECore {
         constexpr StringView kEmulatorSerialPrefix = "emulator-";
         constexpr StringView kNoDeviceReason = "no device or emulator is connected: plug a phone in with USB debugging on, or start an emulator";
 
-        /// UTF-8 on every OS, unlike `SDL_getenv` on Windows; empty when the variable is not set
+        /// Empty when the variable is not set
         String Variable(const char* name) {
-            const char* const value = SDL_GetEnvironmentVariable(SDL_GetEnvironment(), name);
-            return value != nullptr ? String(value) : String();
+            return ReadEnvironmentVariable(name).value_or(String());
         }
 
         String UsualSdkFolder() {

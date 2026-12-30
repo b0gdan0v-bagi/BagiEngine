@@ -2,33 +2,6 @@
 
 namespace BECore {
 
-    PanelControlHandle::~PanelControlHandle() {
-        Reset();
-    }
-
-    PanelControlHandle::PanelControlHandle(PanelControlHandle&& other) noexcept : _token(other._token) {
-        other._token = 0;
-    }
-
-    PanelControlHandle& PanelControlHandle::operator=(PanelControlHandle&& other) noexcept {
-        if (this != &other) {
-            Reset();
-            _token = other._token;
-            other._token = 0;
-        }
-        return *this;
-    }
-
-    void PanelControlHandle::Reset() {
-        if (_token != 0) {
-            // The registry may be gone already (a test destroys it); there is then nothing to unregister
-            if (PanelControlRegistry::IsInstanceCreated()) {
-                PanelControlRegistry::GetInstance().Unregister(_token);
-            }
-            _token = 0;
-        }
-    }
-
     PanelControlHandle PanelControlRegistry::Register(IPanelControl& panel) {
         const uint64_t token = _nextToken++;
         _entries.push_back(Entry{&panel, token});

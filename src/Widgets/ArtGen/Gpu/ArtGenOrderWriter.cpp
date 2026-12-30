@@ -5,6 +5,7 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
+#include <BECore/File/Path.h>
 #include <BECore/Text/Utf8.h>
 #include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/Base64.h>
@@ -69,7 +70,7 @@ namespace BECore {
         /// A name of a preset or a workflow: it becomes a file name, so it is also no path and no device
         bool IsPresetName(StringView name) {
             // The rule of an id: 1 to 64 of `A-Z a-z 0-9 _ -`
-            return IsArtGenGpuId(name) && !IsArtGenGpuDeviceName(name);
+            return IsArtGenGpuId(name) && !PathIsDeviceName(name);
         }
 
         /// The characters of a UTF-8 text: every byte but a continuation
@@ -93,7 +94,7 @@ namespace BECore {
                     blank = true;
                     continue;
                 }
-                if (static_cast<uint8_t>(symbol) < ' ' || symbol == '\x7F' || IsC1Control(text, i)) {
+                if (AsciiText::IsControl(symbol) || IsC1Control(text, i)) {
                     return std::unexpected(Format("{} holds a control character", what));
                 }
                 if (blank && !line.empty()) {
@@ -114,9 +115,8 @@ namespace BECore {
         }
 
         bool IsAppName(StringView name) {
-            const auto allowed = [](char symbol) { return AsciiText::IsAlpha(symbol) || AsciiText::IsDigit(symbol) || symbol == '_' || symbol == '-'; };
-            return !name.empty() && name.size() <= kMaxAppNameBytes && (AsciiText::IsAlpha(name.front()) || AsciiText::IsDigit(name.front())) && std::all_of(name.begin(), name.end(), allowed) &&
-                   !AsciiText::EqualsIgnoreCase(name, "inbox") && !IsArtGenGpuDeviceName(name);
+            return !name.empty() && name.size() <= kMaxAppNameBytes && (AsciiText::IsAlpha(name.front()) || AsciiText::IsDigit(name.front())) &&
+                   std::all_of(name.begin(), name.end(), AsciiText::IsNameCharacter) && !AsciiText::EqualsIgnoreCase(name, "inbox") && !PathIsDeviceName(name);
         }
 
         /// `fitted_app_name` of the Python writer: the folder's name made into one IsAppName() takes
@@ -126,8 +126,7 @@ namespace BECore {
                 if (!StartsCharacter(symbol)) {
                     continue;
                 }
-                const bool kept = AsciiText::IsAlpha(symbol) || AsciiText::IsDigit(symbol) || symbol == '_' || symbol == '-';
-                fitted.push_back(kept ? symbol : '_');
+                fitted.push_back(AsciiText::IsNameCharacter(symbol) ? symbol : '_');
             }
             fitted.erase(0, std::min(fitted.find_first_not_of("_-"), fitted.size()));
             fitted = String(StringView(fitted).substr(0, kMaxAppNameBytes));
@@ -367,11 +366,10 @@ namespace BECore {
 
         /// A name of a folder or a file of a carried picture: `SEGMENT` of the Python reader
         bool IsPathSegment(StringView part) {
-            const auto word = [](char symbol) { return AsciiText::IsAlpha(symbol) || AsciiText::IsDigit(symbol) || symbol == '_' || symbol == '-'; };
-            const auto last = [&](char symbol) { return word(symbol) || symbol == '(' || symbol == ')' || symbol == '+'; };
+            const auto last = [](char symbol) { return AsciiText::IsNameCharacter(symbol) || symbol == '(' || symbol == ')' || symbol == '+'; };
             const auto inner = [&](char symbol) { return last(symbol) || symbol == ' ' || symbol == '.'; };
-            return !part.empty() && part.size() <= kMaxSegmentBytes && word(part.front()) && (part.size() == 1 || last(part.back())) && std::all_of(part.begin(), part.end(), inner) &&
-                   !IsArtGenGpuDeviceName(part);
+            return !part.empty() && part.size() <= kMaxSegmentBytes && AsciiText::IsNameCharacter(part.front()) && (part.size() == 1 || last(part.back())) &&
+                   std::all_of(part.begin(), part.end(), inner) && !PathIsDeviceName(part);
         }
 
         /// Whether the reader of an order takes @p path for a picture (`_check_path`): relative, so no drive, `..` or leading `/` passes

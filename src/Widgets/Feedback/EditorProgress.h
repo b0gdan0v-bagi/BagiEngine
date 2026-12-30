@@ -3,6 +3,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <BECore/Utils/Singleton.h>
+#include <Widgets/EditorLayout/SingleRegistry.h>
 #include <cstdint>
 
 namespace BECore {
@@ -29,26 +30,8 @@ namespace BECore {
 
     class EditorProgressRegistry;
 
-    /// The registration of a source; the source is unregistered when the handle ends. Move-only
-    class EditorProgressHandle {
-    public:
-        EditorProgressHandle() = default;
-        ~EditorProgressHandle();
-
-        EditorProgressHandle(const EditorProgressHandle&) = delete;
-        EditorProgressHandle& operator=(const EditorProgressHandle&) = delete;
-        EditorProgressHandle(EditorProgressHandle&& other) noexcept;
-        EditorProgressHandle& operator=(EditorProgressHandle&& other) noexcept;
-
-        /// Unregisters now; nothing for an empty handle
-        void Reset();
-
-    private:
-        friend class EditorProgressRegistry;
-        explicit EditorProgressHandle(uint64_t token) : _token(token) {}
-
-        uint64_t _token = 0;
-    };
+    /// The registration of a source (`RegistrationHandle` in EditorLayout/SingleRegistry.h)
+    using EditorProgressHandle = RegistrationHandle<EditorProgressRegistry>;
 
     /// The sources of the progress strip of the status bar. Main thread only, so it takes no lock
     class EditorProgressRegistry : public Singleton<EditorProgressRegistry> {
@@ -62,7 +45,7 @@ namespace BECore {
         [[nodiscard]] EditorProgressSummary Collect();
 
     private:
-        friend class EditorProgressHandle;
+        friend EditorProgressHandle;
 
         struct Entry {
             uint64_t token = 0;

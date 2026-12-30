@@ -125,8 +125,7 @@ namespace BECore {
             if (source != root && !(source.starts_with(root) && source.substr(root.size()).starts_with("/"))) {
                 return std::unexpected(Format("{}: icon {} is outside the folder of the file", appFile, src));
             }
-            const Optional<FileInfo> info = GetFileInfo(source);
-            if (!info || info->kind != FileKind::File) {
+            if (!IsRegularFile(source)) {
                 return std::unexpected(Format("{}: icon {} not found", appFile, src));
             }
             const auto size = ReadPngSize(icon.source);
@@ -334,7 +333,7 @@ namespace BECore {
         const Path file = project / kWebFolder / kAppFile;
         const StringView shown = file.View();
         String text = "{}";
-        if (const Optional<FileInfo> info = GetFileInfo(shown); info && info->kind == FileKind::File) {
+        if (IsRegularFile(shown)) {
             auto read = ReadTextFile(shown);
             if (!read) {
                 return std::unexpected(Format("cannot read {}: {}", shown, read.error()));

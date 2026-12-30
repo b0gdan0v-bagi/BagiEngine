@@ -1,6 +1,7 @@
 #include "EditorLauncher.h"
 
 #include <BECore/File/File.h>
+#include <BECore/Text/UrlText.h>
 #include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/ToolProcess.h>
 
@@ -11,13 +12,6 @@ namespace BECore {
         constexpr StringView kFileToken = "{file}";
         constexpr StringView kLineToken = "{line}";
         constexpr StringView kFileUrlPrefix = "file://";
-        constexpr StringView kHexDigits = "0123456789ABCDEF";
-        constexpr unsigned int kHexShift = 4;
-        constexpr unsigned int kHexMask = 0xF;
-
-        bool IsUnreserved(char c) {
-            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_' || c == '~';
-        }
 
         // The words of the template, quotes removed; nullopt on a quote that does not frame a whole word
         Optional<Vector<String>> SplitTemplate(StringView text) {
@@ -93,20 +87,12 @@ namespace BECore {
     String FileUrlOf(StringView path) {
         String url(kFileUrlPrefix.data(), kFileUrlPrefix.size());
         // A path with a drive letter has no leading slash and needs the third one of `file:///`; a POSIX path brings its own
-        if (path.empty() || (path.front() != '/' && path.front() != '\\')) {
+        String mapped(path);
+        std::replace(mapped.begin(), mapped.end(), '\\', '/');
+        if (mapped.empty() || mapped.front() != '/') {
             url.push_back('/');
         }
-        for (const char c : path) {
-            const char mapped = c == '\\' ? '/' : c;
-            if (IsUnreserved(mapped) || mapped == '/' || mapped == ':') {
-                url.push_back(mapped);
-                continue;
-            }
-            const unsigned int byte = static_cast<unsigned char>(mapped);
-            url.push_back('%');
-            url.push_back(kHexDigits[(byte >> kHexShift) & kHexMask]);
-            url.push_back(kHexDigits[byte & kHexMask]);
-        }
+        url += PercentEncode(mapped, "/:");
         return url;
     }
 

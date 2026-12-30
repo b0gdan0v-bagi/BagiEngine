@@ -53,6 +53,8 @@ While the program is authored, a client's new names may go into the `PoolString`
 
 ## Methods
 
+While a person drags in the editor's viewport, a call that acts sees and writes the scene without the drag's values, so no step of it holds one; a method described `quiet` reads what the drag shows. The drag then goes on, and its next move writes what it drags, over a call's write of that too.
+
 | Method | Params | Result |
 |--------|--------|--------|
 | `scene_tree` | `{node?, limit?}` | `{nodes: [{components: [type], id, layer, name, path}], origin?: {x, y, z}, scene, truncated, view?: {width, height}}` |
