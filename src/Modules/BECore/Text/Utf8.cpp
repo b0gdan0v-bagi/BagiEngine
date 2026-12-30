@@ -40,15 +40,14 @@ namespace BECore::Utf8 {
             return codePoint <= kMaxCodePoint && !(codePoint >= kSurrogateFirst && codePoint <= kSurrogateLast);
         }
 
-        /// Whether a line cannot hold @p codePoint as it is: a control or a separator that ends a line
-        bool BreaksLine(char32_t codePoint) {
-            return codePoint < kFirstPrintable || (codePoint >= kDelete && codePoint <= kLastC1CodePoint) || codePoint == kLineSeparator || codePoint == kParagraphSeparator;
-        }
-
     }  // namespace
 
     bool IsContinuation(uint8_t byte) {
         return (byte & kContinuationMask) == kContinuationTag;
+    }
+
+    bool BreaksLine(char32_t codePoint) {
+        return codePoint < kFirstPrintable || (codePoint >= kDelete && codePoint <= kLastC1CodePoint) || codePoint == kLineSeparator || codePoint == kParagraphSeparator;
     }
 
     char32_t DecodeNext(StringView text, size_t& pos) {
