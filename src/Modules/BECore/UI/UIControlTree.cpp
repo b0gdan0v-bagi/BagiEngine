@@ -476,8 +476,7 @@ namespace BECore {
 
         /// The controls that are components: toggle, slider, touch controls, text field. After `FillComponents`, whose clicker fields they replace
         void FillControlComponents(const UIElement& element, const UIElement* focused, UITreeElement& out) {
-            // The toggle and the slider read the variable now, not as of the last draw. After `FillComponents`, so the `action` they carry replaces the empty one of the clicker beside
-            // them. A toggle's `text` is its caption, found by `FillComponents` below the row's clicker
+            // The toggle and the slider read the variable now, not as of the last draw. A toggle's `text` is its caption, found by `FillComponents` below the row's clicker
             if (const auto* toggle = element.GetComponent<UIToggleComponent>()) {
                 out.bind = toggle->bind;
                 out.onValue = toggle->onValue;
