@@ -179,7 +179,9 @@ namespace BECore {
         BE_PROFILE_SCOPE("SdlGpuFrameGeometry::Grow");
         const uint64_t capacity = std::max({uint64_t{stream.capacity} * 2, needed, kFirstCapacity});
         if (capacity > UINT32_MAX) {
-            LOG_ERROR("SDL GPU: a frame geometry of {} bytes is more than a buffer holds", needed);
+            if (_failures->Fail()) {
+                LOG_ERROR("SDL GPU: a frame geometry of {} bytes is more than a buffer holds", needed);
+            }
             return false;
         }
         Stream bigger;
@@ -196,7 +198,9 @@ namespace BECore {
         bigger.source = bigger.buffer ? SDL_CreateGPUTransferBuffer(_device, &sourceInfo) : nullptr;
 
         if (!bigger.source) {
-            LOG_ERROR("SDL GPU: no buffers of {} bytes for the frame geometry: {}", capacity, SDL_GetError());
+            if (_failures->Fail()) {
+                LOG_ERROR("SDL GPU: no buffers of {} bytes for the frame geometry: {}", capacity, SDL_GetError());
+            }
             Release(bigger);
             return false;
         }

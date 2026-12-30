@@ -313,6 +313,8 @@ namespace BECore {
         _lastLoggedFailure = VK_SUCCESS;
         _swapchainDirty = false;
         _surfaceLost = false;
+        _loggedSurfaceNotMade = false;
+        _loggedSurfaceNotPresentable = false;
         _lastSwapchainFailure = VK_SUCCESS;
 
         // Last: a pending capture is answered, and its callback may call the renderer
@@ -375,30 +377,36 @@ namespace BECore {
         }
         if (!SDL_Vulkan_CreateSurface(_window, _device.GetInstance(), nullptr, &_surface)) {
             _surface = VK_NULL_HANDLE;
-            LOG_ERROR("VulkanRendererBackend: the lost surface could not be made again: {}", SDL_GetError());
+            if (!std::exchange(_loggedSurfaceNotMade, true)) {
+                LOG_ERROR("VulkanRendererBackend: the lost surface could not be made again: {}", SDL_GetError());
+            }
             return false;
         }
         // The queues were picked for the old surface
         if (!_device.CanPresentTo(_surface)) {
-            LOG_ERROR("VulkanRendererBackend: the queue picked at the start cannot present to the new surface");
+            if (!std::exchange(_loggedSurfaceNotPresentable, true)) {
+                LOG_ERROR("VulkanRendererBackend: the queue picked at the start cannot present to the new surface");
+            }
             return false;
         }
+        _loggedSurfaceNotMade = false;
+        _loggedSurfaceNotPresentable = false;
         return true;
     }
 
     SwapchainAction VulkanRendererBackend::HandleSwapchainResult(VkResult result, SwapchainStage stage) {
         const SwapchainAction action = ActionAfter(stage, ClassifyResult(result));
         const StringView call = stage == SwapchainStage::Acquire ? "acquiring a swapchain image" : "presenting a swapchain image";
+        if (MarksSwapchainDirty(stage, action)) {
+            _swapchainDirty = true;
+        }
         switch (action) {
             case SwapchainAction::Proceed:
-                break;
             case SwapchainAction::ProceedAndRecreateLater:
             case SwapchainAction::RecreateAndRetry:
-                _swapchainDirty = true;
                 break;
             case SwapchainAction::RemakeSurface:
                 _surfaceLost = true;
-                _swapchainDirty = true;
                 SkipFailedSwapchainCall(result, call);
                 break;
             case SwapchainAction::DeviceLost:
@@ -458,7 +466,8 @@ namespace BECore {
 
     void VulkanRendererBackend::AcquireFrame() {
         BE_PROFILE_SCOPE("Vulkan::AcquireFrame");
-        if (_frameAcquired) {
+        // Destroy() leaves the event subscriptions: a later frame event finds no device
+        if (!_started || _frameAcquired) {
             return;
         }
         if (_deviceLost) {
@@ -1257,6 +1266,9 @@ namespace BECore {
     }
 
     void VulkanRendererBackend::OnImGuiInit() {
+        if (!_started) {
+            return;
+        }
         const auto& window = CoreManager::GetMainWindow();
         if (!window) {
             return;

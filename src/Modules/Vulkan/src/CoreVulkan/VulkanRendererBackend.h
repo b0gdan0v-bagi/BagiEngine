@@ -314,6 +314,9 @@ namespace BECore {
         bool _swapchainDirty = false;
         // The surface is made again before the swapchain is
         bool _surfaceLost = false;
+        // The causes a failed RemakeSurface() has logged in the going streak of retries
+        bool _loggedSurfaceNotMade = false;
+        bool _loggedSurfaceNotPresentable = false;
         // The VkResult that was logged last in the going streak of acquire and present failures, VK_SUCCESS when there is none
         VkResult _lastSwapchainFailure = VK_SUCCESS;
         // Started by InitializeOffscreen(): no window, surface, swapchain or semaphores

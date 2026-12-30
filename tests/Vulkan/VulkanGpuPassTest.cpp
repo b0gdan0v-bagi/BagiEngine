@@ -85,7 +85,7 @@ namespace BECore::Tests {
             ASSERT_TRUE(kept);
             CaptureFrame(*backend, kBackground, [&] { backend->SetRenderTarget(kept.Get()); });
 
-            // A target is released before Destroy(), here while it is bound in a frame that is never presented
+            // The last outside reference to a bound target goes in a frame that is never presented: Destroy() releases it
             {
                 const IntrusivePtr<IRenderTarget> boundTarget = backend->CreateRenderTarget(kTargetWidth, kTargetHeight);
                 backend->BeginFrame(kBackground);
