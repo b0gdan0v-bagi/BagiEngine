@@ -1051,6 +1051,24 @@ class EditsJsTest(unittest.TestCase):
         """)
 
     @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_the_export_says_the_base_is_unknown_when_only_one_side_names_a_commit(self):
+        self.run_node(r"""
+            const both = {engine: "abc1234", game: "def5678"};
+            for (const [page, recorded] of [[both, {engine: "abc1234"}], [{engine: "abc1234"}, both]]) {
+                const w = load();
+                await w.bootWith(page, () => {
+                    w.put(w.edits().directory + "/config/A.xml", Buffer.from("<a/>"));
+                    w.putRecord({format: 1, commits: recorded, contentVersion: 12});
+                });
+                w.edits().noteContentVersion(12);
+                assert.strictEqual(w.edits().baseState, "unknown");
+                w.edits().exportChanges(12);
+                assert.strictEqual(w.edits().exportState, "done", w.edits().exportMessage);
+                assert.ok(w.edits().exportMessage.includes("base of your edits is unknown"), w.edits().exportMessage);
+            }
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
     def test_the_export_names_the_recorded_build_while_the_manifest_says_others(self):
         self.run_node(r"""
             const w = load();

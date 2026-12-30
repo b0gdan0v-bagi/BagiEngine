@@ -146,10 +146,21 @@ def bundle_of(app: Path) -> Package:
                    info["CFBundleShortVersionString"], Path("/"), bundle=True)
 
 
-def flat_of(folder: Path) -> Package:
+def packaged_version(folder: Path) -> str:
+    """The version the flat package `folder` was made at, which its zip beside it names; the checkout's without a zip."""
+    pattern = package_windows.zip_name("*")
+    zips = sorted(path.name for path in folder.parent.glob(pattern))
+    check(len(zips) <= 1, f"{folder.parent} holds several zips, so the version of {folder.name} is not known: {', '.join(zips)}")
+    if not zips:
+        return package_app.engine_version(ENGINE_DIR)
+    prefix, suffix = pattern.split("*")
+    return zips[0].removeprefix(prefix).removesuffix(suffix)
+
+
+def flat_of(folder: Path, version: str) -> Package:
     lines = (folder / package_desktop.MARKER_NAME).read_text(encoding="utf-8").splitlines()
     check(lines[1:2] == [package_app.EDITOR_LINE], f"{folder} is no package of the editor")
-    return Package(folder, folder / lines[0], folder / package_desktop.CONTENT_FOLDER, package_app.engine_version(ENGINE_DIR), folder,
+    return Package(folder, folder / lines[0], folder / package_desktop.CONTENT_FOLDER, version, folder,
                    bundle=False)
 
 
@@ -185,7 +196,7 @@ def make_package(exe: Path, work: Path, release_address: str, flat: bool, chat: 
         # No import is reported: a developer's build loads the compiler's runtime, which only a release must not
         package_windows.package(manifest, out, project_dir=ENGINE_DIR, runner=tool, imports=lambda _binary: [],
                                 release_url=release_address)
-        return flat_of(out / package_windows.APP_FOLDER)
+        return flat_of(out / package_windows.APP_FOLDER, packaged_version(out / package_windows.APP_FOLDER))
     carried = functools.partial(android_player.unpack, android_player.read(ready_player, ENGINE_DIR)) if ready_player else None
     package_app.package(manifest, out, project_dir=ENGINE_DIR, runner=tool, release_url=release_address, chat=chat, web_player=web_player,
                         android_player=carried)
@@ -222,7 +233,7 @@ def copy_package(given: Path, work: Path, release_address: str) -> Package:
         shutil.copytree(given, copy)
     else:
         check(tool(["ditto", str(given), str(copy)], work) == 0, f"cannot copy {given}")
-    package = flat_of(copy) if flat else bundle_of(copy)
+    package = flat_of(copy, packaged_version(given)) if flat else bundle_of(copy)
     config = package.content / package_app.PLATFORM_FOLDER / "config"
     (config / package_app.RELEASE_CONFIG_NAME).write_text(package_app.release_config_text(release_address), encoding="utf-8")
     if package.bundle:
@@ -275,6 +286,7 @@ def friend_environment(work: Path) -> None:
     os.environ.update(kept)
     os.environ["PATH"] = ""
     os.environ["BAGI_PYTHON"] = str(work / "no-python")
+    os.environ["BAGI_ADB"] = str(work / "no-adb")  # an export to a device must never reach the machine's adb
     os.environ["BAGI_PACKAGE_USER_DIR"] = str(work / "user")
     os.environ["BAGI_EDITOR_DIR"] = str(work / "editor")
     os.environ["BAGI_CI"] = stand_in_bagi_ci(work)

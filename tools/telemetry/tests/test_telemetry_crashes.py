@@ -297,7 +297,7 @@ class CrashTest(unittest.TestCase):
         for number, name in enumerate(("Ka", "Qb"), 1):
             self.send(crash("error", f"TypeError: no value at {number}", [f"    at {name} (http://host/BagiDemo.js:1:{number})"],
                             PAGE_IMAGE, "Emscripten", stream_of(number)))
-        self.send(crash("error", "TypeError: another message", ["    at Ka (http://host/BagiDemo.js:1:1)"], PAGE_IMAGE, "Emscripten",
+        self.send(crash("error", "TypeError: another message", ["    at Zc (http://host/BagiDemo.js:1:3)"], PAGE_IMAGE, "Emscripten",
                         stream_of(3)))
         self.assertEqual(len(self.groups()), 2)
 

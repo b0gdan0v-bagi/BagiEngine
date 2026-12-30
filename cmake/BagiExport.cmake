@@ -7,7 +7,8 @@
 #   be_add_export_manifest(<target> APP_ROOT <dir> [VERSION <x.y.z>] [VULKAN_LOADER <file>])
 #       Writes <binary dir>/export/<target>.json at generate time. VERSION is the app's version (a desktop manifest only: the page of a
 #       web build is the same whatever it says). VULKAN_LOADER is the loader that the build copies next to
-#       the executable. A web build (ENGINE_TARGET_WEB) names the target and the content roots only: the page holds the rest.
+#       the executable. `libraries` also has the shared codec libraries SDL_image loads by name, which no binary links and so no
+#       reading of the executable finds. A web build (ENGINE_TARGET_WEB) names the target and the content roots only: the page holds the rest.
 #       A multi-config generator writes none (one file cannot describe several configurations, and the export builds with the
 #       Ninja presets).
 
@@ -29,8 +30,13 @@ function(be_add_export_manifest TARGET_NAME)
 
     set(_LIBRARIES "")
     if(NOT ENGINE_STATIC_SDL)
-        foreach(_LIBRARY SDL3-shared SDL3_image-shared)
+        # The codecs are static, or not built at all, where SDL_image reads the format through the system
+        foreach(_LIBRARY SDL3-shared SDL3_image-shared webp webpdemux tiff)
             if(NOT TARGET ${_LIBRARY})
+                continue()
+            endif()
+            get_target_property(_TYPE ${_LIBRARY} TYPE)
+            if(NOT _TYPE STREQUAL "SHARED_LIBRARY")
                 continue()
             endif()
             # The name the executable asks the loader for: elsewhere than on Windows that is the soname, not the file behind it

@@ -347,6 +347,11 @@ def play_call(adapter: arena_api.Arena, program: str, call: Call, stop_requested
     return cells, seconds
 
 
+def task_fields_of(adapter: arena_api.Arena, task: dict) -> dict:
+    """The game's own fields of `task`, as a portion gets them."""
+    return {name: task[name] for name in adapter.task_fields().get("properties", {}) if name in task}
+
+
 class Context:
     """What a kind runs in. `task` is the task's object, `portion_cells` the participant x seed pairs of a portion, `scale`
     the run's, `has_cases` true for a kind that plays cases. `current_stage`, `current_tables`, `progress`, `remaining` and
@@ -364,8 +369,7 @@ class Context:
         self._info = info
         self._adapter = adapter
         self._control = control
-        names = adapter.task_fields().get("properties", {})
-        self._task_fields = {name: self.task[name] for name in names if name in self.task}
+        self._task_fields = task_fields_of(adapter, self.task)
         self._ranges = list(kind.ranges(self.task))
         game_list = None if info["register"] is None else folder / info["register"]
         self._register = arena_seeds.Register(folder.parent / arena_seeds.LOCAL_NAME, game_list)

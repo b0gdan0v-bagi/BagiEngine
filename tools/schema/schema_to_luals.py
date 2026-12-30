@@ -478,7 +478,31 @@ def field_names(name: str, types: dict[str, Any]) -> set[str]:
     return {field["name"] for entry in chain(name, types) for field in entry["fields"]}
 
 
-def field_line(field: dict[str, Any], types: dict[str, Any]) -> str:
+def stubbed_methods(entry: dict[str, Any], types: dict[str, Any]) -> list[dict[str, Any]]:
+    """The methods of a class that get a stub: a field wins over a method of the same name."""
+    shadowed = field_names(entry["name"], types)
+    return [method for method in entry["methods"] if script_can_call(method, types) and method["name"] not in shadowed and method["name"] not in LUA_KEYWORDS]
+
+
+def struct_classes(types: dict[str, Any]) -> set[str]:
+    """The classes a stubbed call takes or gives as a table, through lists, optionals and structs, their ancestors too."""
+    found: set[str] = set()
+    pending = [desc for entry in types.values() for method in stubbed_methods(entry, types) for desc in (*(param["type"] for param in method["params"]), method["result"])]
+    while pending:
+        desc = pending.pop()
+        kind = desc.get("kind")
+        if kind in ("optional", "list"):
+            pending.append(desc["element"])
+        elif kind == "object":
+            for entry in chain(desc["object"], types):
+                if entry["name"] not in found:
+                    found.add(entry["name"])
+                    pending += [field["type"] for field in entry["fields"]]
+    return found
+
+
+def field_line(field: dict[str, Any], types: dict[str, Any], in_struct: bool) -> str:
+    """With `in_struct` the class is a call's table: a key may be left out, and a list is read directly."""
     desc = field["type"]
     attributes = field.get("attributes") or {}
     held = desc.get("element") or {} if desc.get("kind") == "optional" else desc
@@ -487,7 +511,7 @@ def field_line(field: dict[str, Any], types: dict[str, Any]) -> str:
         notes.append("read-only")
     if attributes.get("hidden"):
         notes.append("hidden: cannot be written")
-    if held.get("kind") in BY_PATH_KINDS:
+    if held.get("kind") in BY_PATH_KINDS and not in_struct:
         notes.append("not a value: read by path with bagi.get")
     if attributes.get("tooltip"):
         notes.append(one_line(attributes["tooltip"]))
@@ -496,7 +520,8 @@ def field_line(field: dict[str, Any], types: dict[str, Any]) -> str:
     # A script writes a turn in degrees too
     if desc.get("kind") == "opaque" and desc.get("object") == "Quat" and not attributes.get("readonly"):
         annotation += TURN_FORMS
-    return f"---@field {field['name']} {annotation}{note}"
+    name = f"{field['name']}?" if in_struct else field["name"]
+    return f"---@field {name} {annotation}{note}"
 
 
 def method_stub(owner: str, method: dict[str, Any], types: dict[str, Any]) -> list[str]:
@@ -518,14 +543,12 @@ def method_stub(owner: str, method: dict[str, Any], types: dict[str, Any]) -> li
     return lines
 
 
-def class_block(entry: dict[str, Any], types: dict[str, Any]) -> str:
+def class_block(entry: dict[str, Any], types: dict[str, Any], structs: set[str]) -> str:
     name = entry["name"]
     parent = entry.get("parent")
     annotations = [f"---@class {name} : {parent}" if parent in types else f"---@class {name}"]
-    annotations += [field_line(field, types) for field in entry["fields"]]
-    # A field wins over a method of the same name
-    shadowed = field_names(name, types)
-    methods = [method for method in entry["methods"] if script_can_call(method, types) and method["name"] not in shadowed and method["name"] not in LUA_KEYWORDS]
+    annotations += [field_line(field, types, name in structs) for field in entry["fields"]]
+    methods = stubbed_methods(entry, types)
     if not methods and name != ELEMENT_BASE:
         return "\n".join(annotations) + "\n"
     # A block per class: a Lua function holds a limited number of locals, and the language server says so
@@ -554,7 +577,8 @@ def build_stubs(schema: dict[str, Any]) -> str:
     check_version(schema)
     types = {entry["name"]: entry for entry in schema.get("types", [])}
     blocks = [HEADER, VECTOR_LIBRARY, INPUT_LIBRARY, math_classes(), SCRIPT_SELF, NODE_LIBRARY, SCRIPT_CALLS_LIBRARY]
-    blocks += [class_block(types[name], types) for name in sorted(types)]
+    structs = struct_classes(types)
+    blocks += [class_block(types[name], types, structs) for name in sorted(types)]
     blocks.append(bagi_library(schema.get("roots", []), types))
     blocks.append(VARS_LIBRARY)
     blocks.append(APP_LIBRARY)

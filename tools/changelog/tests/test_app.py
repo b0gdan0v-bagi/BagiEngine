@@ -159,5 +159,19 @@ def test_settle_merges_two_branches_of_an_app_without_the_driver(tmp_path):
     assert changelog.check_tree(repo.root) == []
 
 
+def test_settle_names_a_side_that_is_not_a_version(tmp_path, capsys):
+    repo = two_sides(tmp_path, driver=False)
+    run_git(repo.root, "switch", "other")
+    (repo.root / changelog.APP_VERSION_FILE).write_bytes(b"next\n")
+    repo.commit("a version by hand")
+    run_git(repo.root, "switch", "main")
+    assert run_git(repo.root, "merge", "--no-ff", "--no-commit", "other", check=False).returncode != 0
+    capsys.readouterr()
+
+    assert repo.run("settle") == changelog.EXIT_REFUSED
+
+    assert "not a version x.y.z" in capsys.readouterr().err
+
+
 def test_the_driver_leaves_a_side_that_is_not_a_version_conflicted():
     assert changelog.merge_derived_text(changelog.APP_VERSION_FILE.as_posix(), "0.1.0\n", "0.2.0\n", "next\n") is None

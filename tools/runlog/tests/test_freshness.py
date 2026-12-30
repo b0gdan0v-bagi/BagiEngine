@@ -232,3 +232,19 @@ def test_put_refuses_a_cmake_folder_without_a_stamp_and_takes_a_root_without_one
     assert put(repo, tmp_path) == baseline_cache.EXIT_REFUSED
     build()
     assert put(repo, tmp_path) == 0
+
+
+def test_a_test_dir_of_another_checkout_is_judged_by_that_checkouts_sources(repo, tmp_path, monkeypatch):
+    other = tmp_path / "Other"
+    init(other)
+    write(other, ".gitignore", "build/\n")
+    write(other, "src/a.cpp", "another\n")
+    commit(other, "one")
+    monkeypatch.chdir(other)
+    build()
+    monkeypatch.chdir(repo)
+    (repo / "build").mkdir()
+
+    run = run_tests(repo, "--test-dir", str(other / "build" / "p"))
+
+    assert run["items"] and "stale" not in run["command"]

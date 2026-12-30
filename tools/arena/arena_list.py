@@ -40,6 +40,7 @@ FINISHED_RUNS = 40
 # The most the tables and the report of one run take of the answer, as encoded: one run always fits with room to spare
 TABLES_BYTES = 12_000
 REPORT_BYTES = 16_000
+FENCE_RE = re.compile(r" {0,3}(?P<marker>`{3,}|~{3,})")
 LOG_TAIL_BYTES = 32768
 # A whole number past this is shown as a text, which can be cut
 NUMBER_LIMIT = 2**63
@@ -141,6 +142,21 @@ def _log(folder: Path) -> list[str]:
     return [_text(line, LOG_LINE_CHARACTERS) for line in lines[-LOG_LINES:]]
 
 
+def _open_fence(text: str) -> str | None:
+    """The marker of the fenced Markdown block `text` ends inside, None when it ends outside one."""
+    open_marker = None
+    for line in text.split("\n"):
+        found = FENCE_RE.match(line)
+        if found is None:
+            continue
+        marker, rest = found["marker"], line[found.end():]
+        if open_marker is None:
+            open_marker = marker
+        elif marker.startswith(open_marker) and not rest.strip():
+            open_marker = None
+    return open_marker
+
+
 def _report(folder: Path) -> str | None:
     try:
         data = arena_host.read_head(folder / arena_run.REPORT_FILE, REPORT_BYTES + 1)
@@ -155,8 +171,10 @@ def _report(folder: Path) -> str | None:
         kept = kept * 9 // 10
         head = text[:kept]
         cut = head[:head.rfind("\n")] if "\n" in head else head  # whole lines: half a row would break its table
-        if _size(cut + note) <= REPORT_BYTES:
-            return cut + note
+        fence = _open_fence(cut)
+        end = f"\n{fence}{note}" if fence else note  # else the note would be shown as part of the block
+        if _size(cut + end) <= REPORT_BYTES:
+            return cut + end
 
 
 # Runs

@@ -524,6 +524,10 @@
         if (record !== null && baseState() === kBaseChanged) {
             return ". It names the build your edits were made on (" + describeCommits(record.commits) + "), not this page's";
         }
+        if (record !== null && baseState() === kBaseUnknown) {
+            return ". Only one of your edits' record and this page names a commit, so the base of your edits is unknown; the package " +
+                   "names what the record has (" + describeCommits(record.commits) + ")";
+        }
         return "";
     }
 

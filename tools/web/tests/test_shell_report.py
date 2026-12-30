@@ -176,6 +176,15 @@ class ReportScriptTest(unittest.TestCase):
             assert.strictEqual(log[4], "unhandled rejection: gone");
         """)
 
+    def test_a_resize_observer_error_is_not_kept(self):
+        self.run_node(r"""
+            const w = load();
+            w.listeners.error[0]({message: "ResizeObserver loop completed with undelivered notifications.", error: null});
+            w.listeners.error[0]({message: "Uncaught Error: x", error: null});
+            await offer(w);
+            assert.deepStrictEqual((await sentBody(w)).log, ["uncaught error: Uncaught Error: x"]);
+        """)
+
     def test_the_ring_keeps_the_last_200_lines(self):
         self.run_node(r"""
             const w = load();

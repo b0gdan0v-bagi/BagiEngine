@@ -174,7 +174,7 @@ def drive(app: AppProcess, app_client: BagiControlClient, session: AppSession, p
 
     check(takes_input(session), "the hierarchy of an attached editor takes no input")
     app_client.call("quit")
-    check(app.stop(DEFAULT_SHUTDOWN_TIMEOUT) == 0, f"the app exited with code {app.exit_code} after quit")
+    check(app.stop(DEFAULT_SHUTDOWN_TIMEOUT) == 0, app.exit_report())
     wait_until(lambda: not takes_input(session), "a read-only hierarchy after the app quit")
     name = path.rsplit("/", 1)[-1]
     check(name in editor.hierarchy_names(session), f"the rows that were read left the screen: {editor.hierarchy_names(session)}")
@@ -236,7 +236,7 @@ def play(exe: Path, app_exe: Path, folders: Overlays) -> None:
         drive(app, app_client, session, (x, y, path), overlays, editor_process.log_path)
 
         session.call("quit")
-        check(editor_process.stop(DEFAULT_SHUTDOWN_TIMEOUT) == 0, f"the editor exited with code {editor_process.exit_code} after quit")
+        check(editor_process.stop(DEFAULT_SHUTDOWN_TIMEOUT) == 0, editor_process.exit_report("the editor"))
         check_log(app, "app")
         check_saved_line(check_log(editor_process, "editor", (ATTACHED_LINE, SAVED_LINE, LOST_LINE)), overlays)
         written = sorted(str(file) for file in folders.editor.rglob(SCENE_FILE.name))

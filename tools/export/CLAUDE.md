@@ -134,7 +134,7 @@ Refused, with the old package kept: an unknown name, the first scene (the app op
 
 ## Manifest
 
-`<build folder>/export/<Target>.json`, written at generate time for every app executable of a Ninja build (`cmake/BagiExport.cmake`). A web one has `target`, `engineRoot` and `appRoot`. A desktop one has also `version` (the app's, `x.y.z`; a manifest of an older build lacks it, and the app's macOS app then takes the engine's), `executable`, `notices` and `libraries`, a list of `{source, name}`: `name` is the file name the executable asks the system's loader for, which is not always the name of the source file. Every file it names must exist, else the target is not built.
+`<build folder>/export/<Target>.json`, written at generate time for every app executable of a Ninja build (`cmake/BagiExport.cmake`). A web one has `target`, `engineRoot` and `appRoot`. A desktop one has also `version` (the app's, `x.y.z`; a manifest of an older build lacks it, and the app's macOS app then takes the engine's), `executable`, `notices` and `libraries`, a list of `{source, name}`: `name` is the file name the executable asks the system's loader for, which is not always the name of the source file. Every file it names must exist, else the target is not built. `libraries` also has the shared codecs SDL_image loads by name (WebP; TIFF where the system reads none): no binary links them, so nothing that reads the executable would find them. ctest `BagiExportLibraries` holds every desktop manifest of the build to the names SDL_image was compiled with.
 
 ## Safety of the output folder
 

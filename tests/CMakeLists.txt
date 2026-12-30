@@ -320,6 +320,17 @@ if(Python3_FOUND)
     set_tests_properties(BagiThirdPartyNotices BagiIncludeStyle BagiPoolStrings BagiRemovedNames BagiTextEncoding BagiTypesCheck BagiLogCalls BagiHeadersStandalone PROPERTIES LABELS extended)
 endif()
 
+# The codec libraries SDL_image loads by name are linked by nothing, so only the export manifest can carry them into a package. The
+# definitions hold generator expressions, hence add_test and not a list read here; the manifests are read at test time, their
+# targets being added after this folder
+if(Python3_FOUND AND TARGET SDL3_image-shared AND NOT ENGINE_TARGET_WEB AND NOT ENGINE_STATIC_SDL AND NOT CMAKE_CONFIGURATION_TYPES)
+    get_target_property(SDL_IMAGE_DEFINITIONS SDL3_image-shared COMPILE_DEFINITIONS)
+    add_test(NAME BagiExportLibraries
+        COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/export/tests/manifest_libraries_check.py
+            --manifests ${CMAKE_BINARY_DIR}/export --definitions ${SDL_IMAGE_DEFINITIONS})
+    set_tests_properties(BagiExportLibraries PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+endif()
+
 # Non-ASCII paths on the command line of a real program: only Windows hands a program its arguments in another encoding. The control port's lock.
 if(WIN32 AND Python3_FOUND AND BE_EDITOR_ENABLED AND ENGINE_WITH_REMOTE_CONTROL AND EXISTS ${BAGI_ENGINE_DIR}/tools/stress/CMakeLists.txt)
     set(NON_ASCII_MIGRATE "")

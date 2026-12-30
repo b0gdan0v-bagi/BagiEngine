@@ -106,6 +106,14 @@ def _collect(repo, prefix, entries):
             entries[prefix + path] = blob
 
 
+def source_root(build_dir, current):
+    """The repository that holds `build_dir`, whose sources its executables are of; `current` when it is in none."""
+    try:
+        return Path(_git(build_dir, "rev-parse", "--show-toplevel").strip())
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return current
+
+
 def inputs_id(root):
     """The id of the build inputs of the repository that holds `root`, or None when git cannot tell."""
     try:
