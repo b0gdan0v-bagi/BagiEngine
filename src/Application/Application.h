@@ -145,7 +145,6 @@ namespace BECore {
         bool _titleEditor = false;
         bool _titleApplied = false;
         Vector<String> _arguments;
-        String _startFolder;  // the working folder when the arguments came, which their relative paths were written for
         Optional<EndRequest> _endRequest;
         bool _controlFromStart = false;  // the start asked for the control API
         String _telemetryUrl;

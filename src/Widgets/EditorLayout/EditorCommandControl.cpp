@@ -37,9 +37,24 @@ namespace BECore {
             EditorCommandProvider provider;
             EditorUnsavedProvider unsaved;
             EditorReadyProvider ready;
+            /// Set when the `editor_command` handler of this registration is gone: a call still waiting must not ask the providers, whose owner may be dead
+            bool ended = false;
         };
 
         using CommandSourcePtr = IntrusivePtr<CommandSource>;
+
+        /// Owned by the registered `editor_command` handler alone, never by a deferred call, so its destructor marks the end of the registration
+        struct RegistrationEnd {
+            explicit RegistrationEnd(CommandSourcePtr source) : source(std::move(source)) {}
+            ~RegistrationEnd() {
+                source->ended = true;
+            }
+
+            RegistrationEnd(const RegistrationEnd&) = delete;
+            RegistrationEnd& operator=(const RegistrationEnd&) = delete;
+
+            CommandSourcePtr source;
+        };
 
         /// Hears whether a command, while it is emitted, asked the application to end the editor: a row that would may refuse by its own state
         class EndRequestListener : public SubscriptionHolder {
@@ -321,8 +336,7 @@ namespace BECore {
 
         /// The argument as the event carries it: a string, or a number written as text. Nothing when the call has none
         std::expected<Optional<String>, ControlError> ReadArgument(JsonView params) {
-            const Optional<JsonView> member = FindParam(params, "argument");
-            if (!member) {
+            if (!FindGivenParam(params, "argument")) {
                 return Optional<String>();
             }
             if (Optional<String> text = GetParamString(params, "argument")) {
@@ -373,6 +387,7 @@ namespace BECore {
         String MakeStartLine(const ControlService& service) {
             const CommandLine& commandLine = CoreManager::GetCommandLine();
             EditorRelaunch relaunch;
+            relaunch.startFolder.assign(commandLine.GetStartFolder().data(), commandLine.GetStartFolder().size());
             if (service.GetMcpStatus().listening) {
                 relaunch.mcpPort = service.GetMcpStatus().port;
             }
@@ -568,6 +583,10 @@ namespace BECore {
 
         /// The first frame sets the panels, and would take back what a command before it opened or moved: such a call waits for that frame
         void RunWhenReady(ControlService& service, ControlCall& call, const CommandSourcePtr& source) {
+            if (source->ended) {
+                call.Fail(EditorControlErrors::kNotEditor, "the editor left before it ran the command");
+                return;
+            }
             if (source->ready && !source->ready()) {
                 call.DeferFrames(1, [&service, source](ControlCall& done) { RunWhenReady(service, done, source); });
                 return;
@@ -587,7 +606,7 @@ namespace BECore {
                 call.Fail(EditorControlErrors::kNotEditor, Format("in the Play run mode only '{}' runs: it returns to the editor", toggle));
                 return;
             }
-            if (FindParam(call.Params(), "argument") || FindGivenParam(call.Params(), "discard")) {
+            if (FindGivenParam(call.Params(), "argument") || FindGivenParam(call.Params(), "discard")) {
                 call.Fail(ControlErrors::kInvalidParams, Format("in the Play run mode '{}' takes its 'id' alone", toggle));
                 return;
             }
@@ -605,7 +624,7 @@ namespace BECore {
         const CommandSourcePtr source = New<CommandSource>(std::move(provider), std::move(unsaved), std::move(ready));
         service.SetCallGate(kGroupGate, [source](const ControlCall& call) { return AskGroupGate(*source, call); });
         service.RegisterHandler(kListMethod, [source](ControlCall& call) { HandleList(call, *source); });
-        service.RegisterHandler(kRunMethod, [&service, source](ControlCall& call) { RunWhenReady(service, call, source); });
+        service.RegisterHandler(kRunMethod, [&service, end = MakeUnique<RegistrationEnd>(source)](ControlCall& call) { RunWhenReady(service, call, end->source); });
         service.DescribeMethod(kListMethod, {"The commands of the editor's command table, which the menus, the toolbar and the palette run. No argument: the groups with their counts. 'group' or "
                                              "'query' (the palette's search): the rows, at most 50. 'id': one row in full, with its argument, the panel it belongs to, the fields of that panel to set "
                                              "first (inputs), whether it can run now and, for a long row, the panel values (watch) that show its progress",

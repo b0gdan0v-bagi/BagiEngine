@@ -158,7 +158,8 @@ namespace BECore {
      * @brief Registers `editor_commands` and `editor_command` on @p service (`.claude/rules/control-editor-api.md`)
      *
      * They are the agent's door to the command table: a row the access list denies (`EditorCommandAccess.h`) is not listed and not run. @p provider is called on the
-     * main thread at each call, so a row the game registers later shows with no change here. An `editor_command` waits while @p ready says no.
+     * main thread at each call, so a row the game registers later shows with no change here. An `editor_command` waits while @p ready says no,
+     * and answers `not_editor`, asking none of the providers again, when the registration ends while it waits.
      * While an edit group of the engine's scene history is open, a row is refused with `edit_open` by its `EditorCommand::sceneGroup`.
      * `UnregisterEditorCommandControl` ends the registration.
      */
