@@ -1,5 +1,10 @@
 #pragma once
 
+// First: InstanceOverrides.h keys a HashMap by PoolString without including the hash, and a later include is too late.
+// clang-format off
+#include <BECore/PoolString/PoolStringMap.h>
+// clang-format on
+
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Edit/CommandHistory.h>

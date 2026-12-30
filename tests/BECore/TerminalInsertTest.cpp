@@ -5,8 +5,6 @@
 
 namespace BECore::Tests {
 
-    namespace {}  // namespace
-
     TEST(TerminalInsertTest, TheContextHasTheSelectionAndNoLogAndStaysWithinTheCap) {
         TodoContextInput input;
         input.node = "Root/Ball";
