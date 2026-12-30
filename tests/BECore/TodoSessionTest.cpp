@@ -1,6 +1,7 @@
 #include <BECore/File/File.h>
 #include <BECore/TodoFakeTransport.h>
 #include <Common/AllocCheck.h>
+#include <Common/LoopbackHttpServer.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -10,8 +11,6 @@
 #if BE_WITH_REMOTE_CONTROL
 #include <RemoteControl/Socket.h>
 #include <Widgets/Todo/HttpTodoTransport.h>
-#include <atomic>
-#include <thread>
 #endif
 
 namespace BECore::Tests {
@@ -976,90 +975,6 @@ namespace BECore::Tests {
 
     namespace {
 
-        /// A server of one connection on a loopback port: reads the head of the request, answers it or says nothing
-        class OneConnectionServer {
-        public:
-            explicit OneConnectionServer(String answer) : _answer(std::move(answer)) {
-                auto listener = Socket::Listen(0);
-                EXPECT_TRUE(listener.has_value());
-                if (listener) {
-                    _listener = std::move(*listener);
-                }
-                _thread = std::thread([this] { Serve(); });
-            }
-
-            ~OneConnectionServer() {
-                Join();
-            }
-
-            [[nodiscard]] String Address() const {
-                return Format("http://127.0.0.1:{}", _listener.GetLocalPort());
-            }
-
-            [[nodiscard]] bool Accepted() const {
-                return _accepted;
-            }
-
-            /// The request head the client sent
-            String Head() {
-                Join();
-                return _head;
-            }
-
-        private:
-            void Serve() {
-                Optional<Socket> peer;
-                WaitUntil([&] {
-                    auto accepted = _listener.Accept(std::chrono::milliseconds(20));
-                    if (accepted) {
-                        peer = std::move(*accepted);
-                    }
-                    return peer.has_value() || _stop;
-                });
-                if (!peer) {
-                    return;
-                }
-                _accepted = true;
-                peer->SetReceiveTimeout(std::chrono::milliseconds(20));
-                Array<uint8_t, 2048> chunk;
-                bool ended = false;
-                WaitUntil([&] {
-                    if (_head.find("\r\n\r\n") != String::npos) {
-                        return true;
-                    }
-                    const auto received = peer->Receive(Span<uint8_t>(chunk.data(), chunk.size()));
-                    if (received) {
-                        _head.append(reinterpret_cast<const char*>(chunk.data()), *received);
-                    } else if (received.error() != SocketError::TimedOut) {
-                        ended = true;
-                    }
-                    return ended || _stop;
-                });
-                if (!_answer.empty() && !ended) {
-                    EXPECT_TRUE(peer->SendAll(Span<const uint8_t>(reinterpret_cast<const uint8_t*>(_answer.data()), _answer.size())));
-                }
-                WaitUntil([&] {
-                    const auto received = peer->Receive(Span<uint8_t>(chunk.data(), chunk.size()));
-                    return (!received && received.error() != SocketError::TimedOut) || _stop;
-                });
-                peer->Close();
-            }
-
-            void Join() {
-                _stop = true;
-                if (_thread.joinable()) {
-                    _thread.join();
-                }
-            }
-
-            Socket _listener;
-            String _answer;
-            String _head;
-            std::atomic<bool> _stop{false};
-            std::atomic<bool> _accepted{false};
-            std::thread _thread;
-        };
-
         TodoRequest MakeRequest(StringView address, uint32_t tag) {
             TodoRequest request;
             request.tag = tag;
@@ -1081,7 +996,7 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST(HttpTodoTransportTest, AnAnswerComesBackWithItsTagAndTheRequestCarriesTheToken) {
-        OneConnectionServer server("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nETag: \"r9\"\r\nContent-Length: 2\r\n\r\n[]");
+        LoopbackHttpServer server("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nETag: \"r9\"\r\nContent-Length: 2\r\n\r\n[]");
         HttpTodoTransport transport;
         TodoRequest request = MakeRequest(server.Address(), 7);
         request.etag = "\"r8\"";
@@ -1095,7 +1010,7 @@ namespace BECore::Tests {
         EXPECT_EQ(reply->body, "[]");
         EXPECT_EQ(reply->etag, "\"r9\"");
         EXPECT_EQ(reply->failure, TodoFailure::None);
-        const String head = server.Head();
+        const String& head = server.Finish();
         EXPECT_TRUE(StringView(head).starts_with("GET /api/v1/areas HTTP/1.1\r\n")) << head;
         EXPECT_TRUE(head.find(Format("Authorization: Bearer {}\r\n", kTodoTestToken)) != String::npos) << head;
         EXPECT_TRUE(head.find("If-None-Match: \"r8\"\r\n") != String::npos) << head;
@@ -1115,7 +1030,7 @@ namespace BECore::Tests {
         EXPECT_EQ(refused->failure, TodoFailure::Offline);
         EXPECT_EQ(StringView(refused->text).find(kTodoTestToken), StringView::npos);
 
-        OneConnectionServer server("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+        LoopbackHttpServer server("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
         transport.Start(MakeRequest(server.Address(), 2));
         const Optional<TodoReply> served = WaitForReply(transport);
         ASSERT_TRUE(served.has_value());
@@ -1135,7 +1050,7 @@ namespace BECore::Tests {
     }
 
     TEST(HttpTodoTransportTest, DestroyingItWithARequestInFlightReturns) {
-        OneConnectionServer server("");
+        LoopbackHttpServer server("", {.requireRequest = false});
         {
             HttpTodoTransport transport;
             transport.Start(MakeRequest(server.Address(), 4));
@@ -1145,7 +1060,7 @@ namespace BECore::Tests {
     }
 
     TEST(HttpTodoTransportTest, ACancelEndsTheRequestAndTheTransportServesTheNext) {
-        OneConnectionServer silent("");
+        LoopbackHttpServer silent("", {.requireRequest = false});
         HttpTodoTransport transport;
         transport.Start(MakeRequest(silent.Address(), 5));
         ASSERT_TRUE(WaitUntil([&] { return silent.Accepted(); }));
@@ -1157,7 +1072,7 @@ namespace BECore::Tests {
         EXPECT_EQ(cancelled->tag, 5U);
         EXPECT_EQ(cancelled->failure, TodoFailure::Cancelled);
 
-        OneConnectionServer server("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+        LoopbackHttpServer server("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
         transport.Start(MakeRequest(server.Address(), 6));
         const Optional<TodoReply> served = WaitForReply(transport);
         ASSERT_TRUE(served.has_value());
