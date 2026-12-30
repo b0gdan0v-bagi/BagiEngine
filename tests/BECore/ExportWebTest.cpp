@@ -12,7 +12,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr StringView kPlayerIndex = "<html><head><title>BagiEngine</title></head><body></body></html>";
-        constexpr StringView kProjectPlaceholder = "{project}";
 
         String Sha256Hex(StringView data) {
             String text;
@@ -287,11 +286,7 @@ namespace BECore::Tests {
             Project("project.xml", "<project name=\"My Game\" startScene=\"Menu\"/>\n");
 
             if (entry.Find("refused")) {
-                String refused = CaseText(entry, "refused");
-                const Path folder = Canonical();
-                for (size_t found = refused.find(kProjectPlaceholder.data()); found != String::npos; found = refused.find(kProjectPlaceholder.data())) {
-                    refused.replace(found, kProjectPlaceholder.size(), folder.View().data(), folder.View().size());
-                }
+                const String refused = WithProject(CaseText(entry, "refused"), Canonical());
                 const auto plan = Plan();
                 ASSERT_FALSE(plan.has_value());
                 EXPECT_EQ(plan.error(), refused);

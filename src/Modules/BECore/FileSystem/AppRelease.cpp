@@ -6,19 +6,10 @@
 
 namespace BECore {
 
-    namespace {
-
-        bool IsFile(const Path& path) {
-            const Optional<FileInfo> info = GetFileInfo(path.View());
-            return info && info->kind == FileKind::File;
-        }
-
-    }  // namespace
-
     Optional<AppRelease> FindAppRelease(const Vector<Path>& roots) {
         for (auto root = roots.rbegin(); root != roots.rend(); ++root) {
             const Path versionFile = *root / kAppVersionFile;
-            if (!IsFile(versionFile)) {
+            if (!IsRegularFile(versionFile.View())) {
                 continue;
             }
             const auto text = ReadTextFile(versionFile.View());
@@ -32,7 +23,7 @@ namespace BECore {
                 return {};
             }
             Path changelog = *root / kAppChangelogFile;
-            if (!IsFile(changelog)) {
+            if (!IsRegularFile(changelog.View())) {
                 changelog = Path();
             }
             return AppRelease{String(version), std::move(changelog)};

@@ -9,13 +9,16 @@
 #include <SDL3/SDL_timer.h>
 #include <Widgets/Export/ExportOutput.h>
 
+#ifndef PLATFORM_WINDOWS
+#include <cerrno>
+#include <sys/stat.h>
+#endif
+
 #ifdef PLATFORM_MACOS
 #include <Security/Security.h>
 #include <Widgets/EditorLayout/Hardware/MacCoreFoundation.h>
-#include <cerrno>
 #include <cstdlib>
 #include <fcntl.h>
-#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -321,7 +324,8 @@ namespace BECore {
                     break;
                 }
             }
-            const bool stored = written == bytes.size() && ::fsync(descriptor) == 0;
+            // The fsync of macOS leaves the bytes in the drive's cache, and a power loss could leave an empty file that counts as a key
+            const bool stored = written == bytes.size() && (::fcntl(descriptor, F_FULLFSYNC) != -1 || ::fsync(descriptor) == 0);
             const int reason = errno;
             if (::close(descriptor) != 0 || !stored) {
                 return std::unexpected(Format("cannot write {}: {}", file.View(), std::strerror(stored ? errno : reason)));
@@ -368,6 +372,24 @@ namespace BECore {
 
 #endif
 
+        /// Whether the file @p name of a key is in @p folder; an error when the system cannot tell, which is not a "no"
+        std::expected<bool, String> FindKeyFile(const Path& folder, StringView name) {
+            const Path file = folder / name;
+#ifdef PLATFORM_WINDOWS
+            return IsSymbolicLink(file.View()) || GetFileInfo(file).has_value();
+#else
+            // lstat: a link that leads nowhere, such as one to a disk that is not mounted, is the person's key all the same
+            struct stat info;
+            if (::lstat(file.CStr(), &info) == 0) {
+                return true;
+            }
+            if (errno == ENOENT || errno == ENOTDIR) {
+                return false;
+            }
+            return std::unexpected(Format("cannot look for your signing key in {}: {}", folder.View(), std::strerror(errno)));
+#endif
+        }
+
     }  // namespace
 
     Path GetExportKeyFolder() {
@@ -404,16 +426,19 @@ namespace BECore {
         if (folder.Empty()) {
             return std::unexpected(Format("there is no folder for your signing key: set {}", kExportKeyDirVariable));
         }
-        const bool hasKey = GetFileInfo(folder / kExportKeyName).has_value();
-        const bool hasCertificate = GetFileInfo(folder / kExportCertificateName).has_value();
-        if (hasKey != hasCertificate) {
-            const StringView there = hasKey ? kExportKeyName : kExportCertificateName;
-            const StringView missing = hasKey ? kExportCertificateName : kExportKeyName;
+        const auto hasKey = FindKeyFile(folder, kExportKeyName);
+        const auto hasCertificate = FindKeyFile(folder, kExportCertificateName);
+        if (!hasKey || !hasCertificate) {
+            return std::unexpected(hasKey ? hasCertificate.error() : hasKey.error());
+        }
+        if (*hasKey != *hasCertificate) {
+            const StringView there = *hasKey ? kExportKeyName : kExportCertificateName;
+            const StringView missing = *hasKey ? kExportCertificateName : kExportKeyName;
             return std::unexpected(Format("{} has {} but no {}, and a signing key is both: put {} back from your copy of the folder. Without a copy, remove the folder for a new "
                                           "key; an app signed with the old one then gets no more updates",
                                           folder.View(), there, missing, missing));
         }
-        return hasKey;
+        return *hasKey;
     }
 
     std::expected<bool, String> MakeExportSigningKey(const Path& folder) {

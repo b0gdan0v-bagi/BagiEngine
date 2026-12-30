@@ -1,6 +1,13 @@
 #include <BECore/AppControlTest.h>
+#include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNode.h>
+#include <Common/EngineEnvironment.h>
 #include <Common/JsonDoc.h>
 #include <Common/Printers.h>
+#include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/TestText.h>
 #include <Widgets/AppPanel/AppPanelModel.h>
 #include <gtest/gtest.h>
@@ -18,6 +25,19 @@ namespace BECore::Tests {
             EXPECT_TRUE(doc.IsParsed());
             return FormatAppActionLabel(doc);
         }
+
+        class LinkGame final : public FakeLinkGame {
+        public:
+            PoolString GetName() const override {
+                return "FakeLink"_intern;
+            }
+            PoolString GetSceneName() const override {
+                return {};
+            }
+            void Start() override {}
+            void Stop() override {}
+            void Reset() override {}
+        };
 
     }  // namespace
 
@@ -195,6 +215,26 @@ namespace BECore::Tests {
 
         model.Call(index, "amount=1");
         EXPECT_EQ(ViewOf(model.GetLastResult()), "ok");
+    }
+
+    TEST(AppPanelModelTest, AMethodTakesAndShowsANodeByItsId) {
+        EngineEnvironment::EnsureCoreServices();
+        XmlDeserializer reader;
+        ASSERT_TRUE(reader.LoadFromString(R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes><node name="A"/></nodes></scene></scenes></SceneManager>)"));
+        const IntrusivePtr<SceneManager> scenes = LoadTestScenes(reader);
+        ASSERT_FALSE(reader.HasErrors());
+        scenes->Initialize();
+        EngineEnvironment::UseSceneManager(scenes);
+        const uint64_t id = Require(FindNodeBelow(Require(scenes->GetSceneByName("Main"_intern)).GetRootNode(), "A")).GetRuntimeId();
+
+        LinkGame game;
+        AppPanelModel model;
+        model.Sync(&game);
+        ASSERT_EQ(model.GetMethods().size(), 1u);
+        model.Call(0, "node={}"_format(id));
+        EXPECT_FALSE(model.IsLastResultError()) << model.GetLastResult().c_str();
+        EXPECT_EQ(model.GetLastResult(), "{}"_format(id));
+        EngineEnvironment::UseSceneManager({});
     }
 
 }  // namespace BECore::Tests

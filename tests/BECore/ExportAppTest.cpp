@@ -80,6 +80,7 @@ namespace BECore::Tests {
             UniquePtr<IExportLauncher> Launcher(MoveOnlyFunction<void()> beforeFirstTool) {
                 return MakeExportLauncher(kExportKillGraceMs, [this, wait = std::move(beforeFirstTool)](Span<const StringView> argv, const ToolRunLimits& limits) {
                     if (!_entered.exchange(true)) {
+                        _toolCancel = limits.cancel;
                         wait();
                     }
                     return _tools(argv, limits);
@@ -130,6 +131,8 @@ namespace BECore::Tests {
             FakeTools _tools;
             std::atomic<bool> _cancel{false};
             std::atomic<bool> _entered{false};
+            /// What cancels the first tool of a launched export; read and written on its thread
+            const std::atomic<bool>* _toolCancel = nullptr;
             String _log;
         };
 
@@ -380,19 +383,16 @@ namespace BECore::Tests {
     }
 
     TEST_F(ExportAppTest, DestroyingARunningExportCancelsItAndWaitsForItsThread) {
-        std::atomic<bool> returned{false};
-        // Long enough for the destructor below to have cancelled before the tool returns
-        const auto launcher = Launcher([&returned] {
-            std::this_thread::sleep_for(std::chrono::milliseconds(200));
-            returned.store(true);
-        });
+        std::atomic<bool> cancelled{false};
+        // The tool ends only once the destructor below has asked for it
+        const auto launcher = Launcher([this, &cancelled] { cancelled.store(_toolCancel != nullptr && WaitUntil([this] { return _toolCancel->load(); })); });
         auto process = Start(*launcher);
         ASSERT_TRUE(process.has_value()) << process.error().c_str();
         ASSERT_TRUE(WaitUntil([this] { return _entered.load(); }));
 
         process->reset();
 
-        EXPECT_TRUE(returned.load());
+        EXPECT_TRUE(cancelled.load());
         EXPECT_FALSE(GetFileInfo(Output()).has_value());
         EXPECT_FALSE(GetFileInfo(Path(Format("{}.partial", Output().View()))).has_value());
         EXPECT_NE(ReadFile(Path(_folder.PathOf("export.log"))).find("== export cancelled"), String::npos);

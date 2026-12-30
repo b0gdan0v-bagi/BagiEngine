@@ -188,7 +188,10 @@ namespace BECore {
         if (auto written = WriteProjectBuildRecord(folder, record); !written) {
             return written;
         }
-        return RecordOpened(folder);
+        if (const auto listed = RecordOpened(folder); !listed) {
+            LOG_WARNING("Projects: '{}' is not put in the list of projects: {}", folder.View(), listed.error());
+        }
+        return {};
     }
 
 }  // namespace BECore

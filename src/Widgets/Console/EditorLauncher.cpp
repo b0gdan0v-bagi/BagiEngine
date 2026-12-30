@@ -12,6 +12,7 @@ namespace BECore {
         constexpr StringView kFileToken = "{file}";
         constexpr StringView kLineToken = "{line}";
         constexpr StringView kFileUrlPrefix = "file://";
+        constexpr StringView kNoCurrentDirectoryVariable = "NoDefaultCurrentDirectoryInExePath";
 
         // The words of the template, quotes removed; nullopt on a quote that does not frame a whole word
         Optional<Vector<String>> SplitTemplate(StringView text) {
@@ -117,8 +118,9 @@ namespace BECore {
         }
         const StringView fileView(file);
         if (Optional<Vector<String>> arguments = BuildEditorLaunch(launchTemplate, fileView, line)) {
+            const EnvironmentVariable variable{String(kNoCurrentDirectoryVariable), "1"};
             // With no standard streams: an editor started from the desktop has none to hand over
-            auto started = StartDetachedProgram({arguments->data(), arguments->size()});
+            auto started = StartDetachedProgramWith({arguments->data(), arguments->size()}, {&variable, 1});
             if (!started) {
                 error = std::move(started.error());
                 return false;

@@ -22,7 +22,7 @@ namespace BECore {
     /// The folders of a project, and of a content root, that hold its content
     inline constexpr StringView kExportContentMounts[] = {"config", "assets"};
 
-    /// The shader sources a phone and a page leave out: neither compiles one
+    /// The shader sources an export leaves out, since neither a page nor a phone compiles one: a page everywhere, the APK only below `config/shaders/`
     inline constexpr StringView kExportShaderSources[] = {".slang", ".slangh"};
 
     inline constexpr StringView kExportChmod = "/bin/chmod";

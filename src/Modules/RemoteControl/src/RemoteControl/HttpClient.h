@@ -2,7 +2,7 @@
 
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
-#include <RemoteControl/HostAddress.h>  // IsLoopbackHost(): a caller asks it before it hands over a token for `http://`
+#include <BECore/Utils/HostAddress.h>  // IsLoopbackHost(): a caller asks it before it hands over a token for `http://`
 #include <RemoteControl/HttpClientMessage.h>
 #include <RemoteControl/Tls/TlsStream.h>
 #include <RemoteControl/WebSocketUrl.h>

@@ -1,6 +1,7 @@
 #include "ControlLinkQuery.h"
 
 #include <BECore/Utils/AsciiText.h>
+#include <BECore/Utils/HostAddress.h>
 #include <EASTL/algorithm.h>
 
 namespace BECore {
@@ -22,24 +23,11 @@ namespace BECore {
         constexpr StringView kNotInAHost = "/\\@?#";
         /// The hosts a link's query may name: the bridge listens on IPv4 alone, so a link to `[::1]` would never come up
         constexpr Array<StringView, 2> kBridgeHosts = {"localhost", "127.0.0.1"};
-        /// The hosts of an `http:` page that may dial its own
-        constexpr Array<StringView, 3> kPageHosts = {"localhost", "127.0.0.1", "[::1]"};
         constexpr uint16_t kDefaultLinkPort = 8766;  // the page port of bagi_bridge.py
         constexpr size_t kMaxTokenBytes = 128;
 
         [[nodiscard]] bool IsToken(StringView text) {
             return !text.empty() && text.size() <= kMaxTokenBytes && eastl::all_of(text.begin(), text.end(), AsciiText::IsNameCharacter);
-        }
-
-        /// Exactly one of @p hosts and at most a port: a user name, a longer host name and a backslash all fail that
-        [[nodiscard]] bool IsAuthorityOf(StringView authority, Span<const StringView> hosts) {
-            for (const StringView host : hosts) {
-                if (authority.starts_with(host)) {
-                    const StringView rest = authority.substr(host.size());
-                    return rest.empty() || (rest.front() == ':' && AsciiText::IsPort(rest.substr(1)));
-                }
-            }
-            return false;
         }
 
         /// A browser drops tabs and newlines before it parses an address and refuses a fragment, so only plain printable text is judged
@@ -48,7 +36,8 @@ namespace BECore {
                 return false;
             }
             const StringView rest = address.substr(kScheme.size());
-            return IsAuthorityOf(rest.substr(0, rest.find('/')), kBridgeHosts);
+            const Optional<HostPort> split = SplitHostPort(rest.substr(0, rest.find('/')));
+            return split && eastl::find(kBridgeHosts.begin(), kBridgeHosts.end(), split->host) != kBridgeHosts.end();
         }
 
         [[nodiscard]] bool IsBareHost(StringView host) {
@@ -112,7 +101,8 @@ namespace BECore {
         if (protocol == kSecurePageProtocol && IsBareHost(host)) {
             return Format("{}{}{}", kSecureScheme, host, kHostedPath);
         }
-        if (protocol == kPageProtocol && IsAuthorityOf(host, kPageHosts)) {
+        const Optional<HostPort> page = SplitHostPort(host);
+        if (protocol == kPageProtocol && page && IsLoopbackHost(page->host)) {
             return Format("{}{}{}", kScheme, host, kHostedPath);
         }
         return std::unexpected(Format("control={} needs an https page, or an http page of the loopback", kHostedValue));

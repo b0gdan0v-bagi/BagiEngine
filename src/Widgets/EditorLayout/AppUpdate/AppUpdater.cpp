@@ -72,7 +72,12 @@ namespace BECore {
             _services = MakeDesktopAppUpdateServices();
         }
         RunOffMainThread([this, services = _services.get()]() -> Continuation {
-            return [this, installed = services->Inspect()]() mutable {
+            auto installed = services->Inspect();
+            // Another copy may be using one. The relaunch script of a finished update needs none: it waits only while its old process lives
+            if (installed && installed->refusal.empty() && !services->IsRunningTwice()) {
+                RemoveLeftoverStagingFolders(installed->bundle);
+            }
+            return [this, installed = std::move(installed)]() mutable {
                 if (!installed) {
                     LOG_INFO("Editor: this copy does not update itself: {}", installed.error());
                     return;

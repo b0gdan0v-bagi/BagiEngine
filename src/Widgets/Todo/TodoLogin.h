@@ -93,8 +93,8 @@ namespace BECore {
     /// browser reads it as `/`) in the authority is none
     [[nodiscard]] Optional<TodoOrigin> SplitTodoOrigin(StringView text);
 
-    /// `localhost` or `127.0.0.1`, the only hosts a token may reach in clear text
-    [[nodiscard]] bool IsTodoThisMachine(StringView host);
+    /// `localhost` or `127.0.0.1`
+    [[deprecated("use IsLoopbackHost")]] [[nodiscard]] bool IsTodoThisMachine(StringView host);
 
     /**
      * @brief The address of the store: `https://host[:port]`, or `http://` to this machine only (`localhost`, `127.0.0.1`), with no path, query,

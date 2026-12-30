@@ -235,6 +235,8 @@ namespace BECore::Tests {
         const auto only = [](StringView has) { return [has](StringView name) -> Optional<String> { return name == has ? Optional<String>(Format("C:\\bin\\{}.exe", name)) : std::nullopt; }; };
         EXPECT_EQ(ChooseWindowsShell([](StringView name) -> Optional<String> { return Format("C:\\bin\\{}.exe", name); }, kProcessor), "C:\\bin\\pwsh.exe");
         EXPECT_EQ(ChooseWindowsShell(only("powershell"), kProcessor), "C:\\bin\\powershell.exe");
+        const auto batchPwsh = [](StringView name) -> Optional<String> { return Format("C:\\bin\\{}{}", name, name == "pwsh" ? ".cmd" : ".exe"); };
+        EXPECT_EQ(ChooseWindowsShell(batchPwsh, kProcessor), "C:\\bin\\powershell.exe");
         EXPECT_EQ(ChooseWindowsShell(FindNothing, kProcessor), String(kProcessor));
     }
 

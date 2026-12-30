@@ -1,22 +1,10 @@
 #include <BECore/ExportWebCases.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
+#include <Widgets/Export/ExportOutput.h>
 #include <Widgets/Export/ExportStreamed.h>
 
 namespace BECore::Tests {
-
-    namespace {
-
-        constexpr StringView kProjectPlaceholder = "{project}";
-
-        String WithProject(String text, const Path& project) {
-            for (size_t at = text.find(kProjectPlaceholder.data()); at != String::npos; at = text.find(kProjectPlaceholder.data())) {
-                text.replace(at, kProjectPlaceholder.size(), project.View().data(), project.View().size());
-            }
-            return text;
-        }
-
-    }  // namespace
 
     TEST(ExportStreamedTest, AShaderSourceIsToldByItsExtensionAlone) {
         EXPECT_TRUE(IsExportShaderSource("shaders/Sprite.slang"));
@@ -24,6 +12,22 @@ namespace BECore::Tests {
         EXPECT_FALSE(IsExportShaderSource("shaders/Sprite.shader"));
         EXPECT_FALSE(IsExportShaderSource("shaders/Sprite.SLANG"));
         EXPECT_FALSE(IsExportShaderSource("slang/notes.txt"));
+    }
+
+    TEST(ExportStreamedTest, ALinkThatLeadsNowhereInAStreamedFolderIsRefused) {
+#ifdef PLATFORM_WINDOWS
+        GTEST_SKIP() << "making a link needs a right of its own on Windows";
+#endif
+        TestTempFolder folder{"export_streamed"};
+        const Path project(folder.PathOf("project"));
+        const Path link = project / "config" / "streamed" / "gone.xml";
+        WriteFile(project / "config" / "streamed" / "Level.xml", "<node name=\"Level\"/>\n");
+        CreateSymlink(link, project / "missing.xml");
+
+        const auto streamed = ReadExportStreamed(project);
+
+        ASSERT_FALSE(streamed.has_value());
+        EXPECT_EQ(streamed.error(), UnreadableExportContent(link).error());
     }
 
     TEST(ExportStreamedTest, TheSplitOfAProjectIsThatOfTheExportScript) {

@@ -207,7 +207,13 @@ namespace BECore {
                 return {};
             }
             return WalkExportContent(folder, [&](const Path& relative, FileKind kind) -> std::expected<void, String> {
-                if (kind != FileKind::File || IsExportShaderSource(relative.View())) {
+                if (kind == FileKind::Directory) {
+                    return {};
+                }
+                if (kind != FileKind::File) {
+                    return UnreadableExportContent(folder / relative);
+                }
+                if (IsExportShaderSource(relative.View())) {
                     return {};
                 }
                 const Optional<FileInfo> file = GetFileInfo(folder / relative);
