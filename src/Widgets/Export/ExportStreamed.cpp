@@ -4,6 +4,7 @@
 #include <BECore/File/File.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <BECore/Text/UrlText.h>
 #include <EASTL/sort.h>
 #include <Widgets/Export/ExportProject.h>
 
@@ -246,31 +247,10 @@ namespace BECore {
             return escaped;
         }
 
-        /// As Python's `urllib.parse.quote`: a path, so `/` stays
-        String QuotedUrlPath(StringView path) {
-            constexpr StringView kHexDigits = "0123456789ABCDEF";
-            constexpr StringView kPlainMarks = "_.-~/";
-            constexpr unsigned kNibbleBits = 4;
-            constexpr unsigned kNibbleMask = 0xF;
-            String quoted;
-            for (const char symbol : path) {
-                const bool plain = (symbol >= 'a' && symbol <= 'z') || (symbol >= 'A' && symbol <= 'Z') || (symbol >= '0' && symbol <= '9') || kPlainMarks.find(symbol) != StringView::npos;
-                if (plain) {
-                    quoted.push_back(symbol);
-                    continue;
-                }
-                const unsigned byte = static_cast<uint8_t>(symbol);
-                quoted.push_back('%');
-                quoted.push_back(kHexDigits[byte >> kNibbleBits]);
-                quoted.push_back(kHexDigits[byte & kNibbleMask]);
-            }
-            return quoted;
-        }
-
         String IndexText(const Path& project, const Vector<ExportStreamedFile>& files, Vector<NodeFile>& nodes) {
             String text = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<streamed>\n";
             for (const ExportStreamedFile& file : files) {
-                const String url = Format("{}/{}", kExportStreamedFolder, QuotedUrlPath(StringView(file.path.data(), file.path.size())));
+                const String url = Format("{}/{}", kExportStreamedFolder, PercentEncode(StringView(file.path.data(), file.path.size()), "/"));
                 text += Format("  <file path=\"{}\" root=\"{}\" url=\"{}\" size=\"{}\"/>\n", HtmlEscaped(StringView(file.path.data(), file.path.size())), kExportPackRoot,
                                HtmlEscaped(StringView(url.data(), url.size())), file.size);
             }

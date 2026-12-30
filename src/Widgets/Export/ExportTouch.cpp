@@ -275,8 +275,7 @@ namespace BECore {
 
     std::expected<Vector<String>, String> FindExportWithoutTouch(const Path& project, const Path& engine) {
         const Path own = project / kInputMap;
-        const Optional<FileInfo> info = GetFileInfo(own);
-        const bool hasOwn = info && info->kind == FileKind::File;
+        const bool hasOwn = IsRegularFile(own);
         InputMap map = ReadInputMap(hasOwn ? own : engine / kInputMap);
         const auto content = ReadTouchContent(project);
         if (!content) {

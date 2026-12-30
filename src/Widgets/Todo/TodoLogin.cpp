@@ -5,6 +5,7 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
+#include <BECore/File/HomeFolder.h>
 #include <BECore/Text/Utf8.h>
 #include <BECore/Utils/AsciiText.h>
 #include <Widgets/Todo/SignInFile.h>
@@ -176,17 +177,17 @@ namespace BECore {
     }
 
     Path ResolveTodoCliLoginPath(FunctionRef<StringView(StringView)> variable) {
-        const StringView home = TodoHomeFolder(variable);
+        const Path home = HomeFolder(variable);
         if (const StringView file = variable(kLoginFileVariable); !file.empty()) {
-            return ExpandTodoHome(file, home);
+            return ExpandHome(file, home);
         }
         if (const StringView config = variable(kXdgConfigVariable); !config.empty()) {
-            return ExpandTodoHome(config, home) / kCliLoginPath;
+            return ExpandHome(config, home) / kCliLoginPath;
         }
-        if (home.empty()) {
+        if (home.Empty()) {
             return {};
         }
-        return Path(home) / kCliLoginFolder / kCliLoginPath;
+        return home / kCliLoginFolder / kCliLoginPath;
     }
 
     std::expected<Optional<TodoLogin>, String> ImportTodoCliLogin(const Path& overridePath) {

@@ -65,7 +65,7 @@ namespace BECore {
     /// StartDetachedProgram() of a program whose environment is this one's with @p variables set. A value may be a secret: the error names no value
     [[nodiscard]] std::expected<void, String> StartDetachedProgramWith(Span<const String> argv, Span<const EnvironmentVariable> variables);
 
-    /// The value of the environment variable @p name, which is removed, so that no process started afterwards inherits it. Nothing when it is not set.
+    /// The value of the environment variable @p name, which is removed, so that no process started afterwards inherits it. Nothing when it is not set or empty.
     /// Only before the program has a second thread
     [[nodiscard]] Optional<String> TakeEnvironmentVariable(const char* name);
 

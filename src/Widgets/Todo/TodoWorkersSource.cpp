@@ -2,10 +2,11 @@
 
 #include <BECore/File/File.h>
 #include <BECore/Time/FrameWake.h>
+#include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/EngineTools.h>
+#include <BECore/Utils/Environment.h>
 #include <BECore/Utils/ProcessAnswer.h>
 #include <SDL3/SDL_platform_defines.h>
-#include <SDL3/SDL_stdinc.h>
 #include <Widgets/Todo/TodoText.h>
 
 namespace BECore {
@@ -17,9 +18,9 @@ namespace BECore {
 
         /// The last non-empty line of @p errors with its control characters as blanks, cut: one line for the tab, never the whole output
         String LastErrorLine(StringView errors) {
-            const StringView trimmed = TrimTodoText(errors);
+            const StringView trimmed = AsciiText::TrimWhitespace(errors);
             const size_t lineStart = trimmed.rfind('\n');
-            return Utf8::OneLineText(TrimTodoText(lineStart == StringView::npos ? trimmed : trimmed.substr(lineStart + 1)), kMaxTodoWorkersErrorBytes);
+            return Utf8::OneLineText(AsciiText::TrimWhitespace(lineStart == StringView::npos ? trimmed : trimmed.substr(lineStart + 1)), kMaxTodoWorkersErrorBytes);
         }
 
         class ProcessSource final : public ITodoWorkersSource {
@@ -127,8 +128,8 @@ namespace BECore {
 #else
         constexpr bool kWindows = false;
 #endif
-        const char* configured = SDL_getenv("BAGI_PYTHON");
-        const String python = TodoWorkersPython(configured != nullptr ? StringView(configured) : StringView(), kWindows);
+        const String configured = ReadEnvironmentVariable("BAGI_PYTHON").value_or(String());
+        const String python = TodoWorkersPython(configured, kWindows);
         const String root = ResolveTodoWorkersRoot(script->View(), [](StringView folder) { return HasGit(folder); });
         return MakeUnique<ProcessSource>(BuildTodoWorkersLaunch(python, script->View(), root), true);
     }

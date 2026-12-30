@@ -42,10 +42,6 @@ namespace BECore {
             return path.Empty() ? kNoTexture : path.ToStringView();
         }
 
-        bool SameRect(const Rect& a, const Rect& b) {
-            return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
-        }
-
     }  // namespace
 
     void SpriteLibraryPanelModel::Initialize() {
@@ -404,7 +400,7 @@ namespace BECore {
         }
         const SpriteEntry* entry = GetSelected();
         // Edits are taken only against the view they were made in: a library that moved under it wins, and the view is made again
-        if (entry != nullptr && _key.built && _key.index == _selectedIndex && _key.name == entry->name && _key.texturePath == entry->texturePath && SameRect(_key.rect, entry->srcRect)) {
+        if (entry != nullptr && _key.built && _key.index == _selectedIndex && _key.name == entry->name && _key.texturePath == entry->texturePath && _key.rect == entry->srcRect) {
             ApplyViewEdits(*entry);
         }
         SyncView();
@@ -455,7 +451,7 @@ namespace BECore {
     void SpriteLibraryPanelModel::ApplyViewEdits(const SpriteEntry& entry) {
         const bool textureEdited = StringView(_view.texture) != TextureText(entry.texturePath);
         const Rect viewRect(_view.rectX, _view.rectY, _view.rectW, _view.rectH);
-        const bool rectEdited = !SameRect(viewRect, entry.srcRect);
+        const bool rectEdited = viewRect != entry.srcRect;
         if (!textureEdited && !rectEdited) {
             return;
         }
@@ -485,7 +481,7 @@ namespace BECore {
         if (rectEdited) {
             changed.srcRect = viewRect;
         }
-        if (changed.texturePath == entry.texturePath && SameRect(changed.srcRect, entry.srcRect)) {
+        if (changed.texturePath == entry.texturePath && changed.srcRect == entry.srcRect) {
             return;
         }
         Library().AddOrUpdate(std::move(changed));
@@ -504,8 +500,7 @@ namespace BECore {
             key.rect = entry->srcRect;
             key.packed = IsPackedSprite(*entry);
         }
-        if (_key.built && key.index == _key.index && key.name == _key.name && key.texturePath == _key.texturePath && SameRect(key.rect, _key.rect) && key.packed == _key.packed &&
-            key.dirty == _key.dirty) {
+        if (_key.built && key.index == _key.index && key.name == _key.name && key.texturePath == _key.texturePath && key.rect == _key.rect && key.packed == _key.packed && key.dirty == _key.dirty) {
             return;
         }
         // The name field follows the entry only when the entry is another one or was renamed, so a typed name survives a change of the rect
@@ -585,7 +580,7 @@ namespace BECore {
         if (entry == nullptr || IsPackedSprite(*entry)) {
             return;
         }
-        if (rect.w < kMinDraggedSide || rect.h < kMinDraggedSide || SameRect(rect, entry->srcRect)) {
+        if (rect.w < kMinDraggedSide || rect.h < kMinDraggedSide || rect == entry->srcRect) {
             return;
         }
         SpriteChange change{*entry, *entry};

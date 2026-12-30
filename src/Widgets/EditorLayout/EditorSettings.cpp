@@ -10,9 +10,9 @@
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Text/Utf8.h>
 #include <BECore/Utils/Environment.h>
+#include <BECore/Utils/HexText.h>
 #include <SDL3/SDL_filesystem.h>
 #include <filesystem>
-#include <random>
 #include <system_error>
 
 namespace BECore {
@@ -304,9 +304,8 @@ namespace BECore {
                 LOG_WARNING("Editor settings: no system temp folder ({}); the editor files of this run are not stored", error.message().c_str());
                 return {};
             }
-            std::random_device random;
             for (int attempt = 0; attempt < kRunFolderAttempts; ++attempt) {
-                const String name = Format("{}{:08x}", kRunFolderPrefix, random());
+                const String name = Format("{}{}", kRunFolderPrefix, RandomHex(1));
                 const std::filesystem::path folder = temp / name.c_str();  //-NoStd: a folder under the system temp folder
                 if (std::filesystem::create_directory(folder, error)) {
                     const auto utf8 = folder.u8string();

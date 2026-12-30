@@ -64,15 +64,6 @@ namespace BECore {
 
         constexpr StringView kInvalidParams = ControlErrors::kInvalidParams;
 
-        /// A string member that may be left out (or null); a member of another type is the `invalid_params` that names it
-        [[nodiscard]] std::expected<String, ControlError> OptionalString(JsonView params, StringView key) {
-            const Optional<JsonView> found = FindParam(params, key);
-            if (!found || found->IsNull()) {
-                return String();
-            }
-            return RequireParamString(params, key);
-        }
-
         struct StringParam {
             StringView key;
             String* target = nullptr;
@@ -80,28 +71,27 @@ namespace BECore {
 
         /// A number member that may be left out (or null); a member of another type is the `invalid_params` that names it
         [[nodiscard]] Optional<ControlError> ReadOptionalNumber(JsonView params, StringView key, Optional<double>& target) {
-            if (const Optional<JsonView> found = FindParam(params, key); found && !found->IsNull()) {
-                target = GetParamNumber(params, key);
-                if (!target) {
-                    return MakeControlError(kInvalidParams, Format("'{}' must be a number", key));
-                }
+            const std::expected<Optional<double>, ControlError> number = ReadOptionalParam<double>(params, key);
+            if (!number) {
+                return number.error();
             }
+            target = *number;
             return std::nullopt;
         }
 
-        /// A list of numbers that may be left out (or null); anything else is the `invalid_params` that names it
+        /// A list of numbers that may be left out (or null); anything else, a number beyond `float` included, is the `invalid_params` that names it
         [[nodiscard]] Optional<ControlError> ReadOptionalNumberList(JsonView params, StringView key, Vector<float>& target) {
-            const Optional<JsonView> found = FindParam(params, key);
-            if (!found || found->IsNull()) {
+            const Optional<JsonView> found = FindGivenParam(params, key);
+            if (!found) {
                 return std::nullopt;
             }
-            const ControlError refused = MakeControlError(kInvalidParams, Format("'{}' must be a list of numbers", key));
+            const ControlError refused = MakeControlError(kInvalidParams, Format("'{}' has to be a list of numbers", key));
             if (!found->IsArray()) {
                 return refused;
             }
             for (const JsonView item : found->Items()) {
                 const Optional<double> number = item.AsDouble();
-                if (!number) {
+                if (!number || !(std::abs(*number) <= static_cast<double>(std::numeric_limits<float>::max()))) {
                     return refused;
                 }
                 target.push_back(static_cast<float>(*number));
@@ -112,11 +102,11 @@ namespace BECore {
         /// Reads each of @p params into its target; the first member of another type is the error
         [[nodiscard]] Optional<ControlError> ReadOptionalStrings(JsonView params, Span<const StringParam> reads) {
             for (const StringParam& read : reads) {
-                std::expected<String, ControlError> text = OptionalString(params, read.key);
+                std::expected<Optional<String>, ControlError> text = ReadOptionalParam<String>(params, read.key);
                 if (!text) {
                     return text.error();
                 }
-                *read.target = std::move(*text);
+                *read.target = std::move(*text).value_or(String());
             }
             return std::nullopt;
         }
@@ -198,13 +188,12 @@ namespace BECore {
                 call.Fail(*refused);
                 return;
             }
-            if (const Optional<JsonView> limit = FindParam(call.Params(), kLimitKey); limit && !limit->IsNull()) {
-                query.limit = GetParamInt(call.Params(), kLimitKey);
-                if (!query.limit) {
-                    call.Fail(kInvalidParams, "'limit' must be an integer");
-                    return;
-                }
+            const std::expected<Optional<int64_t>, ControlError> limit = ReadOptionalParam<int64_t>(call.Params(), kLimitKey);
+            if (!limit) {
+                call.Fail(limit.error());
+                return;
             }
+            query.limit = *limit;
             const TextureLibrary& library = widget.GetTextureLibrary();
             const std::expected<AssetListAnswer, String> answer = ListAssets(widget.GetHost().Files(), &library, query);
             if (!answer) {
@@ -216,13 +205,11 @@ namespace BECore {
 
         /// A boolean member that may be left out (or null); a member of another type is the `invalid_params` that names it
         [[nodiscard]] Optional<ControlError> ReadOptionalBool(JsonView params, StringView key, bool& target) {
-            if (const Optional<JsonView> found = FindParam(params, key); found && !found->IsNull()) {
-                const Optional<bool> value = GetParamBool(params, key);
-                if (!value) {
-                    return MakeControlError(kInvalidParams, Format("'{}' must be true or false", key));
-                }
-                target = *value;
+            const std::expected<Optional<bool>, ControlError> value = ReadOptionalParam<bool>(params, key);
+            if (!value) {
+                return value.error();
             }
+            target = value->value_or(target);
             return std::nullopt;
         }
 
@@ -417,11 +404,11 @@ namespace BECore {
 
         /// The list member `sources`, none when it is left out
         [[nodiscard]] std::expected<Optional<Vector<String>>, ControlError> ReadSources(JsonView params) {
-            const Optional<JsonView> found = FindParam(params, kSourcesKey);
-            if (!found || found->IsNull()) {
+            const Optional<JsonView> found = FindGivenParam(params, kSourcesKey);
+            if (!found) {
                 return Optional<Vector<String>>();
             }
-            const ControlError refused = MakeControlError(kInvalidParams, Format("'{}' must be a list of 1 to {} paths", kSourcesKey, kMaxImportBatch));
+            const ControlError refused = MakeControlError(kInvalidParams, Format("'{}' has to be a list of 1 to {} paths", kSourcesKey, kMaxImportBatch));
             if (!found->IsArray()) {
                 return std::unexpected(refused);
             }
@@ -515,13 +502,12 @@ namespace BECore {
                 call.Fail(*refused);
                 return;
             }
-            if (const Optional<JsonView> size = FindParam(call.Params(), kSizeKey); size && !size->IsNull()) {
-                request.size = GetParamInt(call.Params(), kSizeKey);
-                if (!request.size) {
-                    call.Fail(kInvalidParams, "'size' must be an integer");
-                    return;
-                }
+            const std::expected<Optional<int64_t>, ControlError> size = ReadOptionalParam<int64_t>(call.Params(), kSizeKey);
+            if (!size) {
+                call.Fail(size.error());
+                return;
             }
+            request.size = *size;
             Optional<ControlError> refused = ReadOptionalNumber(call.Params(), kPitchKey, request.pitch);
             if (!refused) {
                 refused = ReadOptionalNumber(call.Params(), kSecondsKey, request.seconds);
@@ -672,10 +658,10 @@ namespace BECore {
                 return;
             }
             ModelLodSettings settings;
-            if (const Optional<JsonView> found = FindParam(call.Params(), kLevelsKey); found && !found->IsNull()) {
+            if (FindGivenParam(call.Params(), kLevelsKey)) {
                 const Optional<int64_t> levels = GetParamInt(call.Params(), kLevelsKey);
                 if (!levels || *levels < 0 || *levels > std::numeric_limits<uint32_t>::max()) {
-                    call.Fail(kInvalidParams, Format("'{}' must be a whole number from 1 to {}", kLevelsKey, kMaxModelLodLevels));
+                    call.Fail(kInvalidParams, Format("'{}' has to be a whole number from 1 to {}", kLevelsKey, kMaxModelLodLevels));
                     return;
                 }
                 settings.levels = static_cast<uint32_t>(*levels);
@@ -684,17 +670,12 @@ namespace BECore {
             if (!refused) {
                 refused = ReadOptionalNumberList(call.Params(), kScreenSizesKey, settings.screenSizes);
             }
+            if (!refused) {
+                refused = ReadOptionalBool(call.Params(), kReplaceKey, settings.replace);
+            }
             if (refused) {
                 call.Fail(*refused);
                 return;
-            }
-            if (const Optional<JsonView> found = FindParam(call.Params(), kReplaceKey); found && !found->IsNull()) {
-                const Optional<bool> replace = GetParamBool(call.Params(), kReplaceKey);
-                if (!replace) {
-                    call.Fail(kInvalidParams, Format("'{}' must be true or false", kReplaceKey));
-                    return;
-                }
-                settings.replace = *replace;
             }
 
             const std::expected<AssetModelLodsMade, AssetModelLodsError> made = MakeAssetModelLods(widget.GetHost().Files(), *path, settings);

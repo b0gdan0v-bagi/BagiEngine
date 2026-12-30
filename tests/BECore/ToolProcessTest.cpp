@@ -5,9 +5,18 @@
 #include <Common/Wait.h>
 #include <SDL3/SDL_platform_defines.h>
 #include <SDL3/SDL_stdinc.h>
-#include <algorithm>
 #include <chrono>
 #include <gtest/gtest.h>
+#if defined(SDL_PLATFORM_WINDOWS)
+#include <BECore/Utils/WideText.h>
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace BECore::Tests {
 
@@ -145,6 +154,28 @@ namespace BECore::Tests {
         const Vector<StringView> argv(after.begin(), after.end());
         ASSERT_TRUE(RunTool({argv.data(), argv.size()}).has_value());
         EXPECT_EQ(ReadTextFile(folder.PathOf("after.txt")).value_or(""), "[]");
+    }
+
+    TEST(ToolProcessTest, ATakenVariableComesBackAsUtf8AndAnEmptyOneIsNothingButGoes) {
+        constexpr const char* kName = "BAGI_TEST_TAKEN";
+        const auto set = [kName](const char* value) {
+#if defined(SDL_PLATFORM_WINDOWS)
+            // The wide call: SDL's and the C runtime's narrow ones read ANSI
+            ASSERT_NE(SetEnvironmentVariableW(WideText(kName).Get(), WideText(value).Get()), 0);
+#else
+            ASSERT_EQ(SDL_setenv_unsafe(kName, value, 1), 0);
+#endif
+        };
+        set("ключ/語");
+        EXPECT_EQ(TakeEnvironmentVariable(kName), Optional<String>(String("ключ/語")));
+
+        set("");
+        EXPECT_FALSE(TakeEnvironmentVariable(kName).has_value());
+#if defined(SDL_PLATFORM_WINDOWS)
+        EXPECT_EQ(GetEnvironmentVariableW(WideText(kName).Get(), nullptr, 0), 0U);
+#else
+        EXPECT_EQ(std::getenv(kName), nullptr);
+#endif
     }
 
     TEST(ToolProcessTest, FindShaderToolTakesAToolThatRunsAndRefusesOneThatDoesNot) {

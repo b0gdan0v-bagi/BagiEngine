@@ -59,14 +59,9 @@ namespace BECore {
         }
 
         /// The member @p key of @p params when it is there and no null
-        [[nodiscard]] Optional<JsonView> FindMember(JsonView params, StringView key) {
-            const Optional<JsonView> found = FindParam(params, key);
-            return found && !found->IsNull() ? found : Optional<JsonView>();
-        }
-
         /// A number that may be left out. One beyond kMaxTerrainExtent is refused here, so that no narrowing to float loses it
         [[nodiscard]] Optional<ControlError> ReadNumber(JsonView object, StringView place, StringView key, float& target) {
-            if (const Optional<JsonView> found = FindMember(object, key)) {
+            if (const Optional<JsonView> found = FindGivenParam(object, key)) {
                 const Optional<double> value = found->AsDouble();
                 if (!value || !(std::abs(*value) <= kMaxTerrainExtent)) {
                     return MakeControlError(kInvalidParams, Format("{}'{}' must be a number within {} of 0", place, key, kMaxTerrainExtent));
@@ -77,7 +72,7 @@ namespace BECore {
         }
 
         [[nodiscard]] Optional<ControlError> ReadUint(JsonView object, StringView place, StringView key, uint32_t& target) {
-            if (const Optional<JsonView> found = FindMember(object, key)) {
+            if (const Optional<JsonView> found = FindGivenParam(object, key)) {
                 const Optional<int64_t> value = found->AsInt64();
                 if (!value || *value < 0 || *value > int64_t{std::numeric_limits<uint32_t>::max()}) {
                     return MakeControlError(kInvalidParams, Format("{}'{}' must be an integer of 0 or more", place, key));
@@ -88,19 +83,17 @@ namespace BECore {
         }
 
         [[nodiscard]] Optional<ControlError> ReadBool(JsonView params, StringView key, bool& target) {
-            if (const Optional<JsonView> found = FindMember(params, key)) {
-                const Optional<bool> value = found->AsBool();
-                if (!value) {
-                    return MakeControlError(kInvalidParams, Format("'{}' must be a boolean", key));
-                }
-                target = *value;
+            const std::expected<Optional<bool>, ControlError> value = ReadOptionalParam<bool>(params, key);
+            if (!value) {
+                return value.error();
             }
+            target = value->value_or(target);
             return std::nullopt;
         }
 
         /// The `points` of a road, objects of x, y and z; @p total is what the roads of the call have left
         [[nodiscard]] Optional<ControlError> ReadPoints(JsonView object, StringView place, Vector<Vec3>& points, size_t& total) {
-            const Optional<JsonView> found = FindMember(object, kPointsKey);
+            const Optional<JsonView> found = FindGivenParam(object, kPointsKey);
             if (!found || !found->IsArray()) {
                 return MakeControlError(kInvalidParams, Format("{}'{}' must be a list of {{x, y, z}}", place, kPointsKey));
             }
@@ -204,7 +197,7 @@ namespace BECore {
         [[nodiscard]] Optional<ControlError> ReadRule(JsonView item, StringView place, TerrainPaintRule& rule, size_t& roadPoints) {
             const Optional<String> where = GetParamString(item, kWhereKey);
             const String kind = where.value_or(String());
-            if (!FindMember(item, kLayerKey)) {
+            if (!FindGivenParam(item, kLayerKey)) {
                 return MakeControlError(kInvalidParams, Format("{}'{}' is required", place, kLayerKey));
             }
             if (const Optional<ControlError> refused = ReadUint(item, place, kLayerKey, rule.layer)) {
@@ -253,7 +246,7 @@ namespace BECore {
         /// The list `ops` or `rules` of @p params, each item read by @p read into a `TItem`
         template <typename TItem, typename TRead>
         [[nodiscard]] Optional<ControlError> ReadList(JsonView params, StringView key, StringView one, Vector<TItem>& items, TRead read) {
-            const Optional<JsonView> found = FindMember(params, key);
+            const Optional<JsonView> found = FindGivenParam(params, key);
             if (!found || !found->IsArray() || found->Size() == 0 || found->Size() > kMaxTerrainRequestShapes) {
                 return MakeControlError(kInvalidParams, Format("'{}' must be a list of 1 to {} objects", key, kMaxTerrainRequestShapes));
             }
@@ -273,8 +266,8 @@ namespace BECore {
 
         /// `tileSize`, `minHeight` and `maxHeight`, all required: a guessed range gives wrong heights
         [[nodiscard]] Optional<ControlError> ReadTile(JsonView params, TerrainTileRange& tile) {
-            const Optional<JsonView> size = FindMember(params, kTileSizeKey);
-            if (!size || !size->IsObject() || !FindMember(*size, "x") || !FindMember(*size, "y") || !FindMember(params, kMinHeightKey) || !FindMember(params, kMaxHeightKey)) {
+            const Optional<JsonView> size = FindGivenParam(params, kTileSizeKey);
+            if (!size || !size->IsObject() || !FindGivenParam(*size, "x") || !FindGivenParam(*size, "y") || !FindGivenParam(params, kMinHeightKey) || !FindGivenParam(params, kMaxHeightKey)) {
                 return MakeControlError(kInvalidParams, Format("'{}' as {{x, y}}, '{}' and '{}' are required: those of the TerrainComponent of the tile", kTileSizeKey, kMinHeightKey, kMaxHeightKey));
             }
             constexpr StringView sides[] = {"x", "y"};
@@ -315,7 +308,7 @@ namespace BECore {
             const uint64_t writes = widget.GetTerrainEdits().GetWriteCount();
             std::expected<ShapedTerrain, TerrainFileError> done;
             if (undo) {
-                if (FindMember(call.Params(), kOpsKey)) {
+                if (FindGivenParam(call.Params(), kOpsKey)) {
                     call.Fail(kInvalidParams, "a call takes 'ops' or 'undo', not both");
                     return;
                 }

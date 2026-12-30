@@ -1,6 +1,7 @@
 #include "TodoChangeSignal.h"
 
 #include <BECore/File/File.h>
+#include <BECore/File/HomeFolder.h>
 #include <Widgets/Todo/TodoText.h>
 #include <chrono>
 
@@ -14,11 +15,11 @@ namespace BECore {
     }  // namespace
 
     Path ResolveTodoChangedPath(FunctionRef<StringView(StringView)> variable) {
-        const StringView home = TodoHomeFolder(variable);
+        const Path home = HomeFolder(variable);
         if (const StringView file = variable(kChangedFileVariable); !file.empty()) {
-            return ExpandTodoHome(file, home);
+            return ExpandHome(file, home);
         }
-        return home.empty() ? Path() : Path(home) / kDefaultFile;
+        return home.Empty() ? Path() : home / kDefaultFile;
     }
 
     Path ResolveTodoChangedFile() {

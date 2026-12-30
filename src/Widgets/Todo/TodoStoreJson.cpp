@@ -6,6 +6,7 @@
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/Text/Utf8.h>
+#include <BECore/Utils/AsciiText.h>
 #include <Widgets/Todo/TodoText.h>
 
 namespace BECore {
@@ -312,7 +313,7 @@ namespace BECore {
                 }
             }
         }
-        return String(TrimTodoText(Utf8::OneLineText(line, kMaxTodoRefusalBytes)));
+        return String(AsciiText::TrimWhitespace(Utf8::OneLineText(line, kMaxTodoRefusalBytes)));
     }
 
     void WriteTodoNewEntryObject(JsonWriter& writer, const TodoNewEntry& entry, StringView refusal, StringView store, bool sent) {

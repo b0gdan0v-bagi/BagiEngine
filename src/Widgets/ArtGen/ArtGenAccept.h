@@ -25,7 +25,7 @@ namespace BECore {
     inline constexpr StringView kArtGenModelExtension = ".glb";
     inline constexpr size_t kMaxSpriteNameLength = 64;
 
-    /// A sprite name the panel accepts: 1 to kMaxSpriteNameLength of `A-Z a-z 0-9 _ -` (also the file name, so no path can be smuggled in)
+    /// A sprite name the panel accepts: 1 to kMaxSpriteNameLength of `A-Z a-z 0-9 _ -` and no Windows device name (also the file name, so no path can be smuggled in)
     [[nodiscard]] bool IsValidSpriteName(StringView name);
 
     /// The virtual path Accept writes for @p name: `assets/artgen/<name>.png` for kind `image`, `.wav` for `audio`, `.glb` for `model`. The name

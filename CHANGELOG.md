@@ -16,6 +16,26 @@ Entry: `client-write-into-dragged-field`. Bump: minor.
 - A drag of the node gizmo that ends inside a client's call keeps what the call wrote.
 - An app's control method that only reads is described `quiet`; otherwise it reads the scene without the open drag.
 
+## 1.110.3 - 2026-12-30 - The editor uses the shared helpers, and refuses Windows device names
+
+Entry: `use-shared-helpers-win`. Bump: patch.
+
+### Changed
+
+- A Windows device name (`con`, `aux`, `com1`, ...) is refused as the name of a layout, a sprite, an art set or preset, an atlas group and a renamed or imported asset, on every system. Adapt: rename such a file.
+- Editor control methods read an optional parameter that is null as one that is left out. Adapt: nothing to do.
+- `TakeEnvironmentVariable` answers in UTF-8 on Windows too, and an empty variable is one that is not set. Adapt: nothing to do.
+- The Todo tab takes the home folder from `USERPROFILE` on Windows, as the todo CLI does, even when `HOME` is set. Adapt: nothing to do.
+
+## 1.110.2 - 2026-12-29 - Windows: a refused connect to a loopback port is answered at once
+
+Entry: `loopback-refused-connect-slow`. Bump: patch.
+
+### Changed
+
+- Windows: `BECore::Remote::Socket` sends no SYN again to 127.0.0.0/8, so a connect to a closed loopback port fails at once instead of after about 2 s. Other addresses keep the system's behaviour.
+- Windows: a loopback listener of the engine has a backlog of 128 instead of 8. A burst at another loopback server with a short backlog is now refused at once, not retried.
+
 ## 1.110.1 - 2026-12-29 - The editor draws a texture through one helper, and the scene editor's drags have a class of their own
 
 Entry: `cleanup-win1`. Bump: patch.

@@ -1,6 +1,7 @@
 #include "LayoutStore.h"
 
 #include <BECore/File/File.h>
+#include <BECore/File/Path.h>
 #include <BECore/Utils/AsciiText.h>
 #include <Widgets/EditorLayout/EditorUserFile.h>
 
@@ -8,24 +9,8 @@ namespace BECore {
 
     namespace {
 
-        constexpr size_t kDeviceNumberedNameLength = 4;  // "COM1"
-
         bool IsNameChar(char c) {
-            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == ' ' || c == '-';
-        }
-
-        // CON, PRN, AUX, NUL, COM1..COM9, LPT1..LPT9: names that Windows opens as a device whatever the extension
-        bool IsDeviceName(StringView name) {
-            constexpr StringView kPlain[] = {"CON", "PRN", "AUX", "NUL"};
-            for (const StringView device : kPlain) {
-                if (AsciiText::EqualsIgnoreCase(name, device)) {
-                    return true;
-                }
-            }
-            if (name.size() == kDeviceNumberedNameLength && name[3] >= '1' && name[3] <= '9') {
-                return AsciiText::StartsWithIgnoreCase(name, "COM") || AsciiText::StartsWithIgnoreCase(name, "LPT");
-            }
-            return false;
+            return AsciiText::IsNameCharacter(c) || c == ' ';
         }
 
         LayoutError MakeLayoutError(LayoutErrorKind kind, String detail) {
@@ -38,7 +23,7 @@ namespace BECore {
         if (name.empty() || name.size() > kMaxLayoutNameLength || name.front() == ' ' || name.back() == ' ') {
             return false;
         }
-        return std::ranges::all_of(name, IsNameChar) && !IsDeviceName(name);
+        return std::ranges::all_of(name, IsNameChar) && !PathIsDeviceName(name);
     }
 
     bool LooksLikeLayoutText(StringView text) {
@@ -104,11 +89,7 @@ namespace BECore {
     }
 
     bool LayoutStore::Exists(StringView name) const {
-        if (!IsValidLayoutName(name)) {
-            return false;
-        }
-        const Optional<FileInfo> info = GetFileInfo(PathOf(name));
-        return info && info->kind == FileKind::File;
+        return IsValidLayoutName(name) && IsRegularFile(PathOf(name));
     }
 
     Vector<String> LayoutStore::List() const {
