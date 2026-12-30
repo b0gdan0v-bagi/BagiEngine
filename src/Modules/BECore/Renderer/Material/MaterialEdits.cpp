@@ -1,5 +1,6 @@
 #include "MaterialEdits.h"
 
+#include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Reflection/TypedRef.h>
 #include <EASTL/algorithm.h>
@@ -340,7 +341,7 @@ namespace BECore::MaterialEdits {
                         return NotFound(Format("{}.{}", path, key));
                     }
                     if ((seen & (1u << *component)) != 0) {
-                        return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}': the component '{}' is named twice", path, key)));
+                        return RefuseInvalidParams(Format("'{}': the component '{}' is named twice", path, key));
                     }
                     seen |= 1u << *component;
                     if (const auto written = write(*component, member.value, Format("{}.{}", path, key)); !written) {

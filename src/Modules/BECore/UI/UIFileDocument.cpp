@@ -153,7 +153,7 @@ namespace BECore {
         std::expected<PropertyPath, ControlError> ParseWritePath(StringView text) {
             std::expected<PropertyPath, PathError> path = ParsePropertyPath(text);
             if (!path) {
-                return std::unexpected(MakePropertyControlError({path.error().code, path.error().message}));
+                return RefuseProperty(path.error().code, path.error().message);
             }
             if (!path->segments.empty() && path->segments.front().kind == PathSegmentKind::Field && StringView(path->segments.front().text) == kVariantsName) {
                 return NotEditable("the variants of a screen take no write over the document methods: edit the file");
@@ -416,7 +416,7 @@ namespace BECore {
             return loaded;
         }
         if (WouldDropThemeToken(GetForm(), address.path)) {
-            return std::unexpected(MakePropertyControlError({PropertyErrorCode::read_only, Format("'{}': a theme token: edit the theme", address.path)}));
+            return RefuseProperty(PropertyErrorCode::read_only, Format("'{}': a theme token: edit the theme", address.path));
         }
         // The documents are the editor's, so a new name is content
         if (const auto written = SetClientProperty(TypedRef::Of(content), address.path, value, /*authoring=*/true); !written) {
@@ -425,7 +425,7 @@ namespace BECore {
         // Loaded once more: what is kept is what a load of it gives, so that a save finds the file to load as the document does
         UIScreenContent reloaded;
         if (!LoadContent(FormOf(content), reloaded)) {
-            return std::unexpected(MakePropertyControlError({PropertyErrorCode::out_of_range, Format("'{}': the screen does not load with this value", address.path)}));
+            return RefuseProperty(PropertyErrorCode::out_of_range, Format("'{}': the screen does not load with this value", address.path));
         }
         Commit(FormOf(reloaded), Format("Set {}", address.path));
         return {};
@@ -474,7 +474,7 @@ namespace BECore {
         fresh.variants = content.variants;
         UIScreenContent reloaded;
         if (!LoadContent(FormOf(fresh), reloaded)) {
-            return std::unexpected(MakePropertyControlError({PropertyErrorCode::out_of_range, Format("'{}': the screen does not load with this value", address.path)}));
+            return RefuseProperty(PropertyErrorCode::out_of_range, Format("'{}': the screen does not load with this value", address.path));
         }
         String form = FormOf(reloaded);
         if (!LoadKeepsElements(FormOf(fresh), form)) {
@@ -552,12 +552,12 @@ namespace BECore {
         const String written = FormOf(content);
         UIScreenContent reloaded;
         if (!LoadContent(written, reloaded)) {
-            return std::unexpected(MakePropertyControlError({PropertyErrorCode::out_of_range, Format("'{}': the screen does not load with this change", path)}));
+            return RefuseProperty(PropertyErrorCode::out_of_range, Format("'{}': the screen does not load with this change", path));
         }
         String kept = FormOf(reloaded);
         if (!LoadKeepsElements(written, kept)) {
             if (intoComponents) {
-                return std::unexpected(MakePropertyControlError({PropertyErrorCode::component_exists, Format("path '{}': the element holds a component of that class already", path)}));
+                return RefuseProperty(PropertyErrorCode::component_exists, Format("path '{}': the element holds a component of that class already", path));
             }
             return RefuseInvalidParams(Format("'{}': the screen does not keep this change as written (an element holds one component of each class)", path));
         }
@@ -592,7 +592,7 @@ namespace BECore {
         }
         const std::expected<PropertyPath, PathError> path = ParsePropertyPath(address.path);
         if (!path) {
-            return std::unexpected(MakePropertyControlError({path.error().code, path.error().message}));
+            return RefuseProperty(path.error().code, path.error().message);
         }
         const std::expected<PropertyValue, PropertyError> leaf = GetProperty(TypedRef::Of(content), *path);
         if (leaf) {

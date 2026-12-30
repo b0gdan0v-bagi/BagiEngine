@@ -35,7 +35,7 @@ namespace BECore {
             if (!rect.has_value()) {
                 return true;
             }
-            return x >= rect->x && x <= rect->x + rect->w && y >= rect->y && y <= rect->y + rect->h;
+            return rect->ContainsClosed({x, y});
         }
     };
 
