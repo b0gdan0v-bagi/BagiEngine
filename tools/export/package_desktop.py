@@ -10,12 +10,16 @@ import json
 import os
 import re
 import shutil
+import sys
 import tempfile
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-import scenes
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "changelog"))
+
+import scenes  # noqa: E402
+from changelog import APP_VERSION_FILE, CHANGELOG_FILE  # noqa: E402
 
 # The names src/Modules/BECore/FileSystem/PackagedContent.h reads
 MARKER_NAME = "bagi-package.txt"
@@ -33,8 +37,7 @@ NOTICES_NAME = "THIRD_PARTY_NOTICES.txt"
 SKIPPED_NAMES = ("imgui.ini",)
 SKIPPED_SUFFIXES = (".artgen.json", ".blendsource.json")
 # What an app that keeps a changelog ships of it, below its root (tools/changelog/CLAUDE.md); the first is the switch
-CHANGELOG_VERSION_FILE = "changelog/version.txt"
-CHANGELOG_FILE = "CHANGELOG.md"
+CHANGELOG_VERSION_FILE = APP_VERSION_FILE.as_posix()
 # What a name of an app cannot have, which is the file name of its bundle, executable, zip and per-user folder, and how long it may be
 FORBIDDEN_CHARACTERS = '/\\:*?"<>|'
 MAX_NAME_LENGTH = 64
