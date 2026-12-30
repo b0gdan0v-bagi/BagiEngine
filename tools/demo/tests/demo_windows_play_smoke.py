@@ -96,16 +96,21 @@ def find_export_tools() -> None:
         raise Skipped(f"there is no Vulkan loader to ship: {loader} (external/Vulkan-Loader/README.md)")
 
 
-def make_zip(work: Path) -> Path:
-    out = work / "dist"
-    command = [sys.executable, str(ENGINE_DIR / "tools" / "export" / "export.py"), "build", "--project", str(ENGINE_DIR), "--target", TARGET,
-               "--config", "release", "--app", "--play", "--out", str(out)]
+def run_export(source: list[str], out: Path) -> None:
+    """Makes the release Windows app of what `source` names (`export.py build`) in the folder `out`."""
+    command = [sys.executable, str(ENGINE_DIR / "tools" / "export" / "export.py"), "build", *source, "--config", "release", "--app", "--play",
+               "--out", str(out)]
     print(f"$ {subprocess.list2cmdline(command)}", flush=True)
     try:
         code = subprocess.run(command, timeout=EXPORT_TIMEOUT_SECONDS).returncode
     except subprocess.TimeoutExpired as error:
         raise SmokeFailure(f"the export did not end in {EXPORT_TIMEOUT_SECONDS:g} s") from error
     check(code == 0, f"the export failed with exit code {code}: its report is above")
+
+
+def make_zip(work: Path) -> Path:
+    out = work / "dist"
+    run_export(["--project", str(ENGINE_DIR), "--target", TARGET], out)
     return out / ZIP_NAME
 
 

@@ -18,7 +18,6 @@ import argparse
 import ctypes
 import os
 import struct
-import subprocess
 import sys
 import tempfile
 import zipfile
@@ -80,14 +79,7 @@ def icon_resource(exe: Path, number: int) -> bytes:
 
 def make_zip(project: Path, name: str, work: Path) -> Path:
     out = work / "dist"
-    command = [sys.executable, str(ENGINE_DIR / "tools" / "export" / "export.py"), "build", "--project", str(project), "--config", "release",
-               "--app", "--play", "--out", str(out)]
-    print(f"$ {subprocess.list2cmdline(command)}", flush=True)
-    try:
-        code = subprocess.run(command, timeout=windows_smoke.EXPORT_TIMEOUT_SECONDS).returncode
-    except subprocess.TimeoutExpired as error:
-        raise SmokeFailure(f"the export did not end in {windows_smoke.EXPORT_TIMEOUT_SECONDS:g} s") from error
-    check(code == 0, f"the export failed with exit code {code}: its report is above")
+    windows_smoke.run_export(["--project", str(project)], out)
     return out / package_windows.play_zip_name(name)
 
 
