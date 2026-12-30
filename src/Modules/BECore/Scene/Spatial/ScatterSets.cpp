@@ -261,13 +261,20 @@ namespace BECore {
 
         const ModelScatterComponent& component = *field.component;
         const float bend = component._bend > 0.0f ? std::min(component._bend, 1.0f) : 0.0f;
-        // One height and one sphere, those of what a copy shows at level 0: all that it is made of bends as one plant and changes its level at one
-        // distance
+        // A skinned part is left out, so this is above 0 in a model whose level 0 is wholly skinned
+        uint32_t finestLevel = std::numeric_limits<uint32_t>::max();
+        for (const ModelLevelPart& part : parts) {
+            if (part.instance.mesh->JointCount() == 0) {
+                finestLevel = std::min(finestLevel, part.level);
+            }
+        }
+        // One height and one sphere, those of what a copy shows at its finest level: all that it is made of bends as one plant and changes its level
+        // at one distance
         float height = 0.0f;
         Optional<Aabb> around;
         bool hasLeaves = false;
         for (ModelLevelPart& part : parts) {
-            const bool isDrawn = part.level == 0 && part.instance.mesh->JointCount() == 0;
+            const bool isDrawn = part.level == finestLevel && part.instance.mesh->JointCount() == 0;
             const Optional<Aabb> bounds = isDrawn ? WorldBounds(part.instance) : std::nullopt;
             if (bounds) {
                 if (around) {
@@ -308,11 +315,13 @@ namespace BECore {
                 continue;
             }
             const ScatterSetKind kind = isPicture ? ScatterSetKind::Picture : (hasPicture ? ScatterSetKind::LevelOverPicture : ScatterSetKind::Level);
+            // The finest level there is takes the sizes of the ones left out above it, or a copy that comes near is not drawn
+            const float nearScreenSize = levelPart.level == finestLevel ? 0.0f : levelPart.nearScreenSize;
             Primitive primitive{.mesh = part.mesh,
                                 .material = part.material,
                                 .model = resource.GetPath(),
                                 .levels = CountLodLevels(source),
-                                .fade = {.radius = radius, .nearScreenSize = levelPart.nearScreenSize, .farScreenSize = levelPart.farScreenSize},
+                                .fade = {.radius = radius, .nearScreenSize = nearScreenSize, .farScreenSize = levelPart.farScreenSize},
                                 .level = levelPart.level,
                                 .previousLevel = levelPart.previousLevel,
                                 .isLastLevel = levelPart.isLastLevel,

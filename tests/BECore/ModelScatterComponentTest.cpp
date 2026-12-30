@@ -788,6 +788,31 @@ namespace BECore::Tests {
         EXPECT_EQ(log.Count(LogLevel::Warning, {"skinned"}), 1u);
     }
 
+    TEST_F(ModelScatterComponentTest, AWhollySkinnedLevel0LeavesItsSizesAndTheSphereToTheFirstRigidLevel) {
+        GlbBuilder builder;
+        const uint32_t square = builder.Accessor<float>("VEC3", {-0.5f, -0.5f, 0.0f, 0.5f, -0.5f, 0.0f, 0.5f, 0.5f, 0.0f, -0.5f, 0.5f, 0.0f});
+        const uint32_t indices = builder.Accessor<uint16_t>("SCALAR", {0, 1, 2, 0, 2, 3});
+        const uint32_t joints = builder.Accessor<uint8_t>("VEC4", {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
+        const uint32_t weights = builder.Accessor<float>("VEC4", {1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f});
+        const Vector<uint8_t> file = builder.Build(Format(R"("meshes":[{{"primitives":[{{"attributes":{{"POSITION":{0},"JOINTS_0":{2},"WEIGHTS_0":{3}}},"indices":{1}}}]}},)"
+                                                          R"({{"primitives":[{{"attributes":{{"POSITION":{0}}},"indices":{1}}}]}}],"skins":[{{"joints":[3]}}],)"
+                                                          R"("nodes":[{{"mesh":0,"skin":0,"extensions":{{"MSFT_lod":{{"ids":[1,2]}}}},"extras":{{"MSFT_screencoverage":[0.5,0.25,0.1]}}}},)"
+                                                          R"({{"mesh":1,"translation":[0,1,0]}},{{"mesh":1,"translation":[0,1,0]}},{{}}],"scenes":[{{"nodes":[0,3]}}],"scene":0)",
+                                                          square, indices, joints, weights));
+        UseModel("skinned_levels.glb", file);
+
+        const Vector<InstanceSet>& sets = Fill();
+        ASSERT_EQ(sets.size(), 2u);
+        const LodFade finer = Require(At(sets, 0).fade);
+        const LodFade coarser = Require(At(sets, 1).fade);
+        EXPECT_GT(finer.radius, 0.0f);
+        EXPECT_EQ(coarser.radius, finer.radius);
+        EXPECT_EQ(finer.nearScreenSize, 0.0f) << "no copy that comes near is left undrawn";
+        EXPECT_EQ(finer.farScreenSize, 0.25f);
+        EXPECT_EQ(coarser.nearScreenSize, 0.25f);
+        EXPECT_EQ(coarser.farScreenSize, 0.1f);
+    }
+
     TEST_F(ModelScatterComponentTest, AReloadedModelAndAnotherRendererPlaceAgain) {
         const IntrusivePtr<IGpuBuffer> first = Buffer();
 
