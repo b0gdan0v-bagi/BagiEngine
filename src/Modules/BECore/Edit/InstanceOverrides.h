@@ -310,7 +310,7 @@ namespace BECore {
         [[nodiscard]] Place Locate(SceneNode& node);
         /// The place of @p node, an instance that is the base of its own subtree
         [[nodiscard]] Place PlaceOfBase(SceneNode& node);
-        /// The node file @p ref expanded without overrides; null when it does not load
+        /// The node file @p ref expanded without overrides; null when it does not load or a limit cuts it
         [[nodiscard]] const SceneNode* Prefab(PoolString ref);
         /// Moves with everything the list of @p node is made of
         [[nodiscard]] uint64_t Sign(SceneNode& node, const Place& place);

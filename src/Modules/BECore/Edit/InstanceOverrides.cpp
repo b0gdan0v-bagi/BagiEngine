@@ -901,11 +901,13 @@ namespace BECore {
         const auto loader = [this](StringView asked, pugi::xml_document& out, String& error) { return _images.Load(asked, out, error); };
         pugi::xml_document expanded;
         String error;
+        NestedNodeFindings nested;
         IntrusivePtr<SceneNode> prefab;
-        if (ExpandNodeReference(bare.document_element(), loader, true, expanded, error)) {
+        // Against a prefab cut by a limit, what stands below the cut reads as added, and a revert removes it
+        if (ExpandNodeReference(bare.document_element(), loader, true, expanded, error, nullptr, &nested) && !nested.cutByLimit) {
             prefab = DeserializeNode(expanded.document_element(), ref.ToStringView());
         } else {
-            LOG_WARNING("The overrides of the instances of '{}' cannot be told: {}", ref.CStr(), error);
+            LOG_WARNING("The overrides of the instances of '{}' cannot be told: {}", ref.CStr(), error.empty() && !nested.errors.empty() ? nested.errors.front() : error);
         }
         // A file read for the first time becomes an image, which changes none that a prefab was made of
         _imagesVersion = _images.GetVersion();
