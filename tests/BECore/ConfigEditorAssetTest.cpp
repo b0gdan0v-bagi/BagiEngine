@@ -3,13 +3,14 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Logger/ConsoleSink.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <Generated/ConfigEditorTestModel.gen.hpp>
 #include <Widgets/AssetInspector/AssetInspectorHost.h>
 #include <Widgets/AssetInspector/ConfigAssetInspector.h>
@@ -17,8 +18,6 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -33,8 +32,6 @@ namespace BECore::Tests {
         constexpr const char* kInspectorWindow = "inspector";
         /// What an `imgui.ini` of a build with the Config Editor panel holds: a docked window of the same id
         constexpr const char* kDockedPanelSettings = "[Window][Config Editor###ConfigEditor]\nPos=100,100\nSize=400,300\nDockId=0x00000001,0\n";
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
         constexpr int kPauseFrames = 30;  // longer than ImGui's double click time
         constexpr int kDragSteps = 4;
         constexpr float kDragStepPixels = 20.0f;
@@ -52,16 +49,12 @@ namespace BECore::Tests {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "ConfigEditorPanel.xml";
         }
 
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
-
     }  // namespace
 
     /// The shipped `ConfigEditorPanel.xml` hosted by a real `AssetPanelWidget` in an ImGui context with no backend, on a config folder of its own,
     /// beside the view of one config asset, both driven the way a control client does it: by the labels of `ImGuiItemIndex`, with the mouse and
     /// the keyboard of ImGui
-    class ConfigEditorAssetTest : public ::testing::Test {
+    class ConfigEditorAssetTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -81,17 +74,8 @@ namespace BECore::Tests {
             _manager.Initialize();
             ConfigEditorTestModel::manager = &_manager;
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+            StartImGui({.displaySize = kDisplaySize, .configFlags = ImGuiConfigFlags_DockingEnable});
             ImGui::LoadIniSettingsFromMemory(kDockedPanelSettings);
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
 
             _widget = New<AssetPanelWidget>();
             _widget->SetConfigManager(_manager);
@@ -105,16 +89,12 @@ namespace BECore::Tests {
         void TearDown() override {
             _inspector.reset();
             _widget.Reset();
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             ConfigEditorTestModel::manager = nullptr;
             RemoveDirectory(_dir);
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             _widget->Update();
             if (_inspector) {
                 ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
@@ -124,51 +104,6 @@ namespace BECore::Tests {
                 }
                 ImGui::End();
             }
-            ImGui::Render();
-        }
-
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
-        }
-
-        /// The first visible item whose label holds @p part
-        const ImGuiItemRecord* Find(StringView part) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && Contains(item.label, part)) {
-                    return &item;
-                }
-            }
-            return nullptr;
-        }
-
-        void ClickAt(ImVec2 point) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(point.x, point.y);
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Frame();
-            Settle();
-        }
-
-        /// A click on the centre of the item, which must be there
-        void Click(StringView part) {
-            const ImGuiItemRecord* item = Find(part);
-            ASSERT_NE(item, nullptr) << String(part).c_str();
-            ClickAt(ImVec2(item->CenterX(), item->CenterY()));
-        }
-
-        /// The @p n-th visible item whose label holds @p part, in the order they were drawn
-        const ImGuiItemRecord* FindNth(StringView part, size_t n) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && Contains(item.label, part) && n-- == 0) {
-                    return &item;
-                }
-            }
-            return nullptr;
         }
 
         /// A click on the item drawn right after the first one whose label holds @p part: ImGui reports a combo with no label
@@ -187,14 +122,6 @@ namespace BECore::Tests {
             ClickAt(ImVec2(input->CenterX(), input->CenterY()));
             PressKey(ImGuiKey_End);
             ImGui::GetIO().AddInputCharactersUTF8(text);
-            Settle();
-        }
-
-        void PressKey(ImGuiKey key) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddKeyEvent(key, true);
-            Frame();
-            io.AddKeyEvent(key, false);
             Settle();
         }
 
@@ -300,9 +227,6 @@ namespace BECore::Tests {
         Path _dir;
         FileSystem _fileSystem;
         ConfigManager _manager{_fileSystem};
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
         IntrusivePtr<AssetPanelWidget> _widget;
         AssetInspectorHost _host;
         UniquePtr<ConfigAssetInspector> _inspector;
@@ -335,9 +259,9 @@ namespace BECore::Tests {
 
         Run(EditorCommandIds::kConfigEditorReload);
 
-        EXPECT_NE(Find("Discard & Reload"), nullptr) << "the popup is open";
+        EXPECT_TRUE(Shows("Discard & Reload")) << "the popup is open";
         ASSERT_NO_FATAL_FAILURE(Click("Cancel"));
-        EXPECT_EQ(Find("Discard & Reload"), nullptr) << "the popup is closed";
+        EXPECT_FALSE(Shows("Discard & Reload")) << "the popup is closed";
         EXPECT_TRUE(IsDirty("AlphaConfig"));
 
         WriteFile(_dir / "AlphaConfig.xml", "<AlphaConfig value=\"changed\"/>\n");
@@ -379,9 +303,9 @@ namespace BECore::Tests {
     TEST_F(ConfigEditorAssetTest, AConfigOfARegisteredTypeIsDrawnAsItsObjects) {
         Show(kLogger);
 
-        EXPECT_NE(Find("sinks[0]: ConsoleSink"), nullptr);
-        EXPECT_NE(Find("colorEnabled##"), nullptr);
-        EXPECT_EQ(Find("##value"), nullptr) << "no XML tree beside the objects";
+        EXPECT_TRUE(Shows("sinks[0]: ConsoleSink"));
+        EXPECT_TRUE(Shows("colorEnabled##"));
+        EXPECT_FALSE(Shows("##value")) << "no XML tree beside the objects";
         EXPECT_FALSE(IsDirty("LoggerConfig"));
     }
 
@@ -403,7 +327,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(Contains(saved, "colorEnabled=\"false\""));
         EXPECT_TRUE(Contains(saved, " enabled=\"false\""));
         EXPECT_FALSE(IsDirty("LoggerConfig"));
-        EXPECT_NE(Find("sinks[0]: ConsoleSink"), nullptr) << "the saved config stays open";
+        EXPECT_TRUE(Shows("sinks[0]: ConsoleSink")) << "the saved config stays open";
     }
 
     TEST_F(ConfigEditorAssetTest, ADragOfANumberIsOneStepAndAnotherDragIsASecond) {
@@ -514,14 +438,14 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(ClickNextTo("sinks[0]: ConsoleSink"));
         ASSERT_NO_FATAL_FAILURE(Click("OutputSink"));
 
-        EXPECT_NE(Find("sinks[0]: OutputSink"), nullptr);
-        EXPECT_EQ(Find("colorEnabled##"), nullptr) << "the fields are those of the new type";
+        EXPECT_TRUE(Shows("sinks[0]: OutputSink"));
+        EXPECT_FALSE(Shows("colorEnabled##")) << "the fields are those of the new type";
         EXPECT_TRUE(IsDirty("LoggerConfig"));
 
         ASSERT_NO_FATAL_FAILURE(Click("Reload"));
         ASSERT_NO_FATAL_FAILURE(Click("Discard & Reload"));
 
-        EXPECT_NE(Find("sinks[0]: ConsoleSink"), nullptr);
+        EXPECT_TRUE(Shows("sinks[0]: ConsoleSink"));
         EXPECT_FALSE(IsDirty("LoggerConfig"));
         EXPECT_EQ(ReadFile(_dir / "LoggerConfig.xml"), kTypedText);
     }

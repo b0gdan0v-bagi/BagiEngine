@@ -1,6 +1,7 @@
 #include <BECore/PanelWidgetHarness.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
+#include <Common/ToastRecorder.h>
 #include <Widgets/EditorLayout/PanelShell/PanelShellModel.h>
 #include <gtest/gtest.h>
 
@@ -9,19 +10,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr auto kNotes = "Notes"_intern;
-
-        class ToastCount : public SubscriptionHolder {
-        public:
-            ToastCount() {
-                Subscribe<EditorToastEvent, &ToastCount::OnToast>(this);
-            }
-
-            void OnToast(const EditorToastEvent& event) {
-                warnings += event.level == ToastLevel::Warning ? 1 : 0;
-            }
-
-            int warnings = 0;
-        };
 
     }  // namespace
 
@@ -37,7 +25,7 @@ namespace BECore::Tests {
             return model;
         }
 
-        ToastCount _toasts;
+        ToastRecorder _toasts;
     };
 
     TEST_F(PanelDockCommandTest, EachMoveOpensAClosedPanelAndKeepsItsPlaceOverARestart) {
@@ -60,7 +48,7 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(_notes->open);
         EXPECT_EQ(Stored().GetPlace(kNotes), PanelPlace::Left);
-        EXPECT_EQ(_toasts.warnings, 0);
+        EXPECT_EQ(_toasts.Count(ToastLevel::Warning), 0u);
     }
 
     TEST_F(PanelDockCommandTest, APinAndAnUnpinAreStoredAndLeaveTheOpenFlag) {
@@ -82,19 +70,19 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kViewPinPanel, "NoSuchPanelOfThisTest");
         LogEvent::Flush();
 
-        EXPECT_EQ(_toasts.warnings, 2);
+        EXPECT_EQ(_toasts.Count(ToastLevel::Warning), 2u);
         EXPECT_EQ(log.Count(LogLevel::Warning, {"no panel that can be moved or pinned"}), 2u);
         EXPECT_FALSE(_notes->open);
     }
 
     TEST_F(PanelDockCommandTest, APagedLayoutTakesNoMoveAndNoPin) {
         Run(EditorCommandIds::kViewLayoutPhone, "");
-        const int before = _toasts.warnings;
+        const size_t before = _toasts.Count(ToastLevel::Warning);
 
         Run(EditorCommandIds::kViewMovePanelLeft);
         Run(EditorCommandIds::kViewPinPanel);
 
-        EXPECT_EQ(_toasts.warnings, before + 2);
+        EXPECT_EQ(_toasts.Count(ToastLevel::Warning), before + 2);
         EXPECT_FALSE(_notes->open);
         Run(EditorCommandIds::kViewLayoutDesktop, "");
         EXPECT_FALSE(Stored().IsPinned(kNotes));

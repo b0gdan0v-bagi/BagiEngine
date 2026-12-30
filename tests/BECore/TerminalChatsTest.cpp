@@ -4,6 +4,7 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestShell.h>
+#include <Common/TestText.h>
 #include <Common/Wait.h>
 #include <SDL3/SDL_stdinc.h>
 #include <Widgets/Terminal/TerminalChats.h>
@@ -18,10 +19,6 @@ namespace BECore::Tests {
         /// Prints what the chat was given and stays until the PTY hangs up
         constexpr StringView kShowEnvironment = "echo \"URL=$BAGI_MCP_URL TOKEN=$BAGI_MCP_TOKEN\"; read x";
         constexpr StringView kEndsAtOnce = "echo gone";
-
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
 
         /// The chat list over fake MCP clients (`terminal-<n>`, token `token-<n>`), a server that can be switched off and a sink that writes the
         /// revoked names down

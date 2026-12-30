@@ -9,6 +9,7 @@
 #include <Common/AssertBridge.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <Common/Wait.h>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_platform_defines.h>
@@ -122,11 +123,6 @@ namespace BECore::Tests {
             TelemetryTestClock _clock;
         };
 
-        /// Whether the report holds this line, or a line that begins so
-        bool Holds(StringView report, StringView text) {
-            return report.find(text) != StringView::npos;
-        }
-
     }  // namespace
 
     TEST_F(TelemetryCrashTest, CrashingChild) {
@@ -161,16 +157,16 @@ namespace BECore::Tests {
         ASSERT_EQ(reports.size(), 1u);
         const String report = ReadFile(reports[0]);
 #if defined(SDL_PLATFORM_WINDOWS)
-        EXPECT_TRUE(Holds(report, "kind: exception\nreason: exception 0xC0000005\n")) << report.c_str();
+        EXPECT_TRUE(Contains(report, "kind: exception\nreason: exception 0xC0000005\n")) << report.c_str();
 #else
-        EXPECT_TRUE(Holds(report, "kind: signal\nreason: SIGSEGV\n")) << report.c_str();
+        EXPECT_TRUE(Contains(report, "kind: signal\nreason: SIGSEGV\n")) << report.c_str();
 #endif
-        EXPECT_TRUE(Holds(report, Format("\nengine: {}\n", kEngineVersion))) << report.c_str();
-        EXPECT_TRUE(Holds(report, "\napp: TestApp\nappVersion: 1.2.3\ncontentVersion: ")) << report.c_str();
-        EXPECT_TRUE(Holds(report, "\nimage: 0x")) << report.c_str();
-        EXPECT_TRUE(Holds(report, "[Info] the line before the crash\n")) << report.c_str();
-        EXPECT_TRUE(Holds(report, "\nstack:\n")) << report.c_str();
-        EXPECT_FALSE(Holds(report, "\nstack:\nlog:\n")) << report.c_str();
+        EXPECT_TRUE(Contains(report, Format("\nengine: {}\n", kEngineVersion))) << report.c_str();
+        EXPECT_TRUE(Contains(report, "\napp: TestApp\nappVersion: 1.2.3\ncontentVersion: ")) << report.c_str();
+        EXPECT_TRUE(Contains(report, "\nimage: 0x")) << report.c_str();
+        EXPECT_TRUE(Contains(report, "[Info] the line before the crash\n")) << report.c_str();
+        EXPECT_TRUE(Contains(report, "\nstack:\n")) << report.c_str();
+        EXPECT_FALSE(Contains(report, "\nstack:\nlog:\n")) << report.c_str();
     }
 
     TEST_F(TelemetryCrashTest, AnAbortLeavesAReport) {
@@ -180,7 +176,7 @@ namespace BECore::Tests {
 #if !defined(SDL_PLATFORM_WINDOWS)
         ASSERT_EQ(Reports().size(), 1u);
         const String report = ReadFile(Reports()[0]);
-        EXPECT_TRUE(Holds(report, "reason: SIGABRT\n")) << report.c_str();
+        EXPECT_TRUE(Contains(report, "reason: SIGABRT\n")) << report.c_str();
 #endif
     }
 
@@ -209,15 +205,15 @@ namespace BECore::Tests {
         ASSERT_EQ(records.size(), 1u);
         const StringView record(records[0]);
 #if defined(SDL_PLATFORM_WINDOWS)
-        EXPECT_TRUE(Holds(record, "\"kind\":\"exception\"")) << records[0].c_str();
+        EXPECT_TRUE(Contains(record, "\"kind\":\"exception\"")) << records[0].c_str();
 #else
-        EXPECT_TRUE(Holds(record, "\"kind\":\"signal\"")) << records[0].c_str();
-        EXPECT_TRUE(Holds(record, "\"reason\":\"SIGSEGV\"")) << records[0].c_str();
+        EXPECT_TRUE(Contains(record, "\"kind\":\"signal\"")) << records[0].c_str();
+        EXPECT_TRUE(Contains(record, "\"reason\":\"SIGSEGV\"")) << records[0].c_str();
 #endif
         // The record names the run that crashed, which the name of its file holds
-        EXPECT_TRUE(Holds(record, Format("\"stream\":\"{}\"", name.substr(name.find('-') + 1, 32)))) << records[0].c_str();
-        EXPECT_TRUE(Holds(record, "[Info] the line before the crash")) << records[0].c_str();
-        EXPECT_TRUE(Holds(record, "\"appVersion\":\"1.2.3\"")) << records[0].c_str();
+        EXPECT_TRUE(Contains(record, Format("\"stream\":\"{}\"", name.substr(name.find('-') + 1, 32)))) << records[0].c_str();
+        EXPECT_TRUE(Contains(record, "[Info] the line before the crash")) << records[0].c_str();
+        EXPECT_TRUE(Contains(record, "\"appVersion\":\"1.2.3\"")) << records[0].c_str();
         EXPECT_TRUE(Reports().empty());
         EXPECT_TRUE(SendByTheNextRun().empty());
     }
@@ -235,8 +231,8 @@ namespace BECore::Tests {
         }
         ASSERT_EQ(Reports().size(), 1u);
         const String report = ReadFile(Reports()[0]);
-        EXPECT_TRUE(Holds(report, "kind: assert\nreason: src/Modules/Thing.cpp:12: count > 0: two lines\n")) << report.c_str();
-        EXPECT_FALSE(Holds(report, "\nstack:\nlog:\n")) << report.c_str();
+        EXPECT_TRUE(Contains(report, "kind: assert\nreason: src/Modules/Thing.cpp:12: count > 0: two lines\n")) << report.c_str();
+        EXPECT_FALSE(Contains(report, "\nstack:\nlog:\n")) << report.c_str();
     }
 
     TEST_F(TelemetryCrashTest, ARunReportsOnlySoManyAssertSites) {
@@ -245,7 +241,7 @@ namespace BECore::Tests {
         const AssertBridge::Capture capture;
         AssertEvent::Emit("Thing.cpp", 1, nullptr, "broken", AssertType::FatalError);
         ASSERT_EQ(Reports().size(), 1u);
-        EXPECT_TRUE(Holds(ReadFile(Reports()[0]), "kind: fatal\nreason: Thing.cpp:1: broken\n"));
+        EXPECT_TRUE(Contains(ReadFile(Reports()[0]), "kind: fatal\nreason: Thing.cpp:1: broken\n"));
         for (int line = 2; line < 20; ++line) {
             AssertEvent::Emit("Thing.cpp", line, "ok", nullptr, AssertType::Assert);
         }
@@ -284,12 +280,12 @@ namespace BECore::Tests {
         ASSERT_EQ(telemetry.GetSealedPieces().size(), 1u);
         const String& bytes = telemetry.GetSealedPieces()[0].bytes;
         EXPECT_LE(bytes.size(), kSmallPieces.pieceBytes);
-        EXPECT_TRUE(Holds(bytes, "token=***&seat=1\",\"[Info] BAGI_MCP_TOKEN=*** controlToken=***\",\"[Info] the last\"]")) << bytes.c_str();
-        EXPECT_FALSE(Holds(bytes, "s3cret")) << bytes.c_str();
-        EXPECT_FALSE(Holds(bytes, "log line number 0\"")) << bytes.c_str();
+        EXPECT_TRUE(Contains(bytes, "token=***&seat=1\",\"[Info] BAGI_MCP_TOKEN=*** controlToken=***\",\"[Info] the last\"]")) << bytes.c_str();
+        EXPECT_FALSE(Contains(bytes, "s3cret")) << bytes.c_str();
+        EXPECT_FALSE(Contains(bytes, "log line number 0\"")) << bytes.c_str();
         // The separator after the folder stays as the system writes it, a backslash escaped in the JSON
         const StringView separator = StringView(home).ends_with('\\') ? "\\\\" : "/";
-        EXPECT_TRUE(Holds(bytes, Format("\"stack\":[\"0 ~{}game 0x1\"]", separator))) << bytes.c_str();
+        EXPECT_TRUE(Contains(bytes, Format("\"stack\":[\"0 ~{}game 0x1\"]", separator))) << bytes.c_str();
         EXPECT_EQ(telemetry.GetDroppedCount(), 0u);
         EXPECT_TRUE(Reports().empty()) << "the text that is no report goes too";
     }

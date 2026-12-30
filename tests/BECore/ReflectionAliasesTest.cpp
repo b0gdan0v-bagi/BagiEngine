@@ -8,6 +8,7 @@
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <Common/Printers.h>
+#include <Common/ReflectedRoundTrip.h>
 #include <Common/SharedPtr.h>
 #include <EASTL/optional.h>
 #include <Generated/ReflectionAliasesTest.gen.hpp>
@@ -82,42 +83,18 @@ namespace BECore::Tests {
         }
 
         template <typename State>
-        String SaveXml(const State& state) {
-            XmlSerializer serializer;
-            if (serializer.BeginObject("State")) {
-                state.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.SaveToString();
-        }
-
-        template <typename State>
         void LoadXml(const String& xml, State& state) {
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(xml)) << xml.c_str();
-            ASSERT_TRUE(deserializer.BeginObject("State"));
-            state.Deserialize(deserializer);
-            deserializer.EndObject();
+            ASSERT_TRUE(ReadReflected(deserializer, state));
             EXPECT_FALSE(deserializer.HasErrors());
-        }
-
-        template <typename State>
-        ByteBuffer SaveBinary(const State& state) {
-            BinarySerializer serializer;
-            if (serializer.BeginObject("State")) {
-                state.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.GetData();
         }
 
         template <typename State>
         void LoadBinary(const ByteBuffer& data, State& state) {
             BinaryDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromBuffer(data));
-            ASSERT_TRUE(deserializer.BeginObject("State"));
-            state.Deserialize(deserializer);
-            deserializer.EndObject();
+            ASSERT_TRUE(ReadReflected(deserializer, state));
             EXPECT_FALSE(deserializer.HasErrors());
         }
 

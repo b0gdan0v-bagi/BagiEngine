@@ -1,10 +1,9 @@
 #include <BECore/TerminalViewText.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/TestShell.h>
 #include <Common/Wait.h>
 #include <SDL3/SDL_platform_defines.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelSlots.h>
 #include <Widgets/Terminal/AgentAttachment.h>
 #include <Widgets/Terminal/TerminalSession.h>
@@ -22,8 +21,6 @@ namespace BECore::Tests {
         constexpr ImVec2 kBiggerWindowSize{900.0f, 600.0f};
         constexpr ImVec2 kInsideTheSlot{200.0f, 150.0f};
         constexpr ImVec2 kOutsideTheWindow{1000.0f, 800.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
         constexpr uint32_t kScrollbackLines = 500;
         constexpr uint32_t kShortGraceMs = 300;
         constexpr StringView kSlotName = "terminalScreen";
@@ -36,22 +33,14 @@ namespace BECore::Tests {
 
     /// The slot in an ImGui context with no backend, over a session running a fake program: input is made as a backend makes it
     /// (`io.Add*Event`) and the frames are run until the program has answered
-    class TerminalSlotsTest : public ::testing::Test {
+    class TerminalSlotsTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
         }
 
         void SetUp() override {
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            io.ConfigInputTrickleEventQueue = false;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
+            StartImGui({.displaySize = kDisplaySize, .itemIndex = false, .trickle = false});
             _slots.Register(PanelSlots::GetInstance());
             if (TestShell().empty()) {
                 GTEST_SKIP() << "no POSIX shell: install Git";
@@ -59,8 +48,7 @@ namespace BECore::Tests {
         }
 
         void TearDown() override {
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
         }
 
         void Start(StringView script) {
@@ -74,9 +62,7 @@ namespace BECore::Tests {
         }
 
         /// One frame of an editor window that the slot sits in, with a global hotkey on F6 asked before it like `DispatchEditorHotkeys` does
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             _session.Update();
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
             ImGui::SetNextWindowSize(_windowSize);
@@ -92,13 +78,6 @@ namespace BECore::Tests {
                 }
             }
             ImGui::End();
-            ImGui::Render();
-        }
-
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
         }
 
         bool FramesUntilText(StringView needle) {
@@ -127,18 +106,8 @@ namespace BECore::Tests {
             Settle();
         }
 
-        void PressKey(ImGuiKey key) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddKeyEvent(key, true);
-            Frame();
-            io.AddKeyEvent(key, false);
-            Frame();
-        }
-
         TerminalSession _session;
         TerminalSlots _slots{&_session};
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
         ImVec2 _windowSize = kWindowSize;
         int _hotkeyPresses = 0;
         bool _drawSlot = true;

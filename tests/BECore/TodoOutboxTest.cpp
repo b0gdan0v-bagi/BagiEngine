@@ -2,6 +2,7 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <Widgets/Todo/TodoOutbox.h>
 #include <Widgets/Todo/TodoStoreJson.h>
 #ifndef _WIN32
@@ -15,10 +16,6 @@ namespace BECore::Tests {
         constexpr StringView kStore = "https://todo.example.org";
         constexpr StringView kSecretTitle = "Private title of the person";
         constexpr StringView kSecretBody = "private-body-text-4711";
-
-        bool Has(const String& text, StringView part) {
-            return text.find(part.data(), 0, part.size()) != String::npos;
-        }
 
         TodoNewEntry MakeEntry(StringView id) {
             TodoNewEntry entry;
@@ -137,8 +134,8 @@ namespace BECore::Tests {
         EXPECT_TRUE(load.outbox.Items()[1].store.empty());
         EXPECT_FALSE(load.outbox.Items()[1].sent);
         const String body = WriteTodoNewEntry(load.outbox.Items()[0].entry);
-        EXPECT_FALSE(Has(body, "store")) << body;
-        EXPECT_FALSE(Has(body, "sent")) << body;
+        EXPECT_FALSE(Contains(body, "store")) << body;
+        EXPECT_FALSE(Contains(body, "sent")) << body;
     }
 
     TEST(TodoOutboxStateTest, ARefusalWithNoWordsGetsOneAndALongOneIsCut) {
@@ -301,8 +298,8 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsPrivateFile(OutboxFile().View()));
         const String text = ReadFile(OutboxFile());
         EXPECT_LT(text.find("\"entries\""), text.find("\"version\""));
-        EXPECT_TRUE(Has(text, "\n  \"entries\": [\n    {\n      \"area\": \"engine\""));
-        EXPECT_TRUE(Has(text, "\"version\": 1"));
+        EXPECT_TRUE(Contains(text, "\n  \"entries\": [\n    {\n      \"area\": \"engine\""));
+        EXPECT_TRUE(Contains(text, "\"version\": 1"));
     }
 
     TEST_F(TodoOutboxTest, AChangeIsMadeOnWhatTheFileHoldsNow) {
@@ -351,8 +348,8 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(WriteTodoOutbox(User(), load.outbox).has_value());
         const String text = ReadFile(OutboxFile());
-        EXPECT_TRUE(Has(text, "\"futureKey\"")) << text;
-        EXPECT_TRUE(Has(text, "\"b\": [")) << text;
+        EXPECT_TRUE(Contains(text, "\"futureKey\"")) << text;
+        EXPECT_TRUE(Contains(text, "\"b\": [")) << text;
         EXPECT_EQ(Load().outbox.Items().size(), 1U);
     }
 
@@ -363,8 +360,8 @@ namespace BECore::Tests {
         const TodoOutboxLoad load = Load();
 
         EXPECT_TRUE(load.outbox.Items().empty());
-        EXPECT_TRUE(Has(load.notice, ".bad")) << load.notice;
-        EXPECT_FALSE(Has(load.notice, kSecretTitle));
+        EXPECT_TRUE(Contains(load.notice, ".bad")) << load.notice;
+        EXPECT_FALSE(Contains(load.notice, kSecretTitle));
         EXPECT_FALSE(PathExists(OutboxFile()));
         EXPECT_EQ(ReadFile(BadFile()), broken);
     }
@@ -375,7 +372,7 @@ namespace BECore::Tests {
         PutFile("second {");
         const TodoOutboxLoad load = Load();
 
-        EXPECT_TRUE(Has(load.notice, ".bad.2")) << load.notice;
+        EXPECT_TRUE(Contains(load.notice, ".bad.2")) << load.notice;
         EXPECT_EQ(ReadFile(BadFile()), "first {");
         EXPECT_EQ(ReadFile(BadFile(".bad.2")), "second {");
     }
@@ -397,7 +394,7 @@ namespace BECore::Tests {
         const TodoOutboxLoad load = Load();
 
         EXPECT_TRUE(load.outbox.Items().empty());
-        EXPECT_TRUE(Has(load.notice, ".bad")) << load.notice;
+        EXPECT_TRUE(Contains(load.notice, ".bad")) << load.notice;
         EXPECT_TRUE(PathExists(BadFile()));
     }
 
@@ -411,9 +408,9 @@ namespace BECore::Tests {
 
         ASSERT_EQ(load.outbox.Items().size(), 2U);
         EXPECT_EQ(load.outbox.Items()[1].entry.id, "b");
-        EXPECT_TRUE(Has(load.notice, "3")) << load.notice;
-        EXPECT_TRUE(Has(load.notice, ".bad")) << load.notice;
-        EXPECT_FALSE(Has(load.notice, kSecretTitle));
+        EXPECT_TRUE(Contains(load.notice, "3")) << load.notice;
+        EXPECT_TRUE(Contains(load.notice, ".bad")) << load.notice;
+        EXPECT_FALSE(Contains(load.notice, kSecretTitle));
         EXPECT_EQ(ReadFile(OutboxFile()), text) << "the file stays until the editor writes the outbox";
         EXPECT_EQ(ReadFile(BadFile()), text);
         EXPECT_TRUE(IsPrivateFile(BadFile().View()));
@@ -453,8 +450,8 @@ namespace BECore::Tests {
         const auto read = ReadTodoOutbox(User());
 
         ASSERT_FALSE(read.has_value());
-        EXPECT_TRUE(Has(read.error(), kTodoOutboxFile));
-        EXPECT_FALSE(Has(read.error(), kSecretTitle));
+        EXPECT_TRUE(Contains(read.error(), kTodoOutboxFile));
+        EXPECT_FALSE(Contains(read.error(), kSecretTitle));
         EXPECT_EQ(ReadFile(OutboxFile()), before);
         EXPECT_FALSE(PathExists(BadFile()));
 #endif
@@ -488,7 +485,7 @@ namespace BECore::Tests {
 
         ASSERT_FALSE(written.has_value());
         EXPECT_FALSE(PathExists(OutboxFile()));
-        EXPECT_FALSE(Has(written.error(), kSecretTitle));
+        EXPECT_FALSE(Contains(written.error(), kSecretTitle));
     }
 
 }  // namespace BECore::Tests

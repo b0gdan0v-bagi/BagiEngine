@@ -7,6 +7,7 @@
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/ResourceDrain.h>
 #include <Common/Wait.h>
 #include <thread>
 
@@ -30,18 +31,11 @@ namespace BECore::Tests {
 
         // The pool tasks of a case refer to its loaders, so none may be left behind
         void TearDown() override {
-            EXPECT_TRUE(Drain());
+            EXPECT_TRUE(Drain(_manager));
         }
 
         [[nodiscard]] AsyncHandle<ProbeResource> Request(StringView path) {
             return _manager.Request<ProbeResource>(path);
-        }
-
-        [[nodiscard]] bool Drain() {
-            return WaitUntil([this] {
-                _manager.Update();
-                return _manager.GetPendingCount() == 0;
-            });
         }
 
         [[nodiscard]] bool WaitDecoded(size_t count) {
@@ -80,14 +74,14 @@ namespace BECore::Tests {
         const AsyncHandle<XmlResource> missing = _manager.Request<XmlResource>("request/missing.xml");
         const AsyncHandle<ProbeResource> null = Request("request/null.plainprobe");
         const AsyncHandle<ProbeResource> broken = Request("request/broken.plainprobe");
-        ASSERT_TRUE(Drain());
+        ASSERT_TRUE(Drain(_manager));
 
         EXPECT_TRUE(missing.IsFailed());
         EXPECT_EQ(missing.Get(), nullptr);
         EXPECT_TRUE(null.IsFailed());
         EXPECT_TRUE(broken.IsFailed());
         EXPECT_TRUE(_manager.Request<XmlResource>("request/missing.xml").IsFailed());
-        ASSERT_TRUE(Drain());
+        ASSERT_TRUE(Drain(_manager));
 
         LogEvent::Flush();
         EXPECT_EQ(log.Count(LogLevel::Error, {"request/a.nosuchtype"}), 1u);
@@ -100,7 +94,7 @@ namespace BECore::Tests {
         const AsyncHandle<ProbeResource> first = Request("request/a.jobprobe");
         const AsyncHandle<ProbeResource> second = Request("request/a.jobprobe");
         EXPECT_EQ(_manager.GetPendingCount(), 1u);
-        ASSERT_TRUE(Drain());
+        ASSERT_TRUE(Drain(_manager));
 
         EXPECT_EQ(_jobs->GetDecoded().size(), 1u);
         ASSERT_TRUE(first.IsReady());
@@ -126,7 +120,7 @@ namespace BECore::Tests {
         for (size_t i = 0; i < handles.size(); ++i) {
             EXPECT_EQ(handles[i].IsReady(), i < kBound) << i;
         }
-        ASSERT_TRUE(Drain());
+        ASSERT_TRUE(Drain(_manager));
         for (const AsyncHandle<ProbeResource>& handle : handles) {
             EXPECT_TRUE(handle.IsReady());
         }
@@ -160,7 +154,7 @@ namespace BECore::Tests {
         _manager.Evict("request/evicted.jobprobe");
 
         const AsyncHandle<ProbeResource> again = Request("request/evicted.jobprobe");
-        ASSERT_TRUE(Drain());
+        ASSERT_TRUE(Drain(_manager));
         ASSERT_TRUE(evicted.IsReady());
         ASSERT_TRUE(again.IsReady());
         EXPECT_NE(again.Get(), evicted.Get()) << "a request after the evict reads the file again";
@@ -168,7 +162,7 @@ namespace BECore::Tests {
 
         const AsyncHandle<ProbeResource> cleared = Request("request/cleared.jobprobe");
         _manager.ClearCache();
-        ASSERT_TRUE(Drain());
+        ASSERT_TRUE(Drain(_manager));
         EXPECT_TRUE(cleared.IsReady());
         EXPECT_EQ(_manager.GetCache().GetCount(), 0u);
     }
@@ -179,7 +173,7 @@ namespace BECore::Tests {
 
         const ResourceHandle<ProbeResource> loaded = _manager.Load<ProbeResource>("request/a.jobprobe");
         ASSERT_TRUE(loaded);
-        ASSERT_TRUE(Drain());
+        ASSERT_TRUE(Drain(_manager));
 
         EXPECT_EQ(handle.Get(), loaded.Get());
         EXPECT_EQ(_jobs->finishes, 0u) << "no second upload";
@@ -206,10 +200,7 @@ namespace BECore::Tests {
         manager.RegisterLoader(loader);
 
         const AsyncHandle<ProbeResource> handle = manager.Request<ProbeResource>("request/a.plainprobe");
-        ASSERT_TRUE(WaitUntil([&manager] {
-            manager.Update();
-            return manager.GetPendingCount() == 0;
-        }));
+        ASSERT_TRUE(Drain(manager));
 
         EXPECT_TRUE(handle.IsReady());
         EXPECT_EQ(loader->loads, 1u);

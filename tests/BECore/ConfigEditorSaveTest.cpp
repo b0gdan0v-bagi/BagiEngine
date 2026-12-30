@@ -7,16 +7,14 @@
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <Common/EngineEnvironment.h>
-#include <Common/ErrorToastRecorder.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/ToastRecorder.h>
 #include <Events/ConfigEvents.h>
-#include <Events/SubscriptionHolder.h>
 #include <Widgets/ConfigEditor/ConfigEditorPanelModel.h>
 #include <Widgets/ConfigEditor/ReflectedConfigDocument.h>
 #include <Widgets/ConfigEditor/StagedChanges.h>
-#include <Widgets/Feedback/ToastEvents.h>
 
 namespace BECore::Tests {
 
@@ -377,7 +375,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ConfigEditorChangeTest, AFailedSaveAsksForAnErrorToastAndKeepsTheStagedEdits) {
-        const ErrorToastRecorder toasts;
+        const ToastRecorder toasts;
         StageNewValue("two");
         // A folder where the file was: nothing can be written there
         RemoveFileIfPresent(_dir / "PanelConfig.xml");
@@ -385,8 +383,9 @@ namespace BECore::Tests {
 
         _model->SaveSelectedConfig();
 
-        ASSERT_EQ(toasts.errors.size(), 1u);
-        EXPECT_EQ(toasts.errors[0], "Save failed: PanelConfig");
+        const Vector<String> errors = toasts.Texts(ToastLevel::Error);
+        ASSERT_EQ(errors.size(), 1u);
+        EXPECT_EQ(errors[0], "Save failed: PanelConfig");
         EXPECT_FALSE(_model->GetStagedChanges().IsEmpty());
     }
 

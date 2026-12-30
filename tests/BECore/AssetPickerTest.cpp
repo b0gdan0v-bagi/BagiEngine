@@ -8,14 +8,13 @@
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Widgets/FieldDrawers/AssetPicker.h>
 #include <Widgets/Icons/IconsLucide.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/ComponentInspectors.h>
 #include <Widgets/SceneEditor/ImGuiPropertyVisitor.h>
 #include <gtest/gtest.h>
@@ -26,8 +25,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 4;
         /// Longer than ImGui waits before a tooltip
         constexpr int kTooltipFrames = 60;
         /// More rows than the list shows at once
@@ -74,7 +71,7 @@ namespace BECore::Tests {
     }  // namespace
 
     /// One text field of the inspector in an ImGui context with no backend, over a content root of its own. Textures are probes put into the resource cache
-    class AssetPickerTest : public ::testing::Test {
+    class AssetPickerTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -90,21 +87,13 @@ namespace BECore::Tests {
             _board = CacheProbe(kBoard);
             _card = CacheProbe(kCard);
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui({.displaySize = kDisplaySize});
             SetAssetPickerFileSystem(&_files);
             _attributes.asset = AssetKind::Texture;
         }
 
         void TearDown() override {
-            DestroyContext();
+            StopImGui();
             for (const PoolString path : _cached) {
                 CoreManager::GetResourceManager().Evict(path.ToStringView());
             }
@@ -112,15 +101,6 @@ namespace BECore::Tests {
                 CoreManager::GetTextureLibrary().Remove(name);
             }
             RemoveDirectory(_dir);
-        }
-
-        void DestroyContext() {
-            if (ImGui::GetCurrentContext() == nullptr) {
-                return;
-            }
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
         }
 
         void AddFile(StringView virtualPath) {
@@ -144,9 +124,7 @@ namespace BECore::Tests {
             CoreManager::GetTextureLibrary().AddOrUpdate(std::move(entry));
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
             ImGui::SetNextWindowSize(ImVec2(500.0f, 200.0f));
             ImGui::Begin("Inspector");
@@ -161,57 +139,19 @@ namespace BECore::Tests {
             }
             ImGui::EndDisabled();
             ImGui::End();
-            ImGui::Render();
-        }
-
-        void Settle(int frames = kSettleFrames) {
-            for (int i = 0; i < frames; ++i) {
-                Frame();
-            }
-        }
-
-        /// The first visible item whose label holds @p part
-        const ImGuiItemRecord* Find(StringView part) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && StringView(item.label).find(part) != StringView::npos) {
-                    return &item;
-                }
-            }
-            return nullptr;
-        }
-
-        void Click(StringView part) {
-            const ImGuiItemRecord* item = Find(part);
-            ASSERT_NE(item, nullptr) << "no item " << String(part).c_str();
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(item->CenterX(), item->CenterY());
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Settle();
         }
 
         /// A click on the empty corner of the display, which closes an open list and leaves the pointer over nothing
         void ClickAway() {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(kDisplaySize.x - 1.0f, kDisplaySize.y - 1.0f);
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Settle();
+            ClickAt(ImVec2(kDisplaySize.x - 1.0f, kDisplaySize.y - 1.0f));
         }
 
         bool IsOpen() {
-            return Find(kSearchBox) != nullptr;
+            return Shows(kSearchBox);
         }
 
         Path _dir;
         FileSystem _files;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
         Vector<PoolString> _cached;
         Vector<PoolString> _sprites;
         IntrusivePtr<PickerProbe> _board;
@@ -236,7 +176,7 @@ namespace BECore::Tests {
         ASSERT_NE(card, nullptr);
         EXPECT_LT(none->minY, board->minY);
         EXPECT_LT(none->minY, card->minY);
-        EXPECT_EQ(Find(kClickRow), nullptr);
+        EXPECT_FALSE(Shows(kClickRow));
         EXPECT_FALSE(_changed);
     }
 
@@ -245,8 +185,8 @@ namespace BECore::Tests {
         Settle();
         ASSERT_NO_FATAL_FAILURE(Click(kPickButton));
 
-        EXPECT_NE(Find(kClickRow), nullptr);
-        EXPECT_EQ(Find(kBoardRow), nullptr);
+        EXPECT_TRUE(Shows(kClickRow));
+        EXPECT_FALSE(Shows(kBoardRow));
         EXPECT_EQ(_board->GetRefCount(), kUnheld);
     }
 
@@ -257,23 +197,23 @@ namespace BECore::Tests {
         ImGui::GetIO().AddInputCharactersUTF8("CARD");
         Settle();
 
-        EXPECT_NE(Find(kCardRow), nullptr);
-        EXPECT_EQ(Find(kBoardRow), nullptr);
-        EXPECT_NE(Find(kNoneRow), nullptr);
+        EXPECT_TRUE(Shows(kCardRow));
+        EXPECT_FALSE(Shows(kBoardRow));
+        EXPECT_TRUE(Shows(kNoneRow));
     }
 
     TEST_F(AssetPickerTest, TheFilesAreListedWhenTheListOpensAndOnRescanOnly) {
         Settle();
         AddFile("assets/picker_probe_early.png");
         ASSERT_NO_FATAL_FAILURE(Click(kPickButton));
-        EXPECT_NE(Find("##assets/picker_probe_early.png"), nullptr);
+        EXPECT_TRUE(Shows("##assets/picker_probe_early.png"));
 
         AddFile("assets/picker_probe_late.png");
         Settle();
-        EXPECT_EQ(Find("##assets/picker_probe_late.png"), nullptr);
+        EXPECT_FALSE(Shows("##assets/picker_probe_late.png"));
 
         ASSERT_NO_FATAL_FAILURE(Click(kRescanButton));
-        EXPECT_NE(Find("##assets/picker_probe_late.png"), nullptr);
+        EXPECT_TRUE(Shows("##assets/picker_probe_late.png"));
     }
 
     TEST_F(AssetPickerTest, AClickWritesTheVirtualPathAndNoneEmptiesTheField) {
@@ -299,8 +239,8 @@ namespace BECore::Tests {
     TEST_F(AssetPickerTest, AReadOnlyFieldHasNoPicker) {
         _attributes.readOnly = true;
         Settle();
-        EXPECT_EQ(Find(kPickButton), nullptr);
-        EXPECT_NE(Find("path##"), nullptr);
+        EXPECT_FALSE(Shows(kPickButton));
+        EXPECT_TRUE(Shows("path##"));
     }
 
     TEST_F(AssetPickerTest, ALockedInspectorOpensNoList) {
@@ -368,7 +308,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click(kPickButton));
         ASSERT_GT(_board->GetRefCount(), kUnheld);
 
-        DestroyContext();
+        StopImGui();
 
         EXPECT_EQ(_board->GetRefCount(), kUnheld);
         EXPECT_EQ(_card->GetRefCount(), kUnheld);
@@ -409,11 +349,11 @@ namespace BECore::Tests {
         EXPECT_EQ(_board->GetRefCount(), kUnheld);
         ASSERT_NO_FATAL_FAILURE(Click(kPickButton));
         EXPECT_GT(_board->GetRefCount(), kUnheld);
-        EXPECT_NE(Find("##picker_probe_other"), nullptr);
+        EXPECT_TRUE(Shows("##picker_probe_other"));
 
         ImGui::GetIO().AddInputCharactersUTF8("probe_SPR");
         Settle();
-        EXPECT_EQ(Find("##picker_probe_other"), nullptr);
+        EXPECT_FALSE(Shows("##picker_probe_other"));
 
         ASSERT_NO_FATAL_FAILURE(Click("##picker_probe_sprite"));
         EXPECT_EQ(_path.ToStringView(), kSprite);
@@ -421,7 +361,7 @@ namespace BECore::Tests {
 
         _attributes.readOnly = true;
         Settle();
-        EXPECT_EQ(Find(kPickButton), nullptr);
+        EXPECT_FALSE(Shows(kPickButton));
     }
 
     TEST_F(AssetPickerTest, TheSpriteInspectorPicksASpriteAndATextureAndLocksTheTextureUnderASprite) {

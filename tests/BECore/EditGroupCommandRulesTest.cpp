@@ -10,6 +10,7 @@
 #include <BECore/Scene/SceneControlGroup.h>
 #include <BECore/Scene/SceneManager.h>
 #include <Common/ControlTestSupport.h>
+#include <Common/EditorCommandRecorder.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/SceneTestSupport.h>
 #include <Widgets/EditorLayout/EditorCommandControl.h>
@@ -25,20 +26,6 @@ namespace BECore::Tests {
     <node name="Thing"><components><component type="TransformComponent" x="1" y="2"/></components></node>
   </nodes></scene>
 </scenes></SceneManager>)";
-
-        class EmittedCommands : public SubscriptionHolder {
-        public:
-            EmittedCommands() {
-                Subscribe<EditorCommandEvent, &EmittedCommands::OnCommand>(this);
-            }
-
-            size_t count = 0;
-
-        private:
-            void OnCommand(const EditorCommandEvent& /*event*/) {
-                ++count;
-            }
-        };
 
         class EditGroupCommandRulesTest : public ::testing::Test {
         protected:
@@ -85,24 +72,24 @@ namespace BECore::Tests {
             }
 
             void ExpectRefused(const IntrusivePtr<ControlClient>& client, StringView params) {
-                const size_t before = _emitted.count;
+                const size_t before = _emitted.recorded.size();
                 const ControlReply reply = CallAs(client, "editor_command", params);
                 EXPECT_EQ(StringView(reply.ErrorCode()), "edit_open") << String(params).c_str();
-                EXPECT_EQ(_emitted.count, before) << String(params).c_str();
+                EXPECT_EQ(_emitted.recorded.size(), before) << String(params).c_str();
             }
 
             void ExpectRun(const IntrusivePtr<ControlClient>& client, StringView params) {
-                const size_t before = _emitted.count;
+                const size_t before = _emitted.recorded.size();
                 const ControlReply reply = CallAs(client, "editor_command", params);
                 EXPECT_TRUE(reply.IsOk()) << String(params).c_str() << ": " << reply.ErrorMessage().c_str();
-                EXPECT_EQ(_emitted.count, before + 1) << String(params).c_str();
+                EXPECT_EQ(_emitted.recorded.size(), before + 1) << String(params).c_str();
             }
 
             ControlService _service;
             IntrusivePtr<SceneManager> _manager;
             IntrusivePtr<ControlClient> _alpha;
             IntrusivePtr<ControlClient> _beta;
-            EmittedCommands _emitted;
+            EditorCommandRecorder _emitted;
         };
 
         constexpr StringView kRefusedToAll[] = {

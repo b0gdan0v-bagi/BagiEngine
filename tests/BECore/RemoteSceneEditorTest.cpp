@@ -12,6 +12,7 @@
 #include <BECore/RefCounted/New.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
@@ -87,7 +88,7 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    class RemoteSceneEditorTest : public ::testing::Test {
+    class RemoteSceneEditorTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -118,15 +119,7 @@ namespace BECore::Tests {
             _local->Initialize();
             EngineEnvironment::UseSceneManager(_local);
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui({.displaySize = kDisplaySize, .frameSeconds = kFrameSeconds, .clickSettleFrames = kSettleFrames});
 
             ASSERT_NO_FATAL_FAILURE(StartBar(_toolbar, kToolbarAsset));
             ASSERT_NO_FATAL_FAILURE(StartBar(_inspector, kInspectorAsset));
@@ -141,9 +134,7 @@ namespace BECore::Tests {
             _editor.Reset();
             _toolbar.Reset();
             _inspector.Reset();
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             EngineEnvironment::UseSceneManager({});
             _local.Reset();
             _sessionHandle.Reset();
@@ -163,28 +154,41 @@ namespace BECore::Tests {
         }
 
         /// A frame of the editor: the link is polled and the program answers, then the bars update and the Scene Editor draws
-        void Frame() {
-            _session->Poll(_now += kFrameStep);
-            _endpoint->Serve();
-            _session->Poll(_now);
-            DrawFrame();
+        void OnBeforeNewFrame() override {
+            if (_linked) {
+                _session->Poll(_now += kFrameStep);
+                _endpoint->Serve();
+                _session->Poll(_now);
+            }
         }
 
-        /// The panels' part of a frame, with nothing from the link
-        void DrawFrame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             _toolbar->Update();
             _inspector->Update();
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
             _editor->Update();
-            ImGui::Render();
         }
 
+        /// The panels' part of a frame, with nothing from the link
+        void DrawFrame() {
+            _linked = false;
+            Frame();
+            _linked = true;
+        }
+
+        // The link answers over several frames, so input is settled for longer than the harness does it
         void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
+            ImGuiHarness::Settle(kSettleFrames);
+        }
+
+        void Type(const char* text) {
+            ImGuiHarness::Type(text);
+            Settle();
+        }
+
+        void PressEnter() {
+            PressKey(ImGuiKey_Enter);
+            Settle();
         }
 
         void Attach() {
@@ -199,59 +203,22 @@ namespace BECore::Tests {
         }
 
         /// The visible item whose label, or its part before `##`, is @p label; a field named on the left is `##<label>##<id>`
-        const ImGuiItemRecord* Find(StringView label) {
-            const String named = Format("##{}##", label);
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && (item.MatchesLabel(label) || StringView(item.label).starts_with(named))) {
-                    return &item;
-                }
-            }
-            return nullptr;
+        const ImGuiItemRecord* FindNamed(StringView label) const {
+            const String named = "##{}##"_format(label);
+            return Only([label, &named](const ImGuiItemRecord& item) { return item.MatchesLabel(label) || StringView(item.label).starts_with(StringView(named)); }, "named '{}'"_format(label));
         }
 
-        /// The visible item whose label holds @p text
-        const ImGuiItemRecord* FindText(StringView text) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && StringView(item.label).find(text) != StringView::npos) {
-                    return &item;
-                }
-            }
-            return nullptr;
-        }
-
-        void ClickAt(const ImGuiItemRecord* item) {
+        void ClickFound(const ImGuiItemRecord* item) {
             ASSERT_NE(item, nullptr);
-            ClickPoint({item->CenterX(), item->CenterY()});
-        }
-
-        void ClickPoint(ImVec2 point) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(point.x, point.y);
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Settle();
+            ClickItem(*item);
         }
 
         /// Opens the closed root row of the hierarchy by its arrow and clicks the row of the node below it
         void SelectInHierarchy(StringView name) {
-            const ImGuiItemRecord* const root = FindText("Root");
+            const ImGuiItemRecord* const root = Find("Root");
             ASSERT_NE(root, nullptr);
-            ClickPoint({root->minX + (root->maxY - root->minY) * 0.5f, root->CenterY()});
-            ClickAt(FindText(name));
-        }
-
-        void Type(const char* text) {
-            ImGui::GetIO().AddInputCharactersUTF8(text);
-            Settle();
-        }
-
-        void PressEnter() {
-            ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, true);
-            Frame();
-            ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, false);
-            Settle();
+            ClickAt({root->minX + (root->maxY - root->minY) * 0.5f, root->CenterY()});
+            ClickFound(Find(name));
         }
 
         [[nodiscard]] Scene& LocalScene() {
@@ -281,9 +248,7 @@ namespace BECore::Tests {
         FileSystem _fileSystem;
         ConfigManager _config{_fileSystem};
         IntrusivePtr<SceneManager> _local;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
+        bool _linked = true;
         IntrusivePtr<AssetPanelWidget> _toolbar;
         IntrusivePtr<AssetPanelWidget> _inspector;
         IntrusivePtr<SceneEditorWidget> _editor;
@@ -343,12 +308,12 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(SelectInHierarchy("Board"));
         ASSERT_TRUE(_editor->GetInspected().hasSelection);
 
-        ASSERT_NO_FATAL_FAILURE(ClickAt(Find("+")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindNamed("+")));
         EXPECT_EQ(_endpoint->Node("Board").GetLayer(), kLayer + 1);
         EXPECT_EQ(_editor->GetInspected().layer, kLayer + 1);
 
-        ASSERT_NO_FATAL_FAILURE(ClickAt(Find("TextComponent")));
-        ASSERT_NO_FATAL_FAILURE(ClickAt(Find("text")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindNamed("TextComponent")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindNamed("text")));
         Type("!");
         EXPECT_EQ(TextOf(_endpoint->Node("Board")), remoteText) << "a text that is still being typed was sent";
         PressEnter();
@@ -369,13 +334,13 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(SelectInHierarchy("Board"));
 
         EXPECT_FALSE(_editor->GetInspected().dirty);
-        ASSERT_NO_FATAL_FAILURE(ClickAt(FindText("Save")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("Save")));
         Run(EditorCommandIds::kSceneSave);
         EXPECT_EQ(_session->GetSaveStatus().state, RemoteSaveState::None) << "a save with nothing to save";
 
-        ASSERT_NO_FATAL_FAILURE(ClickAt(Find("+")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindNamed("+")));
         ASSERT_TRUE(_editor->GetInspected().dirty);
-        ASSERT_NO_FATAL_FAILURE(ClickAt(FindText("Save")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("Save")));
         ASSERT_EQ(_session->GetSaveStatus().state, RemoteSaveState::Saved) << _session->GetSaveStatus().error.message.c_str();
         EXPECT_NE(_endpoint->SavedConfig(), loaded);
         EXPECT_FALSE(_editor->GetInspected().dirty);
@@ -395,14 +360,14 @@ namespace BECore::Tests {
         const String loaded = _endpoint->SavedConfig();
         ASSERT_NO_FATAL_FAILURE(Attach());
         ASSERT_NO_FATAL_FAILURE(SelectInHierarchy("Board"));
-        ASSERT_NO_FATAL_FAILURE(ClickAt(Find("+")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindNamed("+")));
 
         _endpoint->SetRefusing(true);
         _endpoint->Drop();
         Settle();
         ASSERT_EQ(_session->GetState(), RemoteSessionState::Lost);
         EXPECT_FALSE(_editor->GetInspected().dirty);
-        ASSERT_NO_FATAL_FAILURE(ClickAt(FindText("Save")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("Save")));
         Run(EditorCommandIds::kSceneSave);
         EXPECT_EQ(_session->GetSaveStatus().state, RemoteSaveState::None);
 
@@ -455,7 +420,7 @@ namespace BECore::Tests {
     TEST_F(RemoteSceneEditorTest, ALostLinkTakesNoEditAndKeepsWhatWasRead) {
         ASSERT_NO_FATAL_FAILURE(Attach());
         ASSERT_NO_FATAL_FAILURE(SelectInHierarchy("Board"));
-        ASSERT_NO_FATAL_FAILURE(ClickAt(Find("TextComponent")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindNamed("TextComponent")));
         const String remoteText = TextOf(_endpoint->Node("Board"));
 
         _endpoint->SetRefusing(true);
@@ -466,10 +431,10 @@ namespace BECore::Tests {
         EXPECT_TRUE(_editor->GetInspected().hasSelection);
         EXPECT_EQ(_editor->GetInspected().name, StringView("Board"));
         EXPECT_TRUE(_editor->GetInspected().layerReadOnly);
-        ASSERT_NE(Find("text"), nullptr) << "the fields that were read left the screen";
+        ASSERT_NE(FindNamed("text"), nullptr) << "the fields that were read left the screen";
 
-        ASSERT_NO_FATAL_FAILURE(ClickAt(Find("+")));
-        ASSERT_NO_FATAL_FAILURE(ClickAt(Find("text")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindNamed("+")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindNamed("text")));
         Type("!");
         PressEnter();
         _editor->SetInspectedLayer(kLayer + 1);
@@ -484,7 +449,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(viewport->Initialize(widgetConfig));
         ASSERT_NO_FATAL_FAILURE(Attach());
         ASSERT_NO_FATAL_FAILURE(SelectInHierarchy("Board"));
-        ASSERT_NO_FATAL_FAILURE(ClickAt(Find("TextComponent")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindNamed("TextComponent")));
         // The index keeps a record per item and is not what is measured
         _index.Disarm();
         const auto frame = [this, &viewport] {
@@ -507,28 +472,28 @@ namespace BECore::Tests {
     TEST_F(RemoteSceneEditorTest, APickedNodeOpensTheClosedPanelAndItsRowIsBroughtIntoSightPastAFilter) {
         ASSERT_NO_FATAL_FAILURE(Attach());
         _endpoint->DrawScreen();
-        ASSERT_NO_FATAL_FAILURE(ClickAt(FindText("##search")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("##search")));
         Type("Filler");
         Run(EditorCommandIds::kViewSceneEditor);
-        ASSERT_EQ(FindText("Root"), nullptr) << "the panel did not close";
+        ASSERT_EQ(Find("Root"), nullptr) << "the panel did not close";
 
         _session->RequestPick(kOnCell, kOnCell);
         Settle();
 
         ASSERT_EQ(_session->GetSelection(), Optional<String>("Board/Cell"));
-        EXPECT_NE(FindText("Cell"), nullptr) << "the row of the picked node is not on the screen";
+        EXPECT_NE(Find("Cell"), nullptr) << "the row of the picked node is not on the screen";
         EXPECT_EQ(_editor->GetInspected().name, StringView("Cell"));
         EXPECT_EQ(_events.selected, 0u) << "a node of this process was selected";
 
         // One walk scrolls to the row, so the user can scroll away from it
-        const ImGuiItemRecord* const row = FindText("Cell");
+        const ImGuiItemRecord* const row = Find("Cell");
         ASSERT_NE(row, nullptr);
         ImGui::GetIO().AddMousePosEvent(row->CenterX(), row->CenterY());
         Frame();
         ImGui::GetIO().AddMouseWheelEvent(0.0f, 100.0f);
         Settle();
-        EXPECT_NE(FindText("Root"), nullptr);
-        EXPECT_EQ(FindText("Cell"), nullptr);
+        EXPECT_NE(Find("Root"), nullptr);
+        EXPECT_EQ(Find("Cell"), nullptr);
     }
 
     TEST_F(RemoteSceneEditorTest, ARefusedWriteIsGivenToTheInspector) {

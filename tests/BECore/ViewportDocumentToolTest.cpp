@@ -4,6 +4,7 @@
 #include <BECore/TestAppDocument.h>
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/ViewportWidgetHarness.h>
+#include <Common/EditorCommandRecorder.h>
 #include <Common/Printers.h>
 #include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -27,12 +28,11 @@ namespace BECore::Tests {
             Editor() {
                 Subscribe<ViewportEditClickEvent, &Editor::OnClick>(this);
                 Subscribe<NodeTransformEditEvent, &Editor::OnTransform>(this);
-                Subscribe<EditorCommandEvent, &Editor::OnCommand>(this);
             }
 
             int clicks = 0;
             int transforms = 0;
-            Vector<PoolString> commands;
+            EditorCommandRecorder commands;
 
         private:
             void OnClick(const ViewportEditClickEvent&) {
@@ -40,9 +40,6 @@ namespace BECore::Tests {
             }
             void OnTransform(const NodeTransformEditEvent&) {
                 ++transforms;
-            }
-            void OnCommand(const EditorCommandEvent& event) {
-                commands.push_back(event.commandId);
             }
         };
 
@@ -178,8 +175,8 @@ namespace BECore::Tests {
 
         MouseDrag(button, button);
 
-        ASSERT_EQ(_editor.commands.size(), 1u);
-        EXPECT_EQ(_editor.commands.front(), EditorCommandIds::kDocumentClose);
+        ASSERT_EQ(_editor.commands.recorded.size(), 1u);
+        EXPECT_EQ(_editor.commands.recorded.front().commandId, EditorCommandIds::kDocumentClose);
         EXPECT_TRUE(Presses().empty());
         EXPECT_EQ(_editor.clicks, 0);
     }

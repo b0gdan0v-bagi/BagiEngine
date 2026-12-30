@@ -1,5 +1,6 @@
 #include <BECore/GuideTelemetryExample.h>
 #include <BECore/TelemetryTestSupport.h>
+#include <Common/TestText.h>
 #include <Generated/GuideTelemetryExample.gen.hpp>
 #include <gtest/gtest.h>
 
@@ -46,10 +47,6 @@ namespace BECore::Tests {
             FakeTelemetryTransport* _transport = nullptr;
         };
 
-        bool Holds(const String& text, StringView part) {
-            return StringView(text).find(part) != StringView::npos;
-        }
-
     }  // namespace
 
     TEST_F(GuideTelemetryExampleTest, NothingIsSentBeforeThePlayerSaysYes) {
@@ -63,9 +60,9 @@ namespace BECore::Tests {
         ReportLevelFinished(3, 21, 40.5f);
         ReportHint(3, "swap"_intern);
         const String posted = Posted();
-        EXPECT_TRUE(Holds(posted, R"("event":"LevelFinished")")) << posted.c_str();
-        EXPECT_TRUE(Holds(posted, R"("data":{"level":3,"moves":21,"seconds":40.5})")) << posted.c_str();
-        EXPECT_TRUE(Holds(posted, R"("data":{"hint":"swap","level":3})")) << posted.c_str();
+        EXPECT_TRUE(Contains(posted, R"("event":"LevelFinished")")) << posted.c_str();
+        EXPECT_TRUE(Contains(posted, R"("data":{"level":3,"moves":21,"seconds":40.5})")) << posted.c_str();
+        EXPECT_TRUE(Contains(posted, R"("data":{"hint":"swap","level":3})")) << posted.c_str();
     }
 
     TEST_F(GuideTelemetryExampleTest, AReplayIsAnAttachmentThatARecordNames) {
@@ -77,7 +74,7 @@ namespace BECore::Tests {
             std::find_if(_transport->delivered.begin(), _transport->delivered.end(), [](const FakeTelemetryTransport::Post& post) { return post.kind == TelemetryPieceKind::Attachment; });
         ASSERT_NE(attachment, _transport->delivered.end());
         EXPECT_EQ(attachment->bytes.size(), moves.size());
-        EXPECT_TRUE(Holds(posted, Format(R"("data":{{"attachment":{},"level":3}})", attachment->index))) << posted.c_str();
+        EXPECT_TRUE(Contains(posted, Format(R"("data":{{"attachment":{},"level":3}})", attachment->index))) << posted.c_str();
     }
 
 }  // namespace BECore::Tests

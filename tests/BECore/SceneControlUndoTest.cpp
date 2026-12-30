@@ -5,7 +5,6 @@
 #include <BECore/Control/ControlActivity.h>
 #include <BECore/Control/ControlClient.h>
 #include <BECore/Edit/SceneEditHistory.h>
-#include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
@@ -18,8 +17,8 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeControl.h>
+#include <BECore/SceneControlFixture.h>
 #include <Common/ControlTestSupport.h>
-#include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
@@ -29,39 +28,12 @@ namespace BECore::Tests {
 
     namespace {
 
-        constexpr const char* kUndoScenes = R"(
-<SceneManager><scenes>
-  <scene type="Scene" name="Main"><nodes>
-    <node name="Thing"><components>
-      <component type="TransformComponent" x="1" y="2"/>
-      <component type="RectComponent" width="3" height="4"/>
-    </components></node>
-    <node name="Hud"><components><component type="UICanvasComponent"><elements><element type="UIElement" name="Panel"/></elements></component></components></node>
-    <node name="Group"><children>
-      <node name="Cell" layer="1"/>
-      <node name="Other"/>
-    </children></node>
-  </nodes></scene>
-  <scene type="Scene" name="Second"><nodes><node name="Foreign"/></nodes></scene>
-</scenes></SceneManager>)";
-
-        class SceneControlUndoTest : public ::testing::Test {
+        class SceneControlUndoTest : public SceneControlFixture {
         protected:
-            static void SetUpTestSuite() {
-                EngineEnvironment::EnsureCoreServices();
-            }
-
             void SetUp() override {
-                XmlDeserializer deserializer;
-                ASSERT_TRUE(deserializer.LoadFromString(kUndoScenes));
-                _manager = LoadTestScenes(deserializer);
-                ASSERT_FALSE(deserializer.HasErrors());
-                _manager->Initialize();
-                _scene = _manager->GetSceneByName("Main"_intern);
+                ASSERT_NO_FATAL_FAILURE(LoadScenes(kUndoScenes));
                 _second = _manager->GetSceneByName("Second"_intern);
-                ASSERT_NE(_scene, nullptr);
                 ASSERT_NE(_second, nullptr);
-                _active = _scene;
                 // Outside the authoring mode a client may only name what the pool holds
                 const PoolString fresh = "Fresh"_intern;
                 ASSERT_FALSE(fresh.Empty());
@@ -78,32 +50,9 @@ namespace BECore::Tests {
                 _client = _service.OpenLocalClient("tool");
             }
 
-            void TearDown() override {
-                _history.Clear();
-                _manager.Reset();
-            }
-
-            ControlReply CallAs(const IntrusivePtr<ControlClient>& client, StringView method, StringView params = {}) {
-                ControlReply reply;
-                _service.Post(MakeRequestText(1, method, params), [&reply](const String& text) { reply = ControlReply(StringView(text)); }, client);
-                _service.Drain();
-                return reply;
-            }
-
-            ControlReply Call(StringView method, StringView params = {}) {
-                return CallAs(_client, method, params);
-            }
-
             void ExpectOk(StringView method, StringView params) {
                 const ControlReply reply = Call(method, params);
                 EXPECT_TRUE(reply.IsOk()) << String(method).c_str() << ": " << reply.ErrorMessage().c_str();
-            }
-
-            /// The whole scene as `scene_snapshot` writes it, runtime ids included
-            String Snapshot() {
-                const ControlReply reply = Call("scene_snapshot");
-                EXPECT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
-                return RawOf(reply.Result(), "snapshot");
             }
 
             SceneNode& Node(StringView name) {
@@ -126,13 +75,7 @@ namespace BECore::Tests {
                 ExpectOk("scene_put", Format(R"({{"node":"Group","snapshot":{}}})", group));
             }
 
-            ControlService _service;
-            IntrusivePtr<SceneManager> _manager;
-            Scene* _scene = nullptr;
             Scene* _second = nullptr;
-            Scene* _active = nullptr;  // what the provider gives
-            SceneEditHistory _history;
-            IntrusivePtr<ControlClient> _client;
         };
 
     }  // namespace

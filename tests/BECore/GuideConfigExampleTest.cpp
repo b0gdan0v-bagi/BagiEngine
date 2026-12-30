@@ -5,6 +5,7 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TestFiles.h>
+#include <Common/TextEdit.h>
 #include <Events/ConfigEvents.h>
 #include <Generated/GuideConfigExample.gen.hpp>
 #include <gtest/gtest.h>
@@ -49,9 +50,7 @@ namespace BECore::Tests {
         /// The example file with the first @p from replaced by @p to
         void WriteExampleWith(StringView from, StringView to) {
             String text = ReadFile(ExampleFile());
-            const size_t at = text.find(from.data(), 0, from.size());
-            ASSERT_NE(at, String::npos) << from.data();
-            text.replace(at, from.size(), to.data(), to.size());
+            ASSERT_TRUE(ReplaceFirst(text, from, to)) << from.data();
             WriteFile(ConfigPath(), text);
         }
     };

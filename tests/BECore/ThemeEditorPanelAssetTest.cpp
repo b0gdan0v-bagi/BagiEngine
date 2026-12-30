@@ -7,13 +7,12 @@
 #include <BECore/UI/UIThemes.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Generated/ThemeEditorPanelTestModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <Widgets/PanelAssets/PanelSlots.h>
 #include <gtest/gtest.h>
@@ -25,8 +24,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 4;
         constexpr int kSteadyFrames = 8;
         constexpr StringView kPanelConfigName = "ThemeEditorPanel";
         constexpr StringView kShippedModel = "model=\"ThemeEditorPanelModel\"";
@@ -58,7 +55,7 @@ namespace BECore::Tests {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / name;
         }
 
-        class ThemeEditorAssetTest : public ::testing::Test {
+        class ThemeEditorAssetTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
@@ -81,22 +78,12 @@ namespace BECore::Tests {
                 ThemeEditorPanelTestModel::files = &_files;
                 ThemeEditorPanelTestModel::table = &_table;
 
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                _fonts = LoadImGuiFonts(io, _buffers);
-                SetActiveImGuiFonts(_fonts);
-                ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-                _index.Arm(*ImGui::GetCurrentContext());
+                StartImGui({.displaySize = kDisplaySize});
             }
 
             void TearDown() override {
                 _widget.Reset();
-                _index.Disarm();
-                ImGui::DestroyContext();
-                SetActiveImGuiFonts({});
+                StopImGui();
                 ThemeEditorPanelTestModel::configs = nullptr;
                 ThemeEditorPanelTestModel::files = nullptr;
                 ThemeEditorPanelTestModel::table = nullptr;
@@ -127,28 +114,14 @@ namespace BECore::Tests {
                 return *ThemeEditorPanelTestModel::made;
             }
 
-            void Frame() {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
+            void OnDraw() override {
                 _widget->Update();
-                ImGui::Render();
-            }
-
-            void Settle() {
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    Frame();
-                }
             }
 
             /// The lines of text the next frame of the panel draws, taken by ImGui's own log
             Vector<String> FrameLines() {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
-                ImGui::LogToBuffer();
-                _widget->Update();
-                const String text(ImGui::GetCurrentContext()->LogBuffer.c_str());
-                ImGui::LogFinish();
-                ImGui::Render();
+                String text;
+                Frame(&text);
                 Vector<String> lines;
                 for (size_t begin = 0; begin < text.size();) {
                     const size_t end = eastl::min(text.find('\n', begin), text.size());
@@ -169,15 +142,6 @@ namespace BECore::Tests {
                 return marked;
             }
 
-            const ImGuiItemRecord* Find(StringView part) {
-                for (const ImGuiItemRecord& item : _index.Items()) {
-                    if (item.visible && StringView(item.label).find(part) != StringView::npos) {
-                        return &item;
-                    }
-                }
-                return nullptr;
-            }
-
             [[nodiscard]] size_t CountItems(StringView label) const {
                 size_t count = 0;
                 for (const ImGuiItemRecord& item : _index.Items()) {
@@ -188,7 +152,8 @@ namespace BECore::Tests {
 
             /// Presses on the first field of this label and drags it to the right
             void Drag(StringView label) {
-                const ImGuiItemRecord* const item = Find(label);
+                // Every token row has a field with this label: the first row's is meant
+                const ImGuiItemRecord* const item = FindNth(label, 0);
                 ASSERT_NE(item, nullptr) << String(label).c_str();
                 constexpr float kDragPixels = 40.0f;
                 ImGuiIO& io = ImGui::GetIO();
@@ -199,23 +164,6 @@ namespace BECore::Tests {
                 io.AddMousePosEvent(item->CenterX() + kDragPixels, item->CenterY());
                 Frame();
                 io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
-                Settle();
-            }
-
-            void Click(StringView part) {
-                const ImGuiItemRecord* const item = Find(part);
-                ASSERT_NE(item, nullptr) << String(part).c_str();
-                ImGuiIO& io = ImGui::GetIO();
-                io.AddMousePosEvent(item->CenterX(), item->CenterY());
-                Frame();
-                io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
-                Frame();
-                io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
-                Settle();
-            }
-
-            void TypeText(const char* text) {
-                ImGui::GetIO().AddInputCharactersUTF8(text);
                 Settle();
             }
 
@@ -235,9 +183,6 @@ namespace BECore::Tests {
             FileSystem _files;
             ConfigManager _manager{_files};
             UIThemes _table;
-            ImGuiFontBuffers _buffers;
-            ImGuiFonts _fonts;
-            ImGuiItemIndex _index;
             IntrusivePtr<AssetPanelWidget> _widget;
         };
 
@@ -263,12 +208,12 @@ namespace BECore::Tests {
         ASSERT_TRUE(deserializer);
         ASSERT_TRUE(_widget->Initialize(*deserializer));
         Settle();
-        EXPECT_EQ(Find(kSaveButton), nullptr);
+        EXPECT_FALSE(Shows(kSaveButton));
 
         EditorCommandEvent::Emit(EditorCommandIds::kViewThemeEditor);
         Settle();
 
-        EXPECT_NE(Find(kSaveButton), nullptr);
+        EXPECT_TRUE(Shows(kSaveButton));
     }
 
     TEST_F(ThemeEditorAssetTest, ThePanelSlotIsRegisteredByItsName) {
@@ -329,7 +274,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Start());
 
         ASSERT_NO_FATAL_FAILURE(Click(kNameInput));
-        TypeText("dusk");
+        Type("dusk");
         ASSERT_NO_FATAL_FAILURE(Click(kDuplicateButton));
 
         EXPECT_EQ(Model().GetShownTheme(), "dusk"_intern);

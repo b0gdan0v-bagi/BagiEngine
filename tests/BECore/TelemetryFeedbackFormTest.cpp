@@ -9,6 +9,7 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/TestText.h>
 #include <Common/UIScreenTestSupport.h>
 #include <Events/InputEvents.h>
 #include <Events/RenderEvents.h>
@@ -203,10 +204,6 @@ namespace BECore::Tests {
             FakeTelemetryTransport* _transport = nullptr;
             FakeTelemetryHost* _host = nullptr;
         };
-
-        bool Contains(const String& text, StringView part) {
-            return StringView(text).find(part) != StringView::npos;
-        }
 
     }  // namespace
 

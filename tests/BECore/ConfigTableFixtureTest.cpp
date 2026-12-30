@@ -3,6 +3,7 @@
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <Common/Printers.h>
 #include <Common/TestFiles.h>
+#include <Common/TextEdit.h>
 #include <Generated/ConfigTableFixtureTest.gen.hpp>
 #include <gtest/gtest.h>
 
@@ -44,16 +45,6 @@ namespace BECore::Tests {
                 return report;
             }
         };
-
-        /// Replaces the first `from` of the golden text with `to`
-        bool ReplaceFirst(String& text, const String& from, const String& to) {
-            const size_t at = text.find(from);
-            if (at == String::npos) {
-                return false;
-            }
-            text.replace(at, from.size(), to);
-            return true;
-        }
 
     }  // namespace
 

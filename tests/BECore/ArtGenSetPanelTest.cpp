@@ -4,6 +4,7 @@
 #include <Common/AllocCheck.h>
 #include <Common/ArtGenTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/ImGuiLocate.h>
 #include <Common/JsonDoc.h>
 #include <Common/Require.h>
@@ -17,8 +18,6 @@
 #include <Widgets/ArtGen/Sets/ArtGenSetStore.h>
 #include <Widgets/AssetInspector/ModelPreview.h>
 #include <Widgets/Icons/IconsLucide.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -28,7 +27,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr const char* kHostName = "##Host";
         /// How far apart the mouse is moved when a control is looked for on the screen
         constexpr float kSearchStep = 6.0f;
@@ -46,7 +44,7 @@ namespace BECore::Tests {
     }  // namespace
 
     /// The Set tab in an ImGui context of its own with no backend, driven by the mouse and the keyboard events like a person
-    class ArtGenSetPanelTest : public ::testing::Test {
+    class ArtGenSetPanelTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -60,27 +58,17 @@ namespace BECore::Tests {
             session.SetAppRoot(_root.View());
             form.New("workflow");
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            fonts = LoadImGuiFonts(io, buffers);
-            SetActiveImGuiFonts(fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
+            StartImGui({.displaySize = kDisplaySize, .itemIndex = false});
             Frame();
         }
 
         void TearDown() override {
             panel = ArtGenSetPanel();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             RemoveDirectory(_root);
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
             ImGui::SetNextWindowSize(kDisplaySize);
             constexpr ImGuiWindowFlags hostFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground;
@@ -89,7 +77,6 @@ namespace BECore::Tests {
             const auto stop = [] {};
             panel.DrawSetTab(session, ArtGenSetPanelForm{form, kind}, ArtGenSetPanelSound{play, stop, false});
             ImGui::End();
-            ImGui::Render();
         }
 
         static ImGuiID HostId() {
@@ -224,16 +211,6 @@ namespace BECore::Tests {
             return point.value_or(ImVec2(0.0f, 0.0f));
         }
 
-        void ClickAt(ImVec2 point) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(point.x, point.y);
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Frame();
-        }
-
         /// Clicks the first row's Subject and types @p text there
         void TypeSubject(const char* text) {
             ClickAt(Locate(SubjectId()));
@@ -343,8 +320,6 @@ namespace BECore::Tests {
         ArtGenSession session;
         ArtGenPresetForm form;
         ArtGenSetPanel panel;
-        ImGuiFontBuffers buffers;
-        ImGuiFonts fonts;
 
         Path Root() const {
             return _root;

@@ -14,6 +14,7 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 
 namespace BECore::Tests {
 
@@ -113,10 +114,6 @@ namespace BECore::Tests {
             R"(<node ref="nodes/Hud"><components><component type="TransformComponent" x="1"><patch-set at-path="rotation[" w="1"/></component></components><patch-remove at-path="components[type=RectComponent]"/></node>)",
         };
 
-        bool Mentions(const String& error, const char* part) {
-            return StringView{error.c_str()}.find(part) != StringView::npos;
-        }
-
     }  // namespace
 
     /// Node files in a temp folder, loaded through the directory loader; no engine services.
@@ -146,8 +143,8 @@ namespace BECore::Tests {
             EXPECT_FALSE(result.Ok());
             EXPECT_EQ(result.expanded, 0u);
             ASSERT_EQ(result.errors.size(), 1u);
-            EXPECT_TRUE(Mentions(result.errors[0], "'Main'")) << result.errors[0].c_str();
-            EXPECT_TRUE(Mentions(result.errors[0], reference)) << result.errors[0].c_str();
+            EXPECT_TRUE(Contains(result.errors[0], "'Main'")) << result.errors[0].c_str();
+            EXPECT_TRUE(Contains(result.errors[0], reference)) << result.errors[0].c_str();
         }
 
         Path _dir;
@@ -301,7 +298,7 @@ namespace BECore::Tests {
         const auto result = Expand(SceneConfigText(R"(<node name="A"/><node ref="nodes/B" foo="1"/><node name="C"/>)"), doc);
 
         ExpectOneError(result, "nodes/B");
-        EXPECT_TRUE(Mentions(result.errors[0], "'foo'")) << result.errors[0].c_str();
+        EXPECT_TRUE(Contains(result.errors[0], "'foo'")) << result.errors[0].c_str();
         EXPECT_EQ(NodeNames(doc.document_element(), "Main"), (Vector<String>{"A", "C"}));
     }
 
@@ -310,7 +307,7 @@ namespace BECore::Tests {
         const auto result = Expand(SceneConfigText(R"(<node name="A"/><node ref="nodes/B"><children/></node><node name="C"/>)"), doc);
 
         ExpectOneError(result, "nodes/B");
-        EXPECT_TRUE(Mentions(result.errors[0], "'children'")) << result.errors[0].c_str();
+        EXPECT_TRUE(Contains(result.errors[0], "'children'")) << result.errors[0].c_str();
         EXPECT_EQ(NodeNames(doc.document_element(), "Main"), (Vector<String>{"A", "C"}));
     }
 
@@ -341,7 +338,7 @@ namespace BECore::Tests {
         EXPECT_EQ(asked.size(), 2u);
         EXPECT_EQ(result.expanded, 1u);
         ASSERT_EQ(result.errors.size(), 1u);
-        EXPECT_TRUE(Mentions(result.errors[0], "unknown"));
+        EXPECT_TRUE(Contains(result.errors[0], "unknown"));
         EXPECT_EQ(NodeNames(doc.document_element(), "Main"), (Vector<String>{"Known"}));
     }
 
@@ -376,9 +373,9 @@ namespace BECore::Tests {
         EXPECT_EQ(result.expanded, 0u);
         ASSERT_EQ(result.errors.size(), 2u);
         for (const String& error : result.errors) {
-            EXPECT_TRUE(Mentions(error, "'Main'")) << error.c_str();
-            EXPECT_TRUE(Mentions(error, "'gone'")) << error.c_str();
-            EXPECT_TRUE(Mentions(error, "no such luck")) << error.c_str();
+            EXPECT_TRUE(Contains(error, "'Main'")) << error.c_str();
+            EXPECT_TRUE(Contains(error, "'gone'")) << error.c_str();
+            EXPECT_TRUE(Contains(error, "no such luck")) << error.c_str();
         }
         EXPECT_EQ(NodeNames(doc.document_element(), "Main"), (Vector<String>{"Keep"}));
     }
@@ -508,7 +505,7 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(result.Ok());
         ASSERT_EQ(result.errors.size(), 1u);
-        EXPECT_TRUE(Mentions(result.errors[0], "cannot be read")) << result.errors[0].c_str();
+        EXPECT_TRUE(Contains(result.errors[0], "cannot be read")) << result.errors[0].c_str();
     }
 
     TEST_F(SceneNodeFilesTest, AnXmlAndABinOfOneReferenceInOneLayerAreRefusedWithBothNames) {
@@ -522,9 +519,9 @@ namespace BECore::Tests {
         pugi::xml_document doc;
         String error;
         EXPECT_FALSE(MakeFileSystemNodeLoader(fs)("nodes/Twice", doc, error));
-        EXPECT_TRUE(Mentions(error, "Twice.xml")) << error.c_str();
-        EXPECT_TRUE(Mentions(error, "Twice.bin")) << error.c_str();
-        EXPECT_TRUE(Mentions(error, "keep one")) << error.c_str();
+        EXPECT_TRUE(Contains(error, "Twice.xml")) << error.c_str();
+        EXPECT_TRUE(Contains(error, "Twice.bin")) << error.c_str();
+        EXPECT_TRUE(Contains(error, "keep one")) << error.c_str();
     }
 
     // ---- content version --------------------------------------------------------------------------------------------------
@@ -545,14 +542,14 @@ namespace BECore::Tests {
         pugi::xml_document doc;
         String error;
         EXPECT_FALSE(loader("nodes/Old", doc, error));
-        EXPECT_TRUE(Mentions(error, "config/nodes/Old.xml: content version")) << error.c_str();
-        EXPECT_TRUE(Mentions(error, "migrate.py")) << error.c_str();
+        EXPECT_TRUE(Contains(error, "config/nodes/Old.xml: content version")) << error.c_str();
+        EXPECT_TRUE(Contains(error, "migrate.py")) << error.c_str();
         error.clear();
         EXPECT_FALSE(loader("nodes/New", doc, error));
-        EXPECT_TRUE(Mentions(error, "newer than this engine reads")) << error.c_str();
+        EXPECT_TRUE(Contains(error, "newer than this engine reads")) << error.c_str();
         error.clear();
         EXPECT_FALSE(loader("nodes/Bad", doc, error));
-        EXPECT_TRUE(Mentions(error, "is not a whole number")) << error.c_str();
+        EXPECT_TRUE(Contains(error, "is not a whole number")) << error.c_str();
         error.clear();
         EXPECT_TRUE(loader("nodes/Now", doc, error)) << error.c_str();
     }
@@ -572,9 +569,9 @@ namespace BECore::Tests {
 
         EXPECT_EQ(result.expanded, 1u);
         ASSERT_EQ(result.errors.size(), 1u);
-        EXPECT_TRUE(Mentions(result.errors[0], "'Main'")) << result.errors[0].c_str();
-        EXPECT_TRUE(Mentions(result.errors[0], "nodes/Old")) << result.errors[0].c_str();
-        EXPECT_TRUE(Mentions(result.errors[0], "content version")) << result.errors[0].c_str();
+        EXPECT_TRUE(Contains(result.errors[0], "'Main'")) << result.errors[0].c_str();
+        EXPECT_TRUE(Contains(result.errors[0], "nodes/Old")) << result.errors[0].c_str();
+        EXPECT_TRUE(Contains(result.errors[0], "content version")) << result.errors[0].c_str();
         EXPECT_EQ(NodeNames(doc.document_element(), "Main"), (Vector<String>{"Now", "Inline"}));
     }
 
@@ -802,7 +799,7 @@ namespace BECore::Tests {
                                    doc);
 
         ExpectOneError(result, "nodes/Hud");
-        EXPECT_TRUE(Mentions(result.errors[0], "no component 'NoSuchComponent'")) << result.errors[0].c_str();
+        EXPECT_TRUE(Contains(result.errors[0], "no component 'NoSuchComponent'")) << result.errors[0].c_str();
         EXPECT_TRUE(NodeNames(doc.document_element(), "Main").empty());
     }
 
@@ -852,7 +849,7 @@ namespace BECore::Tests {
         String error;
 
         EXPECT_FALSE(ApplyNodeOverrides(file.document_element(), reference.document_element(), error));
-        EXPECT_TRUE(Mentions(error, "no component 'TransformComponent'")) << error.c_str();
+        EXPECT_TRUE(Contains(error, "no component 'TransformComponent'")) << error.c_str();
     }
 
     // ---- one reference (ExpandNodeReference) and the source mark ------------------------------------------------------------
@@ -923,7 +920,7 @@ namespace BECore::Tests {
         String error;
 
         EXPECT_FALSE(ExpandNodeReference(reference.document_element(), loader, false, out, error));
-        EXPECT_TRUE(Mentions(error, "the loader says no")) << error.c_str();
+        EXPECT_TRUE(Contains(error, "the loader says no")) << error.c_str();
     }
 
     TEST_F(SceneNodeFilesTest, MarkSourceSetsOnlyTheSourceRefOnTheCopy) {
@@ -1064,10 +1061,10 @@ namespace BECore::Tests {
         EXPECT_EQ(result.expanded, 1u);
         ASSERT_EQ(result.warnings.size(), 2u);
         for (const char* part : {"'Main'", "'nodes/Hud'", "component 'QuadRendererComponent'", "'gradient'"}) {
-            EXPECT_TRUE(Mentions(result.warnings[0], part)) << part << ": " << result.warnings[0].c_str();
+            EXPECT_TRUE(Contains(result.warnings[0], part)) << part << ": " << result.warnings[0].c_str();
         }
-        EXPECT_TRUE(Mentions(result.warnings[1], "'nodes/Hud'")) << result.warnings[1].c_str();
-        EXPECT_TRUE(Mentions(result.warnings[1], "components[type=TextComponent]")) << result.warnings[1].c_str();
+        EXPECT_TRUE(Contains(result.warnings[1], "'nodes/Hud'")) << result.warnings[1].c_str();
+        EXPECT_TRUE(Contains(result.warnings[1], "components[type=TextComponent]")) << result.warnings[1].c_str();
         EXPECT_STREQ(ComponentOf(FirstNode(doc), "TransformComponent").attribute("x").as_string(), "40");
     }
 

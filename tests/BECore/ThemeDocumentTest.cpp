@@ -1,6 +1,7 @@
 #include <BECore/UI/UIThemes.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/TestText.h>
 #include <Common/UITableTestSupport.h>
 #include <Widgets/ThemeEditor/ThemeDocument.h>
 #include <gtest/gtest.h>
@@ -46,14 +47,6 @@ namespace BECore::Tests {
 
         bool Equal(Optional<Color> a, const Color& b) {
             return a && ColorsEqual(*a, b);
-        }
-
-        size_t Count(StringView text, StringView part) {
-            size_t count = 0;
-            for (size_t at = text.find(part); at != StringView::npos; at = text.find(part, at + part.size())) {
-                ++count;
-            }
-            return count;
         }
 
     }  // namespace
@@ -210,7 +203,7 @@ namespace BECore::Tests {
         // The text forms of the source stay, and the new theme stands before the pairs
         EXPECT_NE(text.find("name=\"text\" value=\"#F0F0F0\""), String::npos);
         EXPECT_LT(text.find("id=\"night-2\""), text.find("<contrast"));
-        EXPECT_EQ(Count(text, "<theme "), 3u);
+        EXPECT_EQ(CountOf(text, "<theme "), 3u);
     }
 
     TEST(ThemeDocumentTest, ADuplicateOfADuplicateAndTwoDuplicatesInOrder) {

@@ -1,4 +1,5 @@
 #include <BECore/Dump/StateDumpFile.h>
+#include <Common/TextEdit.h>
 #include <Fuzz/FuzzChecks.h>
 #include <Fuzz/FuzzSeeds.h>
 #include <Fuzz/FuzzTargets.h>
@@ -89,9 +90,7 @@ namespace BECore::Fuzz {
 
         /// @p text with the first @p from replaced by @p to, which has to be there
         String With(String text, StringView from, StringView to) {
-            const size_t at = text.find(from.data(), 0, from.size());
-            FUZZ_CHECK(at != String::npos);
-            text.replace(at, from.size(), to.data(), to.size());
+            FUZZ_CHECK(Tests::ReplaceFirst(text, from, to));
             return text;
         }
 

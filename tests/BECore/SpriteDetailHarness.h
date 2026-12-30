@@ -14,6 +14,7 @@
 #include <BECore/SpriteLibraryTestModel.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
@@ -25,8 +26,6 @@
 #include <Widgets/ConfigEditor/ConfigEditorPanelModel.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <gtest/gtest.h>
@@ -39,8 +38,6 @@ namespace BECore::Tests {
         constexpr ImVec2 kDisplaySize{1280.0f, 3600.0f};
         /// Tall enough that the whole form under the tree is on screen
         constexpr ImVec2 kFilesSize{420.0f, 3600.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 4;
         constexpr uint32_t kPictureSide = 128;
         constexpr const char* kFilesWindow = "Files###AssetBrowser";
         constexpr const char* kBoard = "assets/sprite_detail_board.png";
@@ -97,7 +94,7 @@ namespace BECore::Tests {
     }  // namespace sprite_detail
 
     /// The Files panel, the sprite library's asset and the asset inspectors as the editor hosts them, over a content root and a library of their own
-    class SpriteDetailHarness : public ::testing::Test {
+    class SpriteDetailHarness : public ::testing::Test, public ImGuiHarness {
     protected:
         static constexpr ImVec2 kDisplaySize = sprite_detail::kDisplaySize;
         static constexpr ImVec2 kFilesSize = sprite_detail::kFilesSize;
@@ -137,15 +134,7 @@ namespace BECore::Tests {
             SpriteLibraryTestModel::library = &_library;
             AssetBrowserTestModel::fileSystem = &_content;
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui({.displaySize = kDisplaySize});
             EditorUndoRegistry::GetInstance().FocusScene();
 
             _configs = New<ConfigEditorPanelModel>();
@@ -173,9 +162,7 @@ namespace BECore::Tests {
             _files.Reset();
             _sprites.Reset();
             _configs.Reset();
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             SpriteLibraryTestModel::library = nullptr;
             AssetBrowserTestModel::fileSystem = nullptr;
             CoreManager::GetResourceManager().Evict(kBoard);
@@ -214,20 +201,11 @@ namespace BECore::Tests {
             ImGui::SetWindowSize(kFilesWindow, kFilesSize);
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = sprite_detail::kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             PlaceWindows();
             _sprites->Update();
             _files->Update();
             _inspectors->Update();
-            ImGui::Render();
-        }
-
-        void Settle() {
-            for (int i = 0; i < sprite_detail::kSettleFrames; ++i) {
-                Frame();
-            }
         }
 
         void Choose(StringView path) {
@@ -244,16 +222,6 @@ namespace BECore::Tests {
             return count;
         }
 
-        /// The first visible item whose label holds @p part
-        const ImGuiItemRecord* Find(StringView part) const {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && item.label.find(part.data(), 0, part.size()) != String::npos) {
-                    return &item;
-                }
-            }
-            return nullptr;
-        }
-
         void MouseButton(bool down) {
             ImGui::GetIO().AddMouseButtonEvent(0, down);
             Frame();
@@ -265,12 +233,14 @@ namespace BECore::Tests {
         }
 
         void ClickItem(StringView part) {
-            const ImGuiItemRecord* const item = Find(part);
-            ASSERT_NE(item, nullptr) << String(part).c_str();
-            MouseTo(ImVec2(item->CenterX(), item->CenterY()));
-            MouseButton(true);
-            MouseButton(false);
-            Settle();
+            Click(part);
+        }
+
+        void ClickFirstRow() {
+            // The rows of the sprite list have one label
+            const ImGuiItemRecord* const row = FindNth("##row", 0);
+            ASSERT_NE(row, nullptr);
+            ImGuiHarness::ClickItem(*row);
         }
 
         /// A drag over the preview from @p from to @p to, in pixels of the picture
@@ -294,9 +264,6 @@ namespace BECore::Tests {
         FileSystem _content;
         ConfigManager _manager{_content};
         TextureLibrary _library;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
         IntrusivePtr<ConfigEditorPanelModel> _configs;
         IntrusivePtr<AssetPanelWidget> _sprites;
         IntrusivePtr<AssetPanelWidget> _files;

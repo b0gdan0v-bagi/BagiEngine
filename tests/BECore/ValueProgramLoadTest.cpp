@@ -14,9 +14,10 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
+#include <Common/ReflectedRoundTrip.h>
 #include <Common/SerializedText.h>
+#include <Common/TestText.h>
 #include <cmath>
-#include <cstring>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -49,21 +50,6 @@ namespace BECore::Tests {
             StringView words;
         };
 
-        bool HasText(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
-
-        template <typename Reader>
-        String ReportsOf(const Reader& reader) {
-            String out;
-            for (const Vector<DeserializeError>* list : {&reader.GetErrors(), &reader.GetWarnings()}) {
-                for (const DeserializeError& report : *list) {
-                    AppendFormat(out, "{}: {}\n", report.path, report.errorMessage);
-                }
-            }
-            return out;
-        }
-
         /// Loads `<root><State>@p children</State></root>` into @p target; the caller has the link scope open. Every error and warning, one text
         template <typename Struct>
         String LoadXml(StringView children, Struct& target, DiagnosticsMode diagnostics = DiagnosticsMode::Off, bool strict = false) {
@@ -72,50 +58,7 @@ namespace BECore::Tests {
             reader.SetStrictValues(strict);
             const String xml = Format("<root><State>{}</State></root>", children);
             EXPECT_TRUE(reader.LoadFromString(xml)) << xml.c_str();
-            EXPECT_TRUE(reader.BeginObject(kState));
-            target.Deserialize(reader);
-            reader.EndObject();
-            return ReportsOf(reader);
-        }
-
-        template <typename Struct>
-        String LoadXmlDocument(const String& xml, Struct& target) {
-            XmlDeserializer reader;
-            EXPECT_TRUE(reader.LoadFromString(xml)) << xml.c_str();
-            EXPECT_TRUE(reader.BeginObject(kState));
-            target.Deserialize(reader);
-            reader.EndObject();
-            return ReportsOf(reader);
-        }
-
-        template <typename Struct>
-        String SaveXml(const Struct& value) {
-            XmlSerializer serializer;
-            if (serializer.BeginObject(kState)) {
-                value.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.SaveToString();
-        }
-
-        template <typename Struct>
-        Vector<uint8_t> SaveBinary(const Struct& value) {
-            BinarySerializer serializer;
-            if (serializer.BeginObject(kState)) {
-                value.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.GetData();
-        }
-
-        template <typename Struct>
-        String LoadBinary(const Vector<uint8_t>& data, Struct& target) {
-            BinaryDeserializer reader;
-            EXPECT_TRUE(reader.LoadFromBuffer(data));
-            EXPECT_TRUE(reader.BeginObject(kState));
-            target.Deserialize(reader);
-            reader.EndObject();
-            return ReportsOf(reader);
+            return ReadAndReport(reader, target);
         }
 
         struct State {
@@ -334,12 +277,12 @@ namespace BECore::Tests {
             ASSERT_TRUE(LoadXml(Format("{}{}", kContext, kFormulas), document).empty());
         }
         const String saved = SaveXml(document);
-        EXPECT_TRUE(HasText(saved, "expr=\"caster.attack * (100 + cast.level * 10) / 100\"")) << saved.c_str();
-        EXPECT_TRUE(HasText(saved, "<damage expr=")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "expr=\"caster.attack * (100 + cast.level * 10) / 100\"")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "<damage expr=")) << saved.c_str();
 
         ValueFormulaDocument loaded;
         const ValueLinkScope scope(kDocumentName);
-        const String reports = LoadXmlDocument(saved, loaded);
+        const String reports = LoadSavedXml(saved, loaded);
         EXPECT_TRUE(reports.empty()) << reports.c_str();
         ExpectSameDocument(loaded, document);
         ExpectFormulasEqualPlainCode(loaded);
@@ -355,7 +298,7 @@ namespace BECore::Tests {
 
         ValueFormulaDocument loaded;
         const ValueLinkScope scope(kDocumentName);
-        const String reports = LoadBinary(data, loaded);
+        const String reports = LoadSavedBinary(data, loaded);
         EXPECT_TRUE(reports.empty()) << reports.c_str();
         ExpectSameDocument(loaded, document);
         ExpectFormulasEqualPlainCode(loaded);
@@ -368,13 +311,13 @@ namespace BECore::Tests {
             ASSERT_TRUE(LoadXml(Format("{}{}", kContext, R"(<damage expr="2 * 6"/><power expr="caster.speed"/>)"), document).empty());
         }
         const String saved = SaveXml(document);
-        EXPECT_TRUE(HasText(saved, "damage=\"12\"")) << saved.c_str();
-        EXPECT_TRUE(HasText(saved, "<power from=\"caster.speed\"")) << saved.c_str();
-        EXPECT_FALSE(HasText(saved, "expr")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "damage=\"12\"")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "<power from=\"caster.speed\"")) << saved.c_str();
+        EXPECT_FALSE(Contains(saved, "expr")) << saved.c_str();
 
         ValueFormulaDocument loaded;
         const ValueLinkScope scope(kDocumentName);
-        EXPECT_TRUE(LoadXmlDocument(saved, loaded).empty());
+        EXPECT_TRUE(LoadSavedXml(saved, loaded).empty());
         ExpectSameDocument(loaded, document);
     }
 
@@ -425,14 +368,14 @@ namespace BECore::Tests {
             ASSERT_TRUE(LoadXml(Format("{}{}", kContext, kTypedFormulas), document).empty());
         }
         const String saved = SaveXml(document);
-        EXPECT_TRUE(HasText(saved, "<shift expr=\"caster.position * 2 + vec2(1, 0)\"")) << saved.c_str();
-        EXPECT_TRUE(HasText(saved, "<label expr=\"select(caster.alive, 'burn', 'chill')\"")) << saved.c_str();
-        EXPECT_TRUE(HasText(saved, "<element expr=\"select(caster.alive, Fire, caster.element)\"")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "<shift expr=\"caster.position * 2 + vec2(1, 0)\"")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "<label expr=\"select(caster.alive, 'burn', 'chill')\"")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "<element expr=\"select(caster.alive, Fire, caster.element)\"")) << saved.c_str();
 
         ValueFormulaDocument fromXml;
         {
             const ValueLinkScope scope(kDocumentName);
-            const String reports = LoadXmlDocument(saved, fromXml);
+            const String reports = LoadSavedXml(saved, fromXml);
             EXPECT_TRUE(reports.empty()) << reports.c_str();
         }
         ExpectSameTypedDocument(fromXml, document);
@@ -441,7 +384,7 @@ namespace BECore::Tests {
         ValueFormulaDocument fromBinary;
         {
             const ValueLinkScope scope(kDocumentName);
-            const String reports = LoadBinary(SaveBinary(document), fromBinary);
+            const String reports = LoadSavedBinary(SaveBinary(document), fromBinary);
             EXPECT_TRUE(reports.empty()) << reports.c_str();
         }
         ExpectSameTypedDocument(fromBinary, document);
@@ -485,11 +428,11 @@ namespace BECore::Tests {
         ExpectFoldedConstants(document);
 
         const String saved = SaveXml(document);
-        EXPECT_FALSE(HasText(saved, "expr")) << saved.c_str();
+        EXPECT_FALSE(Contains(saved, "expr")) << saved.c_str();
         ValueFormulaDocument fromXml;
         {
             const ValueLinkScope scope(kDocumentName);
-            const String reports = LoadXmlDocument(saved, fromXml);
+            const String reports = LoadSavedXml(saved, fromXml);
             EXPECT_TRUE(reports.empty()) << reports.c_str();
         }
         ExpectFoldedConstants(fromXml);
@@ -497,7 +440,7 @@ namespace BECore::Tests {
         ValueFormulaDocument fromBinary;
         {
             const ValueLinkScope scope(kDocumentName);
-            EXPECT_TRUE(LoadBinary(SaveBinary(document), fromBinary).empty());
+            EXPECT_TRUE(LoadSavedBinary(SaveBinary(document), fromBinary).empty());
         }
         ExpectFoldedConstants(fromBinary);
 
@@ -526,11 +469,11 @@ namespace BECore::Tests {
         EXPECT_TRUE(document.shift.IsSlot() && document.aim.IsSlot() && document.cell.IsSlot() && document.tint.IsSlot());
         EXPECT_TRUE(document.element.IsSlot() && document.label.IsSlot());
         const String saved = SaveXml(document);
-        EXPECT_TRUE(HasText(saved, "<tint from=\"caster.tint\"")) << saved.c_str();
-        EXPECT_FALSE(HasText(saved, "expr")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "<tint from=\"caster.tint\"")) << saved.c_str();
+        EXPECT_FALSE(Contains(saved, "expr")) << saved.c_str();
         ValueFormulaDocument loaded;
         const ValueLinkScope scope(kDocumentName);
-        EXPECT_TRUE(LoadXmlDocument(saved, loaded).empty());
+        EXPECT_TRUE(LoadSavedXml(saved, loaded).empty());
         ExpectSameTyped(loaded.element, document.element, "element");
         ExpectSameTyped(loaded.label, document.label, "label");
         ExpectSameTyped(loaded.cell, document.cell, "cell");
@@ -540,11 +483,11 @@ namespace BECore::Tests {
         ValueFormulaDocument document;
         const ValueLinkScope scope(kDocumentName);
         const String reports = LoadXml(Format("{}{}", kContext, R"x(<element expr="select(caster.alive, Fyre, caster.element)"/>)x"), document);
-        EXPECT_TRUE(HasText(reports, "State.element.expr")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "unknown name 'Fyre'")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "did you mean 'Fire'")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "{Fire, Water, Earth}")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "(document 'units/skill.xml')")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "State.element.expr")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "unknown name 'Fyre'")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "did you mean 'Fire'")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "{Fire, Water, Earth}")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "(document 'units/skill.xml')")) << reports.c_str();
         ASSERT_TRUE(document.element.IsConst());
         EXPECT_EQ(document.element.GetConst(), ValueElement::Earth);
     }
@@ -554,7 +497,7 @@ namespace BECore::Tests {
         const ValueLinkScope scope(kDocumentName);
         const String reports = LoadXml(Format("{}{}", kContext, R"(<spot expr="caster.spawn"/>)"), document);
         // The registered types of a game follow the engine's, whatever other cases registered in this process
-        EXPECT_TRUE(HasText(reports, "vec2, vec3, vec4, ivec2, quat, color, enum")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "vec2, vec3, vec4, ivec2, quat, color, enum")) << reports.c_str();
 
         const Vector<uint8_t> data = [] {
             BinarySerializer serializer;
@@ -568,9 +511,9 @@ namespace BECore::Tests {
         ValueFormulaDocument fromBinary;
         ValueWorld world;
         const ValueLinkScope binaryScope(world.declaration);
-        const String binaryReports = LoadBinary(data, fromBinary);
-        EXPECT_TRUE(HasText(binaryReports, "State.spot.expr")) << binaryReports.c_str();
-        EXPECT_TRUE(HasText(binaryReports, "ValuePoint")) << binaryReports.c_str();
+        const String binaryReports = LoadSavedBinary(data, fromBinary);
+        EXPECT_TRUE(Contains(binaryReports, "State.spot.expr")) << binaryReports.c_str();
+        EXPECT_TRUE(Contains(binaryReports, "ValuePoint")) << binaryReports.c_str();
         EXPECT_TRUE(fromBinary.spot.IsConst());
 
         const StringView text(R"({"spot": {"expr": "caster.spawn"}})");
@@ -610,8 +553,8 @@ namespace BECore::Tests {
         ValueFormulaDocument document;
         const ValueLinkScope scope(kDocumentName);
         const String reports = LoadXml(Format("{}{}", kContext, R"(<damage kind="Program"/>)"), document);
-        EXPECT_TRUE(HasText(reports, "State.damage.expr")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "needs the formula in 'expr'")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "State.damage.expr")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "needs the formula in 'expr'")) << reports.c_str();
         ExpectDefaults(document);
     }
 
@@ -627,8 +570,8 @@ namespace BECore::Tests {
             ValueFormulaDocument document;
             const ValueLinkScope scope(kDocumentName);
             const String reports = LoadXml(Format("{}{}", kContext, refusal.children), document);
-            EXPECT_TRUE(HasText(reports, refusal.path)) << String(refusal.name).c_str() << ": " << reports.c_str();
-            EXPECT_TRUE(HasText(reports, refusal.words)) << String(refusal.name).c_str() << ": " << reports.c_str();
+            EXPECT_TRUE(Contains(reports, refusal.path)) << String(refusal.name).c_str() << ": " << reports.c_str();
+            EXPECT_TRUE(Contains(reports, refusal.words)) << String(refusal.name).c_str() << ": " << reports.c_str();
             ExpectDefaults(document);
         }
     }
@@ -637,10 +580,10 @@ namespace BECore::Tests {
         ValueFormulaDocument document;
         const ValueLinkScope scope(kDocumentName);
         const String reports = LoadXml(Format("{}{}", kContext, R"(<spot expr="caster.spawn"/>)"), document);
-        EXPECT_TRUE(HasText(reports, "State.spot.expr")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "bool, int, int64, float, double, vec2")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "ValuePoint")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "(document 'units/skill.xml')")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "State.spot.expr")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "bool, int, int64, float, double, vec2")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "ValuePoint")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "(document 'units/skill.xml')")) << reports.c_str();
         EXPECT_EQ(document.spot.GetConst(), (ValuePoint{9, 9}));
         EXPECT_TRUE(document.spot.IsConst());
     }
@@ -649,9 +592,9 @@ namespace BECore::Tests {
         ValueFormulaDocument document;
         const ValueLinkScope scope(kDocumentName);
         const String reports = LoadXml(R"(<damage expr="caster.attack * 2"/>)", document);
-        EXPECT_TRUE(HasText(reports, "State.damage.expr")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "No context is declared")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "caster.attack * 2")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "State.damage.expr")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "No context is declared")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "caster.attack * 2")) << reports.c_str();
         EXPECT_TRUE(reports.find("(document 'units/skill.xml')") != String::npos) << reports.c_str();
         ExpectDefaults(document);
     }
@@ -669,19 +612,19 @@ namespace BECore::Tests {
             ValueFormulaDocument document;
             const ValueLinkScope scope(kDocumentName);
             const String reports = LoadXml(Format("{}<damage expr=\"{}\"/>", kContext, mistake.formula), document);
-            EXPECT_TRUE(HasText(reports, "State.damage.expr")) << String(mistake.formula).c_str() << ": " << reports.c_str();
-            EXPECT_TRUE(HasText(reports, mistake.words)) << String(mistake.formula).c_str() << ": " << reports.c_str();
+            EXPECT_TRUE(Contains(reports, "State.damage.expr")) << String(mistake.formula).c_str() << ": " << reports.c_str();
+            EXPECT_TRUE(Contains(reports, mistake.words)) << String(mistake.formula).c_str() << ": " << reports.c_str();
             ExpectDefaults(document);
         }
         ValueFormulaDocument document;
         const ValueLinkScope scope(kDocumentName);
         const String reports = LoadXml(Format("{}{}", kContext, R"(<damage expr="caster.attak * 2"/>)"), document);
-        EXPECT_TRUE(HasText(reports, "caster.attak")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "did you mean 'attack'")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "caster.attak")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "did you mean 'attack'")) << reports.c_str();
 
         ValueFormulaDocument shortMistake;
         const String shortReports = LoadXml(Format("<context caster=\"ValueUnitStats\"/>{}", R"(<damage expr="caster.attack @ 2"/>)"), shortMistake);
-        EXPECT_TRUE(HasText(shortReports, "column 15: ")) << shortReports.c_str();
+        EXPECT_TRUE(Contains(shortReports, "column 15: ")) << shortReports.c_str();
         EXPECT_TRUE(shortReports.find("(document 'units/skill.xml')") != String::npos) << shortReports.c_str();
     }
 
@@ -713,9 +656,9 @@ namespace BECore::Tests {
         ValueSkill skill;
         {
             const ValueLinkScope scope(world.declaration);
-            const String errors = LoadBinary(serializer.GetData(), skill);
-            EXPECT_TRUE(HasText(errors, "State.damage.expr")) << errors.c_str();
-            EXPECT_TRUE(HasText(errors, "column 15")) << errors.c_str();
+            const String errors = LoadSavedBinary(serializer.GetData(), skill);
+            EXPECT_TRUE(Contains(errors, "State.damage.expr")) << errors.c_str();
+            EXPECT_TRUE(Contains(errors, "column 15")) << errors.c_str();
         }
         EXPECT_TRUE(skill.damage.IsConst());
         EXPECT_EQ(skill.damage.GetConst(), 7);
@@ -746,7 +689,7 @@ namespace BECore::Tests {
         ValueFormulaDocument typo;
         const ValueLinkScope typoScope(kDocumentName);
         const String typoReports = LoadXml(Format("{}{}", kContext, R"(<damage exrp="caster.attack"/>)"), typo, DiagnosticsMode::Warn);
-        EXPECT_TRUE(HasText(typoReports, "Unknown attribute 'exrp'")) << typoReports.c_str();
+        EXPECT_TRUE(Contains(typoReports, "Unknown attribute 'exrp'")) << typoReports.c_str();
     }
 
     TEST(ValueProgramLoadTest, HostileTextsAreErrorsAndNotCrashes) {

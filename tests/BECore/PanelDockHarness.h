@@ -3,6 +3,7 @@
 // PanelDock over a real ImGui docking context, with panels and chat windows as the editor has them.
 
 #include <BECore/WorkspaceEntries.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -25,8 +26,6 @@ namespace BECore::Tests {
     // Internal linkage: another harness has this name with another size, and as one inline variable the linker would keep either
     constexpr ImVec2 kDisplaySize{1600.0f, 900.0f};
     inline constexpr ImVec2 kFloatingSize{480.0f, 360.0f};
-    inline constexpr float kFrameSeconds = 1.0f / 60.0f;
-    inline constexpr int kSettleFrames = 4;
     // A width a person could drag the left column to, and what rounding and the splitter may take from it
     inline constexpr float kDraggedWidth = 420.0f;
     inline constexpr float kWidthSlack = 6.0f;
@@ -94,7 +93,7 @@ namespace BECore::Tests {
     };
 
     /// The dock over a real ImGui docking context with no backend and no ini, driven as EditorLayoutWidget drives it: what a restart restores comes from panels.json
-    class PanelDockTest : public ::testing::Test {
+    class PanelDockTest : public ::testing::Test, public ImGuiHarness {
     protected:
         void SetUp() override {
             _directory = TestTempDirectory("PanelDock");
@@ -109,12 +108,7 @@ namespace BECore::Tests {
 
         /// A new editor: a context, new panels as their assets open them, a dock that reads the folder
         void StartRun() {
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+            StartImGui({.displaySize = kDisplaySize, .configFlags = ImGuiConfigFlags_DockingEnable, .fonts = ImGuiHarnessFonts::None, .itemIndex = false});
             _viewport.emplace();
             AddPanel(EditorPanelIds::kSceneEditor, "Scene Editor", PanelPlace::Left, true);
             AddPanel(EditorPanelIds::kTodo, "Todo###Todo", PanelPlace::Left, false);
@@ -134,7 +128,7 @@ namespace BECore::Tests {
                 _dock->Shutdown();
                 _dock.reset();
             }
-            ImGui::DestroyContext();
+            StopImGui();
         }
 
         void Restart() {
@@ -147,10 +141,11 @@ namespace BECore::Tests {
             _panels.push_back(MakeUnique<DockedPanel>(id, String(window), place, open, askedSize));
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
+        void OnBeforeNewFrame() override {
             _dock->ApplyPending();
-            ImGui::NewFrame();
+        }
+
+        void OnDraw() override {
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
             ImGui::SetNextWindowSize(kDisplaySize);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
@@ -178,13 +173,6 @@ namespace BECore::Tests {
                     ImGui::Begin(chat->name.c_str());
                     ImGui::End();
                 }
-            }
-            ImGui::EndFrame();
-        }
-
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
             }
         }
 

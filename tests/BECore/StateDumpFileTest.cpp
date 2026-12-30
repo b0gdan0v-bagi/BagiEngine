@@ -6,6 +6,7 @@
 #include <BECore/Utils/EngineVersion.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -31,17 +32,6 @@ namespace BECore::Tests {
 
         std::expected<StateDump, StateDumpError> Parse(const String& text) {
             return ParseStateDump({reinterpret_cast<const uint8_t*>(text.data()), text.size()}, kApp);
-        }
-
-        /// SampleText() with the first @p from in it replaced by @p to
-        String Changed(const String& from, const String& to) {
-            String text = SampleText();
-            const size_t at = text.find(from);
-            EXPECT_NE(at, String::npos) << from.c_str();
-            if (at != String::npos) {
-                text.replace(at, from.size(), to);
-            }
-            return text;
         }
 
         void ExpectRefused(const std::expected<StateDump, StateDumpError>& read, StateDumpErrorKind kind, StringView said) {
@@ -86,10 +76,10 @@ namespace BECore::Tests {
         const String engine = Format("engineVersion=\"{}\"", kEngineVersion);
         constexpr StateDumpErrorKind kOther = StateDumpErrorKind::VersionMismatch;
 
-        ExpectRefused(Parse(Changed("version=\"1\"", "version=\"2\"")), kOther, "format version 2, this build reads 1");
-        ExpectRefused(Parse(Changed(engine, "engineVersion=\"0.0.1\"")), kOther, "by engine '0.0.1'");
-        ExpectRefused(Parse(Changed(content, "contentVersion=\"1\"")), kOther, "content version 1");
-        ExpectRefused(Parse(Changed("app=\"TestApp\"", "app=\"Chess\"")), kOther, "by the app 'Chess', this is 'TestApp'");
+        ExpectRefused(Parse(Replaced(SampleText(), "version=\"1\"", "version=\"2\"")), kOther, "format version 2, this build reads 1");
+        ExpectRefused(Parse(Replaced(SampleText(), engine, "engineVersion=\"0.0.1\"")), kOther, "by engine '0.0.1'");
+        ExpectRefused(Parse(Replaced(SampleText(), content, "contentVersion=\"1\"")), kOther, "content version 1");
+        ExpectRefused(Parse(Replaced(SampleText(), "app=\"TestApp\"", "app=\"Chess\"")), kOther, "by the app 'Chess', this is 'TestApp'");
     }
 
     TEST(StateDumpFileTest, AMalformedOrMissingPartIsRefused) {
@@ -100,16 +90,16 @@ namespace BECore::Tests {
         ExpectRefused(Parse("<save/>"), kBad, "not one <stateDump>");
         ExpectRefused(Parse(SampleText() + "<stateDump/>"), kBad, "not one <stateDump>");
         ExpectRefused(Parse(SampleText() + "tail"), kBad, "not one <stateDump>");
-        ExpectRefused(Parse(Changed("version=\"1\"", "")), kBad, "no 'version'");
-        ExpectRefused(Parse(Changed("version=\"1\"", "version=\"one\"")), kBad, "not a number");
-        ExpectRefused(Parse(Changed("app=\"TestApp\"", "")), kBad, "no 'app'");
-        ExpectRefused(Parse(Changed("app=\"TestApp\"", "app=\"TestApp\" app=\"TestApp\"")), kBad, "more than one 'app'");
-        ExpectRefused(Parse(Changed("app=\"TestApp\"", "app=\"TestApp\" extra=\"1\"")), kBad, "unknown attribute 'extra'");
-        ExpectRefused(Parse(Changed("<unsaved>", "<saved/><unsaved>")), kBad, "does not start with <unsaved>");
-        ExpectRefused(Parse(Changed("</unsaved>", "</unsaved><more/>")), kBad, "unknown element <more>");
-        ExpectRefused(Parse(Changed("</unsaved>", "</unsaved>words")), kBad, "holds a text");
-        ExpectRefused(Parse(Changed("what=\"held input\"", "")), kBad, "no 'what'");
-        ExpectRefused(Parse(Changed("</unsaved>", "<line/></unsaved>")), kBad, "something but empty <row>");
+        ExpectRefused(Parse(Replaced(SampleText(), "version=\"1\"", "")), kBad, "no 'version'");
+        ExpectRefused(Parse(Replaced(SampleText(), "version=\"1\"", "version=\"one\"")), kBad, "not a number");
+        ExpectRefused(Parse(Replaced(SampleText(), "app=\"TestApp\"", "")), kBad, "no 'app'");
+        ExpectRefused(Parse(Replaced(SampleText(), "app=\"TestApp\"", "app=\"TestApp\" app=\"TestApp\"")), kBad, "more than one 'app'");
+        ExpectRefused(Parse(Replaced(SampleText(), "app=\"TestApp\"", "app=\"TestApp\" extra=\"1\"")), kBad, "unknown attribute 'extra'");
+        ExpectRefused(Parse(Replaced(SampleText(), "<unsaved>", "<saved/><unsaved>")), kBad, "does not start with <unsaved>");
+        ExpectRefused(Parse(Replaced(SampleText(), "</unsaved>", "</unsaved><more/>")), kBad, "unknown element <more>");
+        ExpectRefused(Parse(Replaced(SampleText(), "</unsaved>", "</unsaved>words")), kBad, "holds a text");
+        ExpectRefused(Parse(Replaced(SampleText(), "what=\"held input\"", "")), kBad, "no 'what'");
+        ExpectRefused(Parse(Replaced(SampleText(), "</unsaved>", "<line/></unsaved>")), kBad, "something but empty <row>");
     }
 
     TEST(StateDumpFileTest, ATruncatedFileIsRefused) {
@@ -120,9 +110,9 @@ namespace BECore::Tests {
 
     TEST(StateDumpFileTest, ATooDeepFileIsRefused) {
         const String deepElements = Nested("<a>", "</a>", kMaxStateDumpXmlDepth);
-        ExpectRefused(Parse(Changed("</unsaved>", "</unsaved>" + deepElements)), StateDumpErrorKind::Invalid, "nested deeper");
+        ExpectRefused(Parse(Replaced(SampleText(), "</unsaved>", "</unsaved>" + deepElements)), StateDumpErrorKind::Invalid, "nested deeper");
         const String deepNodes = Nested("<node>", "</node>", kMaxStateDumpNodeDepth + 1);
-        ExpectRefused(Parse(Changed("</unsaved>", "</unsaved>" + deepNodes)), StateDumpErrorKind::Invalid, "nested deeper");
+        ExpectRefused(Parse(Replaced(SampleText(), "</unsaved>", "</unsaved>" + deepNodes)), StateDumpErrorKind::Invalid, "nested deeper");
     }
 
     TEST(StateDumpFileTest, AFileOverTheSizeIsNeitherWrittenNorRead) {

@@ -1,15 +1,15 @@
 #include <BECore/File/File.h>
 #include <BECore/Utils/ChildProcess.h>
 #include <Common/AppFakeUpdate.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
+#include <Common/ToastRecorder.h>
 #include <Common/Wait.h>
 #include <Events/ApplicationEvents.h>
-#include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/AppUpdate/AppBundle.h>
 #include <Widgets/EditorLayout/ReleaseCheck.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -30,57 +30,50 @@ namespace BECore::Tests {
         public:
             UpdateProbe() {
                 Subscribe<ApplicationEvents::QuitEvent, &UpdateProbe::OnQuit>(this);
-                Subscribe<EditorToastEvent, &UpdateProbe::OnToast>(this);
             }
 
             size_t quits = 0;
-            Vector<String> toasts;
+            ToastRecorder toasts;
 
         private:
             void OnQuit(const ApplicationEvents::QuitEvent&) {
                 ++quits;
             }
-            void OnToast(const EditorToastEvent& event) {
-                toasts.push_back(event.text);
-            }
         };
 
         /// A text field in an ImGui context of its own, typed into and not left
-        class TypedField {
+        class TypedField final : private ImGuiHarness {
         public:
             TypedField() {
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = ImVec2(640.0f, 480.0f);
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                Frame(true);
-                Frame(false);
-                io.AddInputCharactersUTF8("new");
-                Frame(false);
+                StartImGui({.displaySize = ImVec2(640.0f, 480.0f), .fonts = ImGuiHarnessFonts::None, .itemIndex = false});
+                _focus = true;
+                Frame();
+                _focus = false;
+                Frame();
+                ImGui::GetIO().AddInputCharactersUTF8("new");
+                Frame();
             }
 
             ~TypedField() {
-                ImGui::DestroyContext();
+                StopImGui();
             }
 
             void Leave() {
                 ImGui::ClearActiveID();
-                Frame(false);
+                Frame();
             }
 
         private:
-            void Frame(bool focus) {
-                ImGui::NewFrame();
+            void OnDraw() override {
                 ImGui::Begin("Field");
-                if (focus) {
+                if (_focus) {
                     ImGui::SetKeyboardFocusHere();
                 }
                 ImGui::InputText("##name", _text, sizeof(_text));
                 ImGui::End();
-                ImGui::Render();
             }
 
+            bool _focus = false;
             char _text[16] = "";
         };
 
@@ -220,8 +213,9 @@ namespace BECore::Tests {
         Updater().Advance();
         EXPECT_EQ(Updater().GetState(), AppUpdateState::NeedsSignIn);
         EXPECT_TRUE(_world.opened.empty());
-        ASSERT_EQ(_probe.toasts.size(), 1u);
-        EXPECT_NE(StringView(_probe.toasts.front()).find("move the app"), StringView::npos);
+        ASSERT_EQ(_probe.toasts.recorded.size(), 1u);
+        EXPECT_EQ(_probe.toasts.recorded.front().level, ToastLevel::Error);
+        EXPECT_NE(StringView(_probe.toasts.recorded.front().text).find("move the app"), StringView::npos);
     }
 
     TEST_F(AppUpdaterTest, AFailedStepLeavesNoFolderAndComesBackToTheOffer) {
@@ -274,8 +268,9 @@ namespace BECore::Tests {
         _world.unsaved = {"Level"};
         Updater().Advance();
         ASSERT_TRUE(WaitFor(AppUpdateState::Ready));
-        ASSERT_FALSE(_probe.toasts.empty());
-        EXPECT_NE(StringView(_probe.toasts.back()).find("Level"), StringView::npos);
+        ASSERT_FALSE(_probe.toasts.recorded.empty());
+        EXPECT_EQ(_probe.toasts.recorded.back().level, ToastLevel::Warning);
+        EXPECT_NE(StringView(_probe.toasts.recorded.back().text).find("Level"), StringView::npos);
 
         _world.unsaved.clear();
         _world.runsTwice = true;
@@ -298,8 +293,9 @@ namespace BECore::Tests {
         Updater().Advance();
         ASSERT_TRUE(WaitFor(AppUpdateState::Ready));
         EXPECT_EQ(_probe.quits, 0u);
-        ASSERT_FALSE(_probe.toasts.empty());
-        EXPECT_NE(StringView(_probe.toasts.back()).find("Update and restart"), StringView::npos);
+        ASSERT_FALSE(_probe.toasts.recorded.empty());
+        EXPECT_EQ(_probe.toasts.recorded.back().level, ToastLevel::Warning);
+        EXPECT_NE(StringView(_probe.toasts.recorded.back().text).find("Update and restart"), StringView::npos);
 
         field.Leave();
         Updater().Advance();

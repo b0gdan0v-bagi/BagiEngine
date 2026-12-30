@@ -6,11 +6,10 @@
 #include <BECore/ScopedEditorHost.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <Widgets/PanelAssets/PanelControl.h>
 #include <gtest/gtest.h>
@@ -20,8 +19,6 @@ namespace BECore::Tests {
 
     namespace {
 
-        constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr StringView kConfigName = "ControlPanel";
         constexpr StringView kOpenCommand = "view.fileChanges";
         constexpr StringView kRescan = "fileChanges.rescan";
@@ -55,7 +52,7 @@ namespace BECore::Tests {
     }  // namespace
 
     /// The widget in an ImGui context of its own with no backend, reading a config folder of its own
-    class PanelControlTest : public ::testing::Test {
+    class PanelControlTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -64,20 +61,12 @@ namespace BECore::Tests {
         void SetUp() override {
             _dir = TestTempDirectory("panel_control");
             MakeEmptyDirectory(_dir);
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
+            StartImGui({.itemIndex = false});
         }
 
         void TearDown() override {
             _widget.Reset();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             RemoveDirectory(_dir);
         }
 
@@ -102,11 +91,8 @@ namespace BECore::Tests {
             Frame();
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             _widget->Update();
-            ImGui::Render();
         }
 
         static IPanelControl* Panel() {
@@ -116,8 +102,6 @@ namespace BECore::Tests {
         Path _dir;
         FileSystem _fileSystem;
         ConfigManager _manager{_fileSystem};
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
         IntrusivePtr<AssetPanelWidget> _widget;
     };
 

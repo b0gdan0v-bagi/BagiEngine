@@ -3,11 +3,11 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/PanelHotReloadProbe.h>
 #include <BECore/RefCounted/New.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -15,8 +15,6 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/Feedback/UIMotion.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -53,22 +51,14 @@ namespace BECore::Tests {
 </PanelAsset>)";
 
         /// An ImGui context with no backend
-        class UIMotionImGuiTest : public ::testing::Test {
+        class UIMotionImGuiTest : public ::testing::Test, public ImGuiHarness {
         protected:
             void SetUp() override {
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                _fonts = LoadImGuiFonts(io, _buffers);
-                SetActiveImGuiFonts(_fonts);
-                ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
+                StartImGui({.displaySize = kDisplaySize, .frameSeconds = kFrameSeconds});
             }
 
             void TearDown() override {
-                ImGui::DestroyContext();
-                SetActiveImGuiFonts({});
+                StopImGui();
             }
 
             /// The alpha of the most opaque thing the window drew in the last frame; -1 for no window
@@ -82,9 +72,6 @@ namespace BECore::Tests {
                 }
                 return alpha;
             }
-
-            ImGuiFontBuffers _buffers;
-            ImGuiFonts _fonts;
         };
 
         /// One button in a window of its own, seen through the colour of its frame
@@ -92,23 +79,25 @@ namespace BECore::Tests {
         protected:
             /// Draws the button and returns the colour its frame was filled with
             ImU32 Frame(bool enabled = true) {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
+                _enabled = enabled;
+                ImGuiHarness::Frame();
+                return _colour;
+            }
+
+            void OnDraw() override {
                 ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
                 ImGui::SetNextWindowSize(kDisplaySize);
-                ImU32 colour = 0;
+                _colour = 0;
                 if (ImGui::Begin(kHostName, nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings)) {
-                    ImGui::BeginDisabled(!enabled);
+                    ImGui::BeginDisabled(!_enabled);
                     const int before = ImGui::GetWindowDrawList()->VtxBuffer.Size;
                     static_cast<void>(BlendedButton("Press"));
                     // The first vertex of a button is the corner of its fill
-                    colour = ImGui::GetWindowDrawList()->VtxBuffer[before].col;
+                    _colour = ImGui::GetWindowDrawList()->VtxBuffer[before].col;
                     _centre = ImVec2((ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f, (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f);
                     ImGui::EndDisabled();
                 }
                 ImGui::End();
-                ImGui::Render();
-                return colour;
             }
 
             void Point(bool over) {
@@ -125,6 +114,8 @@ namespace BECore::Tests {
             }
 
             ImVec2 _centre;
+            ImU32 _colour = 0;
+            bool _enabled = true;
         };
 
         /// An asset panel over `HookPanelModel`, hosted by a real widget
@@ -139,12 +130,10 @@ namespace BECore::Tests {
                 HookPanelModel::log.clear();
                 _dir = TestTempDirectory("ui_motion");
                 MakeEmptyDirectory(_dir);
-                _index.Arm(*ImGui::GetCurrentContext());
             }
 
             void TearDown() override {
                 _widget.Reset();
-                _index.Disarm();
                 UIMotionImGuiTest::TearDown();
                 RemoveDirectory(_dir);
             }
@@ -162,17 +151,23 @@ namespace BECore::Tests {
                 ASSERT_TRUE(_widget->GetHolder().Issues().empty());
             }
 
+            /// A frame of @p seconds; the ones `Settle` runs are of the usual length
             void Frame(float seconds = kFrameSeconds) {
-                ImGui::GetIO().DeltaTime = seconds;
-                ImGui::NewFrame();
+                _seconds = seconds;
+                ImGuiHarness::Frame();
+                _seconds = kFrameSeconds;
+            }
+
+            void OnBeforeNewFrame() override {
+                ImGui::GetIO().DeltaTime = _seconds;
+            }
+
+            void OnDraw() override {
                 _widget->Update();
-                ImGui::Render();
             }
 
             void Settle() {
-                for (int i = 0; i < kWholeFadeFrames; ++i) {
-                    Frame();
-                }
+                ImGuiHarness::Settle(kWholeFadeFrames);
             }
 
             static void Toggle() {
@@ -190,18 +185,13 @@ namespace BECore::Tests {
             }
 
             bool HasButton() const {
-                for (const ImGuiItemRecord& item : _index.Items()) {
-                    if (item.visible && item.MatchesLabel("Go")) {
-                        return true;
-                    }
-                }
-                return false;
+                return !Matching([](const ImGuiItemRecord& item) { return item.MatchesLabel("Go"); }).empty();
             }
 
             Path _dir;
             FileSystem _fileSystem;
             ConfigManager _manager{_fileSystem};
-            ImGuiItemIndex _index;
+            float _seconds = kFrameSeconds;
             IntrusivePtr<AssetPanelWidget> _widget;
         };
 

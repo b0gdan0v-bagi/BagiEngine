@@ -49,14 +49,6 @@ namespace BECore::Tests {
             return parsed.error();
         }
 
-        String Repeated(StringView part, size_t count) {
-            String text;
-            for (size_t i = 0; i < count; ++i) {
-                text.append(part.data(), part.size());
-            }
-            return text;
-        }
-
     }  // namespace
 
     TEST_F(ProgramParserTest, EveryOperatorParsesToItsOperation) {

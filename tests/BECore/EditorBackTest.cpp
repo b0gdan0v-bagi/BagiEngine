@@ -6,6 +6,7 @@
 #include <BECore/ScopedEditorVariable.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -14,8 +15,6 @@
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorBack.h>
 #include <Widgets/EditorLayout/EditorLayoutWidget.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -46,7 +45,7 @@ namespace BECore::Tests {
     }  // namespace
 
     /// The real layout widget over a folder of its own in an ImGui context with no backend, and the lifecycle that the system's Back reaches
-    class EditorBackWidgetTest : public ::testing::Test {
+    class EditorBackWidgetTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -59,15 +58,7 @@ namespace BECore::Tests {
             ScopedEditorVariable::Set(_directory.CStr());
             EngineEnvironment::UseSceneManager(New<SceneManager>());
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = ImVec2(1280.0f, 720.0f);
-            io.IniFilename = nullptr;
-            io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
+            StartImGui({.displaySize = ImVec2(1280.0f, 720.0f), .configFlags = ImGuiConfigFlags_DockingEnable, .itemIndex = false});
 
             _handlers = CoreManager::GetLifecycle().GetBackHandlerCount();
             _widget = New<EditorLayoutWidget>();
@@ -79,18 +70,17 @@ namespace BECore::Tests {
         void TearDown() override {
             _widget.Reset();
             EngineEnvironment::UseSceneManager({});
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             _variable.reset();
             RemoveDirectory(_directory);
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
+        void OnBeforeNewFrame() override {
             RenderEvents::ImGuiNewFrameEvent::Emit();
-            ImGui::NewFrame();
+        }
+
+        void OnDraw() override {
             _widget->Update();
-            ImGui::Render();
         }
 
         /// A press of Back and the frames that carry it out; false when the system is left to quit
@@ -114,8 +104,6 @@ namespace BECore::Tests {
 
         Path _directory;
         Optional<ScopedEditorVariable> _variable;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
         IntrusivePtr<EditorLayoutWidget> _widget;
         size_t _handlers = 0;
     };

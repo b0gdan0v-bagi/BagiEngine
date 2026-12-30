@@ -3,6 +3,7 @@
 #include <BECore/ExportFakes.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/TestText.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 
 namespace BECore::Tests {
@@ -13,10 +14,6 @@ namespace BECore::Tests {
         constexpr StringView kPage = "https://example.invalid/builds";
         constexpr StringView kAllSent = R"({"ok": true, "builds": [{"status": "sent"}, {"status": "already"}], "page": "https://example.invalid/builds"})";
         constexpr StringView kOneSent = R"({"ok": true, "builds": [{"status": "sent"}], "page": "https://example.invalid/builds"})";
-
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
 
         /// "Upload to builds" as a part of a run of the Export window's model, over a fake launcher: nothing leaves the test
         class ExportUploadRunTest : public ::testing::Test {

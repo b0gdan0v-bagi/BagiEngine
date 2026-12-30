@@ -11,6 +11,8 @@
 #include <BECore/Values/Context.h>
 #include <BECore/Values/ValueLinkScope.h>
 #include <Common/Printers.h>
+#include <Common/ReflectedRoundTrip.h>
+#include <Common/TestText.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -27,21 +29,6 @@ namespace BECore::Tests {
         constexpr StringView kMixedContext = R"(<context caster="ValueUnitStats"><level name="cast" type="ValueCastInfo"/></context>)";
         constexpr StringView kValues = R"(<damage from="caster.attack"/><power from="cast.power"/><aim from="caster.velocity"/>)";
 
-        bool HasText(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
-
-        /// Path and message of every error, then of every warning, one text
-        String ReportsOf(const IDeserializer& reader) {
-            String out;
-            for (const Vector<DeserializeError>* list : {&reader.GetErrors(), &reader.GetWarnings()}) {
-                for (const DeserializeError& report : *list) {
-                    AppendFormat(out, "{}: {}\n", report.path, report.errorMessage);
-                }
-            }
-            return out;
-        }
-
         /// Loads `<root><State>@p children</State></root>` into @p target; the caller has the link scope open. Every error and warning, one text
         template <typename Struct>
         String LoadXml(StringView children, Struct& target, DiagnosticsMode diagnostics = DiagnosticsMode::Off, bool strict = false) {
@@ -50,20 +37,7 @@ namespace BECore::Tests {
             reader.SetStrictValues(strict);
             const String xml = Format("<root><State>{}</State></root>", children);
             EXPECT_TRUE(reader.LoadFromString(xml)) << xml.c_str();
-            EXPECT_TRUE(reader.BeginObject(kState));
-            target.Deserialize(reader);
-            reader.EndObject();
-            return ReportsOf(reader);
-        }
-
-        template <typename Struct>
-        String SaveXml(const Struct& value) {
-            XmlSerializer serializer;
-            if (serializer.BeginObject(kState)) {
-                value.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.SaveToString();
+            return ReadAndReport(reader, target);
         }
 
         /// The objects a loaded document's declaration describes, put into a context over that declaration
@@ -96,16 +70,6 @@ namespace BECore::Tests {
         void ExpectNothingInstalled(const ValueDocument& document) {
             EXPECT_EQ(document.context.Size(), 0U);
             EXPECT_EQ(ValueLinkScope::Current(), nullptr);
-        }
-
-        template <typename Struct>
-        Vector<uint8_t> SaveBinary(const Struct& value) {
-            BinarySerializer serializer;
-            if (serializer.BeginObject(kState)) {
-                value.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.GetData();
         }
 
         /// A document with the declaration of the two levels and the three values linked, made from code
@@ -212,9 +176,9 @@ namespace BECore::Tests {
             ASSERT_TRUE(LoadXml(Format("{}{}", kShorthandContext, kValues), first).empty());
         }
         const String saved = SaveXml(first);
-        EXPECT_TRUE(HasText(saved, R"(<level name="caster" type="ValueUnitStats" />)")) << saved.c_str();
-        EXPECT_TRUE(HasText(saved, R"(<level name="cast" type="ValueCastInfo" />)")) << saved.c_str();
-        EXPECT_FALSE(HasText(saved, R"(<context caster=)")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, R"(<level name="caster" type="ValueUnitStats" />)")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, R"(<level name="cast" type="ValueCastInfo" />)")) << saved.c_str();
+        EXPECT_FALSE(Contains(saved, R"(<context caster=)")) << saved.c_str();
 
         ValueDocument second;
         const ValueLinkScope scope(kDocumentName);
@@ -230,7 +194,7 @@ namespace BECore::Tests {
 
     TEST(ValueContextLoadTest, ADeclarationWithNoLevelSavesNothing) {
         const ValueDocument document;
-        EXPECT_FALSE(HasText(SaveXml(document), "context")) << SaveXml(document).c_str();
+        EXPECT_FALSE(Contains(SaveXml(document), "context")) << SaveXml(document).c_str();
     }
 
     TEST(ValueContextLoadTest, StrictModeAndTheDiagnosticsKnowTheKeysOfTheElement) {
@@ -248,7 +212,7 @@ namespace BECore::Tests {
         ValueDocument document;
         const ValueLinkScope scope(kDocumentName);
         const String reports = LoadXml(R"(<context><level name="caster" type="ValueUnitStats" colour="red"/></context>)", document, DiagnosticsMode::Warn);
-        EXPECT_TRUE(HasText(reports, "colour")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "colour")) << reports.c_str();
     }
 
     // =========================================================================
@@ -259,9 +223,9 @@ namespace BECore::Tests {
         ValueDocument document;
         const ValueLinkScope scope(kDocumentName);
         const String reports = LoadXml(R"(<context><level name="caster" type="ValueUnitStat"/></context>)", document);
-        EXPECT_TRUE(HasText(reports, "context[0].type")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "'ValueUnitStat'")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "did you mean 'ValueUnitStats'")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "context[0].type")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "'ValueUnitStat'")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "did you mean 'ValueUnitStats'")) << reports.c_str();
         ExpectNothingInstalled(document);
     }
 
@@ -269,8 +233,8 @@ namespace BECore::Tests {
         ValueDocument document;
         const ValueLinkScope scope(kDocumentName);
         const String reports = LoadXml(R"(<context caster="ValueNoSuchType"/>)", document);
-        EXPECT_TRUE(HasText(reports, "context.caster")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "'ValueNoSuchType'")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "context.caster")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "'ValueNoSuchType'")) << reports.c_str();
         ExpectNothingInstalled(document);
     }
 
@@ -278,8 +242,8 @@ namespace BECore::Tests {
         ValueDocument document;
         const ValueLinkScope scope(kDocumentName);
         const String reports = LoadXml(R"(<context caster="ValueUnitStats"><level name="caster" type="ValueCastInfo"/></context>)", document);
-        EXPECT_TRUE(HasText(reports, "context[0].name")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "already has a level 'caster'")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "context[0].name")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "already has a level 'caster'")) << reports.c_str();
         ExpectNothingInstalled(document);
     }
 
@@ -291,8 +255,8 @@ namespace BECore::Tests {
         ValueDocument document;
         const ValueLinkScope scope(kDocumentName);
         const String reports = LoadXml(Format("<context>{}</context>", levels), document);
-        EXPECT_TRUE(HasText(reports, Format("context[{}].name", kMaxContextLevels))) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "level8")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, Format("context[{}].name", kMaxContextLevels))) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "level8")) << reports.c_str();
         ExpectNothingInstalled(document);
     }
 
@@ -301,7 +265,7 @@ namespace BECore::Tests {
             ValueDocument document;
             const ValueLinkScope scope(kDocumentName);
             const String reports = LoadXml(Format("<context>{}</context>", level), document);
-            EXPECT_TRUE(HasText(reports, "context[0]")) << level.data() << "\n" << reports.c_str();
+            EXPECT_TRUE(Contains(reports, "context[0]")) << level.data() << "\n" << reports.c_str();
             ExpectNothingInstalled(document);
         }
     }
@@ -310,7 +274,7 @@ namespace BECore::Tests {
         ValueDocument document;
         const ValueLinkScope scope(kDocumentName);
         const String reports = LoadXml(R"(<context caster=""/>)", document);
-        EXPECT_TRUE(HasText(reports, "needs a type")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "needs a type")) << reports.c_str();
         ExpectNothingInstalled(document);
     }
 
@@ -318,7 +282,7 @@ namespace BECore::Tests {
         ValueDocument document;
         const ValueLinkScope scope(kDocumentName);
         const String reports = LoadXml(Format("{}{}", R"(<context caster="ValueNoSuchType"/>)", kValues), document);
-        EXPECT_TRUE(HasText(reports, "No context is declared")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "No context is declared")) << reports.c_str();
         EXPECT_TRUE(document.damage.IsConst());
         EXPECT_EQ(document.damage.GetConst(), 7);
     }
@@ -329,8 +293,8 @@ namespace BECore::Tests {
         const ValueLinkScope scope(kDocumentName);
         EXPECT_TRUE(LoadXml(kListContext, first).empty());
         const String reports = LoadXml(R"(<context hero="ValueHeroStats"/>)", second);
-        EXPECT_TRUE(HasText(reports, "already declares a context")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, kDocumentName)) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "already declares a context")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, kDocumentName)) << reports.c_str();
         EXPECT_EQ(second.context.Size(), 0U);
         EXPECT_EQ(first.context.Size(), 2U);
         ASSERT_NE(ValueLinkScope::Current(), nullptr);
@@ -340,8 +304,8 @@ namespace BECore::Tests {
     TEST(ValueContextLoadTest, AContextWithNoScopeOpenIsRefused) {
         ValueDocument document;
         const String reports = LoadXml(kListContext, document);
-        EXPECT_TRUE(HasText(reports, "no link scope is open")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "MakeFromConfig")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "no link scope is open")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "MakeFromConfig")) << reports.c_str();
         ExpectNothingInstalled(document);
     }
 
@@ -351,7 +315,7 @@ namespace BECore::Tests {
         const ValueLinkScope scope(fromCode);
         ValueDocument document;
         const String reports = LoadXml(kListContext, document);
-        EXPECT_TRUE(HasText(reports, "already declares a context")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "already declares a context")) << reports.c_str();
         EXPECT_EQ(document.context.Size(), 0U);
         EXPECT_EQ(ValueLinkScope::Current(), &fromCode);
     }
@@ -360,8 +324,8 @@ namespace BECore::Tests {
         ValueLateDocument document;
         const ValueLinkScope scope(kDocumentName);
         const String reports = LoadXml(Format("{}{}", R"(<damage from="caster.attack"/>)", kListContext), document);
-        EXPECT_TRUE(HasText(reports, "No context is declared")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, kDocumentName)) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "No context is declared")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, kDocumentName)) << reports.c_str();
         EXPECT_TRUE(document.damage.IsConst());
         EXPECT_EQ(document.context.Size(), 2U);
     }
@@ -388,8 +352,8 @@ namespace BECore::Tests {
         const ValueLinkScope other("other.xml");
         EXPECT_EQ(ValueLinkScope::Current(), nullptr);
         const String reports = LoadXml(R"(<damage from="caster.attack"/>)", next);
-        EXPECT_TRUE(HasText(reports, "No context is declared")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "other.xml")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "No context is declared")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "other.xml")) << reports.c_str();
         EXPECT_TRUE(next.damage.IsConst());
     }
 
@@ -447,7 +411,7 @@ namespace BECore::Tests {
 
         ValueDocument later;
         const String reports = LoadXml(kListContext, later);
-        EXPECT_TRUE(HasText(reports, "already declares a context")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "already declares a context")) << reports.c_str();
         EXPECT_EQ(later.context.Size(), 0U);
     }
 
@@ -458,7 +422,7 @@ namespace BECore::Tests {
         EXPECT_EQ(ValueLinkScope::DocumentName(), "outer.xml");
         const ValueLinkScope inner("inner.xml");
         EXPECT_EQ(ValueLinkScope::DocumentName(), "inner.xml");
-        EXPECT_TRUE(HasText(ValueLinkScope::AtDocument("message"), "inner.xml"));
+        EXPECT_TRUE(Contains(ValueLinkScope::AtDocument("message"), "inner.xml"));
     }
 
     TEST(ValueContextLoadTest, ADeclarationOfOneThreadIsNotSeenByAnother) {

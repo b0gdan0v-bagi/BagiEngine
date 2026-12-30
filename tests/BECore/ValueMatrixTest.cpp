@@ -6,13 +6,12 @@
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
-#include <BECore/Threading/Thread.h>
 #include <BECore/ValueTestTypes.h>
 #include <BECore/Values/Value.h>
 #include <BECore/Values/ValueLinkScope.h>
+#include <Common/ReflectedRoundTrip.h>
+#include <Common/TestText.h>
 #include <Common/Wait.h>
-#include <atomic>
-#include <cstring>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -71,10 +70,6 @@ namespace BECore::Tests {
             return std::memcmp(&a, &b, sizeof(T)) == 0;
         }
 
-        bool HasText(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
-
         /// The one field of a document: the value under test, or the plain field the same file would fill
         template <typename T>
         struct ValueHolder {
@@ -106,46 +101,16 @@ namespace BECore::Tests {
             }
         };
 
-        template <typename Holder>
-        String SaveXml(const Holder& holder) {
-            XmlSerializer serializer;
-            if (serializer.BeginObject(kState)) {
-                holder.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.SaveToString();
-        }
-
-        template <typename Holder>
-        Vector<uint8_t> SaveBinary(const Holder& holder) {
-            BinarySerializer serializer;
-            if (serializer.BeginObject(kState)) {
-                holder.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.GetData();
-        }
-
-        String ErrorsOf(const IDeserializer& reader) {
-            String out;
-            for (const DeserializeError& report : reader.GetErrors()) {
-                AppendFormat(out, "{}: {}\n", report.path, report.errorMessage);
-            }
-            return out;
-        }
-
         /// Loads a document of `State` into the holder; the declaration, when given, is the link scope of the load. Returns what the reader reported
         template <typename Holder>
         String LoadXml(StringView xml, Holder& holder, const ContextDecl* declaration) {
             XmlDeserializer reader;
             EXPECT_TRUE(reader.LoadFromString(String(xml))) << String(xml).c_str();
-            EXPECT_TRUE(reader.BeginObject(kState));
             Optional<ValueLinkScope> scope;
             if (declaration != nullptr) {
                 scope.emplace(*declaration);
             }
-            holder.Deserialize(reader);
-            reader.EndObject();
+            EXPECT_TRUE(ReadReflected(reader, holder));
             return ErrorsOf(reader);
         }
 
@@ -153,13 +118,11 @@ namespace BECore::Tests {
         String LoadBinary(const Vector<uint8_t>& data, Holder& holder, const ContextDecl* declaration) {
             BinaryDeserializer reader;
             EXPECT_TRUE(reader.LoadFromBuffer(data));
-            EXPECT_TRUE(reader.BeginObject(kState));
             Optional<ValueLinkScope> scope;
             if (declaration != nullptr) {
                 scope.emplace(*declaration);
             }
-            holder.Deserialize(reader);
-            reader.EndObject();
+            EXPECT_TRUE(ReadReflected(reader, holder));
             return ErrorsOf(reader);
         }
 
@@ -280,8 +243,8 @@ namespace BECore::Tests {
         const ValueWorld world;
         const ValueHolder<TypeParam> saved = SlotHolder<TypeParam>(world, Case::kPath);
         const String xml = SaveXml(saved);
-        EXPECT_TRUE(HasText(xml, "from=")) << xml.c_str();
-        EXPECT_TRUE(HasText(xml, Case::kPath)) << xml.c_str();
+        EXPECT_TRUE(Contains(xml, "from=")) << xml.c_str();
+        EXPECT_TRUE(Contains(xml, Case::kPath)) << xml.c_str();
 
         ValueHolder<TypeParam> loaded = PreloadedHolder<TypeParam>();
         const String errors = LoadXml(xml, loaded, &world.declaration);
@@ -325,7 +288,7 @@ namespace BECore::Tests {
         ValueHolder<TypeParam> loaded = PreloadedHolder<TypeParam>();
         const String errors = LoadBinary(data, loaded, nullptr);
         EXPECT_FALSE(errors.empty());
-        EXPECT_TRUE(HasText(errors, Case::kPath)) << errors.c_str();
+        EXPECT_TRUE(Contains(errors, Case::kPath)) << errors.c_str();
         ExpectUntouched(loaded);
     }
 
@@ -360,10 +323,10 @@ namespace BECore::Tests {
         const String attribute = Format("{}=\"", kKey);
         const String element = Format("<{}", kKey);
         if constexpr (Ser::Detail::IsAttributeValue<TypeParam>) {
-            EXPECT_TRUE(HasText(xml, attribute)) << xml.c_str();
-            EXPECT_FALSE(HasText(xml, element)) << xml.c_str();
+            EXPECT_TRUE(Contains(xml, attribute)) << xml.c_str();
+            EXPECT_FALSE(Contains(xml, element)) << xml.c_str();
         } else {
-            EXPECT_TRUE(HasText(xml, element)) << xml.c_str();
+            EXPECT_TRUE(Contains(xml, element)) << xml.c_str();
         }
     }
 
@@ -379,9 +342,9 @@ namespace BECore::Tests {
         const auto linked = value.Link(world.declaration, path);
         ASSERT_FALSE(linked.has_value());
         EXPECT_EQ(linked.error().code, LinkErrorCode::unknown_field);
-        EXPECT_TRUE(HasText(linked.error().message, path)) << linked.error().message.c_str();
-        EXPECT_TRUE(HasText(linked.error().message, "ValueUnitStats")) << linked.error().message.c_str();
-        EXPECT_TRUE(HasText(linked.error().message, Case::kField)) << linked.error().message.c_str();
+        EXPECT_TRUE(Contains(linked.error().message, path)) << linked.error().message.c_str();
+        EXPECT_TRUE(Contains(linked.error().message, "ValueUnitStats")) << linked.error().message.c_str();
+        EXPECT_TRUE(Contains(linked.error().message, Case::kField)) << linked.error().message.c_str();
         EXPECT_TRUE(SameBytes(value.GetConst(), Case::Other()));
         EXPECT_TRUE(value.IsConst());
     }
@@ -393,8 +356,8 @@ namespace BECore::Tests {
         const auto linked = value.Link(world.declaration, "caster.buffs[0]");
         ASSERT_FALSE(linked.has_value());
         EXPECT_EQ(linked.error().code, LinkErrorCode::not_fixed);
-        EXPECT_TRUE(HasText(linked.error().message, "caster.buffs[0]")) << linked.error().message.c_str();
-        EXPECT_TRUE(HasText(linked.error().message, "list element")) << linked.error().message.c_str();
+        EXPECT_TRUE(Contains(linked.error().message, "caster.buffs[0]")) << linked.error().message.c_str();
+        EXPECT_TRUE(Contains(linked.error().message, "list element")) << linked.error().message.c_str();
         EXPECT_TRUE(value.IsConst());
     }
 
@@ -406,10 +369,10 @@ namespace BECore::Tests {
         ASSERT_FALSE(linked.has_value());
         EXPECT_EQ(linked.error().code, LinkErrorCode::type_mismatch);
         const String& message = linked.error().message;
-        EXPECT_TRUE(HasText(message, Case::kWrongPath)) << message.c_str();
-        EXPECT_TRUE(HasText(message, Case::kWrongField)) << message.c_str();
-        EXPECT_TRUE(HasText(message, TypeText(DescribeType<TypeParam>()))) << message.c_str();
-        EXPECT_TRUE(HasText(message, "ValueUnitStats")) << message.c_str();
+        EXPECT_TRUE(Contains(message, Case::kWrongPath)) << message.c_str();
+        EXPECT_TRUE(Contains(message, Case::kWrongField)) << message.c_str();
+        EXPECT_TRUE(Contains(message, TypeText(DescribeType<TypeParam>()))) << message.c_str();
+        EXPECT_TRUE(Contains(message, "ValueUnitStats")) << message.c_str();
         EXPECT_TRUE(value.IsConst());
         EXPECT_TRUE(SameBytes(value.GetConst(), Case::Other()));
     }
@@ -423,8 +386,8 @@ namespace BECore::Tests {
             ValueHolder<TypeParam> loaded = PreloadedHolder<TypeParam>();
             const String xml = Format("<root><State><{} from=\"{}\"/></State></root>", kKey, path);
             const String errors = LoadXml(xml, loaded, &world.declaration);
-            EXPECT_TRUE(HasText(errors, "State.v.from")) << errors.c_str() << xml.c_str();
-            EXPECT_TRUE(HasText(errors, path)) << errors.c_str();
+            EXPECT_TRUE(Contains(errors, "State.v.from")) << errors.c_str() << xml.c_str();
+            EXPECT_TRUE(Contains(errors, path)) << errors.c_str();
             ExpectUntouched(loaded);
         }
     }
@@ -433,8 +396,8 @@ namespace BECore::Tests {
         using Case = MatrixCase<TypeParam>;
         ValueHolder<TypeParam> loaded = PreloadedHolder<TypeParam>();
         const String errors = LoadXml(Format("<root><State><{} from=\"{}\"/></State></root>", kKey, Case::kPath), loaded, nullptr);
-        EXPECT_TRUE(HasText(errors, "No context is declared")) << errors.c_str();
-        EXPECT_TRUE(HasText(errors, Case::kPath)) << errors.c_str();
+        EXPECT_TRUE(Contains(errors, "No context is declared")) << errors.c_str();
+        EXPECT_TRUE(Contains(errors, Case::kPath)) << errors.c_str();
         ExpectUntouched(loaded);
     }
 

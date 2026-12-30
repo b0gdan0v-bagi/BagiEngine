@@ -7,6 +7,7 @@
 #include <Common/CookTestSupport.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/TestText.h>
 
 namespace BECore::Tests {
 
@@ -16,10 +17,6 @@ namespace BECore::Tests {
 
         Optional<ShaderToolPaths> NoTools() {
             return std::nullopt;
-        }
-
-        bool Contains(const String& text, StringView part) {
-            return text.find(part.data(), 0, part.size()) != String::npos;
         }
 
         /// The first message of the row of @p path in layer @p layer, empty when there is none

@@ -2,12 +2,12 @@
 // cases next to their own code: PanelInterpreterTest, AppEditorCommandsTest, ToastOverlayTest).
 
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Widgets/EditorLayout/CommandPalette.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
-#include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -20,8 +20,6 @@ namespace BECore::Tests {
         constexpr ImVec2 kDesktopDisplay{1280.0f, 720.0f};
         constexpr ImVec2 kPortrait{360.0f, 640.0f};
         constexpr ImVec2 kLandscape{640.0f, 360.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 4;
         // The font of a popup is not exactly the one the margin was taken from
         constexpr float kTolerance = 1.0f;
         constexpr const char* kModal = "A modal##PhonePopups";
@@ -30,7 +28,7 @@ namespace BECore::Tests {
             "A text that is far longer than a phone is wide: it has to wrap at the edge of the work area, and the window must not grow past it, however many words follow.";
 
         /// An ImGui context with no backend and the Touch sizes that the Phone layout has, over a display of the test's choice
-        class PhonePopupsTest : public ::testing::Test {
+        class PhonePopupsTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
@@ -38,19 +36,13 @@ namespace BECore::Tests {
 
             void SetUp() override {
                 _layout = GetActiveEditorLayout();
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                _fonts = LoadImGuiFonts(io, _buffers);
-                SetActiveImGuiFonts(_fonts);
+                StartImGui({.itemIndex = false});
                 Use(kDesktopDisplay, EditorLayoutKind::Desktop);
             }
 
             void TearDown() override {
                 SetActiveEditorLayout(_layout);
-                ImGui::DestroyContext();
-                SetActiveImGuiFonts({});
+                StopImGui();
             }
 
             /// The display and the layout in force, with the sizes that go with it
@@ -63,27 +55,28 @@ namespace BECore::Tests {
                 style.FontScaleDpi = GetImGuiFontFactor(profile);
             }
 
-            /// A frame with a modal that wraps a long text at what PhonePopupWrapPos says, sized by its content
-            void ModalFrame() {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
-                ImGui::OpenPopup(kModal);
-                ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-                ConstrainNextPopup();
-                if (ImGui::BeginPopupModal(kModal, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
-                    ImGui::PushTextWrapPos(PhonePopupWrapPos(kLongWrapWidth));
-                    ImGui::TextUnformatted(kLongText);
-                    ImGui::PopTextWrapPos();
-                    ImGui::Button("OK");
-                    ImGui::EndPopup();
+            void OnDraw() override {
+                if (_draw) {
+                    _draw();
                 }
-                ImGui::Render();
             }
 
+            /// A modal that wraps a long text at what PhonePopupWrapPos says, sized by its content, drawn until it settles
             [[nodiscard]] const ImGuiWindow* Modal() {
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    ModalFrame();
-                }
+                _draw = [] {
+                    ImGui::OpenPopup(kModal);
+                    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+                    ConstrainNextPopup();
+                    if (ImGui::BeginPopupModal(kModal, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+                        ImGui::PushTextWrapPos(PhonePopupWrapPos(kLongWrapWidth));
+                        ImGui::TextUnformatted(kLongText);
+                        ImGui::PopTextWrapPos();
+                        ImGui::Button("OK");
+                        ImGui::EndPopup();
+                    }
+                };
+                Settle();
+                _draw = {};
                 return ImGui::FindWindowByName(kModal);
             }
 
@@ -96,12 +89,9 @@ namespace BECore::Tests {
                     return sources;
                 };
                 palette.Open();
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    ImGui::GetIO().DeltaTime = kFrameSeconds;
-                    ImGui::NewFrame();
-                    static_cast<void>(palette.Draw(gather, 0, std::nullopt));
-                    ImGui::Render();
-                }
+                _draw = [&] { static_cast<void>(palette.Draw(gather, 0, std::nullopt)); };
+                Settle();
+                _draw = {};
                 const ImGuiContext& context = *ImGui::GetCurrentContext();
                 return context.OpenPopupStack.empty() ? nullptr : context.OpenPopupStack[0].Window;
             }
@@ -116,8 +106,7 @@ namespace BECore::Tests {
             }
 
             EditorLayoutKind _layout = EditorLayoutKind::Desktop;
-            ImGuiFontBuffers _buffers;
-            ImGuiFonts _fonts;
+            MoveOnlyFunction<void()> _draw;
         };
 
     }  // namespace

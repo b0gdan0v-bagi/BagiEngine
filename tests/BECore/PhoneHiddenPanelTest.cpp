@@ -3,15 +3,13 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
-#include <BECore/RefCounted/New.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Events/SubscriptionHolder.h>
+#include <Common/ToastRecorder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -26,20 +24,6 @@ namespace BECore::Tests {
     <element type="PanelText" id="note" text="Hello"/>
   </elements>
 </PanelAsset>)";
-
-        class ToastRecorder : public SubscriptionHolder {
-        public:
-            ToastRecorder() {
-                Subscribe<EditorToastEvent, &ToastRecorder::OnToast>(this);
-            }
-
-            Vector<String> texts;
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                texts.push_back(event.text);
-            }
-        };
 
     }  // namespace
 
@@ -107,7 +91,7 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(exportPanel.IsOpen());
         EXPECT_FALSE(generate.IsOpen());
-        EXPECT_EQ(_toasts.texts, (Vector<String>{"Export is not available in the Phone layout", "Generate is not available in the Phone layout"}));
+        EXPECT_EQ(_toasts.recorded, (Vector<RecordedToast>{{ToastLevel::Info, "Export is not available in the Phone layout"}, {ToastLevel::Info, "Generate is not available in the Phone layout"}}));
     }
 
     TEST_F(PhoneHiddenPanelTest, InPhoneTheCommandOfAPanelThatIsShownTogglesItAsBefore) {
@@ -118,7 +102,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(console.IsOpen());
         EditorCommandEvent::Emit(EditorCommandIds::kViewConsole);
         EXPECT_FALSE(console.IsOpen());
-        EXPECT_TRUE(_toasts.texts.empty());
+        EXPECT_TRUE(_toasts.recorded.empty());
     }
 
     TEST_F(PhoneHiddenPanelTest, InDesktopTheHiddenPanelsToggle) {
@@ -129,7 +113,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(exportPanel.IsOpen());
         EditorCommandEvent::Emit(EditorCommandIds::kViewExport);
         EXPECT_FALSE(exportPanel.IsOpen());
-        EXPECT_TRUE(_toasts.texts.empty());
+        EXPECT_TRUE(_toasts.recorded.empty());
     }
 
     TEST_F(PhoneHiddenPanelTest, AHiddenPanelThatIsOpenIsClosedByItsCommandInPhone) {
@@ -140,7 +124,7 @@ namespace BECore::Tests {
         EditorCommandEvent::Emit(EditorCommandIds::kViewExport);
 
         EXPECT_FALSE(exportPanel.IsOpen());
-        EXPECT_TRUE(_toasts.texts.empty());
+        EXPECT_TRUE(_toasts.recorded.empty());
     }
 
 }  // namespace BECore::Tests

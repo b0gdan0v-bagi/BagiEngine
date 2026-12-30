@@ -9,6 +9,7 @@
 #include <BECore/Values/ValueLinkScope.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/TestText.h>
 #include <Events/InputEvents.h>
 #include <Generated/BindingsTestTypes.gen.hpp>
 #include <gtest/gtest.h>
@@ -57,19 +58,15 @@ namespace BECore::Tests {
             return text;
         }
 
-        bool Says(const String& problem, StringView words) {
-            return StringView(problem).find(words) != StringView::npos;
-        }
-
         /// The rule @p binding is refused with one problem, which names the document and says every one of @p words
         void ExpectRefused(StringView binding, const Vector<StringView>& words) {
             const Linked linked = Read(Document(binding));
             ASSERT_FALSE(linked.has_value()) << String(binding).c_str();
             ASSERT_EQ(linked.error().size(), 1U) << Lines(linked.error()).c_str();
             const String& problem = linked.error().front();
-            EXPECT_TRUE(Says(problem, "Bindings 'test.xml': ")) << problem.c_str();
+            EXPECT_TRUE(Contains(problem, "Bindings 'test.xml': ")) << problem.c_str();
             for (const StringView word : words) {
-                EXPECT_TRUE(Says(problem, word)) << "no '" << String(word).c_str() << "' in: " << problem.c_str();
+                EXPECT_TRUE(Contains(problem, word)) << "no '" << String(word).c_str() << "' in: " << problem.c_str();
             }
         }
 
@@ -230,17 +227,17 @@ namespace BECore::Tests {
             ASSERT_FALSE(linked.has_value());
             const Vector<String>& problems = linked.error();
             ASSERT_EQ(problems.size(), 4U) << Lines(problems).c_str();
-            EXPECT_TRUE(Says(problems[0], "binding 'a' (#1): on: ")) << problems[0].c_str();
-            EXPECT_TRUE(Says(problems[1], "binding 'a' (#1): call: ")) << problems[1].c_str();
-            EXPECT_TRUE(Says(problems[2], "binding 'a' (#2): an earlier binding has this id")) << problems[2].c_str();
-            EXPECT_TRUE(Says(problems[3], "binding 'a' (#2): args, parameter 'key': ")) << problems[3].c_str();
+            EXPECT_TRUE(Contains(problems[0], "binding 'a' (#1): on: ")) << problems[0].c_str();
+            EXPECT_TRUE(Contains(problems[1], "binding 'a' (#1): call: ")) << problems[1].c_str();
+            EXPECT_TRUE(Contains(problems[2], "binding 'a' (#2): an earlier binding has this id")) << problems[2].c_str();
+            EXPECT_TRUE(Contains(problems[3], "binding 'a' (#2): args, parameter 'key': ")) << problems[3].c_str();
         }
 
         TEST(BindingsLoadTest, TheLevelOfTheEventIsTheLinkersAndNeedsRoom) {
             const Linked taken = Read(Document(R"(<binding on="BndScored" call="ui.Open"/>)", R"(<context ui="BndUi" event="BndFacts"/>)"));
             ASSERT_FALSE(taken.has_value());
             ASSERT_EQ(taken.error().size(), 1U) << Lines(taken.error()).c_str();
-            EXPECT_TRUE(Says(taken.error()[0], "context: the level name 'event' is reserved")) << taken.error()[0].c_str();
+            EXPECT_TRUE(Contains(taken.error()[0], "context: the level name 'event' is reserved")) << taken.error()[0].c_str();
 
             constexpr StringView kSeven = R"(<context ui="BndUi" a="BndFacts" b="BndFacts" c="BndFacts" d="BndFacts" e="BndFacts" f="BndFacts"/>)";
             constexpr StringView kEight = R"(<context ui="BndUi" a="BndFacts" b="BndFacts" c="BndFacts" d="BndFacts" e="BndFacts" f="BndFacts" g="BndFacts"/>)";
@@ -250,7 +247,7 @@ namespace BECore::Tests {
             const Linked full = Read(Document(kRule, kEight));
             ASSERT_FALSE(full.has_value());
             ASSERT_EQ(full.error().size(), 1U) << Lines(full.error()).c_str();
-            EXPECT_TRUE(Says(full.error()[0], "at most 7")) << full.error()[0].c_str();
+            EXPECT_TRUE(Contains(full.error()[0], "at most 7")) << full.error()[0].c_str();
         }
 
         TEST(BindingsLoadTest, ACookedDocumentLinksAsItsSource) {
@@ -290,11 +287,11 @@ namespace BECore::Tests {
             EngineEnvironment::EnsureCoreServices();
             const Linked missing = LoadBindings("NoSuchBindings");
             ASSERT_FALSE(missing.has_value());
-            EXPECT_TRUE(Says(missing.error().front(), "Bindings 'NoSuchBindings': there is no such config")) << missing.error().front().c_str();
+            EXPECT_TRUE(Contains(missing.error().front(), "Bindings 'NoSuchBindings': there is no such config")) << missing.error().front().c_str();
 
             const Linked other = LoadBindings("AssertHandlersConfig");
             ASSERT_FALSE(other.has_value());
-            EXPECT_TRUE(Says(other.error().front(), "the document element is 'root', not 'Bindings'")) << other.error().front().c_str();
+            EXPECT_TRUE(Contains(other.error().front(), "the document element is 'root', not 'Bindings'")) << other.error().front().c_str();
         }
 
     }  // namespace

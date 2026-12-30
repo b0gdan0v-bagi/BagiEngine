@@ -8,17 +8,16 @@
 #include <BECore/Widgets/WidgetManager.h>
 #include <Common/AllocCheck.h>
 #include <Common/AssetProbe.h>
+#include <Common/EditorCommandRecorder.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/ProfilerTestSupport.h>
 #include <Common/RegistryEntries.h>
 #include <Common/TempPath.h>
 #include <Events/SDLEvents.h>
-#include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Profiler/ProfilerPanelModel.h>
 #include <gtest/gtest.h>
-#include <limits>
 
 namespace BECore::Tests {
 
@@ -47,29 +46,6 @@ namespace BECore::Tests {
             g_tick = 0;
             return {.now = &ManualNow, .nanosecondsPerTick = kNanosecondsPerTestTick};
         }
-
-        /// Counts the commands the chord sends
-        class CommandRecorder : public SubscriptionHolder {
-        public:
-            CommandRecorder() {
-                Subscribe<EditorCommandEvent, &CommandRecorder::OnCommand>(this);
-            }
-
-            int CountOf(PoolString id) const {
-                int count = 0;
-                for (const PoolString& seen : _seen) {
-                    count += seen == id ? 1 : 0;
-                }
-                return count;
-            }
-
-        private:
-            void OnCommand(const EditorCommandEvent& event) {
-                _seen.push_back(event.commandId);
-            }
-
-            Vector<PoolString> _seen;
-        };
 
         SDL_Event KeyDown(SDL_Keycode key, SDL_Keymod mod, bool repeat = false) {
             SDL_Event event{};
@@ -561,22 +537,22 @@ namespace BECore::Tests {
     }
 
     TEST_F(ProfilerPanelModelTest, TheChordSendsTheViewCommandOnceAndIgnoresARepeatAndOtherKeys) {
-        const CommandRecorder recorder;
+        const EditorCommandRecorder recorder;
         SDLEvents::SDLEventWrapper::Emit(KeyDown(SDLK_P, kCtrlShift));
-        EXPECT_EQ(recorder.CountOf(EditorCommandIds::kViewProfiler), 1);
+        EXPECT_EQ(recorder.Count(EditorCommandIds::kViewProfiler), 1u);
 
         SDLEvents::SDLEventWrapper::Emit(KeyDown(SDLK_P, kCtrlShift, true));
         SDLEvents::SDLEventWrapper::Emit(KeyDown(SDLK_P, SDL_KMOD_LCTRL));
         SDLEvents::SDLEventWrapper::Emit(KeyDown(SDLK_O, kCtrlShift));
-        EXPECT_EQ(recorder.CountOf(EditorCommandIds::kViewProfiler), 1);
+        EXPECT_EQ(recorder.Count(EditorCommandIds::kViewProfiler), 1u);
     }
 
     TEST_F(ProfilerPanelModelTest, WithTheDeveloperChordsOffTheChordSendsNothing) {
-        const CommandRecorder recorder;
+        const EditorCommandRecorder recorder;
         CoreManager::GetWidgetManager().SetDeveloperChords(false);
         SDLEvents::SDLEventWrapper::Emit(KeyDown(SDLK_P, kCtrlShift));
         CoreManager::GetWidgetManager().SetDeveloperChords(true);
-        EXPECT_EQ(recorder.CountOf(EditorCommandIds::kViewProfiler), 0);
+        EXPECT_EQ(recorder.Count(EditorCommandIds::kViewProfiler), 0u);
     }
 
     TEST_F(ProfilerPanelModelTest, TheRingRunsOnlyWhileThePanelIsOpenAndTheDestructorSwitchesItOff) {

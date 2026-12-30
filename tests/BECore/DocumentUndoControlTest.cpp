@@ -37,10 +37,7 @@ namespace BECore::Tests {
             }
 
             ControlReply CallAs(const IntrusivePtr<ControlClient>& client, StringView method, StringView params = {}) {
-                ControlReply reply;
-                _service.Post(MakeRequestText(1, method, params), [&reply](const String& text) { reply = ControlReply(StringView(text)); }, client);
-                _service.Drain();
-                return reply;
+                return CallControlText(_service, 1, method, params, client);
             }
 
             ControlReply Call(StringView method, StringView params = {}) {

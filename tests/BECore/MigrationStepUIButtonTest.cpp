@@ -2,6 +2,7 @@
 #include <Common/MigrationFixtures.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/TestText.h>
 #include <gtest/gtest.h>
 
 /// The step from version 1: a `UIButton` that is no child of a group becomes a composed element
@@ -43,10 +44,6 @@ namespace BECore::Tests {
                 }
             }
             return names;
-        }
-
-        bool Holds(const String& text, StringView part) {
-            return StringView(text).find(part) != StringView::npos;
         }
 
     }  // namespace
@@ -93,10 +90,10 @@ namespace BECore::Tests {
             const StepRun run = Apply(before);
             EXPECT_EQ(run.failures.size(), refusal.count);
             for (const char* part : refusal.parts) {
-                EXPECT_TRUE(Holds(At(run.failures, 0).text, part)) << At(run.failures, 0).text.c_str();
+                EXPECT_TRUE(Contains(At(run.failures, 0).text, part)) << At(run.failures, 0).text.c_str();
             }
             for (const Migrate::MigrationNote& failure : run.failures) {
-                EXPECT_TRUE(Holds(LineOf(before, failure.line), "type=\"UIButton\"")) << failure.line;
+                EXPECT_TRUE(Contains(LineOf(before, failure.line), "type=\"UIButton\"")) << failure.line;
             }
         }
     }
@@ -149,22 +146,22 @@ namespace BECore::Tests {
     TEST(MigrationStepUIButtonTest, AnUnnamedButtonIsComposed) {
         const StepRun run = Apply("<node><element type=\"UIButton\" width=\"48\" height=\"48\"/></node>");
         EXPECT_TRUE(run.failures.empty());
-        EXPECT_FALSE(Holds(run.text, "name="));
-        EXPECT_TRUE(Holds(run.text, "type=\"UIInputClicker\"")) << run.text.c_str();
+        EXPECT_FALSE(Contains(run.text, "name="));
+        EXPECT_TRUE(Contains(run.text, "type=\"UIInputClicker\"")) << run.text.c_str();
     }
 
     TEST(MigrationStepUIButtonTest, AnEmptyTextIsNoCaptionAndAnUnnamedIconButtonHasUnnamedChildren) {
         const StepRun run = Apply("<node><element type=\"UIButton\" icon=\"i\" text=\"\"/></node>");
         EXPECT_TRUE(run.failures.empty());
-        EXPECT_FALSE(Holds(run.text, "UITextComponent"));
-        EXPECT_FALSE(Holds(run.text, "Caption"));
-        EXPECT_FALSE(Holds(run.text, "name="));
+        EXPECT_FALSE(Contains(run.text, "UITextComponent"));
+        EXPECT_FALSE(Contains(run.text, "Caption"));
+        EXPECT_FALSE(Contains(run.text, "name="));
     }
 
     TEST(MigrationStepUIButtonTest, TheChildrenAreNamedByTheNameAsTheFileWritesIt) {
         const StepRun run = Apply("<node><element type=\"UIButton\" name=\"A&amp;B\" icon=\"i\" text=\"x\"/></node>");
-        EXPECT_TRUE(Holds(run.text, "name=\"A&amp;BIcon\"")) << run.text.c_str();
-        EXPECT_TRUE(Holds(run.text, "name=\"A&amp;BCaption\"")) << run.text.c_str();
+        EXPECT_TRUE(Contains(run.text, "name=\"A&amp;BIcon\"")) << run.text.c_str();
+        EXPECT_TRUE(Contains(run.text, "name=\"A&amp;BCaption\"")) << run.text.c_str();
     }
 
     TEST(MigrationStepUIButtonTest, AWrappedValueReadsTheSameInTheComponent) {
@@ -221,7 +218,7 @@ namespace BECore::Tests {
         for (const char* attribute : {"layout", "direction", "spacing", "padding", "crossAlign", "wrapChildren"}) {
             const StepRun run = Apply(Format("<node><element type=\"UIButton\" name=\"B\" icon=\"i\" {}=\"x\"/></node>", attribute));
             ASSERT_EQ(run.failures.size(), 1u) << attribute;
-            EXPECT_TRUE(Holds(run.failures[0].text, attribute)) << attribute;
+            EXPECT_TRUE(Contains(run.failures[0].text, attribute)) << attribute;
         }
         EXPECT_TRUE(Apply("<node><element type=\"UIButton\" name=\"B\" text=\"x\" spacing=\"4\" padding=\"2\"/></node>").failures.empty());
     }
@@ -237,17 +234,17 @@ namespace BECore::Tests {
         EXPECT_TRUE(Apply(Format("{}<element type=\"UIButton\" name=\"B\"/>{}", open, close)).failures.empty());
         const StepRun icon = Apply(Format("{}<element type=\"UIButton\" name=\"B\" icon=\"i\"/>{}", open, close));
         ASSERT_EQ(icon.failures.size(), 1u);
-        EXPECT_TRUE(Holds(icon.failures[0].text, "button \"B\" cannot be composed")) << icon.failures[0].text.c_str();
+        EXPECT_TRUE(Contains(icon.failures[0].text, "button \"B\" cannot be composed")) << icon.failures[0].text.c_str();
     }
 
     TEST(MigrationStepUIButtonTest, AnIconIsLaidOutByTheNumbersOfTheImageComponent) {
         const auto percent = [](float share) { return static_cast<int>(share * 100.0f + 0.5f); };
         const StepRun only = Apply("<node><element type=\"UIButton\" name=\"B\" icon=\"i\"/></node>");
-        EXPECT_TRUE(Holds(only.text, Format("width=\"{}%\"", percent(UIImageComponent::kIconOnlyShare)))) << only.text.c_str();
+        EXPECT_TRUE(Contains(only.text, Format("width=\"{}%\"", percent(UIImageComponent::kIconOnlyShare)))) << only.text.c_str();
         const StepRun captioned = Apply("<node><element type=\"UIButton\" name=\"B\" icon=\"i\" text=\"x\"/></node>");
-        EXPECT_TRUE(Holds(captioned.text, Format("height=\"{}%\"", percent(UIImageComponent::kIconWithTextShare)))) << captioned.text.c_str();
-        EXPECT_TRUE(Holds(captioned.text, Format("padding=\"{},0,0,0\"", static_cast<int>(UIImageComponent::kIconPadding)))) << captioned.text.c_str();
-        EXPECT_TRUE(Holds(captioned.text, Format("spacing=\"{}\"", static_cast<int>(UIImageComponent::kIconGap)))) << captioned.text.c_str();
+        EXPECT_TRUE(Contains(captioned.text, Format("height=\"{}%\"", percent(UIImageComponent::kIconWithTextShare)))) << captioned.text.c_str();
+        EXPECT_TRUE(Contains(captioned.text, Format("padding=\"{},0,0,0\"", static_cast<int>(UIImageComponent::kIconPadding)))) << captioned.text.c_str();
+        EXPECT_TRUE(Contains(captioned.text, Format("spacing=\"{}\"", static_cast<int>(UIImageComponent::kIconGap)))) << captioned.text.c_str();
     }
 
 }  // namespace BECore::Tests

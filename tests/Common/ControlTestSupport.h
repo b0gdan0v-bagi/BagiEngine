@@ -101,10 +101,11 @@ namespace BECore::Tests {
         UniquePtr<JsonDoc> _doc;
     };
 
-    /// Posts the request @p id of @p method with @p paramsText to @p service, runs the main-thread side and returns the answer; an empty reply when nothing was answered
-    inline ControlReply CallControlText(ControlService& service, int64_t id, StringView method, StringView paramsText = {}) {
+    /// Posts the request @p id of @p method with @p paramsText to @p service, runs the main-thread side and returns the answer; an empty reply when nothing was answered.
+    /// No @p client is the engine's own call
+    inline ControlReply CallControlText(ControlService& service, int64_t id, StringView method, StringView paramsText = {}, const IntrusivePtr<ControlClient>& client = {}) {
         ControlReply reply;
-        service.Post(MakeRequestText(id, method, paramsText), [&reply](const String& text) { reply = ControlReply(StringView(text.c_str(), text.size())); });
+        service.Post(MakeRequestText(id, method, paramsText), [&reply](const String& text) { reply = ControlReply(StringView(text.c_str(), text.size())); }, client);
         service.Drain();
         return reply;
     }

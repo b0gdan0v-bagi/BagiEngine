@@ -13,6 +13,7 @@
 #include <Common/RecordingGpuDevice.h>
 #include <Common/Require.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <CoreSDL/ImageFile.h>
 #include <Widgets/AssetInspector/ModelPreview.h>
 #include <cmath>
@@ -57,10 +58,6 @@ namespace BECore::Tests {
             data.meshes.emplace_back().primitives.push_back(std::move(primitive));
             data.nodes.emplace_back().mesh = 0u;
             return data;
-        }
-
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
         }
 
     }  // namespace

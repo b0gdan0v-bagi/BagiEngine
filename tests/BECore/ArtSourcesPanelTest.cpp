@@ -4,12 +4,12 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/RefCounted/New.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/FakeArtGenGpuServer.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -18,8 +18,6 @@
 #include <Widgets/ArtGen/Gpu/ArtGenGpuClient.h>
 #include <Widgets/ArtGen/Inbox/ArtInboxServer.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -30,8 +28,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 1200.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
         constexpr int kSteadyFrames = 8;
         constexpr const char* kWindowName = "Art Sources###ArtSources";
         constexpr StringView kPanelConfigName = "ArtSourcesPanel";
@@ -43,7 +39,7 @@ namespace BECore::Tests {
         }
 
         /// The shipped `ArtSourcesPanel.xml` hosted by a real `AssetPanelWidget` in an ImGui context with no backend, over a session of the test's own
-        class ArtSourcesPanelTest : public ::testing::Test {
+        class ArtSourcesPanelTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
@@ -73,24 +69,14 @@ namespace BECore::Tests {
             void TearDown() override {
                 if (_widget) {
                     _widget.Reset();
-                    _index.Disarm();
-                    ImGui::DestroyContext();
-                    SetActiveImGuiFonts({});
+                    StopImGui();
                 }
                 ArtSourcesPanelTestModel::session = nullptr;
             }
 
             /// Opens the panel over what was put
             void Open() {
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                _fonts = LoadImGuiFonts(io, _buffers);
-                SetActiveImGuiFonts(_fonts);
-                ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-                _index.Arm(*ImGui::GetCurrentContext());
+                StartImGui({.displaySize = kDisplaySize});
 
                 _widget = New<AssetPanelWidget>();
                 _widget->SetConfigManager(_manager);
@@ -107,38 +93,10 @@ namespace BECore::Tests {
                 return ArtSourcesPanelTestModel::instance->GetView();
             }
 
-            void Frame() {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
+            void OnDraw() override {
                 ImGui::SetWindowPos(kWindowName, ImVec2(0.0f, 0.0f));
                 ImGui::SetWindowSize(kWindowName, kDisplaySize);
                 _widget->Update();
-                ImGui::Render();
-            }
-
-            void Settle() {
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    Frame();
-                }
-            }
-
-            /// A click on the centre of the visible item number @p skip (from 0) whose label holds @p part
-            void Click(StringView part, int skip = 0) {
-                for (const ImGuiItemRecord& item : _index.Items()) {
-                    if (item.visible && StringView(item.label).find(part) != StringView::npos && skip-- == 0) {
-                        const ImVec2 point(item.CenterX(), item.CenterY());
-                        ImGuiIO& io = ImGui::GetIO();
-                        io.AddMousePosEvent(point.x, point.y);
-                        Frame();
-                        io.AddMouseButtonEvent(0, true);
-                        Frame();
-                        io.AddMouseButtonEvent(0, false);
-                        Frame();
-                        Settle();
-                        return;
-                    }
-                }
-                FAIL() << "no item " << String(part).c_str();
             }
 
             static const ArtSourceRowView& Row(StringView id) {
@@ -162,7 +120,7 @@ namespace BECore::Tests {
             /// Frames at one moment with the client and the inbox's reader ticked
             void Pump() {
                 const auto now = std::chrono::steady_clock::now();
-                for (int i = 0; i < kSettleFrames * 2; ++i) {
+                for (int i = 0; i < kDefaultSettleFrames * 2; ++i) {
                     _session.TickGpu(now);
                     _session.TickArtInbox(now);
                     Frame();
@@ -174,9 +132,6 @@ namespace BECore::Tests {
             ConfigManager _manager{_fileSystem};
             ArtGenSession _session;
             FakeArtGenGpuServer* _list = nullptr;
-            ImGuiFontBuffers _buffers;
-            ImGuiFonts _fonts;
-            ImGuiItemIndex _index;
             IntrusivePtr<AssetPanelWidget> _widget;
         };
 
@@ -204,7 +159,10 @@ namespace BECore::Tests {
         EXPECT_FALSE(Row("comfyui").canUse);
 
         // The row of this computer is first and its button is off
-        ASSERT_NO_FATAL_FAILURE(Click("Use##use", 1));
+        // Every row has its own button under one label: the second row's
+        const ImGuiItemRecord* const use = FindNth("Use##use", 1);
+        ASSERT_NE(use, nullptr);
+        ASSERT_NO_FATAL_FAILURE(ClickItem(*use));
 
         EXPECT_EQ(Row("gpu").mark, "default");
         EXPECT_TRUE(Row("comfyui").canUse);

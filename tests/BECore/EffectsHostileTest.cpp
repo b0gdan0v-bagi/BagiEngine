@@ -48,14 +48,6 @@ namespace BECore::Tests {
             HostileWorld& operator=(const HostileWorld&) = delete;
         };
 
-        String Repeated(StringView part, size_t count) {
-            String text;
-            for (size_t i = 0; i < count; ++i) {
-                text.append(part.data(), part.size());
-            }
-            return text;
-        }
-
         /// The good text with one change of the kind @p kind at a place @p rng picks
         String Mutated(StringView good, uint32_t kind, Rng& rng) {
             String text(good.data(), good.size());

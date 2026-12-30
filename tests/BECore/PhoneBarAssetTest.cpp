@@ -2,27 +2,25 @@
 #include <BECore/EditorLayoutHostProbe.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
-#include <BECore/Input/ImGuiItemIndex.h>
-#include <BECore/RefCounted/New.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/TestAppDocument.h>
 #include <Common/AllocCheck.h>
+#include <Common/EditorCommandRecorder.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/FakeEditorPanel.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Events/SubscriptionHolder.h>
 #include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/MainToolbar.h>
-#include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <Widgets/PanelAssets/PanelBars.h>
@@ -36,39 +34,13 @@ namespace BECore::Tests {
 
         constexpr ImVec2 kDesktopDisplay{1280.0f, 720.0f};
         constexpr ImVec2 kPhoneDisplay{360.0f, 640.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
-        constexpr int kTooltipFrames = 60;  // at kFrameSeconds, longer than a tooltip waits for a resting pointer
+        constexpr int kTooltipFrames = 60;  // longer than a tooltip waits for a resting pointer
         constexpr StringView kAsset = "PhoneBarPanel";
         constexpr StringView kScenesAsset = "ScenesPanel";
         constexpr StringView kScenes = R"(<SceneManager><scenes><scene type="Scene" name="MainMenu"/><scene type="Scene" name="Credits"/></scenes></SceneManager>)";
         constexpr const char* kHostName = "##Host";
         constexpr auto kViewport = "Viewport"_intern;
         constexpr auto kConsole = "Console"_intern;
-
-        class CommandRecorder : public SubscriptionHolder {
-        public:
-            CommandRecorder() {
-                Subscribe<EditorCommandEvent, &CommandRecorder::OnCommand>(this);
-            }
-
-            [[nodiscard]] size_t Count(PoolString id) const {
-                size_t count = 0;
-                for (const PoolString seen : ids) {
-                    count += seen == id ? 1 : 0;
-                }
-                return count;
-            }
-
-            Vector<PoolString> ids;
-            String lastArgument;
-
-        private:
-            void OnCommand(const EditorCommandEvent& event) {
-                ids.push_back(event.commandId);
-                lastArgument = event.argument;
-            }
-        };
 
         Path ShippedFile(StringView asset = kAsset) {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / Format("{}.xml", asset).c_str();
@@ -78,7 +50,7 @@ namespace BECore::Tests {
 
     /// The shipped Phone bar hosted by a real `AssetPanelWidget` over its real models and a fake editor host, drawn through `PanelBarsRegistry` into a host window in an ImGui
     /// context with no backend; the buttons are found by the labels of `ImGuiItemIndex` and clicked with the mouse
-    class PhoneBarAssetTest : public ::testing::Test {
+    class PhoneBarAssetTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -100,15 +72,7 @@ namespace BECore::Tests {
             _consoleHandle = EditorPanelRegistry::GetInstance().Register(kConsole, _console);
             _sceneEditorHandle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kSceneEditor, _sceneEditor);
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = _displaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui({.displaySize = _displaySize});
         }
 
         void TearDown() override {
@@ -118,9 +82,7 @@ namespace BECore::Tests {
             _scenesSlot.Reset();
             EngineEnvironment::UseSceneManager({});
             AppDocuments::DestroyInstance();
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             _sceneEditorHandle.Reset();
             _consoleHandle.Reset();
             _viewportHandle.Reset();
@@ -159,9 +121,7 @@ namespace BECore::Tests {
             Settle();
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             if (_widget) {
                 _widget->Update();
             }
@@ -196,7 +156,6 @@ namespace BECore::Tests {
                 ImGui::EndChild();
             }
             ImGui::End();
-            ImGui::Render();
         }
 
         /// The profile of the Phone layout on a phone's display: 360 by 640, the Touch sizes and their font factor
@@ -209,40 +168,23 @@ namespace BECore::Tests {
             style.FontScaleDpi = GetImGuiFontFactor(ImGuiSizeProfile::Touch);
         }
 
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
+        /// The visible item of the element @p id: its label carries `##id`
+        const ImGuiItemRecord* FindElement(StringView id) const {
+            return Find("##{}"_format(id));
         }
 
-        const ImGuiItemRecord* Find(StringView id) {
-            const String link = Format("##{}", id);
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && item.label.find(link) != String::npos) {
-                    return &item;
-                }
-            }
-            return nullptr;
+        bool ShowsElement(StringView id) const {
+            return Shows("##{}"_format(id));
         }
 
         /// The visible item whose label starts with @p text (a selectable's label carries its element id after the text)
-        const ImGuiItemRecord* FindLabelled(StringView text) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && StringView(item.label).starts_with(text)) {
-                    return &item;
-                }
-            }
-            return nullptr;
+        const ImGuiItemRecord* FindLabelled(StringView text) const {
+            return Only([text](const ImGuiItemRecord& item) { return StringView(item.label).starts_with(text); }, "starting with '{}'"_format(text));
         }
 
         /// The visible item whose label ends with @p text: the label of an icon-and-text button is its glyph, a space and the text
-        const ImGuiItemRecord* FindEnding(StringView text) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && StringView(item.label).ends_with(text)) {
-                    return &item;
-                }
-            }
-            return nullptr;
+        const ImGuiItemRecord* FindEnding(StringView text) const {
+            return Only([text](const ImGuiItemRecord& item) { return StringView(item.label).ends_with(text); }, "ending with '{}'"_format(text));
         }
 
         void ClickText(StringView text) {
@@ -251,22 +193,10 @@ namespace BECore::Tests {
             ClickItem(*item);
         }
 
-        void Click(StringView id) {
-            const ImGuiItemRecord* item = Find(id);
+        void ClickElement(StringView id) {
+            const ImGuiItemRecord* item = FindElement(id);
             ASSERT_NE(item, nullptr) << String(id.data(), id.size()).c_str();
             ClickItem(*item);
-        }
-
-        void ClickItem(const ImGuiItemRecord& record) {
-            // The next frame rebuilds the index the record is in
-            const ImVec2 center(record.CenterX(), record.CenterY());
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(center.x, center.y);
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Settle();
         }
 
         Path _dir;
@@ -286,41 +216,38 @@ namespace BECore::Tests {
         float _frameHeight = 0.0f;
         float _barHeight = 0.0f;
         ImVec2 _barScrollMax;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
         IntrusivePtr<AssetPanelWidget> _widget;
         IntrusivePtr<AssetPanelWidget> _scenes;
         PanelSlotHandle _scenesSlot;
-        CommandRecorder _commands;
+        EditorCommandRecorder _commands;
         String _log;
         bool _logFrame = false;
     };
 
     TEST_F(PhoneBarAssetTest, PlayIsShownWhileStoppedAndStopWhileRunningAndBothRunThePlayCommand) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        EXPECT_NE(Find("play"), nullptr);
-        EXPECT_EQ(Find("stop"), nullptr);
-        ASSERT_NO_FATAL_FAILURE(Click("play"));
+        EXPECT_TRUE(ShowsElement("play"));
+        EXPECT_FALSE(ShowsElement("stop"));
+        ASSERT_NO_FATAL_FAILURE(ClickElement("play"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayPlay), 1u);
 
         _host->playModel.Sync(false, false, 1.0);
         Settle();
-        EXPECT_EQ(Find("play"), nullptr);
-        EXPECT_NE(Find("stop"), nullptr);
+        EXPECT_FALSE(ShowsElement("play"));
+        EXPECT_TRUE(ShowsElement("stop"));
     }
 
     TEST_F(PhoneBarAssetTest, PauseNeedsARunningGameAndThePaletteIsInTheMoreDropdown) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        ASSERT_NO_FATAL_FAILURE(Click("pause"));
+        ASSERT_NO_FATAL_FAILURE(ClickElement("pause"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayPause), 0u);
         _host->playModel.Sync(false, false, 1.0);
         Settle();
-        ASSERT_NO_FATAL_FAILURE(Click("pause"));
+        ASSERT_NO_FATAL_FAILURE(ClickElement("pause"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayPause), 1u);
 
         EXPECT_EQ(FindEnding(" Find"), nullptr) << "the Find button is in the closed dropdown";
-        ASSERT_NO_FATAL_FAILURE(Click("more"));
+        ASSERT_NO_FATAL_FAILURE(ClickElement("more"));
         ASSERT_NO_FATAL_FAILURE(ClickText(" Find"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kViewCommandPalette), 1u);
         EXPECT_EQ(FindEnding(" Find"), nullptr) << "a pick closes the dropdown";
@@ -328,7 +255,7 @@ namespace BECore::Tests {
 
     TEST_F(PhoneBarAssetTest, ADisabledPauseSaysThatPlayComesFirst) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        const ImGuiItemRecord& pause = Require(Find("pause"));
+        const ImGuiItemRecord& pause = Require(FindElement("pause"));
         ImGui::GetIO().AddMousePosEvent(pause.CenterX(), pause.CenterY());
         for (int i = 0; i < kTooltipFrames; ++i) {
             Frame();
@@ -341,7 +268,7 @@ namespace BECore::Tests {
 
     TEST_F(PhoneBarAssetTest, TheMoreDropdownOffersDocumentsOnlyWithAKind) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        ASSERT_NO_FATAL_FAILURE(Click("more"));
+        ASSERT_NO_FATAL_FAILURE(ClickElement("more"));
         EXPECT_EQ(FindEnding("Documents..."), nullptr);
 
         ASSERT_TRUE(AppDocuments::GetInstance().Add(New<TestAppDocument>("number"_intern)));
@@ -352,7 +279,7 @@ namespace BECore::Tests {
 
     TEST_F(PhoneBarAssetTest, UndoAndRedoAreDisabledWhileTheUndoTargetHasNoStep) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        ASSERT_NO_FATAL_FAILURE(Click("more"));
+        ASSERT_NO_FATAL_FAILURE(ClickElement("more"));
         ASSERT_NO_FATAL_FAILURE(ClickText("Undo"));
         ASSERT_NO_FATAL_FAILURE(ClickText("Redo"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kEditUndo), 0u);
@@ -364,12 +291,12 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         EXPECT_EQ(FindLabelled("Console"), nullptr) << "the list is closed";
 
-        ASSERT_NO_FATAL_FAILURE(Click("pages"));
+        ASSERT_NO_FATAL_FAILURE(ClickElement("pages"));
         const ImGuiItemRecord* console = FindLabelled("Console");
         ASSERT_NE(console, nullptr);
         ClickItem(*console);
         EXPECT_EQ(_commands.Count(EditorCommandIds::kPhoneOpen), 1u);
-        EXPECT_EQ(StringView(_commands.lastArgument), "Console");
+        EXPECT_EQ(StringView(_commands.recorded.back().argument), "Console");
         EXPECT_TRUE(_console.isOpen);
         EXPECT_EQ(_host->phonePages.GetCurrent(), kConsole);
         EXPECT_EQ(FindLabelled("Viewport"), nullptr) << "the pick closed the list";
@@ -383,7 +310,7 @@ namespace BECore::Tests {
         };
         const Row rows[] = {{"Layout: Auto", EditorCommandIds::kViewLayoutAuto}, {"Layout: Desktop", EditorCommandIds::kViewLayoutDesktop}, {"Layout: Phone", EditorCommandIds::kViewLayoutPhone}};
         for (const Row& row : rows) {
-            ASSERT_NO_FATAL_FAILURE(Click("more"));
+            ASSERT_NO_FATAL_FAILURE(ClickElement("more"));
             ASSERT_NO_FATAL_FAILURE(ClickText(row.id));
             EXPECT_EQ(_commands.Count(row.command), 1u) << String(row.id.data(), row.id.size()).c_str();
         }
@@ -393,7 +320,7 @@ namespace BECore::Tests {
         UseTouchPhone();
         ASSERT_NO_FATAL_FAILURE(StartScenes());
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        ASSERT_NO_FATAL_FAILURE(Click("pages"));
+        ASSERT_NO_FATAL_FAILURE(ClickElement("pages"));
         const ImGuiItemRecord* sceneEditor = FindLabelled("Scene Editor");
         ASSERT_NE(sceneEditor, nullptr);
         ClickItem(*sceneEditor);
@@ -410,7 +337,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_barScrollMax.x, 0.0f) << "the bar scrolls sideways";
         EXPECT_EQ(_barScrollMax.y, 0.0f) << "the bar's content is taller than the bar";
         for (const StringView id : {"pages", "switcher", "play", "pause", "more"}) {
-            const ImGuiItemRecord* item = Find(id);
+            const ImGuiItemRecord* item = FindElement(id);
             ASSERT_NE(item, nullptr) << String(id.data(), id.size()).c_str();
             EXPECT_GE(item->minX, 0.0f) << String(id.data(), id.size()).c_str();
             EXPECT_LE(item->maxX, kPhoneDisplay.x) << String(id.data(), id.size()).c_str();
@@ -422,9 +349,10 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(StartScenes());
         ASSERT_NO_FATAL_FAILURE(StartWidget());
 
-        ASSERT_NO_FATAL_FAILURE(Click("switcher"));
+        ASSERT_NO_FATAL_FAILURE(ClickElement("switcher"));
 
-        for (const ImGuiItemRecord* item : {Find("open"), Find("delete"), Find("newName"), Find("templateRef"), FindEnding(" Create")}) {
+        // Every scene row has these two; the first row stands for them
+        for (const ImGuiItemRecord* item : {FindNth("##open", 0), FindNth("##delete", 0), FindElement("newName"), FindElement("templateRef"), FindEnding(" Create")}) {
             ASSERT_NE(item, nullptr);
             EXPECT_GE(item->minX, 0.0f) << item->label.c_str();
             EXPECT_LE(item->maxX, kPhoneDisplay.x) << item->label.c_str();

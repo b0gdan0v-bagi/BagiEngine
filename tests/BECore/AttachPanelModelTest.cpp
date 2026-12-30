@@ -7,6 +7,7 @@
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/TestText.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/RemoteEditor/AttachPanelModel.h>
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
@@ -19,10 +20,6 @@ namespace BECore::Tests {
 
         constexpr StringView kNodes = R"(<node name="Board"/>)";
         constexpr StringView kElsewhere = "ws://127.0.0.1:9000";
-
-        bool Contains(const String& text, StringView part) {
-            return StringView(text).find(part) != StringView::npos;
-        }
 
         class AttachPanelModelTest : public ::testing::Test {
         protected:

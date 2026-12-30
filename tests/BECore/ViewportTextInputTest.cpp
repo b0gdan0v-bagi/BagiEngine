@@ -8,13 +8,14 @@
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Time/PlayPause.h>
+#include <Common/EditorCommandRecorder.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/RecordingTextHandler.h>
 #include <Common/RecordingTextWindow.h>
 #include <Common/Require.h>
-#include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/HotkeyDispatch.h>
 #include <Widgets/EditorLayout/HotkeyMap.h>
@@ -28,29 +29,12 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 720.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
         constexpr const char* kViewport = "Viewport";
         constexpr const char* kOtherWindow = "Other";
 
-        /// The commands the hotkeys ran
-        class CommandRecorder : public SubscriptionHolder {
-        public:
-            CommandRecorder() {
-                Subscribe<EditorCommandEvent, &CommandRecorder::OnCommand>(this);
-            }
-
-            Vector<PoolString> commands;
-
-        private:
-            void OnCommand(const EditorCommandEvent& event) {
-                commands.push_back(event.commandId);
-            }
-        };
-
     }  // namespace
 
-    class ViewportTextInputTest : public ::testing::Test {
+    class ViewportTextInputTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -65,13 +49,8 @@ namespace BECore::Tests {
             _scenes = New<SceneManager>();
             EngineEnvironment::UseSceneManager(_scenes);
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-            io.ConfigMacOSXBehaviors = false;  // ImGuiMod_Ctrl of a key event stays Ctrl on every platform
+            StartImGui({.displaySize = kDisplaySize, .configFlags = ImGuiConfigFlags_NavEnableKeyboard, .fonts = ImGuiHarnessFonts::None, .itemIndex = false});
+            ImGui::GetIO().ConfigMacOSXBehaviors = false;  // ImGuiMod_Ctrl of a key event stays Ctrl on every platform
 
             _viewport = New<ViewportWidget>();
             XmlDeserializer widgetConfig;
@@ -82,7 +61,7 @@ namespace BECore::Tests {
         void TearDown() override {
             CoreManager::GetUIInput().GetTextInput().Release(_field);
             _viewport.Reset();
-            ImGui::DestroyContext();
+            StopImGui();
             CoreManager::GetPause().SetPaused(false);
             CoreManager::GetPlaySession().Reset();
             EngineEnvironment::UseSceneManager({});
@@ -91,19 +70,19 @@ namespace BECore::Tests {
             CoreManager::GetRendererManager().SetRenderer({});
         }
 
+        void OnDraw() override {
+            ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+            _viewport->Update();
+            ImGui::Begin(kOtherWindow);
+            DispatchEditorHotkeys(_hotkeys);
+            ImGui::End();
+            ImGui::SetWindowFocus(_focused);
+        }
+
         /// Frames in which the window @p focused has ImGui's focus
         void Frames(const char* focused) {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
-                ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
-                _viewport->Update();
-                ImGui::Begin(kOtherWindow);
-                DispatchEditorHotkeys(_hotkeys);
-                ImGui::End();
-                ImGui::SetWindowFocus(focused);
-                ImGui::Render();
-            }
+            _focused = focused;
+            Settle();
         }
 
         /// Presses and releases the chord of edit.undo while the window @p focused has ImGui's focus
@@ -117,6 +96,7 @@ namespace BECore::Tests {
         }
 
         const HotkeyMap _hotkeys;
+        const char* _focused = nullptr;
         IntrusivePtr<RecordingTextWindow> _window;
         IntrusivePtr<SceneManager> _scenes;
         IntrusivePtr<ViewportWidget> _viewport;
@@ -178,14 +158,14 @@ namespace BECore::Tests {
     }
 
     TEST_F(ViewportTextInputTest, TheUndoChordIsNotTheEditorsWhileAFieldOfTheGameGetsTheKeys) {
-        const CommandRecorder recorder;
+        const EditorCommandRecorder recorder;
         CoreManager::GetUIInput().GetTextInput().Focus(_field);
 
         PressUndo(kViewport);
-        EXPECT_TRUE(recorder.commands.empty());
+        EXPECT_TRUE(recorder.recorded.empty());
 
         PressUndo(kOtherWindow);
-        EXPECT_EQ(recorder.commands, (Vector<PoolString>{EditorCommandIds::kEditUndo})) << "the keys of another panel are not the field's";
+        EXPECT_EQ(recorder.Ids(), (Vector<PoolString>{EditorCommandIds::kEditUndo})) << "the keys of another panel are not the field's";
     }
 
     TEST_F(ViewportTextInputTest, TheInputMethodIsToldWhereTheFieldIsOnTheImage) {

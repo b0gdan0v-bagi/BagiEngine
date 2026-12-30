@@ -16,6 +16,7 @@
 #include <Common/ShippedConfig.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <Widgets/ConfigEditor/ConfigDocumentAccess.h>
 #include <Widgets/ConfigEditor/ConfigDocumentSession.h>
 #include <gtest/gtest.h>
@@ -53,18 +54,6 @@ namespace BECore::Tests {
 </Tutorials>)";
 
         constexpr StringView kContextText = R"(<root><context hero="ProbeDocumentStats"/><items><item type="ProbeDocumentReader"><amount from="hero.power"/></item></items></root>)";
-
-        /// @p text with its first @p from written as @p to; the case fails when there is none
-        String Replaced(const String& text, StringView from, StringView to) {
-            const size_t at = text.find(from.data(), 0, from.size());
-            if (at == String::npos) {
-                ADD_FAILURE() << "no " << String(from).c_str() << " in " << text.c_str();
-                return text;
-            }
-            String result(text);
-            result.replace(at, from.size(), to.data(), to.size());
-            return result;
-        }
 
         PropertyValue Integer(int64_t value) {
             return PropertyValue(std::in_place_type<int64_t>, value);

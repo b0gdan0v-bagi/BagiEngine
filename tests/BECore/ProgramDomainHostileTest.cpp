@@ -42,14 +42,6 @@ namespace BECore::Tests {
             return text;
         }
 
-        String Repeated(StringView part, size_t count) {
-            String text;
-            for (size_t i = 0; i < count; ++i) {
-                text.append(part.data(), part.size());
-            }
-            return text;
-        }
-
         template <typename T>
         void ExpectRefusedAndPoolUnchanged(const HostileWorld& world, StringView text, StringView words) {
             const size_t pooled = ProgramPool::Count();

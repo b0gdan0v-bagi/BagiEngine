@@ -3,26 +3,23 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/EditorLayoutHostProbe.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Input/ImGuiItemIndex.h>
-#include <BECore/RefCounted/New.h>
 #include <BECore/SceneEditorHostProbe.h>
 #include <BECore/ScopedEditorHost.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/TestShell.h>
+#include <Common/TestText.h>
+#include <Common/ToastRecorder.h>
 #include <Common/Wait.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
-#include <Events/SubscriptionHolder.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/EditorChatWindows.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
-#include <Widgets/Feedback/ToastEvents.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/Terminal/TerminalChatEvents.h>
 #include <Widgets/Terminal/TerminalChatsHost.h>
 #include <Widgets/Terminal/TerminalChatsWidget.h>
@@ -36,19 +33,12 @@ namespace BECore::Tests {
 
     namespace {
 
-        constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
         constexpr ImVec2 kWindowSize{720.0f, 360.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
         constexpr uint32_t kShortGraceMs = 300;
         constexpr StringView kUrl = "http://127.0.0.1:1234/mcp";
         constexpr StringView kToken = "secret-token";
         constexpr StringView kAssetConfig = "TerminalChatPanel";
         constexpr StringView kEchoProgram = "stty -echo -icanon; echo ready; exec cat -v";
-
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
 
         StringView ShownLabel(StringView label) {
             const size_t id = label.find("##");
@@ -70,12 +60,7 @@ namespace BECore::Tests {
         class Recorder : public SubscriptionHolder {
         public:
             Recorder() {
-                Subscribe<EditorToastEvent, &Recorder::OnToast>(this);
                 Subscribe<ApplicationEvents::StartMcpServerRequestEvent, &Recorder::OnStartRequest>(this);
-            }
-
-            void OnToast(const EditorToastEvent& event) {
-                toasts.push_back(event.text);
             }
 
             void OnStartRequest(const ApplicationEvents::StartMcpServerRequestEvent&) {
@@ -85,7 +70,7 @@ namespace BECore::Tests {
                 }
             }
 
-            Vector<String> toasts;
+            ToastRecorder toasts;
             int startRequests = 0;
             /// Set to true when a start request comes: the server that listens from then on
             bool* answer = nullptr;
@@ -93,22 +78,14 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    class TerminalChatWindowTest : public ::testing::Test {
+    class TerminalChatWindowTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
         }
 
         void SetUp() override {
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui();
             SetActiveEditorLayout(EditorLayoutKind::Desktop);
             _folder = MakeUnique<TestTempFolder>("chat_windows");
             _file = Path(_folder->PathOf(kTerminalSettingsFile.data()));
@@ -121,10 +98,8 @@ namespace BECore::Tests {
             _widget = {};
             // Each case stands for a new process, and the seams of the chats point into this fixture
             TerminalChatsHost::DestroyInstance();
-            _index.Disarm();
             SetActiveEditorLayout(EditorLayoutKind::Desktop);
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
         }
 
         /// The widget over a fake program in place of the shell and a server the test switches on and off; the settings file is the test's own
@@ -202,11 +177,8 @@ namespace BECore::Tests {
             }
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             _widget->Update();
-            ImGui::Render();
         }
 
         /// Frames with no widget, as in the Play mode: the application's frame event and nothing else
@@ -221,12 +193,6 @@ namespace BECore::Tests {
             return TerminalChatsHost::GetInstance().GetChats();
         }
 
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
-        }
-
         bool FramesUntil(FunctionRef<bool()> done) {
             return WaitUntil([&] {
                 Frame();
@@ -236,23 +202,8 @@ namespace BECore::Tests {
 
         /// The drawn button whose text ends with @p text, in a window whose name holds @p windowPart (a modal popup's name is its own: pass "")
         const ImGuiItemRecord* FindButton(StringView windowPart, StringView text) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && item.label != item.window && Contains(item.window, windowPart) && ShownLabel(item.label).ends_with(text)) {
-                    return &item;
-                }
-            }
-            return nullptr;
-        }
-
-        void ClickItem(const ImGuiItemRecord& item) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(item.CenterX(), item.CenterY());
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Frame();
-            Settle();
+            const auto isButton = [&](const ImGuiItemRecord& item) { return item.label != item.window && Contains(item.window, windowPart) && ShownLabel(item.label).ends_with(text); };
+            return Only(isButton, "the button '{}' of a window '{}'"_format(text, windowPart));
         }
 
         void ClickButton(StringView windowPart, StringView text) {
@@ -263,13 +214,10 @@ namespace BECore::Tests {
 
         /// The drawn icon-only button whose label ends with @p idPart (`##<id>` of the asset), in a window whose name holds @p windowPart
         void ClickIcon(StringView windowPart, StringView idPart) {
-            const ImGuiItemRecord* item = nullptr;
-            for (const ImGuiItemRecord& candidate : _index.Items()) {
-                if (candidate.visible && candidate.label != candidate.window && Contains(candidate.window, windowPart) && StringView(candidate.label).ends_with(idPart)) {
-                    item = &candidate;
-                    break;
-                }
-            }
+            const auto isIcon = [&](const ImGuiItemRecord& candidate) {
+                return candidate.label != candidate.window && Contains(candidate.window, windowPart) && StringView(candidate.label).ends_with(idPart);
+            };
+            const ImGuiItemRecord* const item = Only(isIcon, "the icon '{}' of a window '{}'"_format(idPart, windowPart));
             ASSERT_NE(item, nullptr) << String(idPart).c_str();
             ClickItem(*item);
         }
@@ -287,9 +235,6 @@ namespace BECore::Tests {
         UniquePtr<TestTempFolder> _folder;
         Path _file;
         IntrusivePtr<TerminalChatsWidget> _widget;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
     };
 
     TEST_F(TerminalChatWindowTest, AClickInOneWindowPastesIntoItsOwnProgramOnly) {
@@ -541,7 +486,8 @@ namespace BECore::Tests {
         TodoStartAgentRequestEvent::Emit(String());
 
         EXPECT_EQ(_widget->GetChats().GetCount(), 0u);
-        EXPECT_EQ(recorder.toasts.size(), 1u);
+        EXPECT_EQ(recorder.toasts.recorded.size(), 1u);
+        EXPECT_EQ(recorder.toasts.Count(ToastLevel::Warning), 1u);
     }
 
     TEST_F(TerminalChatWindowTest, ARefusedChatIsAToastWithTheSentenceAndNoWindow) {
@@ -551,8 +497,9 @@ namespace BECore::Tests {
 
         TerminalChatRequestEvent::Emit(TerminalLauncherKind::Gemini);
 
-        ASSERT_EQ(recorder.toasts.size(), 1u);
-        EXPECT_TRUE(Contains(recorder.toasts[0], "gemini")) << recorder.toasts[0].c_str();
+        ASSERT_EQ(recorder.toasts.recorded.size(), 1u);
+        EXPECT_EQ(recorder.toasts.recorded[0].level, ToastLevel::Warning);
+        EXPECT_TRUE(Contains(recorder.toasts.recorded[0].text, "gemini")) << recorder.toasts.recorded[0].text.c_str();
         EXPECT_EQ(_widget->GetWindowCount(), 0u);
         EXPECT_NE(LoadTerminalSettings(_file).launcher, TerminalLauncherKind::Gemini) << "a pick that made no chat is not remembered";
     }

@@ -8,6 +8,7 @@
 #include <Common/MachineProbes.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/ResourceDrain.h>
 #include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -104,7 +105,7 @@ namespace BECore::Tests {
 
         void TearDown() override {
             // The loader and the textures go before the renderer their SDL textures belong to
-            EXPECT_TRUE(Drain());
+            EXPECT_TRUE(Drain(_manager));
             _manager.ClearCache();
             CoreManager::GetRendererManager().SetRenderer({});
             if (_renderer) {
@@ -113,13 +114,6 @@ namespace BECore::Tests {
             if (_window) {
                 _window->Destroy();
             }
-        }
-
-        [[nodiscard]] bool Drain() {
-            return WaitUntil([this] {
-                _manager.Update();
-                return _manager.GetPendingCount() == 0;
-            });
         }
 
         /// Draws @p texture and expects @p color in the middle of it
@@ -176,7 +170,7 @@ namespace BECore::Tests {
         const AsyncHandle<ITexture> handle = _manager.Request<ITexture>(path.c_str());
         ASSERT_TRUE(WaitUntil([this] { return _manager.GetDecodedCount() == 1; }));
         RemoveFileIfPresent(CookedTexturePath(path));  // decoded already: the upload reads nothing
-        EXPECT_TRUE(Drain());
+        EXPECT_TRUE(Drain(_manager));
 
         ASSERT_TRUE(handle.IsReady());
         EXPECT_EQ(handle.Get()->GetMipLevelCount(), kLevels);
@@ -237,7 +231,7 @@ namespace BECore::Tests {
         RemoveFileIfPresent(path);
 
         const AsyncHandle<ITexture> handle = _manager.Request<ITexture>(path.c_str());
-        ASSERT_TRUE(Drain());
+        ASSERT_TRUE(Drain(_manager));
 
         EXPECT_TRUE(handle.IsFailed());
     }
@@ -253,7 +247,7 @@ namespace BECore::Tests {
         CoreManager::GetTextureLibrary().AddOrUpdate(optOut);
 
         const AsyncHandle<ITexture> handle = _manager.Request<ITexture>(path.c_str());
-        EXPECT_TRUE(Drain());
+        EXPECT_TRUE(Drain(_manager));
         CoreManager::GetTextureLibrary().Remove(optOut.name);
 
         ASSERT_TRUE(handle.IsReady());
@@ -268,7 +262,7 @@ namespace BECore::Tests {
 
         const AsyncHandle<ITexture> brokenHandle = _manager.Request<ITexture>(broken.c_str());
         const AsyncHandle<ITexture> missingHandle = _manager.Request<ITexture>(missing.c_str());
-        ASSERT_TRUE(Drain());
+        ASSERT_TRUE(Drain(_manager));
 
         EXPECT_TRUE(brokenHandle.IsFailed());
         EXPECT_EQ(brokenHandle.Get(), nullptr);

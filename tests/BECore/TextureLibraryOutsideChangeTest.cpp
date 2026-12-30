@@ -10,11 +10,10 @@
 #include <Common/ScopedShippedConfig.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/ToastRecorder.h>
 #include <EASTL/algorithm.h>
 #include <Events/ConfigEvents.h>
-#include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/TextureEditor/SpriteLibraryPanelModel.h>
 #include <gtest/gtest.h>
 
@@ -34,22 +33,6 @@ namespace BECore::Tests {
             entry.name = PoolString::Intern(name);
             return entry;
         }
-
-        class WarningRecorder : public SubscriptionHolder {
-        public:
-            WarningRecorder() {
-                Subscribe<EditorToastEvent, &WarningRecorder::OnToast>(this);
-            }
-
-            int warnings = 0;
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                if (event.level == ToastLevel::Warning) {
-                    ++warnings;
-                }
-            }
-        };
 
     }  // namespace
 
@@ -170,7 +153,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(TextureLibraryOutsideChange, ARereadDropsThePanelsEditsAndSaysSo) {
-        const WarningRecorder toasts;
+        const ToastRecorder toasts;
         AddSprite();
         WriteOutsideSprite();
         ASSERT_TRUE(Reload());
@@ -180,7 +163,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(_model->GetView().dirty);
         EXPECT_TRUE(Has("outside"));
         EXPECT_FALSE(Has("new_sprite"));
-        EXPECT_EQ(toasts.warnings, 1);
+        EXPECT_EQ(toasts.Count(ToastLevel::Warning), 1u);
     }
 
     TEST_F(TextureLibraryOutsideChange, AClientsWriteBeforeThePanelSawTheRereadIsSaved) {

@@ -9,16 +9,16 @@
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
-#include <BECore/Threading/Thread.h>
 #include <BECore/ValueTestTypes.h>
 #include <BECore/Values/Effects/WriteTargets.h>
 #include <BECore/Values/Programs/Program.h>
 #include <BECore/Values/ValueLinkScope.h>
 #include <Common/Printers.h>
+#include <Common/ReflectedRoundTrip.h>
 #include <Common/SerializedText.h>
+#include <Common/TestText.h>
 #include <Common/Wait.h>
 #include <Generated/EffectsDocument.gen.hpp>
-#include <atomic>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -37,21 +37,6 @@ namespace BECore::Tests {
         constexpr int kLoadingThreads = 2;
         constexpr int kLoadRounds = 50;
 
-        bool HasText(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
-
-        template <typename Reader>
-        String ReportsOf(const Reader& reader) {
-            String out;
-            for (const Vector<DeserializeError>* list : {&reader.GetErrors(), &reader.GetWarnings()}) {
-                for (const DeserializeError& report : *list) {
-                    AppendFormat(out, "{}: {}\n", report.path, report.errorMessage);
-                }
-            }
-            return out;
-        }
-
         /// What a host declares before its content loads: the caster and the board are writable, the cast is not
         struct Host {
             WriteTargets targets;
@@ -63,41 +48,9 @@ namespace BECore::Tests {
             }
         };
 
-        String LoadXmlDocument(const String& xml, EffectsDocument& target) {
-            XmlDeserializer reader;
-            EXPECT_TRUE(reader.LoadFromString(xml)) << xml.c_str();
-            EXPECT_TRUE(reader.BeginObject(kState));
-            target.Deserialize(reader);
-            reader.EndObject();
-            return ReportsOf(reader);
-        }
-
         /// Loads `<root><State>@p children</State></root>` into @p target; the caller has the link scope open. Every error and warning, one text
         String LoadXml(StringView children, EffectsDocument& target) {
-            return LoadXmlDocument(Format("<root><State>{}</State></root>", children), target);
-        }
-
-        String SaveXml(const EffectsDocument& value) {
-            XmlSerializer serializer;
-            if (serializer.BeginObject(kState)) {
-                value.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.SaveToString();
-        }
-
-        String LoadBinary(const EffectsDocument& source, EffectsDocument& target) {
-            BinarySerializer serializer;
-            if (serializer.BeginObject(kState)) {
-                source.Serialize(serializer);
-                serializer.EndObject();
-            }
-            BinaryDeserializer reader;
-            EXPECT_TRUE(reader.LoadFromBuffer(serializer.GetData()));
-            EXPECT_TRUE(reader.BeginObject(kState));
-            target.Deserialize(reader);
-            reader.EndObject();
-            return ReportsOf(reader);
+            return LoadSavedXml(Format("<root><State>{}</State></root>", children), target);
         }
 
         String Elements(StringView tick, StringView expire) {
@@ -175,13 +128,13 @@ namespace BECore::Tests {
             ASSERT_TRUE(LoadXml(Elements(kTick, kExpire), document).empty());
         }
         const String saved = SaveXml(document);
-        EXPECT_TRUE(HasText(saved, "<onExpire script=\"caster.score = 7; board.turn++;\"")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "<onExpire script=\"caster.score = 7; board.turn++;\"")) << saved.c_str();
 
         EffectsDocument fromXml;
         {
             ValueLinkScope scope(kDocumentName);
             scope.UseWriteTargets(host.targets);
-            const String reports = LoadXmlDocument(saved, fromXml);
+            const String reports = LoadSavedXml(saved, fromXml);
             EXPECT_TRUE(reports.empty()) << reports.c_str();
         }
         EXPECT_EQ(fromXml.onTick, document.onTick);
@@ -192,7 +145,7 @@ namespace BECore::Tests {
         {
             ValueLinkScope scope(kDocumentName);
             scope.UseWriteTargets(host.targets);
-            const String reports = LoadBinary(document, fromBinary);
+            const String reports = LoadSavedBinary(SaveBinary(document), fromBinary);
             EXPECT_TRUE(reports.empty()) << reports.c_str();
         }
         EXPECT_EQ(fromBinary.onTick, document.onTick);
@@ -242,7 +195,7 @@ namespace BECore::Tests {
         const EffectResult result = document.onTick.Run(world.context, world.storage.Buffer());
         EXPECT_EQ(result.stores, 0U);
         EXPECT_EQ(result.emitted, 0U);
-        EXPECT_TRUE(HasText(SaveXml(document), "<onTick script=\"\"")) << SaveXml(document).c_str();
+        EXPECT_TRUE(Contains(SaveXml(document), "<onTick script=\"\"")) << SaveXml(document).c_str();
     }
 
     TEST(EffectsLoadTest, AScriptWithoutTheKeysOfItsOwnFormIsReadAsAnErrorAndTheFieldStays) {
@@ -270,8 +223,8 @@ namespace BECore::Tests {
             ValueLinkScope scope(kDocumentName);
             scope.UseWriteTargets(host.targets);
             const String reports = LoadXml(Format("{}{}", kContext, mistake.children), document);
-            EXPECT_TRUE(HasText(reports, mistake.path)) << String(mistake.children).c_str() << ": " << reports.c_str();
-            EXPECT_TRUE(HasText(reports, mistake.words)) << String(mistake.children).c_str() << ": " << reports.c_str();
+            EXPECT_TRUE(Contains(reports, mistake.path)) << String(mistake.children).c_str() << ": " << reports.c_str();
+            EXPECT_TRUE(Contains(reports, mistake.words)) << String(mistake.children).c_str() << ": " << reports.c_str();
             ExpectUntouched(document);
         }
     }
@@ -282,10 +235,10 @@ namespace BECore::Tests {
         ValueLinkScope scope(kDocumentName);
         scope.UseWriteTargets(host.targets);
         const String reports = LoadXml(Format("{}<onTick script=\"caster.attack = 1; caster.attak = 2;\"/>", kContext), document);
-        EXPECT_TRUE(HasText(reports, "column 20: ")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "assignment to 'caster.attak'")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "did you mean 'attack'")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "(document 'units/trigger.xml')")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "column 20: ")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "assignment to 'caster.attak'")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "did you mean 'attack'")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "(document 'units/trigger.xml')")) << reports.c_str();
     }
 
     TEST(EffectsLoadTest, ALongMessageKeepsTheDocumentNameInTheReport) {
@@ -294,7 +247,7 @@ namespace BECore::Tests {
         ValueLinkScope scope(kDocumentName);
         scope.UseWriteTargets(host.targets);
         const String reports = LoadXml(Format("{}<onTick script=\"emit NoSuchCommandWhatsoever(1, 2, 3);\"/>", kContext), document);
-        EXPECT_TRUE(HasText(reports, "(document 'units/trigger.xml')")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "(document 'units/trigger.xml')")) << reports.c_str();
     }
 
     TEST(EffectsLoadTest, AScriptWithNoContextOrNoTargetsInScopeIsALoadError) {
@@ -305,8 +258,8 @@ namespace BECore::Tests {
             ValueLinkScope scope(kDocumentName);
             scope.UseWriteTargets(host.targets);
             const String reports = LoadXml(R"x(<onTick script="caster.attack = 1;"/>)x", document);
-            EXPECT_TRUE(HasText(reports, "No context is declared where this script is read")) << reports.c_str();
-            EXPECT_TRUE(HasText(reports, "units/trigger.xml")) << reports.c_str();
+            EXPECT_TRUE(Contains(reports, "No context is declared where this script is read")) << reports.c_str();
+            EXPECT_TRUE(Contains(reports, "units/trigger.xml")) << reports.c_str();
             ExpectUntouched(document);
         }
         {
@@ -314,8 +267,8 @@ namespace BECore::Tests {
             EffectsDocument document;
             ValueLinkScope scope(kDocumentName);
             const String reports = LoadXml(Format("{}<onTick script=\"emit FxPing();\"/>", kContext), document);
-            EXPECT_TRUE(HasText(reports, "no write targets")) << reports.c_str();
-            EXPECT_TRUE(HasText(reports, "UseWriteTargets")) << reports.c_str();
+            EXPECT_TRUE(Contains(reports, "no write targets")) << reports.c_str();
+            EXPECT_TRUE(Contains(reports, "UseWriteTargets")) << reports.c_str();
             ExpectUntouched(document);
         }
         {
@@ -325,8 +278,8 @@ namespace BECore::Tests {
             ValueLinkScope scope(kDocumentName);
             scope.UseWriteTargets(none);
             const String reports = LoadXml(Format("{}<onTick script=\"emit FxPing();\"/><onExpire script=\"caster.attack = 1;\"/>", kContext), document);
-            EXPECT_FALSE(HasText(reports, "onTick")) << reports.c_str();
-            EXPECT_TRUE(HasText(reports, "State.onExpire.script")) << reports.c_str();
+            EXPECT_FALSE(Contains(reports, "onTick")) << reports.c_str();
+            EXPECT_TRUE(Contains(reports, "State.onExpire.script")) << reports.c_str();
             EXPECT_FALSE(document.onTick.Empty());
             EXPECT_TRUE(document.onExpire.Empty());
         }
@@ -381,8 +334,8 @@ namespace BECore::Tests {
         reader.EndObject();
         reader.FinishLoad();
         const String reports = ReportsOf(reader);
-        EXPECT_TRUE(HasText(reports, "State.onTick.scrpt")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "did you mean 'script'")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "State.onTick.scrpt")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "did you mean 'script'")) << reports.c_str();
     }
 
     TEST(EffectsLoadTest, TwoThreadsLoadingWithTheirOwnTargetsNeverSeeEachOthers) {

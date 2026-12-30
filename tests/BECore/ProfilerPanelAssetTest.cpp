@@ -1,18 +1,16 @@
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Profiler/Profiler.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <Common/AssetProbe.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/ProfilerTestSupport.h>
 #include <Common/RegistryEntries.h>
 #include <Common/TestFiles.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorLayoutSource.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelInterpreter.h>
 #include <Widgets/Profiler/ProfilerPanelModel.h>
 #include <gtest/gtest.h>
@@ -25,8 +23,6 @@ namespace BECore::Tests {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 1400.0f};
         constexpr ImVec2 kWindowSize{900.0f, 1300.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
         constexpr int kDoubleClickFrames = 40;
         /// Far past any number field's range, in pixels: a drag over it ends on the bound
         constexpr float kDragPixels = 40000.0f;
@@ -76,30 +72,18 @@ namespace BECore::Tests {
             return FindEditorCommand(name) != nullptr;
         }
 
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
-
     }  // namespace
 
     /// The shipped `ProfilerPanel.xml` drawn over `ProfilerPanelModel` and its seven slots in an ImGui context with no backend, found and driven by
     /// the labels of `ImGuiItemIndex` like a control client does
-    class ProfilerPanelAssetTest : public ::testing::Test {
+    class ProfilerPanelAssetTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
         }
 
         void SetUp() override {
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui({.displaySize = kDisplaySize});
 
             const FunctionRef<bool(StringView)> knownCommand(IsKnownCommand);
             const FunctionRef<bool(StringView)> knownModel(IsKnownPanelModel);
@@ -131,9 +115,7 @@ namespace BECore::Tests {
             _handle.Reset();
             _model = {};
             _interpreter.Prepare(IntrusivePtr<PanelAsset>{});
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
         }
 
         ProfilerPanelView& View() {
@@ -149,9 +131,7 @@ namespace BECore::Tests {
         }
 
         /// The frame of the widget: the model updates, the window is drawn, the model's frame ends and a click is run as a command after it
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             _model->Update();
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
             ImGui::SetNextWindowSize(kWindowSize);
@@ -160,16 +140,9 @@ namespace BECore::Tests {
             }
             ImGui::End();
             _model->EndUpdate();
-            ImGui::Render();
             if (_result.clicked) {
                 _clicked.push_back(_result.command);
                 EXPECT_TRUE(_model->RunCommand(_result.command, _result.argument)) << _result.command.c_str();
-            }
-        }
-
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
             }
         }
 
@@ -190,28 +163,16 @@ namespace BECore::Tests {
             Settle();
         }
 
-        const ImGuiItemRecord* Find(StringView part) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && Contains(item.label, part)) {
-                    return &item;
-                }
-            }
-            return nullptr;
-        }
-
         /// The @p which th combo of the asset in drawing order: ImGui reports a combo with no label, and what else has none in the window is
         /// the title bar (as wide as the window) and small marks
         const ImGuiItemRecord* Combo(size_t which) {
-            size_t seen = 0;
-            for (const ImGuiItemRecord& item : _index.Items()) {
+            const Vector<const ImGuiItemRecord*> combos = Matching([](const ImGuiItemRecord& item) {
                 const float height = item.maxY - item.minY;
                 const float width = item.maxX - item.minX;
                 const bool shaped = height > kMinComboHeight && height < kMaxComboHeight && width > kMinComboWidth && width < kMaxComboWidth;
-                if (item.visible && item.label.empty() && shaped && item.window == kWindowLabel && seen++ == which) {
-                    return &item;
-                }
-            }
-            return nullptr;
+                return item.label.empty() && shaped && item.window == kWindowLabel;
+            });
+            return which < combos.size() ? combos[which] : nullptr;
         }
 
         /// Opens the combo and picks the row named @p row
@@ -220,24 +181,6 @@ namespace BECore::Tests {
             ASSERT_NE(item, nullptr) << combo;
             ClickAt(ImVec2(item->CenterX(), item->CenterY()));
             ASSERT_NO_FATAL_FAILURE(Click(row));
-        }
-
-        void ClickAt(ImVec2 point) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(point.x, point.y);
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Frame();
-            Settle();
-        }
-
-        /// A click on the centre of the item, which must be there
-        void Click(StringView part) {
-            const ImGuiItemRecord* item = Find(part);
-            ASSERT_NE(item, nullptr) << String(part).c_str();
-            ClickAt(ImVec2(item->CenterX(), item->CenterY()));
         }
 
         /// Presses on the item, moves the mouse @p pixels to the right and lets go: a drag field takes the movement
@@ -260,11 +203,6 @@ namespace BECore::Tests {
             }
         }
 
-        void Type(const char* text) {
-            ImGui::GetIO().AddInputCharactersUTF8(text);
-            Settle();
-        }
-
         bool Clicked(StringView command) const {
             for (const String& seen : _clicked) {
                 if (seen == command) {
@@ -277,11 +215,8 @@ namespace BECore::Tests {
         FrameStatsCollector _stats;
         UniquePtr<FrameRingBackend> _ring;
         IntrusivePtr<ProfilerPanelModel> _model;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
         /// The layout the asset reads (`layout.phone`): Desktop, so every section is drawn
         EditorLayoutSource _layoutSource;
-        ImGuiItemIndex _index;
         IntrusivePtr<PanelAsset> _asset;
         String _windowName;
         PanelDataSources _sources;
@@ -300,15 +235,15 @@ namespace BECore::Tests {
 
     TEST_F(ProfilerPanelAssetTest, WithNoFrameYetOnlyTheNoteAndTheSectionsThatNeedNoFrameAreThere) {
         Settle();
-        EXPECT_EQ(Find("Pause"), nullptr);
-        EXPECT_EQ(Find("Work only"), nullptr);
-        EXPECT_NE(Find("Memory"), nullptr);
-        EXPECT_NE(Find("Chrome trace"), nullptr);
+        EXPECT_FALSE(Shows("Pause"));
+        EXPECT_FALSE(Shows("Work only"));
+        EXPECT_TRUE(Shows("Memory"));
+        EXPECT_TRUE(Shows("Chrome trace"));
 
         AddFrame(kSteadyFrameTicks);
         Settle();
-        EXPECT_NE(Find("Pause"), nullptr);
-        EXPECT_NE(Find("Work only"), nullptr);
+        EXPECT_TRUE(Shows("Pause"));
+        EXPECT_TRUE(Shows("Work only"));
         EXPECT_NE(Combo(1), nullptr);
     }
 
@@ -316,16 +251,16 @@ namespace BECore::Tests {
         View().traceFileSupported = false;
         AddFrame(kSteadyFrameTicks);
         Settle();
-        EXPECT_EQ(Find("Chrome trace"), nullptr);
-        EXPECT_NE(Find("Memory"), nullptr);
+        EXPECT_FALSE(Shows("Chrome trace"));
+        EXPECT_TRUE(Shows("Memory"));
     }
 
     TEST_F(ProfilerPanelAssetTest, ABuildWithNoZoneRecordingHasNoSectionsThatNeedZones) {
         AddFrame(kSteadyFrameTicks);
         Settle();
-        EXPECT_EQ(Find("Zones") != nullptr, BE_PROFILER != 0);
-        EXPECT_EQ(Find("Spikes") != nullptr, BE_PROFILER != 0);
-        EXPECT_NE(Find("Timeline"), nullptr) << "the section stays with its note";
+        EXPECT_EQ(Shows("Zones"), BE_PROFILER != 0);
+        EXPECT_EQ(Shows("Spikes"), BE_PROFILER != 0);
+        EXPECT_TRUE(Shows("Timeline")) << "the section stays with its note";
     }
 
     TEST_F(ProfilerPanelAssetTest, PauseAndWorkOnlyWriteTheViewAndAClickOnThemAgainTakesThemBack) {
@@ -345,11 +280,11 @@ namespace BECore::Tests {
     TEST_F(ProfilerPanelAssetTest, TheCustomBudgetNumberShowsOnlyForTheCustomChoiceAndADragIsClamped) {
         AddFrame(kSteadyFrameTicks);
         Settle();
-        EXPECT_EQ(Find("##customBudget"), nullptr);
+        EXPECT_FALSE(Shows("##customBudget"));
 
         ASSERT_NO_FATAL_FAILURE(Choose(0, "Custom"));
         EXPECT_EQ(View().budget, kCustomBudget);
-        ASSERT_NE(Find("##customBudget"), nullptr);
+        ASSERT_TRUE(Shows("##customBudget"));
 
         ASSERT_NO_FATAL_FAILURE(DragBy("##customBudget", kDragPixels));
         EXPECT_DOUBLE_EQ(View().customBudgetMs, kMaxCustomBudgetMs);
@@ -357,7 +292,7 @@ namespace BECore::Tests {
         EXPECT_DOUBLE_EQ(View().customBudgetMs, kMinCustomBudgetMs);
 
         ASSERT_NO_FATAL_FAILURE(Choose(0, "33.3 ms"));
-        EXPECT_EQ(Find("##customBudget"), nullptr);
+        EXPECT_FALSE(Shows("##customBudget"));
     }
 
     TEST_F(ProfilerPanelAssetTest, TheBarModeComboWritesTheIndexOfTheChosenRow) {
@@ -380,13 +315,13 @@ namespace BECore::Tests {
         AddFrame(kSteadyFrameTicks);
         ShowZoneSections();
         ASSERT_NO_FATAL_FAILURE(Click("Spikes"));
-        EXPECT_NE(Find("##spikeThreshold"), nullptr);
-        EXPECT_EQ(Find("##spikeFactor"), nullptr);
+        EXPECT_TRUE(Shows("##spikeThreshold"));
+        EXPECT_FALSE(Shows("##spikeFactor"));
         EXPECT_EQ(_model->GetSpikes().GetSettings().mode, SpikeMode::AbsoluteMs);
 
         ASSERT_NO_FATAL_FAILURE(Choose(3, "Over the median"));
-        EXPECT_EQ(Find("##spikeThreshold"), nullptr);
-        EXPECT_NE(Find("##spikeFactor"), nullptr);
+        EXPECT_FALSE(Shows("##spikeThreshold"));
+        EXPECT_TRUE(Shows("##spikeFactor"));
         EXPECT_EQ(_model->GetSpikes().GetSettings().mode, SpikeMode::TimesMedian);
     }
 
@@ -447,7 +382,7 @@ namespace BECore::Tests {
         const ProfilerStateGuard guard;
         ShowZoneSections();
         ASSERT_NO_FATAL_FAILURE(Click("Chrome trace"));
-        EXPECT_EQ(Find("Stop"), nullptr);
+        EXPECT_FALSE(Shows("Stop"));
 
         // A profiler build takes the flag from its backend, so only a real Record sets it there
         if constexpr (BE_PROFILER != 0) {
@@ -458,7 +393,7 @@ namespace BECore::Tests {
         }
         ASSERT_NO_FATAL_FAILURE(Click("Stop"));
         EXPECT_TRUE(Clicked("profiler.trace"));
-        EXPECT_EQ(Find("Stop") != nullptr, BE_PROFILER == 0);
+        EXPECT_EQ(Shows("Stop"), BE_PROFILER == 0);
     }
 
     TEST_F(ProfilerPanelAssetTest, TheMemorySectionDrawsArenasAndPoolsWithAllocationsNotCounted) {
@@ -470,7 +405,7 @@ namespace BECore::Tests {
         AddFrame(kSteadyFrameTicks);
         Settle();
 
-        EXPECT_EQ(Find("Allocations per zone"), nullptr);
+        EXPECT_FALSE(Shows("Allocations per zone"));
         EXPECT_GT(_model->GetMemoryPanel().GetDrawnArenaRows(), 0u);
         EXPECT_GT(_model->GetMemoryPanel().GetDrawnPoolRows(), 0u);
 
@@ -481,14 +416,14 @@ namespace BECore::Tests {
 
     TEST_F(ProfilerPanelAssetTest, AParentZoneOfTheAllocationTreeOpensToItsChild) {
         ASSERT_NO_FATAL_FAILURE(ShowAllocationTree());
-        EXPECT_NE(Find(kAllocParentSite.name), nullptr);
-        EXPECT_EQ(Find(kAllocChildSite.name), nullptr);
+        EXPECT_TRUE(Shows(kAllocParentSite.name));
+        EXPECT_FALSE(Shows(kAllocChildSite.name));
 
         ASSERT_NO_FATAL_FAILURE(Click(kAllocParentSite.name));
-        EXPECT_NE(Find(kAllocChildSite.name), nullptr);
+        EXPECT_TRUE(Shows(kAllocChildSite.name));
 
         ASSERT_NO_FATAL_FAILURE(Click(kAllocParentSite.name));
-        EXPECT_EQ(Find(kAllocChildSite.name), nullptr);
+        EXPECT_FALSE(Shows(kAllocChildSite.name));
     }
 
     TEST_F(ProfilerPanelAssetTest, TheSortComboWritesTheViewAndResetEmptiesTheTree) {
@@ -496,11 +431,11 @@ namespace BECore::Tests {
 
         ASSERT_NO_FATAL_FAILURE(Choose(0, "Count"));
         EXPECT_EQ(View().allocSort, static_cast<int32_t>(+AllocTreeSort::Count));
-        ASSERT_NE(Find(kAllocParentSite.name), nullptr);
+        ASSERT_TRUE(Shows(kAllocParentSite.name));
 
         ASSERT_NO_FATAL_FAILURE(Click("Reset"));
         EXPECT_TRUE(Clicked("profiler.resetZoneAllocs"));
-        EXPECT_EQ(Find(kAllocParentSite.name), nullptr);
+        EXPECT_FALSE(Shows(kAllocParentSite.name));
     }
 
     TEST_F(ProfilerPanelAssetTest, TheAssetsSectionShowsAGroupAndARecentLoadOnceOpened) {

@@ -12,7 +12,6 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneCatalog.h>
@@ -21,16 +20,14 @@
 #include <BECore/SceneEditorHostProbe.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Events/SubscriptionHolder.h>
+#include <Common/ToastRecorder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/Feedback/ToastEvents.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <Widgets/PanelAssets/PanelBars.h>
 #include <Widgets/RemoteEditor/RemoteSession.h>
@@ -52,8 +49,6 @@ namespace BECore::Tests {
         constexpr StringView kAddress = "ws://127.0.0.1:8765";
         constexpr StringView kPanelConfigName = "ScenesPanel";
         constexpr ImVec2 kDisplaySize{1280.0f, 720.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 4;
         constexpr int kSteadyFrames = 20;
         constexpr const char* kHostName = "##Host";
 
@@ -64,21 +59,6 @@ namespace BECore::Tests {
             manager->Initialize();
             return manager;
         }
-
-        /// The warnings the panel showed
-        class WarningRecorder : public SubscriptionHolder {
-        public:
-            WarningRecorder() {
-                Subscribe<EditorToastEvent, &WarningRecorder::OnToast>(this);
-            }
-
-            size_t count = 0;
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                count += event.level == ToastLevel::Warning ? 1 : 0;
-            }
-        };
 
     }  // namespace
 
@@ -473,7 +453,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ScenesPanelModelTest, WhileAPlayRunsNothingIsSwitchedOrMadeAndTheRefusalIsToasted) {
-        const WarningRecorder warnings;
+        const ToastRecorder toasts;
         CoreManager::GetPlaySession().BeginEditing();
         CoreManager::GetPlaySession().Play(true);
         ASSERT_TRUE(CoreManager::GetPlaySession().IsSaveBlocked());
@@ -484,7 +464,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(ActiveName(), "Main");
         EXPECT_EQ(_manager->GetSceneByName("Intro"_intern), nullptr);
-        EXPECT_EQ(warnings.count, 2u);
+        EXPECT_EQ(toasts.Count(ToastLevel::Warning), 2u);
         EXPECT_FALSE(View().error.empty());
     }
 
@@ -607,7 +587,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ScenesPanelModelTest, TheStartSceneOfTheProjectTheOnlySceneAndAnUnknownNameAreNotDeleted) {
-        const WarningRecorder warnings;
+        const ToastRecorder toasts;
         ASSERT_NO_FATAL_FAILURE(StartAt("Menu"));
         EXPECT_FALSE(Require(Row("Menu")).canDelete);
         EXPECT_TRUE(Require(Row("Main")).canDelete);
@@ -625,7 +605,7 @@ namespace BECore::Tests {
         Command(EditorCommandIds::kSceneDelete, "Main");
 
         EXPECT_FALSE(View().deleteOpen);
-        EXPECT_EQ(warnings.count, 3u);
+        EXPECT_EQ(toasts.Count(ToastLevel::Warning), 3u);
         EXPECT_TRUE(IsLoaded("Main"));
     }
 
@@ -742,7 +722,7 @@ namespace BECore::Tests {
     }
 
     /// The shipped asset hosted by a real `AssetPanelWidget`, which makes the model it names
-    class ScenesPanelAssetTest : public ScenesPanelModelTest {
+    class ScenesPanelAssetTest : public ScenesPanelModelTest, public ImGuiHarness {
     protected:
         void SetUp() override {
             ASSERT_NO_FATAL_FAILURE(ScenesPanelModelTest::SetUp());
@@ -753,15 +733,7 @@ namespace BECore::Tests {
             ASSERT_TRUE(_configFiles.Mount(MountPoints::config, _dir));
             _config.Initialize();
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui({.displaySize = kDisplaySize});
 
             _widget = New<AssetPanelWidget>();
             _widget->SetConfigManager(_config);
@@ -775,17 +747,13 @@ namespace BECore::Tests {
 
         void TearDown() override {
             _widget.Reset();
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             RemoveDirectory(_dir);
             ScenesPanelModelTest::TearDown();
         }
 
         /// What the editor does in a frame: the widget updates, then the top bar's window draws the asset
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             _widget->Update();
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
             ImGui::SetNextWindowSize(kDisplaySize);
@@ -794,13 +762,6 @@ namespace BECore::Tests {
                 PanelBarsRegistry::Draw(kPanelConfigName);
             }
             ImGui::End();
-            ImGui::Render();
-        }
-
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
         }
 
         /// The Open buttons of the table, in the order of the rows
@@ -819,22 +780,9 @@ namespace BECore::Tests {
             return buttons;
         }
 
-        void ClickAt(const ImGuiItemRecord& item) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(item.CenterX(), item.CenterY());
-            Frame();
-            io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
-            Frame();
-            io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
-            Settle();
-        }
-
         Path _dir;
         FileSystem _configFiles;
         ConfigManager _config{_configFiles};
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
         IntrusivePtr<AssetPanelWidget> _widget;
     };
 
@@ -845,10 +793,10 @@ namespace BECore::Tests {
         const Vector<ImGuiItemRecord> buttons = OpenButtons();
         ASSERT_EQ(buttons.size(), 3u);
 
-        ClickAt(buttons[0]);
+        ClickItem(buttons[0]);
         EXPECT_EQ(ActiveName(), "Main") << "the row of the open scene is disabled";
 
-        ClickAt(buttons[1]);
+        ClickItem(buttons[1]);
         EXPECT_EQ(ActiveName(), "Menu");
         EXPECT_TRUE(OpenButtons().empty()) << "a pick closes the list";
         EXPECT_EQ(Buttons(" Menu###switcher").size(), 1u) << "the button names the scene shown";
@@ -858,7 +806,7 @@ namespace BECore::Tests {
         const Vector<ImGuiItemRecord> button = Buttons("###switcher");
         ASSERT_EQ(button.size(), 1u);
 
-        ClickAt(button.front());
+        ClickItem(button.front());
 
         EXPECT_EQ(OpenButtons().size(), 3u);
     }
@@ -870,12 +818,12 @@ namespace BECore::Tests {
         const Vector<ImGuiItemRecord> buttons = Buttons("##delete");
         ASSERT_EQ(buttons.size(), 3u);
 
-        ClickAt(buttons[1]);
+        ClickItem(buttons[1]);
 
         EXPECT_TRUE(OpenButtons().empty());
         ASSERT_EQ(Buttons(" Delete").size(), 1u) << "the button of the question";
         ASSERT_EQ(Buttons(" Cancel").size(), 1u);
-        ClickAt(Buttons(" Cancel").front());
+        ClickItem(Buttons(" Cancel").front());
         EXPECT_TRUE(Buttons(" Delete").empty());
         EXPECT_TRUE(IsLoaded("Menu"));
     }
@@ -889,7 +837,7 @@ namespace BECore::Tests {
         Settle();
         ASSERT_EQ(Buttons(" Save").size(), 1u) << "the question stands";
 
-        ClickAt(Buttons(" Save").front());
+        ClickItem(Buttons(" Save").front());
 
         EXPECT_EQ(_host.saves, 1u);
         EXPECT_EQ(ActiveName(), "Menu");

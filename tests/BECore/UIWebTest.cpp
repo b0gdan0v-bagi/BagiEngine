@@ -47,6 +47,7 @@
 #include <Common/Require.h>
 #include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
+#include <Common/TestText.h>
 #include <Common/UIInputEvents.h>
 #include <Common/UILayoutMatrix.h>
 #include <Common/UITestSupport.h>
@@ -2977,15 +2978,6 @@ button:checked { background: var(--panel); }
             return result;
         }
 
-        String Repeat(const String& unit, size_t count) {
-            String text;
-            text.reserve(unit.size() * count);
-            for (size_t i = 0; i < count; ++i) {
-                text += unit;
-            }
-            return text;
-        }
-
         /// The shape the cascade budget is for: elements nested to the depth limit, each with a long `class` attribute, and rules of long descendant selectors whose
         /// leftmost part never matches, so every selector walks the whole chain of ancestors
         struct HostileCascade {
@@ -3005,14 +2997,14 @@ button:checked { background: var(--panel); }
             HostileCascade hostile;
             for (size_t i = 0; i < kElements; i += UIHtmlParser::kMaxDepth) {
                 const size_t depth = std::min(UIHtmlParser::kMaxDepth, kElements - i);
-                hostile.html += Format("{}{}", Repeat(open, depth), Repeat("</div>", depth));
+                hostile.html += Format("{}{}", Repeated(open, depth), Repeated("</div>", depth));
             }
-            const String selector = Format(".never {}", Repeat(".w100 ", UICssParser::kMaxSelectorParts - 2) + ".w100");
+            const String selector = Format(".never {}", Repeated(".w100 ", UICssParser::kMaxSelectorParts - 2) + ".w100");
             String rule = selector;
             for (size_t i = 1; i < kSelectorsPerRule; ++i) {
                 AppendFormat(rule, ", {}", selector.c_str());
             }
-            hostile.css = Repeat(Format("{} {{ width: 1px; }}\n", rule.c_str()), UICssParser::kMaxRules);
+            hostile.css = Repeated(Format("{} {{ width: 1px; }}\n", rule.c_str()), UICssParser::kMaxRules);
             return hostile;
         }
 
@@ -3023,17 +3015,17 @@ button:checked { background: var(--panel); }
 
         String MakeAtRuleSheet() {
             constexpr StringView kAtRule = "@a{}";
-            return Repeat(String(kAtRule), UICssParser::kMaxSheetBytes / kAtRule.size());
+            return Repeated(String(kAtRule), UICssParser::kMaxSheetBytes / kAtRule.size());
         }
 
         /// Ten nested elements that each take every declaration of the sheet, and thousands of children under the innermost that would inherit all of them
         HostileCascade MakeNestedHostileCascade() {
             constexpr size_t kLevels = 10;
             constexpr size_t kChildren = 8000;
-            const String rule = Format("div {{ {}}}\n", Repeat("color: red; ", UICssParser::kMaxDeclarationsPerRule).c_str());
+            const String rule = Format("div {{ {}}}\n", Repeated("color: red; ", UICssParser::kMaxDeclarationsPerRule).c_str());
             HostileCascade hostile;
-            hostile.html = Format("{}{}{}", Repeat("<div>", kLevels).c_str(), Repeat("<div></div>", kChildren).c_str(), Repeat("</div>", kLevels).c_str());
-            hostile.css = Repeat(rule, UICssParser::kMaxDeclarations / UICssParser::kMaxDeclarationsPerRule);
+            hostile.html = Format("{}{}{}", Repeated("<div>", kLevels).c_str(), Repeated("<div></div>", kChildren).c_str(), Repeated("</div>", kLevels).c_str());
+            hostile.css = Repeated(rule, UICssParser::kMaxDeclarations / UICssParser::kMaxDeclarationsPerRule);
             return hostile;
         }
 
@@ -3052,7 +3044,7 @@ button:checked { background: var(--panel); }
     }  // namespace
 
     TEST_F(UIWebTest, ADocumentNestedAHundredThousandDeepKeepsTheFirstLevelsAndSaysSo) {
-        const String html = Repeat("<div>", 100000);
+        const String html = Repeated("<div>", 100000);
         const auto compiled = Compile(html);
         EXPECT_TRUE(Mentions(compiled->report, "nested deeper than 64"));
         EXPECT_EQ(compiled->report.elements, UIHtmlParser::kMaxDepth);
@@ -3060,14 +3052,14 @@ button:checked { background: var(--panel); }
     }
 
     TEST_F(UIWebTest, ANestingAtTheLimitIsKeptWhole) {
-        const String html = Format("{}{}", Repeat("<div>", UIHtmlParser::kMaxDepth), Repeat("</div>", UIHtmlParser::kMaxDepth));
+        const String html = Format("{}{}", Repeated("<div>", UIHtmlParser::kMaxDepth), Repeated("</div>", UIHtmlParser::kMaxDepth));
         const auto compiled = Compile(html);
         EXPECT_FALSE(Mentions(compiled->report, "nested deeper"));
         EXPECT_EQ(compiled->report.elements, UIHtmlParser::kMaxDepth);
     }
 
     TEST_F(UIWebTest, MoreNodesThanTheLimitAreLeftOutWithOneEntry) {
-        const auto compiled = Compile(Repeat("<div></div>", 20000));
+        const auto compiled = Compile(Repeated("<div></div>", 20000));
         EXPECT_TRUE(Mentions(compiled->report, "more than 8192 elements"));
         EXPECT_LE(compiled->report.elements, UIHtmlParser::kMaxNodes);
         EXPECT_EQ(compiled->IssuesMentioning("more than 8192 elements"), 1u);
@@ -3076,7 +3068,7 @@ button:checked { background: var(--panel); }
     TEST_F(UIWebTest, TheNodeLimitHitByTheTextOfAStyleIsTheOneEntry) {
         UIWebReport report;
         // The document node and the elements leave room for the <style> alone, so its text is over the limit
-        (void)UIHtmlParser::Parse(Format("{}<style>a</style>", Repeat("<br>", UIHtmlParser::kMaxNodes - 1)), report);
+        (void)UIHtmlParser::Parse(Format("{}<style>a</style>", Repeated("<br>", UIHtmlParser::kMaxNodes - 1)), report);
         EXPECT_EQ(report.issues.size(), 1u);
         EXPECT_TRUE(Mentions(report, "more than 8192 elements"));
     }
@@ -3088,7 +3080,7 @@ button:checked { background: var(--panel); }
     }
 
     TEST_F(UIWebTest, AStyleSheetOfTenMegabytesIsReadUpToTheLimit) {
-        const String css = Repeat(".a { width: 1px; }\n", 10 * 1024 * 1024 / 19);
+        const String css = Repeated(".a { width: 1px; }\n", 10 * 1024 * 1024 / 19);
         const CompiledWithSheet compiled = CompileWithSheet("<div id=\"a\" class=\"a\"></div>", css);
         EXPECT_TRUE(Mentions(compiled.report, "style sheet is longer than 1048576 bytes"));
         EXPECT_LE(compiled.report.rules, UICssParser::kMaxRules);
@@ -3106,43 +3098,43 @@ button:checked { background: var(--panel); }
     }
 
     TEST_F(UIWebTest, ASelectorOfTooManyPartsAndARuleOfTooManySelectorsAreLeftOut) {
-        const String parts = Format("{}span", Repeat("div ", UICssParser::kMaxSelectorParts));
+        const String parts = Format("{}span", Repeated("div ", UICssParser::kMaxSelectorParts));
         const auto tooLong = Compile("<div id=\"a\"></div>", Format("{} {{ width: 1px; }}", parts));
         EXPECT_TRUE(Mentions(tooLong->report, "more than 16 parts"));
         EXPECT_EQ(tooLong->report.rules, 0u);
 
-        const String atTheLimit = Format("{}span", Repeat("div ", UICssParser::kMaxSelectorParts - 1));
+        const String atTheLimit = Format("{}span", Repeated("div ", UICssParser::kMaxSelectorParts - 1));
         const auto fits = Compile("<div id=\"a\"></div>", Format("{} {{ width: 1px; }}", atTheLimit));
         EXPECT_FALSE(Mentions(fits->report, "more than 16 parts"));
         EXPECT_EQ(fits->report.rules, 1u);
 
-        const auto list = Compile("<div id=\"a\"></div>", Format("{}#a {{ width: 3px; }}", Repeat("a, ", 40)));
+        const auto list = Compile("<div id=\"a\"></div>", Format("{}#a {{ width: 3px; }}", Repeated("a, ", 40)));
         EXPECT_TRUE(Mentions(list->report, "more than 32 selectors"));
     }
 
     TEST_F(UIWebTest, DeclarationsRulesAndMediaBlocksPastTheirLimitsAreLeftOut) {
-        const auto declarations = Compile("<div id=\"a\"></div>", Format("#a {{ {}}}", Repeat("width: 1px; ", 300)));
+        const auto declarations = Compile("<div id=\"a\"></div>", Format("#a {{ {}}}", Repeated("width: 1px; ", 300)));
         EXPECT_TRUE(Mentions(declarations->report, "more than 256 declarations"));
         EXPECT_EQ(declarations->report.declarations, UICssParser::kMaxDeclarationsPerRule);
 
-        const auto rules = Compile("<div id=\"a\"></div>", Repeat(".x { width: 1px; }\n", 3000));
+        const auto rules = Compile("<div id=\"a\"></div>", Repeated(".x { width: 1px; }\n", 3000));
         EXPECT_EQ(rules->report.rules, UICssParser::kMaxRules);
         EXPECT_TRUE(Mentions(rules->report, "more than 1024 rules"));
 
-        const auto totalDeclarations = Compile("<div id=\"a\"></div>", Repeat(Format(".x {{ {}}}\n", Repeat("width: 1px; ", 200)), 100));
+        const auto totalDeclarations = Compile("<div id=\"a\"></div>", Repeated(Format(".x {{ {}}}\n", Repeated("width: 1px; ", 200)), 100));
         EXPECT_TRUE(Mentions(totalDeclarations->report, "more than 16384 declarations"));
 
-        const auto medias = Compile("<div id=\"a\"></div>", Repeat("@media (min-width: 100px) { #a { width: 1px; } }\n", 20));
+        const auto medias = Compile("<div id=\"a\"></div>", Repeated("@media (min-width: 100px) { #a { width: 1px; } }\n", 20));
         EXPECT_EQ(medias->report.mediaBlocks, UICssParser::kMaxMediaBlocks);
         EXPECT_TRUE(Mentions(medias->report, "more than 16 @media blocks"));
 
-        const auto queries = Compile("<div id=\"a\"></div>", Format("@media {}(max-width: 90px) {{ #a {{ width: 1px; }} }}", Repeat("(min-width: 100px), ", 12)));
+        const auto queries = Compile("<div id=\"a\"></div>", Format("@media {}(max-width: 90px) {{ #a {{ width: 1px; }} }}", Repeated("(min-width: 100px), ", 12)));
         EXPECT_TRUE(Mentions(queries->report, "more than 8 queries"));
         EXPECT_LE(queries->report.variants, UICssParser::kMaxMediaAlternatives);
     }
 
     TEST_F(UIWebTest, AnElementWithTooManyOrTooLongAttributesLosesThem) {
-        const auto many = Compile(Format("<div id=\"a\" {}></div>", Repeat("data-x=\"1\" ", 100)));
+        const auto many = Compile(Format("<div id=\"a\" {}></div>", Repeated("data-x=\"1\" ", 100)));
         EXPECT_TRUE(Mentions(many->report, "more than 64 attributes"));
         EXPECT_TRUE(static_cast<bool>(many->Find("a"))) << "the element itself stays";
 
@@ -3182,7 +3174,7 @@ button:checked { background: var(--panel); }
             EXPECT_EQ(issue.message.find('\n'), String::npos);
         }
         // A cut never leaves half of a UTF-8 character: the text is Cyrillic, two bytes a letter, and the cut falls between the two bytes of one
-        const auto cyrillic = Compile("<div id=\"a\"></div>", Format("#a {{ {}: 1; }}", Repeat("\xD0\xB1", 400)));
+        const auto cyrillic = Compile("<div id=\"a\"></div>", Format("#a {{ {}: 1; }}", Repeated("\xD0\xB1", 400)));
         ASSERT_TRUE(cyrillic->report.HasIssues());
         const String& message = cyrillic->report.issues[0].message;
         const size_t dots = message.find("...");
@@ -3220,8 +3212,8 @@ button:checked { background: var(--panel); }
     TEST_F(UIWebTest, ADescendantSelectorOverADeepChainCostsTheChainNotTheNumberOfWaysThroughIt) {
         // `span` is never an ancestor, so every way down the chain of 60 divs fails at the end: without memory that is the number of ways to choose 14 of 60,
         // and the case never ends (the ctest timeout fails it); what it costs with the memory is the benchmark `ui-web-limits`
-        const String selector = Format("span {}div", Repeat("div ", 14));
-        const auto compiled = Compile(Format("{}{}", Repeat("<div>", 60), Repeat("</div>", 60)), Format("{} {{ width: 1px; }}", selector));
+        const String selector = Format("span {}div", Repeated("div ", 14));
+        const auto compiled = Compile(Format("{}{}", Repeated("<div>", 60), Repeated("</div>", 60)), Format("{} {{ width: 1px; }}", selector));
         EXPECT_FALSE(compiled->report.HasIssues());
     }
 
@@ -3242,7 +3234,7 @@ button:checked { background: var(--panel); }
     }
 
     TEST_F(UIWebTest, TheCascadeWorkIsBoundedAndTheReportSaysWhenItRanOut) {
-        const auto compiled = Compile(Repeat("<div class=\"x\"></div>", 4000), Repeat(".x { width: 1px; }\n", 1000));
+        const auto compiled = Compile(Repeated("<div class=\"x\"></div>", 4000), Repeated(".x { width: 1px; }\n", 1000));
         EXPECT_TRUE(Mentions(compiled->report, "too large for this document"));
         EXPECT_EQ(compiled->IssuesMentioning("too large for this document"), 1u);
     }
@@ -3278,11 +3270,11 @@ button:checked { background: var(--panel); }
     /// The perf set reads the line it prints (`.claude/rules/perf-project.md`, `ui-web-limits`)
     TEST_F(UIWebTest, DISABLED_TheDocumentsAtTheLimitsCost) {
         const Stopwatch watch;
-        (void)Compile(Repeat("<div>", 100000));
-        (void)Compile(Repeat("<div></div>", 20000));
-        (void)CompileWithSheet("<div id=\"a\" class=\"a\"></div>", Repeat(".a { width: 1px; }\n", 10 * 1024 * 1024 / 19));
-        (void)Compile(Repeat("<div class=\"x\"></div>", 4000), Repeat(".x { width: 1px; }\n", 1000));
-        (void)Compile(Format("{}{}", Repeat("<div>", 60), Repeat("</div>", 60)), Format("span {}div {{ width: 1px; }}", Repeat("div ", 14)));
+        (void)Compile(Repeated("<div>", 100000));
+        (void)Compile(Repeated("<div></div>", 20000));
+        (void)CompileWithSheet("<div id=\"a\" class=\"a\"></div>", Repeated(".a { width: 1px; }\n", 10 * 1024 * 1024 / 19));
+        (void)Compile(Repeated("<div class=\"x\"></div>", 4000), Repeated(".x { width: 1px; }\n", 1000));
+        (void)Compile(Format("{}{}", Repeated("<div>", 60), Repeated("</div>", 60)), Format("span {}div {{ width: 1px; }}", Repeated("div ", 14)));
         const HostileCascade hostile = MakeHostileCascade();
         (void)CompileWithSheet(hostile.html, hostile.css);
         (void)Compile(MakeAmpersandDocument());
@@ -3293,7 +3285,7 @@ button:checked { background: var(--panel); }
     }
 
     TEST_F(UIWebTest, ThousandsOfVariantElementsWithoutAnIdGetNamesOfTheirOwn) {
-        const auto compiled = Compile(Format("<div id=\"div-2\"></div>{}", Repeat("<div class=\"x\"></div>", 2000)), "@media (min-width: 1px) { .x { width: 5px; } }");
+        const auto compiled = Compile(Format("<div id=\"div-2\"></div>{}", Repeated("<div class=\"x\"></div>", 2000)), "@media (min-width: 1px) { .x { width: 5px; } }");
         Set<String> names;
         for (const pugi::xpath_node node : compiled->document.select_nodes("//element")) {
             names.insert(node.node().attribute("name").as_string());

@@ -3,6 +3,7 @@
 #include <Common/MigrationFixtures.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/TestText.h>
 #include <gtest/gtest.h>
 
 /// The step from version 6: the box of a node goes to its RectComponent, the position of a nested node becomes relative and the rotation a quaternion. That the
@@ -38,10 +39,6 @@ namespace BECore::Tests {
                 }
             }
             return notes;
-        }
-
-        bool Contains(const String& text, StringView part) {
-            return StringView(text).find(part) != StringView::npos;
         }
 
         /// A node with a transform of @p parent and a child with a transform of @p child

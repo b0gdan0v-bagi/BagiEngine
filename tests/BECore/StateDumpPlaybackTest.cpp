@@ -27,6 +27,7 @@
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <EASTL/algorithm.h>
 #include <gtest/gtest.h>
 
@@ -67,16 +68,6 @@ namespace BECore::Tests {
 
         bool HasRow(const Vector<StateDumpUnsaved>& rows, StringView what) {
             return eastl::any_of(rows.begin(), rows.end(), [what](const StateDumpUnsaved& row) { return StringView{row.what.c_str()} == what; });
-        }
-
-        /// @p text with the first @p from in it replaced by @p to
-        String Replaced(String text, const String& from, const String& to) {
-            const size_t at = text.find(from);
-            EXPECT_NE(at, String::npos) << from.c_str() << " is not in " << text.c_str();
-            if (at != String::npos) {
-                text.replace(at, from.size(), to);
-            }
-            return text;
         }
 
     }  // namespace

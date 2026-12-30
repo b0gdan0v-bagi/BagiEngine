@@ -1,6 +1,7 @@
 #include <BECore/Math/Mat4.h>
 #include <BECore/Math/Vec4.h>
 #include <BECore/Renderer/Render3D/SceneDepth.h>
+#include <Common/MathTestSupport.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -54,12 +55,6 @@ namespace BECore::Tests {
             return {-std::sin(kTilt), 0.0f, std::cos(kTilt)};
         }
 
-        void ExpectNear(const Vec3& actual, const Vec3& expected, float tolerance) {
-            EXPECT_NEAR(actual.x, expected.x, tolerance);
-            EXPECT_NEAR(actual.y, expected.y, tolerance);
-            EXPECT_NEAR(actual.z, expected.z, tolerance);
-        }
-
         constexpr float kNormalTolerance = 2e-3f;
 
     }  // namespace
@@ -70,14 +65,14 @@ namespace BECore::Tests {
             const float tolerance = 1e-3f * -point.z;
 
             EXPECT_NEAR(LinearViewDepth(projected.depth, Camera()), -point.z, tolerance);
-            ExpectNear(ViewPosition(projected.uv, projected.depth, Camera()), point, tolerance);
+            ExpectVecNear(ViewPosition(projected.uv, projected.depth, Camera()), point, tolerance);
         }
         EXPECT_NEAR(LinearViewDepth(1.0f, Camera()), kFar, 1e-3f * kFar);
     }
 
     TEST(SceneDepthTest, ThePlaneTurnedAboutEitherAxisGivesItsNormalTowardsTheCamera) {
         for (const Vec3 normal : {Vec3{0.0f, 0.0f, 1.0f}, TiltedAboutX(), TiltedAboutY()}) {
-            ExpectNear(ViewNormal(kInside, kTexel, Plane(kInside, normal), Camera()), normal, kNormalTolerance);
+            ExpectVecNear(ViewNormal(kInside, kTexel, Plane(kInside, normal), Camera()), normal, kNormalTolerance);
         }
     }
 
@@ -86,12 +81,12 @@ namespace BECore::Tests {
         SceneDepthNeighbourhood silhouette = Plane(kInside, TiltedAboutY());
         silhouette.left = Project({0.0f, 0.0f, -1.0f}).depth;
         silhouette.up = 1.0f;
-        ExpectNear(ViewNormal(kInside, kTexel, silhouette, Camera()), TiltedAboutY(), kNormalTolerance);
+        ExpectVecNear(ViewNormal(kInside, kTexel, silhouette, Camera()), TiltedAboutY(), kNormalTolerance);
 
         SceneDepthNeighbourhood mirrored = Plane(kInside, TiltedAboutX());
         mirrored.right = 1.0f;
         mirrored.down = Project({0.0f, 0.0f, -1.0f}).depth;
-        ExpectNear(ViewNormal(kInside, kTexel, mirrored, Camera()), TiltedAboutX(), kNormalTolerance);
+        ExpectVecNear(ViewNormal(kInside, kTexel, mirrored, Camera()), TiltedAboutX(), kNormalTolerance);
     }
 
     // A sampler that clamps to the edge gives the texel itself for a neighbour off the picture
@@ -102,12 +97,12 @@ namespace BECore::Tests {
             SceneDepthNeighbourhood first = Plane(topLeft, normal);
             first.left = first.center;
             first.up = first.center;
-            ExpectNear(ViewNormal(topLeft, kTexel, first, Camera()), normal, kNormalTolerance);
+            ExpectVecNear(ViewNormal(topLeft, kTexel, first, Camera()), normal, kNormalTolerance);
 
             SceneDepthNeighbourhood last = Plane(bottomRight, normal);
             last.right = last.center;
             last.down = last.center;
-            ExpectNear(ViewNormal(bottomRight, kTexel, last, Camera()), normal, kNormalTolerance);
+            ExpectVecNear(ViewNormal(bottomRight, kTexel, last, Camera()), normal, kNormalTolerance);
         }
     }
 

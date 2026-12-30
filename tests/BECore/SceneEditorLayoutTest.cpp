@@ -12,6 +12,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
@@ -45,7 +46,7 @@ namespace BECore::Tests {
         constexpr float kDragPixels = 80.0f;
         constexpr StringView kInspectorAsset = "SceneInspectorPanel";
 
-        class SceneEditorLayoutTest : public ::testing::Test {
+        class SceneEditorLayoutTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
@@ -70,15 +71,7 @@ namespace BECore::Tests {
                 _scenes->SetActiveScene("Main"_intern);
                 EngineEnvironment::UseSceneManager(_scenes);
 
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                _fonts = LoadImGuiFonts(io, _buffers);
-                SetActiveImGuiFonts(_fonts);
-                ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-                _index.Arm(*ImGui::GetCurrentContext());
+                StartImGui({.displaySize = kDisplaySize, .frameSeconds = kFrameSeconds});
 
                 _inspector = New<AssetPanelWidget>();
                 _inspector->SetConfigManager(_config);
@@ -100,9 +93,7 @@ namespace BECore::Tests {
             void TearDown() override {
                 _editor.Reset();
                 _inspector.Reset();
-                _index.Disarm();
-                ImGui::DestroyContext();
-                SetActiveImGuiFonts({});
+                StopImGui();
                 CoreManager::GetPlaySession().Reset();
                 EngineEnvironment::UseSceneManager({});
                 _scenes.Reset();
@@ -115,14 +106,15 @@ namespace BECore::Tests {
                 return CoreManager::GetSceneEditHistory();
             }
 
+            void OnDraw() override {
+                _inspector->Update();
+                ImGui::SetNextWindowPos({0.0f, 0.0f});
+                _editor->Update();
+            }
+
             void Frames(int count) {
                 for (int i = 0; i < count; ++i) {
-                    ImGui::GetIO().DeltaTime = kFrameSeconds;
-                    ImGui::NewFrame();
-                    _inspector->Update();
-                    ImGui::SetNextWindowPos({0.0f, 0.0f});
-                    _editor->Update();
-                    ImGui::Render();
+                    Frame();
                 }
             }
 
@@ -149,12 +141,9 @@ namespace BECore::Tests {
             }
 
             ControlService _service;
-            ImGuiItemIndex _index;
             Path _dir;
             FileSystem _fileSystem;
             ConfigManager _config{_fileSystem};
-            ImGuiFontBuffers _buffers;
-            ImGuiFonts _fonts;
             IntrusivePtr<SceneManager> _scenes;
             IntrusivePtr<AssetPanelWidget> _inspector;
             IntrusivePtr<SceneEditorWidget> _editor;

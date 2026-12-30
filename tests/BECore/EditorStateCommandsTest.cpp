@@ -16,10 +16,10 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/ToastRecorder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorPlayCommands.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -32,20 +32,6 @@ namespace BECore::Tests {
 
         constexpr float kSavedX = 5.0f;
         constexpr float kLaterX = 9.0f;
-
-        class ToastRecorder : public SubscriptionHolder {
-        public:
-            ToastRecorder() {
-                Subscribe<EditorToastEvent, &ToastRecorder::OnToast>(this);
-            }
-
-            Vector<Pair<ToastLevel, String>> toasts;
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                toasts.push_back({event.level, event.text});
-            }
-        };
 
         class EditorStateCommandsTest : public ::testing::Test {
         protected:
@@ -123,8 +109,8 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Run(EditorCommandIds::kPlayLoadState));
 
         EXPECT_EQ(Hero().GetPosition2D().x, kSavedX);
-        ASSERT_EQ(_recorder.toasts.size(), 2u);
-        for (const auto& [level, text] : _recorder.toasts) {
+        ASSERT_EQ(_recorder.recorded.size(), 2u);
+        for (const auto& [level, text] : _recorder.recorded) {
             EXPECT_EQ(level, ToastLevel::Success) << text.c_str();
             EXPECT_NE(text.find("not saved"), String::npos) << text.c_str();
         }
@@ -148,9 +134,9 @@ namespace BECore::Tests {
 
         ASSERT_NO_FATAL_FAILURE(Run(EditorCommandIds::kPlaySaveState));
 
-        ASSERT_EQ(_recorder.toasts.size(), 1u);
-        EXPECT_EQ(_recorder.toasts.front().first, ToastLevel::Error);
-        EXPECT_NE(_recorder.toasts.front().second.find("the scenes are edited"), String::npos) << _recorder.toasts.front().second.c_str();
+        ASSERT_EQ(_recorder.recorded.size(), 1u);
+        EXPECT_EQ(_recorder.recorded.front().level, ToastLevel::Error);
+        EXPECT_NE(_recorder.recorded.front().text.find("the scenes are edited"), String::npos) << _recorder.recorded.front().text.c_str();
         EXPECT_FALSE(PathExists(EditorUserDirectory() / kQuickSaveStateFileName));
     }
 

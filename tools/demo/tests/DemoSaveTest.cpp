@@ -5,12 +5,15 @@
 #include <BECore/UI/UIStrings.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <Demo/DemoGame.h>
 #include <Events/InputEvents.h>
 #include <Stress/Components/StressStateComponent.h>
 #include <tests/DemoSceneFixture.h>
 
 namespace BECore::Demo::Tests {
+
+    using BECore::Tests::CountOf;
 
     namespace {
 
@@ -106,15 +109,6 @@ namespace BECore::Demo::Tests {
             } else {
                 EXPECT_EQ(saved, expected) << row.scene.data();
             }
-        }
-
-        static size_t CountOf(const String& text, const char* part) {
-            const size_t length = std::strlen(part);
-            size_t count = 0;
-            for (size_t at = text.find(part); at != String::npos; at = text.find(part, at + length)) {
-                ++count;
-            }
-            return count;
         }
 
         Path _dir;

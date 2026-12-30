@@ -2,6 +2,7 @@
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Reflection/SchemaHash.h>
 #include <BECore/Reflection/XmlSerializer.h>
+#include <Common/TextEdit.h>
 #include <Fuzz/FuzzSeeds.h>
 #include <Fuzz/FuzzTargets.h>
 
@@ -155,9 +156,7 @@ namespace BECore::Fuzz {
         /// @p text with the first @p from replaced by @p to: a file with one fault of the text that a writer would not make
         FuzzBytes Edited(const String& text, StringView from, StringView to) {
             String edited = text;
-            const size_t at = edited.find(from.data(), 0, from.size());
-            FUZZ_CHECK(at != String::npos);
-            edited.replace(at, from.size(), to.data(), to.size());
+            FUZZ_CHECK(Tests::ReplaceFirst(edited, from, to));
             return TextBytes(edited);
         }
 

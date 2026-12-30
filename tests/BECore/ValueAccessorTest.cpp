@@ -12,8 +12,9 @@
 #include <BECore/Values/Value.h>
 #include <BECore/Values/ValueLinkScope.h>
 #include <Common/Printers.h>
+#include <Common/ReflectedRoundTrip.h>
 #include <Common/SerializedText.h>
-#include <cstring>
+#include <Common/TestText.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -23,10 +24,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr StringView kState = "State";
-
-        bool HasText(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
 
         struct LoadOptions {
             DiagnosticsMode diagnostics = DiagnosticsMode::Off;
@@ -45,64 +42,29 @@ namespace BECore::Tests {
                 reader.SetStrictValues(options.strict);
                 const String xml = Format("<root><State {}>{}</State></root>", attributes, children);
                 EXPECT_TRUE(reader.LoadFromString(xml)) << xml.c_str();
-                EXPECT_TRUE(reader.BeginObject(kState));
                 Optional<ValueLinkScope> scope;
                 if (options.declaration != nullptr) {
                     scope.emplace(*options.declaration);
                 }
-                target.Deserialize(reader);
-                reader.EndObject();
+                EXPECT_TRUE(ReadReflected(reader, target));
             }
 
-            /// Path and message of every error, then of every warning, one text
             [[nodiscard]] String Reports() const {
-                String out;
-                for (const Vector<DeserializeError>* list : {&reader.GetErrors(), &reader.GetWarnings()}) {
-                    for (const DeserializeError& report : *list) {
-                        AppendFormat(out, "{}: {}\n", report.path, report.errorMessage);
-                    }
-                }
-                return out;
+                return ReportsOf(reader);
             }
         };
-
-        template <typename Struct>
-        String SaveXml(const Struct& value) {
-            XmlSerializer serializer;
-            if (serializer.BeginObject(kState)) {
-                value.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.SaveToString();
-        }
-
-        template <typename Struct>
-        Vector<uint8_t> SaveBinary(const Struct& value) {
-            BinarySerializer serializer;
-            if (serializer.BeginObject(kState)) {
-                value.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.GetData();
-        }
 
         /// Loads a binary document of the struct; the load scope is the declaration when given
         template <typename Struct>
         String LoadBinary(const Vector<uint8_t>& data, Struct& target, const ContextDecl* declaration) {
             BinaryDeserializer reader;
             EXPECT_TRUE(reader.LoadFromBuffer(data));
-            EXPECT_TRUE(reader.BeginObject(kState));
             Optional<ValueLinkScope> scope;
             if (declaration != nullptr) {
                 scope.emplace(*declaration);
             }
-            target.Deserialize(reader);
-            reader.EndObject();
-            String out;
-            for (const DeserializeError& report : reader.GetErrors()) {
-                AppendFormat(out, "{}: {}\n", report.path, report.errorMessage);
-            }
-            return out;
+            EXPECT_TRUE(ReadReflected(reader, target));
+            return ErrorsOf(reader);
         }
 
         /// Loads the JSON object @p text into @p target (the load scope is the declaration when given); every error, one per line
@@ -115,11 +77,7 @@ namespace BECore::Tests {
                 scope.emplace(*declaration);
             }
             target.Deserialize(reader);
-            String out;
-            for (const DeserializeError& report : reader.GetErrors()) {
-                AppendFormat(out, "{}: {}\n", report.path, report.errorMessage);
-            }
-            return out;
+            return ErrorsOf(reader);
         }
 
         /// A value loaded is the same one: the same kind, then the same literal bytes or the same slot and path
@@ -264,9 +222,9 @@ namespace BECore::Tests {
         XmlLoad load("", R"(<damage from="caster.attack"/>)", skill);
         EXPECT_TRUE(load.reader.HasErrors());
         const String reports = load.Reports();
-        EXPECT_TRUE(HasText(reports, "State.damage.from")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "No context is declared")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "caster.attack")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "State.damage.from")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "No context is declared")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "caster.attack")) << reports.c_str();
         ExpectDefaultDamage(skill);
     }
 
@@ -276,11 +234,11 @@ namespace BECore::Tests {
         XmlLoad load("", R"(<damage from="caster.speed"/>)", skill, {.declaration = &world.declaration});
         const String reports = load.Reports();
         EXPECT_TRUE(load.reader.HasErrors());
-        EXPECT_TRUE(HasText(reports, "State.damage.from")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "caster.speed")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "speed")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "float")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "int32")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "State.damage.from")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "caster.speed")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "speed")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "float")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "int32")) << reports.c_str();
         ExpectDefaultDamage(skill);
     }
 
@@ -298,14 +256,14 @@ namespace BECore::Tests {
         ValueSkill skill;
         XmlLoad levelLoad("", R"(<damage from="castr.attack"/>)", skill, {.declaration = &world.declaration});
         const String level = levelLoad.Reports();
-        EXPECT_TRUE(HasText(level, "caster")) << level.c_str();
-        EXPECT_TRUE(HasText(level, "castr")) << level.c_str();
+        EXPECT_TRUE(Contains(level, "caster")) << level.c_str();
+        EXPECT_TRUE(Contains(level, "castr")) << level.c_str();
 
         ValueSkill other;
         XmlLoad fieldLoad("", R"(<damage from="caster.attak"/>)", other, {.declaration = &world.declaration});
         const String field = fieldLoad.Reports();
-        EXPECT_TRUE(HasText(field, "attak")) << field.c_str();
-        EXPECT_TRUE(HasText(field, "attack")) << field.c_str();
+        EXPECT_TRUE(Contains(field, "attak")) << field.c_str();
+        EXPECT_TRUE(Contains(field, "attack")) << field.c_str();
         ExpectDefaultDamage(skill);
         ExpectDefaultDamage(other);
     }
@@ -315,7 +273,7 @@ namespace BECore::Tests {
         ValueSkill skill;
         XmlLoad load("", R"(<damage from="caster.buffs[0]"/>)", skill, {.declaration = &world.declaration});
         EXPECT_TRUE(load.reader.HasErrors());
-        EXPECT_TRUE(HasText(load.Reports(), "buffs")) << load.Reports().c_str();
+        EXPECT_TRUE(Contains(load.Reports(), "buffs")) << load.Reports().c_str();
         ExpectDefaultDamage(skill);
     }
 
@@ -324,7 +282,7 @@ namespace BECore::Tests {
         ValueSkill skill;
         XmlLoad load("", R"(<damage value="3" from="caster.attack"/>)", skill, {.declaration = &world.declaration});
         EXPECT_TRUE(load.reader.HasErrors());
-        EXPECT_TRUE(HasText(load.Reports(), "not both")) << load.Reports().c_str();
+        EXPECT_TRUE(Contains(load.Reports(), "not both")) << load.Reports().c_str();
         ExpectDefaultDamage(skill);
     }
 
@@ -332,7 +290,7 @@ namespace BECore::Tests {
         ValueSkill skill;
         XmlLoad load("", R"(<damage/>)", skill);
         EXPECT_TRUE(load.reader.HasErrors());
-        EXPECT_TRUE(HasText(load.Reports(), "State.damage.value")) << load.Reports().c_str();
+        EXPECT_TRUE(Contains(load.Reports(), "State.damage.value")) << load.Reports().c_str();
         ExpectDefaultDamage(skill);
     }
 
@@ -348,7 +306,7 @@ namespace BECore::Tests {
         ValueSkill skill;
         XmlLoad load("", R"(<damage value="abc"/>)", skill, {.strict = true});
         EXPECT_TRUE(load.reader.HasErrors());
-        EXPECT_TRUE(HasText(load.Reports(), "State.damage.value")) << load.Reports().c_str();
+        EXPECT_TRUE(Contains(load.Reports(), "State.damage.value")) << load.Reports().c_str();
         ExpectDefaultDamage(skill);
 
         ValueSkill attribute;
@@ -361,13 +319,13 @@ namespace BECore::Tests {
         const ValueWorld world;
         ValueSkill program;
         XmlLoad programLoad("", R"(<damage kind="Program" value="1"/>)", program, {.declaration = &world.declaration});
-        EXPECT_TRUE(HasText(programLoad.Reports(), "State.damage.expr")) << programLoad.Reports().c_str();
-        EXPECT_TRUE(HasText(programLoad.Reports(), "needs the formula in 'expr'")) << programLoad.Reports().c_str();
+        EXPECT_TRUE(Contains(programLoad.Reports(), "State.damage.expr")) << programLoad.Reports().c_str();
+        EXPECT_TRUE(Contains(programLoad.Reports(), "needs the formula in 'expr'")) << programLoad.Reports().c_str();
         ExpectDefaultDamage(program);
 
         ValueSkill unknown;
         XmlLoad unknownLoad("", R"(<damage kind="Formula" value="1"/>)", unknown, {.declaration = &world.declaration});
-        EXPECT_TRUE(HasText(unknownLoad.Reports(), "Formula")) << unknownLoad.Reports().c_str();
+        EXPECT_TRUE(Contains(unknownLoad.Reports(), "Formula")) << unknownLoad.Reports().c_str();
         ExpectDefaultDamage(unknown);
 
         ValueSkill slotWithoutPath;
@@ -434,8 +392,8 @@ namespace BECore::Tests {
         XmlLoad load("", R"(<damage value="3" vlue="4"/><scale from="caster.speed" fro="x"/>)", skill, {.diagnostics = DiagnosticsMode::Warn, .declaration = &world.declaration});
         EXPECT_FALSE(load.reader.HasErrors()) << load.Reports().c_str();
         const String reports = load.Reports();
-        EXPECT_TRUE(HasText(reports, "vlue")) << reports.c_str();
-        EXPECT_TRUE(HasText(reports, "fro")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "vlue")) << reports.c_str();
+        EXPECT_TRUE(Contains(reports, "fro")) << reports.c_str();
         EXPECT_EQ(skill.damage.GetConst(), 3);
         EXPECT_TRUE(skill.scale.IsSlot());
     }
@@ -482,8 +440,8 @@ namespace BECore::Tests {
     TEST(ValueAccessorTest, JsonFromWithoutAScopeIsAnErrorAndKeepsTheField) {
         ValueSkill skill;
         const String errors = LoadJson(R"({"damage":{"from":"caster.attack"}})", skill, nullptr);
-        EXPECT_TRUE(HasText(errors, "damage.from")) << errors.c_str();
-        EXPECT_TRUE(HasText(errors, "No context is declared")) << errors.c_str();
+        EXPECT_TRUE(Contains(errors, "damage.from")) << errors.c_str();
+        EXPECT_TRUE(Contains(errors, "No context is declared")) << errors.c_str();
         ExpectDefaultDamage(skill);
     }
 
@@ -492,13 +450,13 @@ namespace BECore::Tests {
         for (const StringView member : {R"("damage":"12")", R"("damage":1.5)", R"("damage":[12])", R"("damage":{})", R"("damage":null)"}) {
             ValueSkill skill;
             const String errors = LoadJson(Format("{{{}}}", member), skill, nullptr);
-            EXPECT_TRUE(HasText(errors, "damage")) << String(member).c_str() << " -> " << errors.c_str();
+            EXPECT_TRUE(Contains(errors, "damage")) << String(member).c_str() << " -> " << errors.c_str();
             ExpectDefaultDamage(skill);
         }
         ValueSkill skill;
         const String errors = LoadJson(R"({"aim":5,"scale":"x"})", skill, nullptr);
-        EXPECT_TRUE(HasText(errors, "aim")) << errors.c_str();
-        EXPECT_TRUE(HasText(errors, "scale")) << errors.c_str();
+        EXPECT_TRUE(Contains(errors, "aim")) << errors.c_str();
+        EXPECT_TRUE(Contains(errors, "scale")) << errors.c_str();
         EXPECT_EQ(skill.aim.GetConst(), (Vec3{9.0f, 9.0f, 9.0f}));
         EXPECT_EQ(skill.scale.GetConst(), 1.0f);
     }
@@ -548,8 +506,8 @@ namespace BECore::Tests {
         for (const DeserializeError& warning : reader.GetWarnings()) {
             AppendFormat(warnings, "{}: {}\n", warning.path, warning.errorMessage);
         }
-        EXPECT_TRUE(HasText(warnings, "vlue")) << warnings.c_str();
-        EXPECT_FALSE(HasText(warnings, "damage")) << warnings.c_str();
+        EXPECT_TRUE(Contains(warnings, "vlue")) << warnings.c_str();
+        EXPECT_FALSE(Contains(warnings, "damage")) << warnings.c_str();
         EXPECT_EQ(reader.GetWarnings().size(), 1u) << warnings.c_str();
     }
 
@@ -561,13 +519,13 @@ namespace BECore::Tests {
         ValueSkill skill;
         XmlLoad load(kPlainAttributes, kPlainChildren, skill);
         const String saved = SaveXml(skill);
-        EXPECT_TRUE(HasText(saved, "damage=\"12\"")) << saved.c_str();
-        EXPECT_TRUE(HasText(saved, "label=\"Hero\"")) << saved.c_str();
-        EXPECT_TRUE(HasText(saved, "element=\"Fire\"")) << saved.c_str();
-        EXPECT_FALSE(HasText(saved, "<damage")) << saved.c_str();
-        EXPECT_FALSE(HasText(saved, "value=")) << saved.c_str();
-        EXPECT_TRUE(HasText(saved, "<aim")) << saved.c_str();
-        EXPECT_TRUE(HasText(saved, "x=\"1\"")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "damage=\"12\"")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "label=\"Hero\"")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "element=\"Fire\"")) << saved.c_str();
+        EXPECT_FALSE(Contains(saved, "<damage")) << saved.c_str();
+        EXPECT_FALSE(Contains(saved, "value=")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "<aim")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "x=\"1\"")) << saved.c_str();
 
         // Saved the same way as the plain struct of the same data
         ValuePlainSkill plain;
@@ -579,10 +537,10 @@ namespace BECore::Tests {
         const ValueWorld world;
         const ValueSkill skill = MakeMixedSkill(world);
         const String saved = SaveXml(skill);
-        EXPECT_TRUE(HasText(saved, "<scale from=\"caster.speed\"")) << saved.c_str();
-        EXPECT_TRUE(HasText(saved, "<aim from=\"caster.velocity\"")) << saved.c_str();
-        EXPECT_TRUE(HasText(saved, "<spot from=\"caster.spawn\"")) << saved.c_str();
-        EXPECT_TRUE(HasText(saved, "damage=\"12\"")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "<scale from=\"caster.speed\"")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "<aim from=\"caster.velocity\"")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "<spot from=\"caster.spawn\"")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "damage=\"12\"")) << saved.c_str();
     }
 
     TEST(ValueAccessorTest, TheXmlRoundTripOfEveryKindIsEqual) {
@@ -622,7 +580,7 @@ namespace BECore::Tests {
 
         ValueSkill loaded;
         const String errors = LoadBinary(data, loaded, nullptr);
-        EXPECT_TRUE(HasText(errors, "No context is declared")) << errors.c_str();
+        EXPECT_TRUE(Contains(errors, "No context is declared")) << errors.c_str();
         // The scalar literal still loads, the slots are what the struct had
         EXPECT_EQ(loaded.damage.GetConst(), 12);
         EXPECT_TRUE(loaded.scale.IsConst());
@@ -643,7 +601,7 @@ namespace BECore::Tests {
             ValueSkill loaded;
             const String errors = LoadBinary(serializer.GetData(), loaded, nullptr);
             EXPECT_FALSE(errors.empty()) << String(kind).c_str();
-            EXPECT_TRUE(HasText(errors, "kind")) << errors.c_str();
+            EXPECT_TRUE(Contains(errors, "kind")) << errors.c_str();
             ExpectDefaultDamage(loaded);
         }
     }

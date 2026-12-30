@@ -11,14 +11,14 @@
 #include <BECore/UI/UICanvasComponent.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
-#include <Events/SubscriptionHolder.h>
+#include <Common/ToastRecorder.h>
 #include <Physics/Components/BoxColliderComponent.h>
 #include <Physics/Components/RopeComponent.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/SceneDialogEvents.h>
 #include <Widgets/SceneEditor/SceneEditorWidget.h>
@@ -94,24 +94,7 @@ namespace BECore::Tests {
             }
         };
 
-        /// The texts of the Warning toasts
-        class WarningToasts : public SubscriptionHolder {
-        public:
-            WarningToasts() {
-                Subscribe<EditorToastEvent, &WarningToasts::OnToast>(this);
-            }
-
-            Vector<String> texts;
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                if (event.level == ToastLevel::Warning) {
-                    texts.push_back(event.text);
-                }
-            }
-        };
-
-        class SceneEditorHierarchyTest : public ::testing::Test {
+        class SceneEditorHierarchyTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
@@ -129,15 +112,10 @@ namespace BECore::Tests {
                 _scenes->SetActiveScene("Main"_intern);
                 EngineEnvironment::UseSceneManager(_scenes);
 
-                ImGui::CreateContext();
+                StartImGui({.displaySize = kDisplaySize, .fonts = ImGuiHarnessFonts::Default, .frameSeconds = kFrameSeconds});
                 ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
                 io.ConfigMacOSXBehaviors = false;
-                io.Fonts->AddFontDefault();
                 io.AddMousePosEvent(kParked.x, kParked.y);
-                _index.Arm(*ImGui::GetCurrentContext());
 
                 _editor = New<SceneEditorWidget>();
                 _editor->SetControlService(_service);
@@ -150,8 +128,7 @@ namespace BECore::Tests {
 
             void TearDown() override {
                 _editor.Reset();
-                _index.Disarm();
-                ImGui::DestroyContext();
+                StopImGui();
                 SetActiveImGuiSizeProfile(ImGuiSizeProfile::Pointer);
                 CoreManager::GetPlaySession().Reset();
                 EngineEnvironment::UseSceneManager({});
@@ -164,12 +141,9 @@ namespace BECore::Tests {
                 return CoreManager::GetSceneEditHistory();
             }
 
-            void Frame() {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
+            void OnDraw() override {
                 ImGui::SetNextWindowPos({0.0f, 0.0f});
                 _editor->Update();
-                ImGui::Render();
             }
 
             void Frames(int count) {
@@ -204,15 +178,17 @@ namespace BECore::Tests {
             /// The row of the node @p name in the hierarchy
             [[nodiscard]] ImRect Row(StringView name) const {
                 const String suffix = " {}"_format(name);
-                for (const ImGuiItemRecord& item : _index.Items()) {
-                    const StringView label(item.label);
-                    const bool inTree = StringView(item.window).find("##hierarchy") != StringView::npos;
-                    if (inTree && label.size() > suffix.size() && label.substr(label.size() - suffix.size()) == StringView(suffix)) {
-                        return {item.minX, item.minY, item.maxX, item.maxY};
-                    }
+                const ImGuiItemRecord* const row = Only(
+                    [&suffix](const ImGuiItemRecord& item) {
+                        const StringView label(item.label);
+                        return StringView(item.window).find("##hierarchy") != StringView::npos && label.size() > suffix.size() && label.ends_with(StringView(suffix));
+                    },
+                    "the row of '{}'"_format(name));
+                if (row == nullptr) {
+                    ADD_FAILURE() << "no row " << String(name).c_str();
+                    return {};
                 }
-                ADD_FAILURE() << "no row " << String(name).c_str();
-                return {};
+                return {row->minX, row->minY, row->maxX, row->maxY};
             }
 
             /// The toggle whose label holds @p id on the row of @p name; null when the row does not draw it
@@ -236,13 +212,6 @@ namespace BECore::Tests {
                 Frame();
             }
 
-            void ClickAt(ImVec2 at, ImGuiMouseButton button = ImGuiMouseButton_Left) {
-                MoveTo(at);
-                Button(button, true);
-                Button(button, false);
-                Frames(2);
-            }
-
             /// The pointer is on the row's name and reaches the toggle in the frame of the press, as a quick hand does
             void FlickPress(StringView name, StringView id) {
                 const ImRect row = Row(name);
@@ -255,23 +224,15 @@ namespace BECore::Tests {
                 Frames(2);
             }
 
-            /// The last item of the frame whose label holds @p text
-            [[nodiscard]] const ImGuiItemRecord* Item(StringView text) const {
-                const ImGuiItemRecord* found = nullptr;
-                for (const ImGuiItemRecord& item : _index.Items()) {
-                    if (StringView(item.label).find(text) != StringView::npos) {
-                        found = &item;
-                    }
-                }
-                return found;
+            /// Whether the frame submitted an item whose label holds @p text, drawn or clipped away
+            [[nodiscard]] bool Submitted(StringView text) const {
+                return eastl::any_of(_index.Items().begin(), _index.Items().end(), [text](const ImGuiItemRecord& item) { return LabelHolds(item, text); });
             }
 
             /// Opens the context menu of the row of @p name and presses its item @p text
             void ClickMenuItem(StringView name, StringView text) {
                 ClickAt(NamePoint(Row(name)), ImGuiMouseButton_Right);
-                const ImGuiItemRecord* const item = Item(text);
-                ASSERT_NE(item, nullptr);
-                ClickAt({item->CenterX(), item->CenterY()});
+                ASSERT_NO_FATAL_FAILURE(Click(text));
             }
 
             void SelectRoot() {
@@ -280,14 +241,7 @@ namespace BECore::Tests {
             }
 
             void ClickAddNode() {
-                const ImGuiItemRecord* button = nullptr;
-                for (const ImGuiItemRecord& item : _index.Items()) {
-                    if (StringView(item.label).find(" Add Node") != StringView::npos) {
-                        button = &item;
-                    }
-                }
-                ASSERT_NE(button, nullptr);
-                ClickAt({button->CenterX(), button->CenterY()});
+                Click(" Add Node");
             }
 
             void RestAndPress(StringView name, StringView id) {
@@ -302,7 +256,6 @@ namespace BECore::Tests {
             }
 
             ControlService _service;
-            ImGuiItemIndex _index;
             IntrusivePtr<SceneManager> _scenes;
             IntrusivePtr<SceneEditorWidget> _editor;
         };
@@ -418,14 +371,7 @@ namespace BECore::Tests {
     TEST_F(SceneEditorHierarchyTest, TheMenusDeleteTakesTheSelectionFromASelectedRowAndOtherwiseTheRowAlone) {
         const auto menuDelete = [this](StringView row) {
             ClickAt(NamePoint(Row(row)), ImGuiMouseButton_Right);
-            const ImGuiItemRecord* item = nullptr;
-            for (const ImGuiItemRecord& record : _index.Items()) {
-                if (StringView(record.label).find(" Delete") != StringView::npos) {
-                    item = &record;
-                }
-            }
-            ASSERT_NE(item, nullptr);
-            ClickAt({item->CenterX(), item->CenterY()});
+            ASSERT_NO_FATAL_FAILURE(Click(" Delete"));
         };
 
         menuDelete("Stone");
@@ -443,25 +389,25 @@ namespace BECore::Tests {
 
     TEST_F(SceneEditorHierarchyTest, TheSceneRootIsOfferedNoComponent) {
         const AddComponentRequests requests;
-        const WarningToasts toasts;
+        const ToastRecorder toasts;
         SelectRoot();
         EXPECT_TRUE(_editor->GetInspected().structureReadOnly);
 
         EditorCommandEvent::Emit(EditorCommandIds::kSceneEditorAddComponent);
         Frames(1);
         EXPECT_EQ(requests.count, 0);
-        ASSERT_EQ(toasts.texts.size(), 1u);
-        EXPECT_NE(toasts.texts.front().find("not saved"), String::npos);
+        ASSERT_EQ(toasts.Count(ToastLevel::Warning), 1u);
+        EXPECT_NE(toasts.Texts(ToastLevel::Warning).front().find("not saved"), String::npos);
 
         const String root = ActiveScene().GetRootNode().GetName().CStr();
         ClickMenuItem(StringView(root.data(), root.size()), " Add Component");
-        EXPECT_EQ(Item("TransformComponent"), nullptr) << "the submenu does not open";
+        EXPECT_FALSE(Submitted("TransformComponent")) << "the submenu does not open";
         EXPECT_FALSE(History().IsDirty());
     }
 
     TEST_F(SceneEditorHierarchyTest, TheMenuOfANodeListsTheComponentsToAdd) {
         ClickMenuItem("Board", " Add Component");
-        EXPECT_NE(Item("TransformComponent"), nullptr);
+        EXPECT_TRUE(Submitted("TransformComponent"));
     }
 
     TEST_F(SceneEditorHierarchyTest, ACardOfAComponentCodeAddedToTheRootTakesNoEdit) {
@@ -469,7 +415,7 @@ namespace BECore::Tests {
         const IntrusivePtr<QuadRendererComponent> quad = New<QuadRendererComponent>();
         root.AddComponent(quad);
         SelectRoot();
-        const ImGuiItemRecord* const enabled = Item("##card_enabled");
+        const ImGuiItemRecord* const enabled = Find("##card_enabled");
         ASSERT_NE(enabled, nullptr);
 
         ClickAt({enabled->CenterX(), enabled->CenterY()});
@@ -494,7 +440,7 @@ namespace BECore::Tests {
         _editor->RenameInspected("Renamed");
         _editor->SetInspectedLayer(7);
         EditorCommandEvent::Emit(EditorCommandIds::kSceneEditorAddComponent);
-        const ImGuiItemRecord* const enabled = Item("##card_enabled");
+        const ImGuiItemRecord* const enabled = Find("##card_enabled");
         ASSERT_NE(enabled, nullptr);
         ClickAt({enabled->CenterX(), enabled->CenterY()});
         ViewportDeleteRequestEvent::Emit();
@@ -528,7 +474,7 @@ namespace BECore::Tests {
         ImGui::GetIO().AddKeyEvent(ImGuiKey_F2, false);
         Frames(2);
 
-        EXPECT_EQ(Item("##rename"), nullptr);
+        EXPECT_FALSE(Submitted("##rename"));
         EXPECT_EQ(requests.count, 0);
         EXPECT_EQ(Node("Board").GetChildren().size(), 1u);
         EXPECT_EQ(History().GetSteps().GetStepCount(), 0u);

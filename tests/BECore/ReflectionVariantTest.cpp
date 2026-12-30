@@ -6,6 +6,7 @@
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <Common/Printers.h>
+#include <Common/TestText.h>
 #include <Generated/ReflectionVariantTest.gen.hpp>
 #include <gtest/gtest.h>
 
@@ -106,10 +107,6 @@ namespace BECore::Tests {
             return loaded;
         }
 
-        bool HasText(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
-
         /// Saves @p value, loads it back under @p mode and expects no error and no finding
         template <typename T>
         void ExpectClean(const T& value, DiagnosticsMode mode) {
@@ -139,7 +136,7 @@ namespace BECore::Tests {
     TEST(ReflectionVariantTest, EveryAlternativeRoundTripsInXml) {
         for (const Choice& original : EveryAlternative()) {
             const String xml = SaveXml(original);
-            EXPECT_TRUE(HasText(xml, Format("<choice index=\"{}\"", original.index()))) << xml.c_str();
+            EXPECT_TRUE(Contains(xml, Format("<choice index=\"{}\"", original.index()))) << xml.c_str();
 
             Choice loaded = Stale(original);
             XmlLoad load(xml, loaded);
@@ -151,14 +148,14 @@ namespace BECore::Tests {
 
     TEST(ReflectionVariantTest, AScalarIsTheAttributeValueAndAnObjectTheChildValue) {
         const String scalar = SaveXml(Choice{std::in_place_index<1>, -42});
-        EXPECT_TRUE(HasText(scalar, "<choice index=\"1\" value=\"-42\" />")) << scalar.c_str();
+        EXPECT_TRUE(Contains(scalar, "<choice index=\"1\" value=\"-42\" />")) << scalar.c_str();
 
         const String text = SaveXml(Choice{std::in_place_index<3>, String("word")});
-        EXPECT_TRUE(HasText(text, "<choice index=\"3\" value=\"word\" />")) << text.c_str();
+        EXPECT_TRUE(Contains(text, "<choice index=\"3\" value=\"word\" />")) << text.c_str();
 
         const String object = SaveXml(Choice{std::in_place_index<4>, MakePoint(3, -4)});
-        EXPECT_TRUE(HasText(object, "<choice index=\"4\">")) << object.c_str();
-        EXPECT_TRUE(HasText(object, "<value x=\"3\" y=\"-4\" />")) << object.c_str();
+        EXPECT_TRUE(Contains(object, "<choice index=\"4\">")) << object.c_str();
+        EXPECT_TRUE(Contains(object, "<value x=\"3\" y=\"-4\" />")) << object.c_str();
     }
 
     TEST(ReflectionVariantTest, EveryAlternativeRoundTripsInBinary) {
@@ -171,7 +168,7 @@ namespace BECore::Tests {
 
     TEST(ReflectionVariantTest, MonostateWritesTheIndexOnlyAndLoads) {
         const String xml = SaveXml(Choice{});
-        EXPECT_TRUE(HasText(xml, "<choice index=\"0\" />")) << xml.c_str();
+        EXPECT_TRUE(Contains(xml, "<choice index=\"0\" />")) << xml.c_str();
 
         Choice loaded{std::in_place_index<1>, 5};
         XmlLoad load(xml, loaded);
@@ -182,7 +179,7 @@ namespace BECore::Tests {
     TEST(ReflectionVariantTest, TwoAlternativesOfOneTypeKeepTheIndex) {
         const Twins second{std::in_place_index<1>, 7};
         const String xml = SaveXml(second);
-        EXPECT_TRUE(HasText(xml, "<choice index=\"1\" value=\"7\" />")) << xml.c_str();
+        EXPECT_TRUE(Contains(xml, "<choice index=\"1\" value=\"7\" />")) << xml.c_str();
 
         Twins fromXml{std::in_place_index<0>, 0};
         XmlLoad load(xml, fromXml);
@@ -202,8 +199,8 @@ namespace BECore::Tests {
     TEST(ReflectionVariantTest, AVectorOfVariantsRoundTrips) {
         const ChoiceList original = EveryAlternative();
         const String xml = SaveXml(original);
-        EXPECT_TRUE(HasText(xml, "<item index=\"1\" value=\"-42\" />")) << xml.c_str();
-        EXPECT_TRUE(HasText(xml, "<item index=\"4\">")) << xml.c_str();
+        EXPECT_TRUE(Contains(xml, "<item index=\"1\" value=\"-42\" />")) << xml.c_str();
+        EXPECT_TRUE(Contains(xml, "<item index=\"4\">")) << xml.c_str();
 
         ChoiceList fromXml{Choice{std::in_place_index<1>, 1}};
         XmlLoad load(xml, fromXml);
@@ -221,7 +218,7 @@ namespace BECore::Tests {
         original["number"] = Choice{std::in_place_index<2>, 0.5f};
         original["point"] = Choice{std::in_place_index<4>, MakePoint(1, 2)};
         const String xml = SaveXml(original);
-        EXPECT_TRUE(HasText(xml, "<entry key=\"number\" index=\"2\" value=\"0.5\" />")) << xml.c_str();
+        EXPECT_TRUE(Contains(xml, "<entry key=\"number\" index=\"2\" value=\"0.5\" />")) << xml.c_str();
 
         ChoiceTable fromXml;
         XmlLoad load(xml, fromXml);
@@ -238,7 +235,7 @@ namespace BECore::Tests {
         original[3] = Choice{std::in_place_index<3>, String("three")};
         original[-1] = Choice{std::in_place_index<1>, 11};
         const String xml = SaveXml(original);
-        EXPECT_TRUE(HasText(xml, "<entry key=\"3\" index=\"3\" value=\"three\" />")) << xml.c_str();
+        EXPECT_TRUE(Contains(xml, "<entry key=\"3\" index=\"3\" value=\"three\" />")) << xml.c_str();
 
         ChoiceOrder fromXml;
         XmlLoad load(xml, fromXml);
@@ -279,8 +276,8 @@ namespace BECore::Tests {
         Choice huge{std::in_place_index<1>, 5};
         XmlLoad tooLarge("<root><State><choice index=\"99999999999999999999\" value=\"3\"/></State></root>", huge);
         ASSERT_EQ(tooLarge.Reports().size(), 1u);
-        EXPECT_TRUE(HasText(tooLarge.Reports()[0], "State.choice.index: Invalid variant index ")) << tooLarge.Reports()[0].c_str();
-        EXPECT_FALSE(HasText(tooLarge.Reports()[0], "99999999999999999999")) << tooLarge.Reports()[0].c_str();
+        EXPECT_TRUE(Contains(tooLarge.Reports()[0], "State.choice.index: Invalid variant index ")) << tooLarge.Reports()[0].c_str();
+        EXPECT_FALSE(Contains(tooLarge.Reports()[0], "99999999999999999999")) << tooLarge.Reports()[0].c_str();
         EXPECT_EQ(huge, (Choice{std::in_place_index<1>, 5}));
     }
 

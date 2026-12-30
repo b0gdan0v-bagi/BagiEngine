@@ -2,6 +2,7 @@
 // the adapter is stepped right after NewFrame as the widget does.
 
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_mouse.h>
@@ -35,36 +36,25 @@ namespace BECore::Tests {
         constexpr const char* kContextPopup = "ctx##touch";
         constexpr ImGuiWindowFlags kPageFlags = ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize;
 
-        class ImGuiTouchInputTest : public ::testing::Test {
+        class ImGuiTouchInputTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
             }
 
             void SetUp() override {
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                io.Fonts->AddFontDefault();
+                StartImGui({.displaySize = kDisplaySize, .fonts = ImGuiHarnessFonts::Default, .itemIndex = false, .frameSeconds = kFrameSeconds});
                 content = [this] { DrawRows(); };
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    RunFrame();
-                }
+                Settle(kSettleFrames);
             }
 
             void TearDown() override {
-                ImGui::DestroyContext();
+                StopImGui();
             }
 
-            void RunFrame() {
-                ImGuiIO& io = ImGui::GetIO();
-                io.DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
-                touch.Update(io);
+            void OnDraw() override {
+                touch.Update(ImGui::GetIO());
                 content();
-                ImGui::Render();
             }
 
             /// A page of selectable rows: the one window most tests drag
@@ -98,14 +88,14 @@ namespace BECore::Tests {
             /// Frames until ImGui has taken the whole queue
             void Drain() {
                 for (int frames = 0; !QueueEmpty() && frames < kMaxDrainFrames; ++frames) {
-                    RunFrame();
+                    Frame();
                 }
                 ASSERT_TRUE(QueueEmpty());
             }
 
             void Frames(int count) {
                 for (int i = 0; i < count; ++i) {
-                    RunFrame();
+                    Frame();
                 }
             }
 
@@ -139,7 +129,7 @@ namespace BECore::Tests {
                 io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
                 io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
                 Drain();
-                RunFrame();
+                Frame();
             }
 
             /// A page of long text lines and a row with a context menu at its top, the way the hierarchy and the console have one

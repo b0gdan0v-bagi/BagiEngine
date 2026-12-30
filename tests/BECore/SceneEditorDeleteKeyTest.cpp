@@ -3,11 +3,11 @@
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/ViewportWidgetHarness.h>
 #include <Common/ControlTestSupport.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
-#include <Events/SubscriptionHolder.h>
+#include <Common/ToastRecorder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/SceneEditor/SceneEditorWidget.h>
 #include <Widgets/SceneEditor/SceneSelection.h>
 #include <Widgets/Viewport/ViewportEvents.h>
@@ -28,21 +28,6 @@ namespace BECore::Tests {
   </nodes></scene>
 </scenes></SceneManager>)";
 
-        /// The Info toasts the editor showed
-        class DeleteToasts : public SubscriptionHolder {
-        public:
-            DeleteToasts() {
-                Subscribe<EditorToastEvent, &DeleteToasts::OnToast>(this);
-            }
-
-            int count = 0;
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                count += event.level == ToastLevel::Info ? 1 : 0;
-            }
-        };
-
         class DeleteRequests : public SubscriptionHolder {
         public:
             DeleteRequests() {
@@ -57,7 +42,7 @@ namespace BECore::Tests {
             }
         };
 
-        class SceneEditorDeleteKeyTest : public ::testing::Test {
+        class SceneEditorDeleteKeyTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
@@ -77,13 +62,8 @@ namespace BECore::Tests {
                 _scenes->DrawAll();
                 EngineEnvironment::UseSceneManager(_scenes);
 
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                io.ConfigMacOSXBehaviors = false;
-                io.Fonts->AddFontDefault();
+                StartImGui({.displaySize = kDisplaySize, .fonts = ImGuiHarnessFonts::Default, .itemIndex = false, .frameSeconds = kFrameSeconds});
+                ImGui::GetIO().ConfigMacOSXBehaviors = false;
 
                 _editor = New<SceneEditorWidget>();
                 _editor->SetControlService(_service);
@@ -94,7 +74,7 @@ namespace BECore::Tests {
 
             void TearDown() override {
                 _editor.Reset();
-                ImGui::DestroyContext();
+                StopImGui();
                 CoreManager::GetPlaySession().Reset();
                 EngineEnvironment::UseSceneManager({});
                 _scenes.Reset();
@@ -106,9 +86,7 @@ namespace BECore::Tests {
                 return CoreManager::GetSceneEditHistory();
             }
 
-            void Frame() {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
+            void OnDraw() override {
                 ImGui::SetNextWindowPos({0.0f, 0.0f});
                 _editor->Update();
                 if (_typing) {
@@ -117,19 +95,11 @@ namespace BECore::Tests {
                     ImGui::InputText("##field", _text.data(), _text.size());
                     ImGui::End();
                 }
-                ImGui::Render();
             }
 
             void Frames(int count) {
                 for (int i = 0; i < count; ++i) {
                     Frame();
-                }
-            }
-
-            void PressKey(ImGuiKey key) {
-                for (const bool down : {true, false}) {
-                    ImGui::GetIO().AddKeyEvent(key, down);
-                    Frames(2);
                 }
             }
 
@@ -175,23 +145,29 @@ namespace BECore::Tests {
 
         class ViewportDeleteKeyTest : public ViewportWidgetHarness {
         protected:
-            /// A frame with the focus given to @p window, which may be one beside the Viewport; with @p typing a text field of it is active
-            void FrameFocused(const char* window, bool focus, bool typing) {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
-                ImGui::SetNextWindowPos({0.0f, 0.0f});
-                _viewport->Update();
+            void UpdateOtherWidgets() override {
+                if (_beside == nullptr) {
+                    return;
+                }
                 ImGui::SetNextWindowPos({900.0f, 0.0f}, ImGuiCond_Once);
-                ImGui::Begin(window);
-                if (typing) {
+                ImGui::Begin(_beside);
+                if (_typing) {
                     ImGui::SetKeyboardFocusHere();
                     ImGui::InputText("##field", _text.data(), _text.size());
                 }
                 ImGui::End();
-                if (focus) {
-                    ImGui::SetWindowFocus(window);
+                if (_focusBeside) {
+                    ImGui::SetWindowFocus(_beside);
                 }
-                ImGui::Render();
+            }
+
+            /// A frame with the focus given to @p window, which may be one beside the Viewport; with @p typing a text field of it is active
+            void FrameFocused(const char* window, bool focus, bool typing) {
+                _beside = window;
+                _focusBeside = focus;
+                _typing = typing;
+                Frame();
+                _beside = nullptr;
             }
 
             /// The requests one press of @p key sends while @p window holds the focus
@@ -209,6 +185,9 @@ namespace BECore::Tests {
 
             DeleteRequests _requests;
             Array<char, 16> _text{};
+            const char* _beside = nullptr;
+            bool _focusBeside = false;
+            bool _typing = false;
         };
 
     }  // namespace
@@ -235,18 +214,18 @@ namespace BECore::Tests {
     }
 
     TEST_F(SceneEditorDeleteKeyTest, TheViewportsRequestDeletesAndTheRootStays) {
-        DeleteToasts toasts;
+        const ToastRecorder toasts;
         FocusEditor();
         ViewportDeleteRequestEvent::Emit();
         Frames(2);
-        EXPECT_EQ(toasts.count, 1) << "nothing is selected";
+        EXPECT_EQ(toasts.Count(ToastLevel::Info), 1u) << "nothing is selected";
 
         SelectSceneNodeRequestEvent::Emit(&ActiveScene(), &ActiveScene().GetRootNode());
         Frames(3);
         ASSERT_TRUE(_editor->GetInspected().hasSelection);
         ViewportDeleteRequestEvent::Emit();
         Frames(2);
-        EXPECT_EQ(toasts.count, 2) << "the root may not be deleted";
+        EXPECT_EQ(toasts.Count(ToastLevel::Info), 2u) << "the root may not be deleted";
         EXPECT_EQ(StepCount(), 0u);
         EXPECT_TRUE(Exists("Board"));
 
@@ -256,7 +235,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(Exists("Board"));
         EXPECT_FALSE(Exists("Stone"));
         EXPECT_EQ(StepCount(), 1u);
-        EXPECT_EQ(toasts.count, 2);
+        EXPECT_EQ(toasts.Count(ToastLevel::Info), 2u);
     }
 
     TEST_F(SceneEditorDeleteKeyTest, TheFocusedHierarchyDeletesTheWholeSelectionAsOneStep) {

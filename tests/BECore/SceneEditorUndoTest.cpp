@@ -35,6 +35,7 @@
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
@@ -186,7 +187,7 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    class SceneEditorUndoTest : public ::testing::Test {
+    class SceneEditorUndoTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -218,17 +219,9 @@ namespace BECore::Tests {
             RegisterSceneStructureControl(_service, active, [] { return true; }, History());
             RegisterSceneComponentsControl(_service, active, History());
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+            StartImGui({.displaySize = kDisplaySize, .frameSeconds = kFrameSeconds});
             // The chords are pressed as the keys they name, on every platform
-            io.ConfigMacOSXBehaviors = false;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            ImGui::GetIO().ConfigMacOSXBehaviors = false;
 
             ASSERT_NO_FATAL_FAILURE(StartBar(_toolbar, kToolbarAsset));
             ASSERT_NO_FATAL_FAILURE(StartBar(_inspector, kInspectorAsset));
@@ -250,9 +243,7 @@ namespace BECore::Tests {
             _editor.Reset();
             _toolbar.Reset();
             _inspector.Reset();
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             EngineEnvironment::UseSceneManager({});
             _manager.Reset();
             History().Clear();
@@ -273,20 +264,11 @@ namespace BECore::Tests {
         }
 
         /// A frame of the editor, in the order of WidgetsConfig: the bars update, then the Scene Editor draws
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             _toolbar->Update();
             _inspector->Update();
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
             _editor->Update();
-            ImGui::Render();
-        }
-
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
         }
 
         /// The inspector stands under the hierarchy, so a window of the usual height shows only the first rows of a card
@@ -302,24 +284,9 @@ namespace BECore::Tests {
         }
 
         /// The visible item whose label, or its part before `##`, is @p label; a field named on the left is `##<label>##<id>`
-        const ImGuiItemRecord* Find(StringView label) {
-            const String named = Format("##{}##", label);
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && (item.MatchesLabel(label) || StringView(item.label).starts_with(named))) {
-                    return &item;
-                }
-            }
-            return nullptr;
-        }
-
-        /// The visible item whose label holds @p text
-        const ImGuiItemRecord* FindText(StringView text) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && StringView(item.label).find(text) != StringView::npos) {
-                    return &item;
-                }
-            }
-            return nullptr;
+        const ImGuiItemRecord* FindNamed(StringView label) const {
+            const String named = "##{}##"_format(label);
+            return Only([label, &named](const ImGuiItemRecord& item) { return item.MatchesLabel(label) || StringView(item.label).starts_with(StringView(named)); }, "named '{}'"_format(label));
         }
 
         void PressMouse(ImVec2 point) {
@@ -360,14 +327,9 @@ namespace BECore::Tests {
         }
 
         /// The row of the hierarchy that shows @p name behind the icon of its node
-        const ImGuiItemRecord* FindRow(StringView name) {
-            const String suffix = Format(" {}", name);
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && StringView(item.label).ends_with(suffix)) {
-                    return &item;
-                }
-            }
-            return nullptr;
+        const ImGuiItemRecord* FindRow(StringView name) const {
+            const String suffix = " {}"_format(name);
+            return Only([&suffix](const ImGuiItemRecord& item) { return StringView(item.label).ends_with(StringView(suffix)); }, "the row of '{}'"_format(name));
         }
 
         [[nodiscard]] bool Exists(StringView name) {
@@ -378,10 +340,9 @@ namespace BECore::Tests {
             return AuthoredNodesText(ActiveScene().GetRootNode());
         }
 
-        void Click(const ImGuiItemRecord* item) {
+        void ClickFound(const ImGuiItemRecord* item) {
             ASSERT_NE(item, nullptr);
-            PressMouse({item->CenterX(), item->CenterY()});
-            ReleaseMouse();
+            ClickItem(*item);
         }
 
         /// A press on @p item, a move to the right over several frames and the release
@@ -406,10 +367,7 @@ namespace BECore::Tests {
         }
 
         void PressEnter() {
-            ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, true);
-            Frame();
-            ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, false);
-            Settle();
+            ImGuiHarness::PressKey(ImGuiKey_Enter);
         }
 
         [[nodiscard]] static size_t StepCount() {
@@ -522,9 +480,6 @@ namespace BECore::Tests {
         FileSystem _fileSystem;
         ConfigManager _config{_fileSystem};
         IntrusivePtr<SceneManager> _manager;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
         IntrusivePtr<AssetPanelWidget> _toolbar;
         IntrusivePtr<AssetPanelWidget> _inspector;
         IntrusivePtr<SceneEditorWidget> _editor;
@@ -579,7 +534,7 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(_editor->GetInspected().hasSelection);
 
-        ASSERT_NO_FATAL_FAILURE(Click(FindRow("Token")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindRow("Token")));
         ASSERT_TRUE(_editor->GetInspected().hasSelection);
         ActiveScene().GetRootNode().RemoveChild(&Node("Token"));
         ImGui::GetIO().AddKeyEvent(ImGuiKey_F2, true);
@@ -594,14 +549,14 @@ namespace BECore::Tests {
 
     TEST_F(SceneEditorUndoTest, ARenamedNodeRemovedOutsideThePanelIsNotReadByADeleteOfAnotherRow) {
         Select(Node("Cell"));
-        ASSERT_NO_FATAL_FAILURE(Click(FindRow("Cell")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindRow("Cell")));
         PressKey(ImGuiKey_F2);
         ASSERT_TRUE(ImGui::GetIO().WantTextInput) << "no rename field";
         ASSERT_TRUE(History().RemoveNode(ActiveScene(), Node("Cell")));
         Settle();
 
         ASSERT_NO_FATAL_FAILURE(RightClick(FindRow("Board")));
-        ASSERT_NO_FATAL_FAILURE(Click(FindText("Delete")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("Delete")));
         Settle();
 
         EXPECT_FALSE(Exists("Board"));
@@ -749,13 +704,13 @@ namespace BECore::Tests {
 
     TEST_F(SceneEditorUndoTest, ADragOverSeveralFramesIsOneStepAndTwoDragsAreTwo) {
         Select(Node("Board"));
-        ASSERT_NO_FATAL_FAILURE(Click(FindText("TransformComponent##card")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("TransformComponent##card")));
 
-        ASSERT_NO_FATAL_FAILURE(Drag(Find("x")));
+        ASSERT_NO_FATAL_FAILURE(Drag(FindNamed("x")));
         const float first = BoardX();
         ASSERT_NE(first, 10.0f);
         EXPECT_EQ(StepCount(), 1u);
-        ASSERT_NO_FATAL_FAILURE(Drag(Find("x")));
+        ASSERT_NO_FATAL_FAILURE(Drag(FindNamed("x")));
         ASSERT_NE(BoardX(), first);
         EXPECT_EQ(StepCount(), 2u);
 
@@ -768,19 +723,19 @@ namespace BECore::Tests {
 
     TEST_F(SceneEditorUndoTest, ADragOfTheDegreesOfAPlanarTransformWritesTheQuaternionInOneStep) {
         Select(Node("Board"));
-        ASSERT_NO_FATAL_FAILURE(Click(FindText("TransformComponent##card")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("TransformComponent##card")));
         TransformComponent& transform = Require(Node("Board").FindTransform());
         const Vector<String> loaded = ComponentTexts(Node("Board"));
         ASSERT_EQ(transform.GetWorldPlacement().rotationDegrees, 0.0f);
 
-        ASSERT_NO_FATAL_FAILURE(Drag(Find("rotation")));
+        ASSERT_NO_FATAL_FAILURE(Drag(FindNamed("rotation")));
 
         const float degrees = transform.GetRotationDegrees();
         ASSERT_NE(degrees, 0.0f);
         EXPECT_NE(transform.GetRotation().z, 0.0f);
         EXPECT_EQ(transform.GetWorldPlacement().rotationDegrees, degrees);
         EXPECT_EQ(StepCount(), 1u);
-        EXPECT_EQ(Find("z"), nullptr);
+        EXPECT_EQ(FindNamed("z"), nullptr);
 
         Run(EditorCommandIds::kEditUndo);
 
@@ -791,7 +746,7 @@ namespace BECore::Tests {
 
     TEST_F(SceneEditorUndoTest, ATypedNameIsOneStep) {
         Select(Node("Board"));
-        ASSERT_NO_FATAL_FAILURE(Click(Find("##node_name")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindNamed("##node_name")));
 
         Type("xyz");
         PressEnter();
@@ -805,7 +760,7 @@ namespace BECore::Tests {
 
     TEST_F(SceneEditorUndoTest, AHeldLayerButtonIsOneStepAndTheNextClickAnother) {
         Select(Node("Board"));
-        const ImGuiItemRecord* const plus = Find("+");
+        const ImGuiItemRecord* const plus = FindNamed("+");
         ASSERT_NE(plus, nullptr);
 
         PressMouse({plus->CenterX(), plus->CenterY()});
@@ -816,7 +771,7 @@ namespace BECore::Tests {
         const int32_t held = Node("Board").GetLayer();
         ASSERT_GT(held, 2) << "the button did not repeat";
         EXPECT_EQ(StepCount(), 1u);
-        ASSERT_NO_FATAL_FAILURE(Click(Find("+")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindNamed("+")));
         EXPECT_EQ(StepCount(), 2u);
 
         Run(EditorCommandIds::kEditUndo);
@@ -828,14 +783,14 @@ namespace BECore::Tests {
     TEST_F(SceneEditorUndoTest, TypingInOneFieldAndThenInAnotherOfTheSameComponentIsTwoSteps) {
         Select(Node("Board"));
         MakeWindowTall();
-        ASSERT_NO_FATAL_FAILURE(Click(FindText("TextComponent##card")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("TextComponent##card")));
         const Vector<String> loaded = ComponentTexts(Node("Board"));
 
-        ASSERT_NO_FATAL_FAILURE(Click(Find("text")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindNamed("text")));
         Type("ab");
         const Vector<String> typed = ComponentTexts(Node("Board"));
         // The press that takes up the second field ends the first one's gesture in the same frame
-        ASSERT_NO_FATAL_FAILURE(Click(Find("fontFamily")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindNamed("fontFamily")));
         Type("cd");
         PressEnter();
 
@@ -852,7 +807,7 @@ namespace BECore::Tests {
         Select(Node("Board"));
         SceneNode& board = Node("Board");
 
-        ASSERT_NO_FATAL_FAILURE(Click(FindText("##node_name")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("##node_name")));
         Type("Zq");
         EXPECT_EQ(board.GetName(), "Board"_intern);
         EXPECT_FALSE(PoolString::Find(StringView("BoardZ"))) << "a key typed reached the pool";
@@ -870,7 +825,7 @@ namespace BECore::Tests {
     TEST_F(SceneEditorUndoTest, ABlankNameChangesNothingAndTheFieldShowsTheNodesNameAgain) {
         Select(Node("Board"));
 
-        ASSERT_NO_FATAL_FAILURE(Click(FindText("##node_name")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("##node_name")));
         PressKey(ImGuiKey_A, true);
         Type("  ");
         PressEnter();
@@ -878,7 +833,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Node("Board").GetName(), "Board"_intern);
         EXPECT_EQ(StepCount(), 0u);
         // Typed behind what the field shows now
-        ASSERT_NO_FATAL_FAILURE(Click(FindText("##node_name")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("##node_name")));
         PressKey(ImGuiKey_End);
         Type("2");
         PressEnter();
@@ -887,7 +842,7 @@ namespace BECore::Tests {
 
     TEST_F(SceneEditorUndoTest, ASelectionChangeWhileANameIsTypedRenamesNothing) {
         Select(Node("Board"));
-        ASSERT_NO_FATAL_FAILURE(Click(FindText("##node_name")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("##node_name")));
         Type("x");
         Select(Node("Token"));
         PressEnter();
@@ -895,16 +850,16 @@ namespace BECore::Tests {
         EXPECT_TRUE(Exists("Token"));
 
         // The same through a press on another row, which selects while the field is still held
-        ASSERT_NO_FATAL_FAILURE(Click(FindText("##node_name")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("##node_name")));
         Type("y");
-        ASSERT_NO_FATAL_FAILURE(Click(FindRow("Board")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindRow("Board")));
         PressEnter();
         EXPECT_TRUE(Exists("Board"));
         EXPECT_TRUE(Exists("Token"));
         EXPECT_EQ(StepCount(), 0u);
 
         // A field taken up and not typed into takes nothing along either
-        ASSERT_NO_FATAL_FAILURE(Click(FindText("##node_name")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("##node_name")));
         Select(Node("Token"));
         PressEnter();
         EXPECT_TRUE(Exists("Token"));
@@ -915,15 +870,15 @@ namespace BECore::Tests {
         Node("Token").AddComponent(New<AudioSourceComponent>());
         Select(Node("Token"));
         MakeWindowTall();
-        ASSERT_NO_FATAL_FAILURE(Click(FindText("AudioSourceComponent##card")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("AudioSourceComponent##card")));
         const Vector<String> loaded = ComponentTexts(Node("Token"));
 
-        ASSERT_NO_FATAL_FAILURE(Click(Find("playAction")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindNamed("playAction")));
         Type("jp");
         EXPECT_EQ(ComponentTexts(Node("Token")), loaded);
         EXPECT_FALSE(PoolString::Find(StringView("jp")));
         // The field above: it takes the keyboard before the one that is left is drawn
-        ASSERT_NO_FATAL_FAILURE(Click(Find("clip")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindNamed("clip")));
         const Vector<String> first = ComponentTexts(Node("Token"));
         EXPECT_NE(first, loaded);
         Type("kv");
@@ -941,10 +896,10 @@ namespace BECore::Tests {
     TEST_F(SceneEditorUndoTest, ATextLeftByTabAndTheNextFieldsEditAreTwoSteps) {
         Node("Token").AddComponent(New<AudioSourceComponent>());
         Select(Node("Token"));
-        ASSERT_NO_FATAL_FAILURE(Click(FindText("AudioSourceComponent##card")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("AudioSourceComponent##card")));
         const Vector<String> loaded = ComponentTexts(Node("Token"));
 
-        ASSERT_NO_FATAL_FAILURE(Click(Find("clip")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindNamed("clip")));
         Type("kv");
         // To the volume, which is a number field then: its step must not take the committed text along
         PressKey(ImGuiKey_Tab);
@@ -965,7 +920,7 @@ namespace BECore::Tests {
         Select(Node("Token"));
         // The cards stay open from node to node, by their type and their place among it
         MakeWindowTall();
-        ASSERT_NO_FATAL_FAILURE(Click(FindText("AudioSourceComponent##card")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("AudioSourceComponent##card")));
         const Vector<String> token = ComponentTexts(Node("Token"));
 
         // The field has the same id and the same empty value at both nodes only when the component is at the same place
@@ -973,7 +928,7 @@ namespace BECore::Tests {
         Settle();
         const Vector<String> board = ComponentTexts(Node("Board"));
 
-        ASSERT_NO_FATAL_FAILURE(Click(Find("playAction")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindNamed("playAction")));
         Type("jp");
         Select(Node("Board"));
         PressEnter();
@@ -985,24 +940,24 @@ namespace BECore::Tests {
 
     TEST_F(SceneEditorUndoTest, TheResetArrowAndTheResetAndRemoveOfACardAreAStepEach) {
         Select(Node("Board"));
-        ASSERT_NO_FATAL_FAILURE(Click(FindText("TransformComponent##card")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("TransformComponent##card")));
         const Vector<String> loaded = ComponentTexts(Node("Board"));
 
-        ASSERT_NO_FATAL_FAILURE(Click(FindText("##reset_x")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("##reset_x")));
         ASSERT_EQ(BoardX(), 0.0f);
         EXPECT_EQ(StepCount(), 1u);
         Run(EditorCommandIds::kEditUndo);
         EXPECT_EQ(ComponentTexts(Node("Board")), loaded);
 
-        ASSERT_NO_FATAL_FAILURE(Click(FindText("##card_menu")));
-        ASSERT_NO_FATAL_FAILURE(Click(FindText(" Reset")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("##card_menu")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find(" Reset")));
         ASSERT_NE(ComponentTexts(Node("Board")), loaded);
         EXPECT_EQ(StepCount(), 1u);
         Run(EditorCommandIds::kEditUndo);
         EXPECT_EQ(ComponentTexts(Node("Board")), loaded);
 
-        ASSERT_NO_FATAL_FAILURE(Click(FindText("##card_menu")));
-        ASSERT_NO_FATAL_FAILURE(Click(FindText(" Remove")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("##card_menu")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find(" Remove")));
         ASSERT_FALSE(Node("Board").GetComponent<TransformComponent>());
         EXPECT_EQ(StepCount(), 1u);
         Run(EditorCommandIds::kEditUndo);
@@ -1014,11 +969,11 @@ namespace BECore::Tests {
         Select(Node("Cell"));
         const Vector<String> loaded = ComponentTexts(Node("Cell"));
 
-        ASSERT_NO_FATAL_FAILURE(Click(FindText("##card_enabled")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("##card_enabled")));
         ASSERT_FALSE(Require(Node("Cell").GetComponent<ClickableComponent>()).IsEnabled());
         const Vector<String> disabled = ComponentTexts(Node("Cell"));
-        ASSERT_NO_FATAL_FAILURE(Click(FindText("ClickableComponent##card")));
-        ASSERT_NO_FATAL_FAILURE(Click(Find("blocksInput")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("ClickableComponent##card")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindNamed("blocksInput")));
         ASSERT_NE(ComponentTexts(Node("Cell")), disabled);
         EXPECT_EQ(StepCount(), 2u);
 
@@ -1036,13 +991,13 @@ namespace BECore::Tests {
         canvas.UpdateLayout(kDisplaySize.x, kDisplaySize.y);
         SelectUIElementRequestEvent::Emit(&ActiveScene(), &Node("Hud"), &panel);
         Settle();
-        ASSERT_NO_FATAL_FAILURE(Click(FindText("UICanvasComponent##card")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("UICanvasComponent##card")));
         // The numbers of the rect lie below what the window shows at its first size
         MakeWindowTall();
         const UIRectSpec loaded = panel.style.rect;
 
-        // The first number of the rect section is X
-        ASSERT_NO_FATAL_FAILURE(Drag(Find("##value")));
+        // The first number of the rect section is X; the numbers carry no name of their own
+        ASSERT_NO_FATAL_FAILURE(Drag(FindNth("##value", 0)));
 
         ASSERT_NE(panel.style.rect, loaded);
         EXPECT_EQ(StepCount(), 1u);
@@ -1104,7 +1059,7 @@ namespace BECore::Tests {
 
     TEST_F(SceneEditorUndoTest, ADeleteAndADuplicateFromTheHierarchyKeysAreUndoneAndTheSelectionFollows) {
         Select(Node("Cell"));
-        ASSERT_NO_FATAL_FAILURE(Click(FindRow("Cell")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindRow("Cell")));
 
         PressKey(ImGuiKey_Delete);
         ASSERT_FALSE(Exists("Cell"));
@@ -1117,7 +1072,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(_editor->GetInspected().hasSelection);
         Run(EditorCommandIds::kEditUndo);
 
-        ASSERT_NO_FATAL_FAILURE(Click(FindRow("Cell")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindRow("Cell")));
         PressKey(ImGuiKey_D, true);
         const String copy(_editor->GetInspected().name);
         ASSERT_NE(copy, "Cell");
@@ -1131,7 +1086,7 @@ namespace BECore::Tests {
 
     TEST_F(SceneEditorUndoTest, ARenameAndAnAddedComponentFromTheHierarchyAreAStepEach) {
         Select(Node("Cell"));
-        ASSERT_NO_FATAL_FAILURE(Click(FindRow("Cell")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindRow("Cell")));
         const String loaded = SceneText();
 
         PressKey(ImGuiKey_F2);
@@ -1146,8 +1101,10 @@ namespace BECore::Tests {
         ImGui::GetIO().DisplaySize = kTallDisplaySize;
         Settle();
         ASSERT_NO_FATAL_FAILURE(RightClick(FindRow("Tile")));
-        ASSERT_NO_FATAL_FAILURE(MouseOver(FindRow("Add Component")));
-        ASSERT_NO_FATAL_FAILURE(Click(FindRow("TextComponent")));
+        // The inspector's button carries the same label as the item of the row's menu
+        ASSERT_NO_FATAL_FAILURE(
+            MouseOver(Only([](const ImGuiItemRecord& item) { return StringView(item.window).find("##Popup") != StringView::npos && LabelHolds(item, " Add Component"); }, "the menu's Add Component")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindRow("TextComponent")));
         ASSERT_TRUE(Node("Tile").GetComponent("TextComponent"));
         EXPECT_EQ(StepCount(), 2u);
 
@@ -1400,7 +1357,7 @@ namespace BECore::Tests {
         UIRectDragEvent::Emit(UIRectDragPhase::Commit, &ActiveScene(), &hud, &panel, loaded, moved, true);
         ASSERT_EQ(UnsavedNodeFiles(), 1u);
         Select(hud);
-        ASSERT_NO_FATAL_FAILURE(Click(FindText("UICanvasComponent##card")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("UICanvasComponent##card")));
         // The index keeps a record per item and is not what is measured
         _index.Disarm();
         Settle();
@@ -1565,7 +1522,7 @@ namespace BECore::Tests {
         Select(Node("Board"));
         ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, true);
         Frame();
-        ASSERT_NO_FATAL_FAILURE(Click(FindRow("Renamed")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(FindRow("Renamed")));
         ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, false);
         Settle();
         ASSERT_EQ(_editor->GetInspected().selectionCount, 2u);
@@ -1592,14 +1549,14 @@ namespace BECore::Tests {
         const IntrusivePtr<TransformComponent> transform = board->GetComponent<TransformComponent>();
         Select(*board);
         // An open card holds a capture of its component
-        ASSERT_NO_FATAL_FAILURE(Click(FindText("TransformComponent##card")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("TransformComponent##card")));
         const IntrusivePtr<UICanvasComponent> canvas = Node("Hud").GetComponent<UICanvasComponent>();
         const IntrusivePtr<UIElement> element(&Panel());
         const auto elementHolders = element->GetRefCount();
         MovePanel();
         SelectUIElementRequestEvent::Emit(&ActiveScene(), &Node("Hud"), element.Get());
         Settle();
-        ASSERT_NO_FATAL_FAILURE(Click(FindText("UICanvasComponent##card")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("UICanvasComponent##card")));
         ASSERT_GT(element->GetRefCount(), elementHolders);
 
         CoreManager::GetPlaySession().Stop();
@@ -1729,7 +1686,7 @@ namespace BECore::Tests {
         const WarningRecorder warnings;
         Play();
 
-        ASSERT_NO_FATAL_FAILURE(Click(FindText("Save")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("Save")));
         EXPECT_TRUE(commands.commands.empty()) << "a disabled button gives no click";
         Run(EditorCommandIds::kSceneSave);
 
@@ -1738,7 +1695,7 @@ namespace BECore::Tests {
         EXPECT_EQ(UnsavedNodeFiles(), 1u) << "the node files were not written either";
 
         Stop();
-        ASSERT_NO_FATAL_FAILURE(Click(FindText("Save")));
+        ASSERT_NO_FATAL_FAILURE(ClickFound(Find("Save")));
         EXPECT_EQ(warnings.count, 1u);
         EXPECT_NE(ReadFile(_sceneFile), loaded);
         EXPECT_FALSE(IsDirty());

@@ -2,13 +2,12 @@
 #include <BECore/Clipboard/FakeClipboard.h>
 #include <BECore/RefCounted/New.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Events/SDLEvents.h>
 #include <Widgets/EditorLayout/BrowserClipboardBridge.h>
 #include <Widgets/EditorLayout/EditorBrowserInput.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -134,32 +133,24 @@ namespace BECore::Tests {
     }
 
     /// The editor's browser input over a real ImGui context with no backend: one text field, and the keys given as the SDL backend gives them
-    class EditorBrowserInputTest : public ::testing::TestWithParam<bool> {
+    class EditorBrowserInputTest : public ::testing::TestWithParam<bool>, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
         }
 
         void SetUp() override {
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = ImVec2(640.0f, 480.0f);
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            fonts = LoadImGuiFonts(io, buffers);
-            SetActiveImGuiFonts(fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
+            StartImGui({.displaySize = ImVec2(640.0f, 480.0f), .itemIndex = false});
             fake = New<FakeClipboard>("pasted");
             fake->SetDeferred(kDeferredPolls);
             clipboard.SetBackend(IntrusivePtr<IClipboardBackend>(fake));
-            builtMacBehaviors = io.ConfigMacOSXBehaviors;
+            builtMacBehaviors = ImGui::GetIO().ConfigMacOSXBehaviors;
             input.emplace(clipboard, MacPage());
         }
 
         void TearDown() override {
             input.reset();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
         }
 
         static bool MacPage() {
@@ -171,10 +162,11 @@ namespace BECore::Tests {
             return MacPage() ? ImGuiMod_Super : ImGuiMod_Ctrl;
         }
 
-        void Frame() {
+        void OnBeforeNewFrame() override {
             clipboard.Update();
-            ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
-            ImGui::NewFrame();
+        }
+
+        void OnDraw() override {
             ImGui::Begin("##Host");
             if (focus) {
                 ImGui::SetKeyboardFocusHere();
@@ -182,7 +174,6 @@ namespace BECore::Tests {
             }
             ImGui::InputText("##field", field, sizeof(field));
             ImGui::End();
-            ImGui::Render();
         }
 
         void Frames(int count) {
@@ -195,8 +186,6 @@ namespace BECore::Tests {
             ImGui::GetIO().AddKeyEvent(key, down);
         }
 
-        ImGuiFontBuffers buffers;
-        ImGuiFonts fonts;
         IntrusivePtr<FakeClipboard> fake;
         Clipboard clipboard;
         Optional<EditorBrowserInput> input;

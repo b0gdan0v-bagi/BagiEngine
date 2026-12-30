@@ -74,23 +74,6 @@ namespace BECore::Tests {
             return static_cast<SkeletonAssetInspector&>(*window.inspector).GetPreview();
         }
 
-        /// `Click` for an item of a scrolling list too, which is a window of its own to ImGui
-        void ClickItem(StringView part) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && item.label.find(part.data(), 0, part.size()) != String::npos) {
-                    ImGuiIO& io = ImGui::GetIO();
-                    io.AddMousePosEvent(item.CenterX(), item.CenterY());
-                    Frame();
-                    io.AddMouseButtonEvent(0, true);
-                    Frame();
-                    io.AddMouseButtonEvent(0, false);
-                    Settle();
-                    return;
-                }
-            }
-            ADD_FAILURE() << "no item '" << String(part).c_str() << "'";
-        }
-
         /// How many geometry draws and vertices the last frame made into the target
         struct Drawn {
             size_t draws = 0;
@@ -134,7 +117,7 @@ namespace BECore::Tests {
     TEST_F(SkeletonAssetInspectorTest, AClipIsChosenAndPausedByAClickAndItsEventsAreListed) {
         Open(kListed);
 
-        ClickItem("ping (");
+        Click("ping (");
         EXPECT_EQ(Preview().GetClip(), Optional<uint32_t>(1u));
         EXPECT_TRUE(Shows("Events of the clip: 2"));
         // Past the events at 0.5 s and 0.75 s
@@ -157,7 +140,7 @@ namespace BECore::Tests {
         Click(kListed, "Play");
         EXPECT_TRUE(Preview().IsPlaying());
 
-        ClickItem("Setup pose");
+        Click("Setup pose");
         EXPECT_FALSE(Preview().GetClip().has_value());
     }
 
@@ -170,14 +153,14 @@ namespace BECore::Tests {
         EXPECT_GT(plain.vertices, 0u);
 
         // The gold skin shows the body from another picture, which is a run of its own
-        ClickItem("gold");
+        Click("gold");
         EXPECT_TRUE(Preview().IsSkinOn(1));
         const Drawn gold = DrawnInAFrame();
         EXPECT_EQ(gold.draws, 2u);
         EXPECT_EQ(gold.vertices, plain.vertices);
 
         // The default skin cannot be taken off
-        ClickItem("default");
+        Click("default");
         EXPECT_TRUE(Preview().IsSkinOn(0));
     }
 
@@ -239,7 +222,7 @@ namespace BECore::Tests {
         CoreManager::GetRendererManager().SetRenderer({});
         Open(kListed);
         EXPECT_TRUE(Shows("Clips: 2"));
-        ClickItem("ping (");
+        Click("ping (");
         EXPECT_EQ(Preview().GetClip(), Optional<uint32_t>(1u));
     }
 

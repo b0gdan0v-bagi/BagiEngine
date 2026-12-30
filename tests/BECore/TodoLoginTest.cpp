@@ -4,6 +4,7 @@
 #include <BECore/File/File.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
+#include <Common/TestText.h>
 #include <Widgets/Todo/TodoLogin.h>
 #ifndef _WIN32
 #include <sys/stat.h>
@@ -14,10 +15,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr StringView kSecret = "s3cr3t-token-value";
-
-        bool Has(const String& text, StringView part) {
-            return text.find(part.data(), 0, part.size()) != String::npos;
-        }
 
         TodoLogin MakeLogin() {
             TodoLogin login;
@@ -52,8 +49,8 @@ namespace BECore::Tests {
                 if (read.has_value()) {
                     return {};
                 }
-                EXPECT_FALSE(Has(read.error(), kSecret)) << read.error();
-                EXPECT_TRUE(Has(read.error(), kTodoLoginFile)) << read.error();
+                EXPECT_FALSE(Contains(read.error(), kSecret)) << read.error();
+                EXPECT_TRUE(Contains(read.error(), kTodoLoginFile)) << read.error();
                 return read.error();
             }
 
@@ -123,8 +120,8 @@ namespace BECore::Tests {
         ASSERT_EQ(::chmod(String(file.View()).c_str(), 0644), 0);
         const auto read = Read();
         ASSERT_FALSE(read.has_value());
-        EXPECT_TRUE(Has(read.error(), kTodoLoginFile));
-        EXPECT_FALSE(Has(read.error(), kSecret));
+        EXPECT_TRUE(Contains(read.error(), kTodoLoginFile));
+        EXPECT_FALSE(Contains(read.error(), kSecret));
 #endif
     }
 
@@ -142,7 +139,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(ReadError(Format(R"({{"url": "https://todo.example.org/api", "token": {}}})", token)).empty());
         EXPECT_FALSE(ReadError(R"({"url": "https://todo.example.org", "token": "has space"})").empty());
         EXPECT_FALSE(ReadError(R"({"url": "https://todo.example.org", "token": "line\nbreak"})").empty());
-        EXPECT_TRUE(Has(ReadError(Format(R"({{"url": "https://[::1]:9000", "token": {}}})", token)), kTodoIpv6Refusal));
+        EXPECT_TRUE(Contains(ReadError(Format(R"({{"url": "https://[::1]:9000", "token": {}}})", token)), kTodoIpv6Refusal));
     }
 
     TEST_F(TodoLoginTest, WritingRefusesWhatReadingRefuses) {
@@ -203,9 +200,9 @@ namespace BECore::Tests {
         const String secret = Format("{}", login.token);
         EXPECT_EQ(secret, "<token>");
         const String whole = Format("{}", login);
-        EXPECT_FALSE(Has(whole, kSecret));
-        EXPECT_TRUE(Has(whole, "<token>"));
-        EXPECT_TRUE(Has(whole, "https://todo.example.org"));
+        EXPECT_FALSE(Contains(whole, kSecret));
+        EXPECT_TRUE(Contains(whole, "<token>"));
+        EXPECT_TRUE(Contains(whole, "https://todo.example.org"));
     }
 
     TEST_F(TodoLoginTest, TheCliFileIsFoundThroughTheEnvironmentVariables) {
@@ -264,12 +261,12 @@ namespace BECore::Tests {
         const String remote = _folder.Write("cli/remote.json", Format(R"({{"url": "http://todo.example.org", "token": "{}"}})", kSecret));
         const auto refused = ImportTodoCliLogin(Path(remote));
         ASSERT_FALSE(refused.has_value());
-        EXPECT_FALSE(Has(refused.error(), kSecret));
+        EXPECT_FALSE(Contains(refused.error(), kSecret));
 
         const String ipv6 = _folder.Write("cli/ipv6.json", Format(R"({{"url": "https://[::1]:9000", "token": "{}"}})", kSecret));
         const auto unreachable = ImportTodoCliLogin(Path(ipv6));
         ASSERT_FALSE(unreachable.has_value());
-        EXPECT_FALSE(Has(unreachable.error(), kSecret));
+        EXPECT_FALSE(Contains(unreachable.error(), kSecret));
 
         const String bad = _folder.Write("cli/bad.json", "{");
         EXPECT_FALSE(ImportTodoCliLogin(Path(bad)).has_value());

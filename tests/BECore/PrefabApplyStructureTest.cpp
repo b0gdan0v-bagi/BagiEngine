@@ -6,17 +6,14 @@
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Edit/CommandHistory.h>
 #include <BECore/Edit/InstanceOverrides.h>
-#include <BECore/Edit/NodeFileSync.h>
-#include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
-#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/PrefabApplyFixture.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Components/ClickableComponent.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeFileDocument.h>
-#include <BECore/Scene/NodeFileDocumentSource.h>
 #include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneLoader.h>
@@ -25,12 +22,11 @@
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIImageComponent.h>
 #include <BECore/Widgets/ContentDocuments.h>
-#include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
-#include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <EASTL/sort.h>
 #include <gtest/gtest.h>
 
@@ -75,14 +71,6 @@ namespace BECore::Tests {
 </node>
 )";
 
-        constexpr const char* kLeafBody = R"(<components><component type="TransformComponent" x="7"/></components>)";
-        constexpr const char* kPanelBody = R"(<children><node ref="nodes/Leaf" name="Inner"/></children>)";
-        constexpr const char* kScreenBody = R"(<components><component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize"><elements>
-  <element type="UIElement" name="Plate" width="200" height="100"><children>
-    <element type="UIElement" name="Seat" width="10" height="10"/>
-    <element type="UIElement" name="Picture" width="10" height="10"><components><component type="UIImageComponent" sprite="ApplyProbe"/></components></element>
-  </children></element>
-</elements></component></components>)";
         // Two elements of one name: the list cannot be read item by item, so a change of it is one item of the whole canvas
         constexpr const char* kTwinsBody = R"(<components>
   <component type="TransformComponent" x="3"/>
@@ -102,15 +90,10 @@ namespace BECore::Tests {
         constexpr float kNewX = 50.0f;
         constexpr float kMineX = 77.0f;
 
-        class PrefabApplyStructureTest : public ::testing::Test {
+        class PrefabApplyStructureTest : public PrefabApplyFixture {
         protected:
-            static void SetUpTestSuite() {
-                EngineEnvironment::EnsureCoreServices();
-            }
-
             void SetUp() override {
-                _folder = TestTempDirectory("BagiEnginePrefabApplyStructureTest");
-                RemoveDirectory(_folder);
+                MakeFolder("BagiEnginePrefabApplyStructureTest");
                 WriteFile(NodeFile("Badge"), Format(kBadge, kContentVersion));
                 WriteNodeFile("Leaf", kLeafBody);
                 WriteNodeFile("Panel", kPanelBody);
@@ -120,58 +103,7 @@ namespace BECore::Tests {
                 WriteNodeFile("Rank", kRankBody);
                 WriteNodeFile("Pair", kPairBody);
                 WriteNodeFile("Row", kRowBody);
-                _fileSystem.AddContentRoot(_folder / "root");
-                _fileSystem.Initialize();
-                ASSERT_TRUE(_config.LoadFromString(kSceneConfig));
-                const NodeFileLoader loader = _images.MakeLoader();
-                _manager = LoadSceneManager(_config.GetRoot(), loader);
-                _manager->Initialize();
-                _scene = _manager->GetSceneByName("Main"_intern);
-                ASSERT_NE(_scene, nullptr);
-                EngineEnvironment::UseSceneManager(_manager);
-                CoreManager::GetSceneEditHistory().Clear();
-                CoreManager::GetPlaySession().Reset();
-                CoreManager::GetPlaySession().BeginEditing();
-                _nodes = MakeUnique<NodeFileDocumentSource>(_fileSystem, []() -> ConfigManager* { return nullptr; }, [this]() -> Scene* { return _scene; });
-                _handle = _documents.Add(*_nodes);
-            }
-
-            void TearDown() override {
-                _handle.Reset();
-                _nodes.reset();
-                CoreManager::GetPlaySession().Reset();
-                CoreManager::GetSceneEditHistory().Clear();
-                EngineEnvironment::UseSceneManager({});
-                _manager.Reset();
-                RemoveDirectory(_folder);
-            }
-
-            Path NodeFile(StringView name) const {
-                return _folder / "root" / "config" / "nodes" / Format("{}.xml", name);
-            }
-
-            void WriteNodeFile(StringView name, StringView body) const {
-                WriteFile(NodeFile(name), Format(R"(<node name="{}" contentVersion="{}">{}</node>)", name, kContentVersion, body));
-            }
-
-            String Text(StringView name) const {
-                return ReadFile(NodeFile(name));
-            }
-
-            static bool Has(const String& text, StringView part) {
-                return text.find(part.data(), 0, part.size()) != String::npos;
-            }
-
-            SceneNode& Node(StringView name) const {
-                return Require(FindNodeBelow(_scene->GetRootNode(), name));
-            }
-
-            static SceneNode& Below(SceneNode& node, StringView name) {
-                return Require(FindNodeBelow(node, name));
-            }
-
-            static UICanvasComponent& CanvasOf(const SceneNode& node) {
-                return Require(node.GetComponent<UICanvasComponent>());
+                ASSERT_NO_FATAL_FAILURE(LoadScene(kSceneConfig));
             }
 
             static Vector<String> ChildNames(const SceneNode& node) {
@@ -262,76 +194,6 @@ namespace BECore::Tests {
                 EXPECT_TRUE(history.CommitEdit(*_scene, capture, "Pick"));
             }
 
-            void EditX(SceneNode& node, float x) {
-                SceneEditHistory& history = CoreManager::GetSceneEditHistory();
-                SceneEditCapture capture;
-                TransformComponent& transform = Require(node.GetComponent<TransformComponent>());
-                IComponent* const components[] = {&transform};
-                history.BeginEdit(*_scene, capture, components);
-                transform.SetPosition2D({x, 0.0f});
-                EXPECT_TRUE(history.CommitEdit(*_scene, capture, "Edit"));
-            }
-
-            static float XOf(const SceneNode& node) {
-                return Require(node.GetComponent<TransformComponent>()).GetPosition2D().x;
-            }
-
-            /// What @p node and below still override but its own name
-            Vector<String> Labels(SceneNode& node) {
-                Vector<String> labels;
-                for (const InstanceOverride& item : _overrides.Of(node)) {
-                    if (item.label != "name") {
-                        labels.push_back(item.label);
-                    }
-                }
-                return labels;
-            }
-
-            InstanceOverride ItemOf(SceneNode& node, StringView label) {
-                for (const InstanceOverride& item : _overrides.Of(node)) {
-                    if (StringView(item.label.data(), item.label.size()) == label) {
-                        return item;
-                    }
-                }
-                ADD_FAILURE() << "no item " << String(label).c_str();
-                return {};
-            }
-
-            PrefabApplyResult Apply(const PrefabApplyRequest& request) {
-                return _overrides.ApplyToPrefab(*_scene, request, CoreManager::GetSceneEditHistory().GetJournal(), _documents, _sync);
-            }
-
-            NodeFileDocument* DocumentOf(StringView name) {
-                const std::expected<ContentDocument*, ControlError> opened = _documents.Open(Format("config/nodes/{}.xml", name));
-                EXPECT_TRUE(opened.has_value());
-                return opened ? static_cast<NodeFileDocument*>(*opened) : nullptr;
-            }
-
-            /// Fills the history of @p document to its cap with writes that leave it as it was
-            static void FillHistory(NodeFileDocument& document) {
-                for (size_t i = 0; i < CommandHistory::kMaxSteps; ++i) {
-                    const auto toggle = [i](NodeFormEdit& edit) -> StructureEdit {
-                        edit.node.remove_attribute("layer");
-                        if (i % 2 == 0) {
-                            edit.node.append_attribute("layer").set_value(1);
-                        }
-                        return {};
-                    };
-                    ASSERT_TRUE(document.ChangeForm({}, toggle, "Fill").has_value());
-                }
-                ASSERT_EQ(document.PeekHistory().GetPosition(), CommandHistory::kMaxSteps);
-                ASSERT_FALSE(document.HasUnsavedEdits());
-            }
-
-            static bool Mentions(const Vector<String>& lines, StringView text) {
-                for (const String& line : lines) {
-                    if (Has(line, text)) {
-                        return true;
-                    }
-                }
-                return false;
-            }
-
             static String DescribeResult(const PrefabApplyResult& result) {
                 String text = result.error;
                 for (const String& line : result.skipped) {
@@ -398,18 +260,6 @@ namespace BECore::Tests {
                 }
                 return text;
             }
-
-            Path _folder;
-            FileSystem _fileSystem;
-            NodeFileImages _images{_fileSystem};
-            NodeFileSync _sync{_images};
-            XmlDocument _config;
-            IntrusivePtr<SceneManager> _manager;
-            Scene* _scene = nullptr;
-            InstanceOverrides _overrides{_images};
-            ContentDocuments _documents;
-            UniquePtr<NodeFileDocumentSource> _nodes;
-            ContentDocumentsHandle _handle;
         };
 
         /// What happens between an apply and its undo; Move and ChildAdded are of the instance applied from
@@ -517,7 +367,7 @@ namespace BECore::Tests {
             EXPECT_TRUE(result.error.empty()) << result.error.c_str();
             EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
             EXPECT_EQ(result.files, Vector<String>{"nodes/Badge"});
-            EXPECT_TRUE(Has(Text("Badge"), "ClickableComponent"));
+            EXPECT_TRUE(Contains(Text("Badge"), "ClickableComponent"));
             EXPECT_NE(Node("Two").GetComponent<ClickableComponent>(), nullptr);
             EXPECT_NE(Node("Mine").GetComponent<ClickableComponent>(), nullptr);
             EXPECT_TRUE(Labels(one).empty());
@@ -549,12 +399,12 @@ namespace BECore::Tests {
             EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
             // A rewrite of the file would add a note of its own
             ASSERT_EQ(result.notes.size(), 1u) << "the file is patched, not rewritten";
-            EXPECT_TRUE(Has(result.notes.front(), "instance 'Mine' of 'nodes/Badge' keeps its values: ")) << result.notes.front().c_str();
+            EXPECT_TRUE(Contains(result.notes.front(), "instance 'Mine' of 'nodes/Badge' keeps its values: ")) << result.notes.front().c_str();
             const String text = Text("Badge");
-            EXPECT_FALSE(Has(text, "QuadRendererComponent"));
-            EXPECT_FALSE(Has(text, "the tint")) << "the comment above it goes with it";
-            EXPECT_TRUE(Has(text, "where it stands"));
-            EXPECT_TRUE(Has(text, "a dot"));
+            EXPECT_FALSE(Contains(text, "QuadRendererComponent"));
+            EXPECT_FALSE(Contains(text, "the tint")) << "the comment above it goes with it";
+            EXPECT_TRUE(Contains(text, "where it stands"));
+            EXPECT_TRUE(Contains(text, "a dot"));
             EXPECT_EQ(ComponentTypes(Node("Two")), (Vector<String>{"TransformComponent", "ClipRectComponent"}));
             EXPECT_EQ(XOf(Node("Mine")), kMineX) << "what an instance overrides besides stays";
             SceneNode& mine = Node("Mine");
@@ -571,7 +421,7 @@ namespace BECore::Tests {
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(twins));
 
             EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
-            EXPECT_TRUE(Has(Text("Twins"), "Extra"));
+            EXPECT_TRUE(Contains(Text("Twins"), "Extra"));
             EXPECT_EQ(ComponentTypes(Node("TwinsTwo")), (Vector<String>{"TransformComponent", "UICanvasComponent", "ClipRectComponent"}));
             EXPECT_EQ(ElementNames(CanvasOf(Node("TwinsTwo"))._elements), (Vector<String>{"Same", "Same", "Extra"}));
             EXPECT_TRUE(Labels(twins).empty());
@@ -602,7 +452,7 @@ namespace BECore::Tests {
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(one));
 
             EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
-            EXPECT_TRUE(Has(Text("Badge"), R"(<node ref="nodes/Leaf" name="Tag")"));
+            EXPECT_TRUE(Contains(Text("Badge"), R"(<node ref="nodes/Leaf" name="Tag")"));
             EXPECT_EQ(XOf(Below(Node("Two"), "Tag")), 7.0f);
         }
 
@@ -613,8 +463,8 @@ namespace BECore::Tests {
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(one));
 
             EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
-            EXPECT_FALSE(Has(Text("Badge"), R"(name="Dot")"));
-            EXPECT_FALSE(Has(Text("Badge"), "a dot")) << "the comment above it goes with it";
+            EXPECT_FALSE(Contains(Text("Badge"), R"(name="Dot")"));
+            EXPECT_FALSE(Contains(Text("Badge"), "a dot")) << "the comment above it goes with it";
             EXPECT_EQ(ChildNames(Node("Two")), Vector<String>{"Pin"});
         }
 
@@ -669,7 +519,7 @@ namespace BECore::Tests {
 
             EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
             EXPECT_EQ(ChildNames(Node("Two")), (Vector<String>{"Dot", "Pin"}));
-            EXPECT_TRUE(Has(Text("Badge"), "a dot")) << "the first one, and its comment, stay";
+            EXPECT_TRUE(Contains(Text("Badge"), "a dot")) << "the first one, and its comment, stay";
         }
 
         TEST_F(PrefabApplyStructureTest, ARemovedChildIsKeptInTheFileWhenItsNamesakesMakeAnotherLookRemoved) {
@@ -696,8 +546,8 @@ namespace BECore::Tests {
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(pair));
 
             EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
-            EXPECT_TRUE(Has(Text("Pair"), R"(layer="1")"));
-            EXPECT_FALSE(Has(Text("Pair"), R"(layer="2")"));
+            EXPECT_TRUE(Contains(Text("Pair"), R"(layer="1")"));
+            EXPECT_FALSE(Contains(Text("Pair"), R"(layer="2")"));
         }
 
         TEST_F(PrefabApplyStructureTest, BothNamesakeChildrenRemovedLeaveTheFileAndNoRecord) {
@@ -708,7 +558,7 @@ namespace BECore::Tests {
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(pair));
 
             EXPECT_EQ(result.applied, 2u) << DescribeResult(result).c_str();
-            EXPECT_FALSE(Has(Text("Pair"), R"(name="K")"));
+            EXPECT_FALSE(Contains(Text("Pair"), R"(name="K")"));
             EXPECT_EQ(CoreManager::GetSceneEditHistory().GetJournal().Count(), 0u);
         }
 
@@ -769,8 +619,8 @@ namespace BECore::Tests {
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(child));
 
             EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
-            EXPECT_TRUE(Has(Text("Row"), R"(layer="4")"));
-            EXPECT_FALSE(Has(Text("Row"), R"(layer="2")"));
+            EXPECT_TRUE(Contains(Text("Row"), R"(layer="4")"));
+            EXPECT_FALSE(Contains(Text("Row"), R"(layer="2")"));
         }
 
         TEST_F(PrefabApplyStructureTest, ElementsAddedAtTheFrontInTheMiddleAndBelowAnElementAreWrittenWhereverTheFileHasTheOthers) {
@@ -849,9 +699,9 @@ namespace BECore::Tests {
             ASSERT_NE(document, nullptr);
             EXPECT_EQ(document->PeekHistory().GetStepCount(), 5u);
             EXPECT_FALSE(document->HasUnsavedEdits());
-            EXPECT_TRUE(Has(Text("Badge"), R"(<component type="TransformComponent" y="0" x="50" />)"));
-            EXPECT_TRUE(Has(Text("Badge"), "where it stands"));
-            EXPECT_TRUE(Has(Text("Badge"), "the tint"));
+            EXPECT_TRUE(Contains(Text("Badge"), R"(<component type="TransformComponent" y="0" x="50" />)"));
+            EXPECT_TRUE(Contains(Text("Badge"), "where it stands"));
+            EXPECT_TRUE(Contains(Text("Badge"), "the tint"));
             EXPECT_TRUE(Labels(one).empty());
             EXPECT_EQ(XOf(Node("Two")), kNewX);
             EXPECT_EQ(ChildNames(Node("Two")), (Vector<String>{"Pin", "Star"}));
@@ -868,8 +718,8 @@ namespace BECore::Tests {
             EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
             ASSERT_EQ(result.skipped.size(), 1u);
             EXPECT_TRUE(Mentions(result.skipped, "another node file")) << DescribeResult(result).c_str();
-            EXPECT_TRUE(Has(Text("Panel"), "ClickableComponent"));
-            EXPECT_FALSE(Has(Text("Leaf"), "ClickableComponent"));
+            EXPECT_TRUE(Contains(Text("Panel"), "ClickableComponent"));
+            EXPECT_FALSE(Contains(Text("Leaf"), "ClickableComponent"));
         }
 
         TEST_F(PrefabApplyStructureTest, AnInstanceAddedInTheSceneIsTheBaseOfItsOwnItemsAndTheyGoIntoItsOwnFile) {
@@ -883,8 +733,8 @@ namespace BECore::Tests {
 
             EXPECT_EQ(result.applied, 2u) << DescribeResult(result).c_str();
             EXPECT_EQ(result.files, Vector<String>{"nodes/Leaf"});
-            EXPECT_TRUE(Has(Text("Leaf"), "ClickableComponent"));
-            EXPECT_TRUE(Has(Text("Leaf"), R"(x="50")"));
+            EXPECT_TRUE(Contains(Text("Leaf"), "ClickableComponent"));
+            EXPECT_TRUE(Contains(Text("Leaf"), R"(x="50")"));
             EXPECT_EQ(Text("Badge"), badge);
         }
 
@@ -1018,7 +868,7 @@ namespace BECore::Tests {
 
             const PrefabUndoResult early = Undo(first);
 
-            EXPECT_TRUE(Has(early.error, "changed since"));
+            EXPECT_TRUE(Contains(early.error, "changed since"));
             EXPECT_EQ(Text("Badge"), afterSecond) << "nothing changed";
             ASSERT_FALSE(first.undo.Empty());
             EXPECT_TRUE(Undo(second).error.empty());
@@ -1038,7 +888,7 @@ namespace BECore::Tests {
 
             const PrefabUndoResult undone = Undo(applied);
 
-            EXPECT_TRUE(Has(undone.error, "changed since")) << undone.error.c_str();
+            EXPECT_TRUE(Contains(undone.error, "changed since")) << undone.error.c_str();
             EXPECT_EQ(Fingerprint(), fingerprint);
             EXPECT_FALSE(applied.undo.Empty()) << "the record stays for the caller to drop";
         }
@@ -1062,7 +912,7 @@ namespace BECore::Tests {
             };
             ASSERT_TRUE(document->ChangeForm({}, setLayer, "Layer").has_value());
             const PrefabUndoResult refused = Undo(applied);
-            EXPECT_TRUE(Has(refused.error, "changed since")) << refused.error.c_str();
+            EXPECT_TRUE(Contains(refused.error, "changed since")) << refused.error.c_str();
             ASSERT_FALSE(applied.undo.Empty());
             ASSERT_TRUE(document->Undo().has_value());
 

@@ -5,9 +5,8 @@
 #include <BECore/ViewportWidgetHarness.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 #include <Widgets/RemoteEditor/RemoteViewportView.h>
 #include <Widgets/Viewport/ViewportWidget.h>
@@ -88,7 +87,7 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    class RemoteViewportTest : public ::testing::Test {
+    class RemoteViewportTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -103,14 +102,7 @@ namespace BECore::Tests {
             _session = MakeUnique<RemoteSession>(_endpoint->Factory());
             _sessionHandle = RemoteSessionRegistry::GetInstance().Register(*_session);
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
+            StartImGui({.displaySize = kDisplaySize, .clickSettleFrames = kSettleFrames});
 
             _viewport = New<ViewportWidget>();
             XmlDeserializer widgetConfig;
@@ -119,34 +111,38 @@ namespace BECore::Tests {
 
         void TearDown() override {
             _viewport.Reset();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             _sessionHandle.Reset();
             _session.reset();
             _endpoint.reset();
+            CoreManager::GetRendererManager().SetRenderer({});
             _renderer.Reset();
         }
 
-        void DrawFrame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
             _viewport->Update();
-            ImGui::Render();
         }
 
         /// A frame of the editor: the link is polled and the program answers, then the Viewport draws
-        void Frame() {
+        void OnBeforeNewFrame() override {
+            if (!_pollsLink) {
+                return;
+            }
             _session->Poll(_now += kFrameStep);
             _endpoint->Serve();
             _session->Poll(_now);
-            DrawFrame();
+        }
+
+        /// A frame with the link left as it is
+        void DrawFrame() {
+            _pollsLink = false;
+            Frame();
+            _pollsLink = true;
         }
 
         void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
+            ImGuiHarness::Settle(kSettleFrames);
         }
 
         void AttachAndShow() {
@@ -178,16 +174,6 @@ namespace BECore::Tests {
             return {};
         }
 
-        void ClickPoint(float x, float y) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(x, y);
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Settle();
-        }
-
         [[nodiscard]] size_t CountPicks() {
             size_t count = 0;
             for (const String& method : _endpoint->Connection().Methods()) {
@@ -201,8 +187,7 @@ namespace BECore::Tests {
         UniquePtr<RemoteSession> _session;
         RemoteSessionHandle _sessionHandle;
         RemoteSessionTime _now{};
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
+        bool _pollsLink = true;
         IntrusivePtr<ViewportWidget> _viewport;
     };
 
@@ -291,14 +276,14 @@ namespace BECore::Tests {
         const Rect image = Require(Drawn(0)).rect;
 
         // Within the window's content, above the picture
-        ASSERT_NO_FATAL_FAILURE(ClickPoint(image.x + image.w * 0.5f, image.y - 10.0f));
+        ASSERT_NO_FATAL_FAILURE(ClickAt(ImVec2(image.x + image.w * 0.5f, image.y - 10.0f)));
         EXPECT_EQ(CountPicks(), 0u);
 
-        ASSERT_NO_FATAL_FAILURE(ClickPoint(image.x + image.w * kOnBoard, image.y + image.h * kOnBoard));
+        ASSERT_NO_FATAL_FAILURE(ClickAt(ImVec2(image.x + image.w * kOnBoard, image.y + image.h * kOnBoard)));
         EXPECT_EQ(CountPicks(), 1u);
         EXPECT_EQ(_session->GetSelection(), Optional<String>("Board"));
 
-        ASSERT_NO_FATAL_FAILURE(ClickPoint(image.x + image.w * 0.9f, image.y + image.h * 0.9f));
+        ASSERT_NO_FATAL_FAILURE(ClickAt(ImVec2(image.x + image.w * 0.9f, image.y + image.h * 0.9f)));
         EXPECT_FALSE(_session->GetSelection().has_value()) << "the point of the click is not what was asked";
     }
 
@@ -311,7 +296,7 @@ namespace BECore::Tests {
 
         const DrawnPicture picture = Require(Drawn(0));
         EXPECT_NE(picture.tint, IM_COL32_WHITE);
-        ASSERT_NO_FATAL_FAILURE(ClickPoint(picture.rect.x + picture.rect.w * kOnBoard, picture.rect.y + picture.rect.h * kOnBoard));
+        ASSERT_NO_FATAL_FAILURE(ClickAt(ImVec2(picture.rect.x + picture.rect.w * kOnBoard, picture.rect.y + picture.rect.h * kOnBoard)));
         // A click that was kept would be asked of the next connection
         _endpoint->SetRefusing(false);
         for (int i = 0; i < 20 * kSettleFrames && _session->GetState() != RemoteSessionState::Attached; ++i) {
@@ -345,7 +330,7 @@ namespace BECore::Tests {
         _endpoint->SetSceneOnScreen(false);
         ASSERT_NO_FATAL_FAILURE(AttachAndShow());
         const Rect image = Require(Drawn(0)).rect;
-        ASSERT_NO_FATAL_FAILURE(ClickPoint(image.x + image.w * 0.5f, image.y + image.h * 0.5f));
+        ASSERT_NO_FATAL_FAILURE(ClickAt(ImVec2(image.x + image.w * 0.5f, image.y + image.h * 0.5f)));
         ASSERT_TRUE(_session->GetPickError().IsSet());
         for (int i = 0; i < kSettleFrames; ++i) {
             DrawFrame();

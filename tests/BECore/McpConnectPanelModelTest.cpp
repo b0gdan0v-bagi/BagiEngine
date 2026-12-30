@@ -5,21 +5,22 @@
 #include <BECore/Mcp/McpTable.h>
 #include <BECore/ScopedEditorHost.h>
 #include <Common/AllocCheck.h>
+#include <Common/EditorCommandRecorder.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/FakeEditorPanel.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
+#include <Common/ToastRecorder.h>
 #include <Events/ApplicationEvents.h>
-#include <Events/SubscriptionHolder.h>
 #include <RemoteControl/McpServer.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/McpConnect/McpConnectHost.h>
 #include <Widgets/McpConnect/McpConnectPanelModel.h>
 #include <gtest/gtest.h>
@@ -37,19 +38,8 @@ namespace BECore::Tests {
         class Recorder : public SubscriptionHolder {
         public:
             Recorder() {
-                Subscribe<EditorToastEvent, &Recorder::OnToast>(this);
-                Subscribe<EditorCommandEvent, &Recorder::OnCommand>(this);
                 Subscribe<ApplicationEvents::StartMcpServerRequestEvent, &Recorder::OnStart>(this);
                 Subscribe<ApplicationEvents::StopMcpServerRequestEvent, &Recorder::OnStop>(this);
-            }
-
-            void OnToast(const EditorToastEvent& event) {
-                toasts.push_back(event.text);
-            }
-
-            void OnCommand(const EditorCommandEvent& event) {
-                commands.push_back(String(event.commandId.ToStringView()));
-                arguments.push_back(event.argument);
             }
 
             void OnStart(const ApplicationEvents::StartMcpServerRequestEvent&) {
@@ -60,16 +50,11 @@ namespace BECore::Tests {
                 ++stops;
             }
 
-            Vector<String> toasts;
-            Vector<String> commands;
-            Vector<String> arguments;
+            ToastRecorder toasts;
+            EditorCommandRecorder commands;
             int starts = 0;
             int stops = 0;
         };
-
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
 
     }  // namespace
 
@@ -276,11 +261,13 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(Run(EditorCommandIds::kMcpConnectRevoke, "mcp"));
         EXPECT_TRUE(revoked.empty());
-        ASSERT_EQ(recorder.toasts.size(), 1u);
+        ASSERT_EQ(recorder.toasts.recorded.size(), 1u);
 
         EXPECT_TRUE(Run(EditorCommandIds::kMcpConnectRevoke, "unknown-1"));
-        ASSERT_EQ(recorder.toasts.size(), 2u);
-        EXPECT_TRUE(Contains(recorder.toasts[1], "unknown-1"));
+        EXPECT_EQ(recorder.toasts.recorded[0].level, ToastLevel::Warning);
+        ASSERT_EQ(recorder.toasts.recorded.size(), 2u);
+        EXPECT_EQ(recorder.toasts.recorded[1].level, ToastLevel::Warning);
+        EXPECT_TRUE(Contains(recorder.toasts.recorded[1].text, "unknown-1"));
     }
 
     TEST_F(McpConnectPanelModelTest, CopySetupIssuesOneClientPerPressAndCopiesTheChosenAgentsText) {
@@ -311,10 +298,11 @@ namespace BECore::Tests {
             EXPECT_TRUE(Contains(View().setupPreview, kMcpConnectTokenPlaceholder));
         }
         _model->Update();
-        for (const String& toast : recorder.toasts) {
-            EXPECT_FALSE(Contains(toast, kSecret)) << toast;
+        for (const auto& [level, text] : recorder.toasts.recorded) {
+            EXPECT_EQ(level, ToastLevel::Info) << text;
+            EXPECT_FALSE(Contains(text, kSecret)) << text;
         }
-        EXPECT_TRUE(Contains(recorder.toasts.front(), "agent-1"));
+        EXPECT_TRUE(Contains(recorder.toasts.recorded.front().text, "agent-1"));
         EXPECT_FALSE(Contains(View().error, kSecret));
         for (const McpConnectClientRow& row : View().rows) {
             EXPECT_FALSE(Contains(row.name, kSecret));
@@ -329,7 +317,8 @@ namespace BECore::Tests {
 
         EXPECT_EQ(issued, 0);
         EXPECT_TRUE(copied.empty());
-        ASSERT_EQ(recorder.toasts.size(), 1u);
+        ASSERT_EQ(recorder.toasts.recorded.size(), 1u);
+        EXPECT_EQ(recorder.toasts.recorded[0].level, ToastLevel::Warning);
     }
 
     TEST_F(McpConnectPanelModelTest, ACopyThatFailsRevokesTheClientItIssued) {
@@ -340,9 +329,13 @@ namespace BECore::Tests {
 
         ASSERT_EQ(revoked.size(), 1u);
         EXPECT_EQ(revoked[0], "agent-1");
-        for (const String& toast : recorder.toasts) {
-            EXPECT_FALSE(Contains(toast, kSecret));
+        for (const RecordedToast& toast : recorder.toasts.recorded) {
+            EXPECT_FALSE(Contains(toast.text, kSecret));
         }
+        // The revocation is told first, then why
+        ASSERT_EQ(recorder.toasts.recorded.size(), 2u);
+        EXPECT_EQ(recorder.toasts.recorded[0].level, ToastLevel::Info);
+        EXPECT_EQ(recorder.toasts.recorded[1].level, ToastLevel::Warning);
     }
 
     TEST_F(McpConnectPanelModelTest, StartAndStopSendTheServerRequests) {
@@ -359,8 +352,8 @@ namespace BECore::Tests {
         EXPECT_TRUE(Run(EditorCommandIds::kMcpConnectShowCalls, "terminal-3"));
 
         EXPECT_TRUE(console.isOpen);
-        ASSERT_FALSE(recorder.arguments.empty());
-        EXPECT_EQ(recorder.arguments.back(), "terminal-3");
+        ASSERT_FALSE(recorder.commands.recorded.empty());
+        EXPECT_EQ(recorder.commands.recorded.back().argument, "terminal-3");
     }
 
     TEST_F(McpConnectPanelModelTest, EveryCommandHasThePrefixAndAnUnknownOneIsNotTaken) {

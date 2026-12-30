@@ -11,6 +11,7 @@
 #include <BECore/Values/CachedValue.h>
 #include <BECore/Values/ValueLinkScope.h>
 #include <Common/Printers.h>
+#include <Common/ReflectedRoundTrip.h>
 #include <Common/Require.h>
 #include <Common/SerializedText.h>
 #include <Common/TestText.h>
@@ -30,70 +31,9 @@ namespace BECore::Tests {
             R"x(<blocked expr="and_mask(caster.walls, shift(cast.walls, East))"/><reach expr="or_mask(shift(caster.walls, South), cast.walls)"/>)x"
             R"x(<crowd expr="popcount(and_mask(caster.walls, cast.walls)) + caster.turn"/><open expr="any(and_mask(caster.walls, cast.walls)) &amp;&amp; cast.turn &gt; 1"/>)x";
 
-        String Repeated(StringView part, size_t count) {
-            String text;
-            for (size_t i = 0; i < count; ++i) {
-                text.append(part.data(), part.size());
-            }
-            return text;
-        }
-
-        template <typename Reader>
-        String ReportsOf(const Reader& reader) {
-            String out;
-            for (const Vector<DeserializeError>* list : {&reader.GetErrors(), &reader.GetWarnings()}) {
-                for (const DeserializeError& report : *list) {
-                    AppendFormat(out, "{}: {}\n", report.path, report.errorMessage);
-                }
-            }
-            return out;
-        }
-
         /// Loads `<root><State>@p children</State></root>` into @p target; the caller has the link scope open. Every error and warning, one text
         String LoadXml(StringView children, DomainDocument& target) {
-            XmlDeserializer reader;
-            const String xml = Format("<root><State>{}</State></root>", children);
-            EXPECT_TRUE(reader.LoadFromString(xml)) << xml.c_str();
-            EXPECT_TRUE(reader.BeginObject(kState));
-            target.Deserialize(reader);
-            reader.EndObject();
-            return ReportsOf(reader);
-        }
-
-        String LoadXmlDocument(const String& xml, DomainDocument& target) {
-            XmlDeserializer reader;
-            EXPECT_TRUE(reader.LoadFromString(xml)) << xml.c_str();
-            EXPECT_TRUE(reader.BeginObject(kState));
-            target.Deserialize(reader);
-            reader.EndObject();
-            return ReportsOf(reader);
-        }
-
-        String SaveXml(const DomainDocument& value) {
-            XmlSerializer serializer;
-            if (serializer.BeginObject(kState)) {
-                value.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.SaveToString();
-        }
-
-        String LoadBinary(const DomainDocument& source, DomainDocument& target) {
-            BinarySerializer serializer;
-            if (serializer.BeginObject(kState)) {
-                source.Serialize(serializer);
-                serializer.EndObject();
-            }
-            BinaryDeserializer reader;
-            EXPECT_TRUE(reader.LoadFromBuffer(serializer.GetData()));
-            EXPECT_TRUE(reader.BeginObject(kState));
-            target.Deserialize(reader);
-            reader.EndObject();
-            return ReportsOf(reader);
-        }
-
-        bool HasText(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
+            return LoadSavedXml(Format("<root><State>{}</State></root>", children), target);
         }
 
         /// Two boards behind the two levels of `kContext`
@@ -181,12 +121,12 @@ namespace BECore::Tests {
             ASSERT_TRUE(LoadXml(Format("{}{}", kContext, kFormulas), document).empty());
         }
         const String saved = SaveXml(document);
-        EXPECT_TRUE(HasText(saved, "<blocked expr=\"and_mask(caster.walls, shift(cast.walls, East))\"")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "<blocked expr=\"and_mask(caster.walls, shift(cast.walls, East))\"")) << saved.c_str();
 
         DomainDocument fromXml;
         {
             const ValueLinkScope scope(kDocumentName);
-            const String reports = LoadXmlDocument(saved, fromXml);
+            const String reports = LoadSavedXml(saved, fromXml);
             EXPECT_TRUE(reports.empty()) << reports.c_str();
         }
         ExpectSameFormulas(fromXml, document);
@@ -195,7 +135,7 @@ namespace BECore::Tests {
         DomainDocument fromBinary;
         {
             const ValueLinkScope scope(kDocumentName);
-            const String reports = LoadBinary(document, fromBinary);
+            const String reports = LoadSavedBinary(SaveBinary(document), fromBinary);
             EXPECT_TRUE(reports.empty()) << reports.c_str();
         }
         ExpectSameFormulas(fromBinary, document);
@@ -240,11 +180,11 @@ namespace BECore::Tests {
         ASSERT_TRUE(document.blocked.IsConst());
         EXPECT_EQ(document.blocked.GetConst(), (DomainBits256{{1, 2, 3, 4}}));
         const String saved = SaveXml(document);
-        EXPECT_TRUE(HasText(saved, "w3=\"4\"")) << saved.c_str();
-        EXPECT_FALSE(HasText(saved, "<blocked expr")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "w3=\"4\"")) << saved.c_str();
+        EXPECT_FALSE(Contains(saved, "<blocked expr")) << saved.c_str();
         DomainDocument again;
         const ValueLinkScope scope(kDocumentName);
-        EXPECT_TRUE(LoadXmlDocument(saved, again).empty());
+        EXPECT_TRUE(LoadSavedXml(saved, again).empty());
         EXPECT_EQ(again.blocked.GetConst(), document.blocked.GetConst());
     }
 
@@ -264,11 +204,11 @@ namespace BECore::Tests {
         EXPECT_EQ(document.reach.Evaluate(boards.context), boards.caster.walls);
 
         const String saved = SaveXml(document);
-        EXPECT_FALSE(HasText(saved, "<blocked expr")) << saved.c_str();
-        EXPECT_TRUE(HasText(saved, "<reach from=\"caster.walls\"")) << saved.c_str();
+        EXPECT_FALSE(Contains(saved, "<blocked expr")) << saved.c_str();
+        EXPECT_TRUE(Contains(saved, "<reach from=\"caster.walls\"")) << saved.c_str();
         DomainDocument again;
         const ValueLinkScope scope(kDocumentName);
-        EXPECT_TRUE(LoadXmlDocument(saved, again).empty());
+        EXPECT_TRUE(LoadSavedXml(saved, again).empty());
         EXPECT_EQ(again.blocked.GetConst(), document.blocked.GetConst());
         EXPECT_EQ(again.reach.Kind(), ValueKind::Slot);
     }
@@ -297,9 +237,9 @@ namespace BECore::Tests {
             DomainDocument document;
             const ValueLinkScope scope(kDocumentName);
             const String reports = LoadXml(Format("{}{}", kContext, mistake.children), document);
-            EXPECT_TRUE(HasText(reports, mistake.path)) << String(mistake.children).c_str() << ": " << reports.c_str();
-            EXPECT_TRUE(HasText(reports, mistake.words)) << String(mistake.children).c_str() << ": " << reports.c_str();
-            EXPECT_TRUE(HasText(reports, "(document 'units/board.xml')")) << reports.c_str();
+            EXPECT_TRUE(Contains(reports, mistake.path)) << String(mistake.children).c_str() << ": " << reports.c_str();
+            EXPECT_TRUE(Contains(reports, mistake.words)) << String(mistake.children).c_str() << ": " << reports.c_str();
+            EXPECT_TRUE(Contains(reports, "(document 'units/board.xml')")) << reports.c_str();
             ExpectDefaults(document);
             EXPECT_TRUE(document.loose.IsConst());
         }

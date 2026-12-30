@@ -1,11 +1,9 @@
-#include <BECore/Format/Format.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UISettings.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/FakeMainWindow.h>
 #include <gtest/gtest.h>
-#include <limits>
 
 namespace BECore::Tests {
 
@@ -18,34 +16,13 @@ namespace BECore::Tests {
         }
 
         /// A window with chosen metrics, in window units
-        class MetricsWindow : public IMainWindow {
+        class MetricsWindow : public FakeMainWindow {
         public:
-            bool Initialize(StringView /*configPath*/) override {
-                return true;
+            MetricsWindow() : FakeMainWindow(1000, 500) {
+                density = 2.0f;
+                displayScale = 1.5f;
+                safeArea = Rect(0.0f, 20.0f, 1000.0f, 480.0f);
             }
-            void Destroy() override {}
-            bool IsValid() const override {
-                return true;
-            }
-            int GetWidth() const override {
-                return 1000;
-            }
-            int GetHeight() const override {
-                return 500;
-            }
-            float GetPixelDensity() const override {
-                return density;
-            }
-            float GetDisplayScale() const override {
-                return displayScale;
-            }
-            Rect GetSafeArea() const override {
-                return safeArea;
-            }
-
-            float density = 2.0f;
-            float displayScale = 1.5f;
-            Rect safeArea{0.0f, 20.0f, 1000.0f, 480.0f};
         };
 
     }  // namespace

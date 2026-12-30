@@ -1,15 +1,14 @@
 #include <BECore/Time/FrameWake.h>
 #include <Common/FakeArtGenGpuServer.h>
+#include <Common/LoopbackHttpServer.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/TestText.h>
 #include <Common/Wait.h>
 #include <Widgets/ArtGen/Gpu/ArtGenGpuWire.h>
 #include <gtest/gtest.h>
 #if BE_WITH_REMOTE_CONTROL
-#include <BECore/Utils/StringUtils.h>
 #include <RemoteControl/Socket.h>
-#include <atomic>
-#include <thread>
 #endif
 
 namespace BECore::Tests {
@@ -27,111 +26,8 @@ namespace BECore::Tests {
 
 #if BE_WITH_REMOTE_CONTROL
 
-        constexpr std::chrono::milliseconds kSlice{20};
         /// Below the transport's own deadline, so only a cancel can end a wait within it
         constexpr std::chrono::seconds kEndedEarlierThan{20};
-
-        /// Takes one connection on a loopback port, keeps the request and sends `answer`; with an empty one it waits until the client leaves
-        class LoopbackServer {
-        public:
-            explicit LoopbackServer(String answer) : _answer(std::move(answer)) {
-                auto listener = Socket::Listen(0);
-                EXPECT_TRUE(listener.has_value());
-                if (listener) {
-                    _listener = std::move(*listener);
-                }
-                _thread = std::thread([this] { Serve(); });
-            }
-
-            ~LoopbackServer() {
-                Join();
-            }
-
-            [[nodiscard]] String Address() const {
-                return Format("http://127.0.0.1:{}", _listener.GetLocalPort());
-            }
-
-            /// Waits for the request to have arrived whole
-            [[nodiscard]] bool WaitForRequest() const {
-                return WaitUntil([&] { return _hasRequest.load(); });
-            }
-
-            /// The request, once the server's thread is over
-            const String& Finish() {
-                Join();
-                return _request;
-            }
-
-        private:
-            void Serve() {
-                Optional<Socket> peer;
-                WaitUntil([&] {
-                    if (auto accepted = _listener.Accept(kSlice)) {
-                        peer = std::move(*accepted);
-                    }
-                    return peer.has_value() || _stop.load();
-                });
-                if (!peer) {
-                    return;
-                }
-                peer->SetReceiveTimeout(kSlice);
-                Array<uint8_t, 4096> chunk;
-                bool closed = false;
-                const auto read = [&] {
-                    const auto received = peer->Receive(Span<uint8_t>(chunk.data(), chunk.size()));
-                    if (received) {
-                        _request.append(reinterpret_cast<const char*>(chunk.data()), *received);
-                        closed = *received == 0;
-                    } else if (received.error() != SocketError::TimedOut) {
-                        closed = true;
-                    }
-                };
-                WaitUntil([&] {
-                    read();
-                    return closed || IsWhole();
-                });
-                _hasRequest = true;
-                if (!_answer.empty()) {
-                    EXPECT_TRUE(peer->SendAll(Span<const uint8_t>(reinterpret_cast<const uint8_t*>(_answer.data()), _answer.size())));
-                    peer->ShutdownBoth();
-                    return;
-                }
-                WaitUntil([&] {
-                    Array<uint8_t, 64> sink;
-                    const auto received = peer->Receive(Span<uint8_t>(sink.data(), sink.size()));
-                    return (received && *received == 0) || (!received && received.error() != SocketError::TimedOut) || _stop.load();
-                });
-            }
-
-            [[nodiscard]] bool IsWhole() const {
-                const size_t headEnd = _request.find("\r\n\r\n");
-                if (headEnd == String::npos) {
-                    return false;
-                }
-                constexpr StringView kLength = "Content-Length: ";
-                const size_t at = _request.find(kLength.data(), 0, kLength.size());
-                size_t bodyBytes = 0;
-                if (at != String::npos && at < headEnd) {
-                    const size_t start = at + kLength.size();
-                    bodyBytes = StringUtils::ParseNumber<size_t>(_request.substr(start, _request.find('\r', start) - start)).value_or(0);
-                }
-                return _request.size() >= headEnd + 4 + bodyBytes;
-            }
-
-            void Join() {
-                _stop = true;
-                if (_thread.joinable()) {
-                    _thread.join();
-                }
-            }
-
-            Socket _listener;
-            String _answer;
-            String _request;
-            std::atomic<bool> _hasRequest{false};
-            std::atomic<bool> _stop{false};
-            std::thread _thread;
-        };
 
         String Http(StringView status, StringView body) {
             String answer = Format("HTTP/1.1 {}\r\nContent-Length: {}\r\n\r\n", status, body.size());
@@ -148,10 +44,6 @@ namespace BECore::Tests {
             return reply.value_or(ArtGenGpuReply{});
         }
 
-        bool Holds(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
-
 #endif  // BE_WITH_REMOTE_CONTROL
 
     }  // namespace
@@ -159,7 +51,7 @@ namespace BECore::Tests {
 #if BE_WITH_REMOTE_CONTROL
 
     TEST(ArtGenGpuTransportTest, ARequestCarriesTheTokenAndTheReplyWakesTheMainLoop) {
-        LoopbackServer server(Http("200 OK", R"({"machine": {"state": "online"}})"));
+        LoopbackHttpServer server(Http("200 OK", R"({"machine": {"state": "online"}})"));
         const UniquePtr<IArtGenGpuTransport> transport = MakeArtGenGpuTransport();
         FrameWake::Consume();
         transport->Start(Request(server.Address(), kArtGenGpuStatusPath, 7));
@@ -172,12 +64,12 @@ namespace BECore::Tests {
         EXPECT_TRUE(WaitUntil([] { return FrameWake::IsRequested(); }));
 
         const String& request = server.Finish();
-        EXPECT_TRUE(Holds(request, "GET /api/art/v1/status HTTP/1.1\r\n")) << request.c_str();
-        EXPECT_TRUE(Holds(request, Format("Authorization: Bearer {}\r\n", kArtGenGpuTestToken))) << request.c_str();
+        EXPECT_TRUE(Contains(request, "GET /api/art/v1/status HTTP/1.1\r\n")) << request.c_str();
+        EXPECT_TRUE(Contains(request, Format("Authorization: Bearer {}\r\n", kArtGenGpuTestToken))) << request.c_str();
     }
 
     TEST(ArtGenGpuTransportTest, APostSendsItsBodyAndARefusalIsAnAnswer) {
-        LoopbackServer server(Http("422 Unprocessable Entity", R"({"detail": "no such preset"})"));
+        LoopbackHttpServer server(Http("422 Unprocessable Entity", R"({"detail": "no such preset"})"));
         const UniquePtr<IArtGenGpuTransport> transport = MakeArtGenGpuTransport();
         ArtGenGpuRequest request = Request(server.Address(), kArtGenGpuOrdersPath);
         request.method = ArtGenGpuMethod::Post;
@@ -189,14 +81,14 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadArtGenGpuRefusal(reply.body), "no such preset");
 
         const String& sent = server.Finish();
-        EXPECT_TRUE(Holds(sent, "Content-Type: application/json\r\n")) << sent.c_str();
+        EXPECT_TRUE(Contains(sent, "Content-Type: application/json\r\n")) << sent.c_str();
         EXPECT_TRUE(StringView(sent).ends_with("\r\n\r\n{\"key\":\"k\"}")) << sent.c_str();
     }
 
     TEST(ArtGenGpuTransportTest, TheBytesOfAFileComeAsTheyAre) {
         constexpr char kBytes[] = "\x89PNG\r\n\x1a\n\0\0\xff";
         const StringView file(kBytes, sizeof(kBytes) - 1);
-        LoopbackServer server(Http("200 OK", file));
+        LoopbackHttpServer server(Http("200 OK", file));
         const UniquePtr<IArtGenGpuTransport> transport = MakeArtGenGpuTransport();
         ArtGenGpuRequest request = Request(server.Address(), ArtGenGpuFilePath("o1", 0));
         request.content = ArtGenGpuContent::File;
@@ -219,11 +111,11 @@ namespace BECore::Tests {
         const ArtGenGpuReply reply = Wait(*transport);
         EXPECT_EQ(reply.failure, ArtGenGpuFailure::Offline);
         EXPECT_EQ(reply.status, 0);
-        EXPECT_FALSE(Holds(reply.text, kArtGenGpuTestToken));
+        EXPECT_FALSE(Contains(reply.text, kArtGenGpuTestToken));
     }
 
     TEST(ArtGenGpuTransportTest, ACancelEndsTheRequestInFlight) {
-        LoopbackServer server{String()};
+        LoopbackHttpServer server{String()};
         const UniquePtr<IArtGenGpuTransport> transport = MakeArtGenGpuTransport();
         transport->Start(Request(server.Address(), kArtGenGpuStatusPath));
         ASSERT_TRUE(server.WaitForRequest());
@@ -232,7 +124,7 @@ namespace BECore::Tests {
     }
 
     TEST(ArtGenGpuTransportTest, DestructionEndsTheRequestInFlight) {
-        LoopbackServer server{String()};
+        LoopbackHttpServer server{String()};
         UniquePtr<IArtGenGpuTransport> transport = MakeArtGenGpuTransport();
         transport->Start(Request(server.Address(), kArtGenGpuStatusPath));
         ASSERT_TRUE(server.WaitForRequest());

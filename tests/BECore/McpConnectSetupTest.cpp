@@ -2,6 +2,7 @@
 
 #include <BECore/FileSystem/ProjectAgentConfig.h>
 #include <Common/Printers.h>
+#include <Common/TestText.h>
 #include <RemoteControl/McpServer.h>
 #include <Widgets/McpConnect/McpConnectSetup.h>
 #include <gtest/gtest.h>
@@ -12,10 +13,6 @@ namespace BECore::Tests {
 
         constexpr uint16_t kPort = 8123;
         constexpr StringView kToken = "abc123secret";
-
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
 
         // A file's block as comment lines: the text of the project template with each line marked
         String Commented(StringView block) {

@@ -3,6 +3,7 @@
 #include <BECore/Input/ImGuiInputEvents.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Widgets/ImGuiWidget.h>
 #include <cmath>
@@ -54,34 +55,30 @@ namespace BECore::Tests {
 
         /// An editor-like frame: the order of `Application::RunFrame` (ImGui's frame opens, the commands run, the widgets submit, the frame ends)
         /// over a window with a button, a checkbox, a text field and a list that scrolls, on a display of pixel density 2
-        class ImGuiInputControlTest : public ::testing::Test {
+        class ImGuiInputControlTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
             }
 
             void SetUp() override {
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.DisplayFramebufferScale = ImVec2(kPixelDensity, kPixelDensity);
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                io.Fonts->AddFontDefault();
+                StartImGui({.displaySize = kDisplaySize, .fonts = ImGuiHarnessFonts::Default, .itemIndex = false});
+                ImGui::GetIO().DisplayFramebufferScale = ImVec2(kPixelDensity, kPixelDensity);
                 RegisterImGuiInputControl(service);
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    RunFrame();
-                }
+                Settle(kSettleFrames);
             }
 
             void TearDown() override {
-                ImGui::DestroyContext();
+                StopImGui();
             }
 
-            void RunFrame() {
-                ImGuiIO& io = ImGui::GetIO();
-                io.DeltaTime = ImGuiFrameSeconds(true, static_cast<double>(kFrameSeconds), kWallSeconds);
-                ImGui::NewFrame();
+            /// The frame's time goes the production way, which the double click case depends on
+            void OnBeforeNewFrame() override {
+                ImGui::GetIO().DeltaTime = ImGuiFrameSeconds(true, static_cast<double>(kFrameSeconds), kWallSeconds);
+            }
+
+            void OnDraw() override {
+                const ImGuiIO& io = ImGui::GetIO();
                 maxClickedCount = std::max(maxClickedCount, static_cast<int>(io.MouseClickedCount[0]));
                 if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_A)) {
                     ++chordPresses;
@@ -107,7 +104,9 @@ namespace BECore::Tests {
                 ImGui::EndChild();
                 listRect = LastItemRect();
                 ImGui::End();
-                ImGui::Render();
+            }
+
+            void OnAfterRender() override {
                 service.EndFrame();
             }
 
@@ -116,7 +115,7 @@ namespace BECore::Tests {
                 const size_t before = responses.size();
                 service.Post(MakeRequestText(++lastId, method, params), [this](const String& text) { responses.emplace_back(StringView(text.c_str(), text.size())); });
                 for (int frame = 0; frame < kFrameGuard && responses.size() == before; ++frame) {
-                    RunFrame();
+                    Frame();
                 }
                 return responses.size() > before ? std::move(responses.back()) : ControlReply();
             }

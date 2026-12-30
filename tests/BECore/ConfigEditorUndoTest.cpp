@@ -3,10 +3,10 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Logger/ConsoleSink.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
@@ -14,8 +14,6 @@
 #include <Widgets/ConfigEditor/ConfigEditorPanelModel.h>
 #include <Widgets/ConfigEditor/ConfigSessionView.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 
@@ -30,8 +28,6 @@ namespace BECore::Tests {
         constexpr StringView kValueKey = "UndoTextConfig@value";
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
         constexpr ImVec2 kViewSize{600.0f, 800.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
         constexpr int kPauseFrames = 30;  // longer than ImGui's double click time
         constexpr int kDragSteps = 4;
         constexpr float kDragStepPixels = 20.0f;
@@ -329,25 +325,15 @@ namespace BECore::Tests {
     }
 
     /// Two views of the session the model selected, in two windows of an ImGui context with no backend
-    class ConfigSessionViewTest : public ConfigEditorUndoTest {
+    class ConfigSessionViewTest : public ConfigEditorUndoTest, public ImGuiHarness {
     protected:
         void SetUp() override {
             ConfigEditorUndoTest::SetUp();
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui({.displaySize = kDisplaySize});
         }
 
         void TearDown() override {
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             ConfigEditorUndoTest::TearDown();
         }
 
@@ -362,14 +348,11 @@ namespace BECore::Tests {
             ImGui::End();
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             DrawView(kLeftWindow, 0.0f, _left);
             if (_showRight) {
                 DrawView(kRightWindow, kViewSize.x + 20.0f, _right);
             }
-            ImGui::Render();
         }
 
         void Frames(int count) {
@@ -378,14 +361,9 @@ namespace BECore::Tests {
             }
         }
 
-        /// The first visible item of @p window whose label holds @p part
-        const ImGuiItemRecord* Find(const char* window, StringView part) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && item.MatchesWindow(window) && item.label.find(part.data(), 0, part.size()) != String::npos) {
-                    return &item;
-                }
-            }
-            return nullptr;
+        /// The one item of @p window whose label holds @p part
+        const ImGuiItemRecord* Find(const char* window, StringView part) const {
+            return Only([window, part](const ImGuiItemRecord& item) { return item.MatchesWindow(window) && LabelHolds(item, part); }, "'{}' in '{}'"_format(part, window));
         }
 
         void Press(ImVec2 point) {
@@ -428,20 +406,19 @@ namespace BECore::Tests {
 
         /// Clicks into the first text field of @p window, types @p text after what it shows and confirms with Enter
         void TypeInto(const char* window, const char* text) {
-            Press(CenterOf(Find(window, "##value")));
+            // The text fields of a view share their label: the first of them
+            const Vector<const ImGuiItemRecord*> fields = Matching([window](const ImGuiItemRecord& item) { return item.MatchesWindow(window) && LabelHolds(item, "##value"); });
+            Press(CenterOf(fields.empty() ? nullptr : fields.front()));
             Release();
             ImGuiIO& io = ImGui::GetIO();
             io.AddInputCharactersUTF8(text);
-            Frames(kSettleFrames);
+            Settle();
             io.AddKeyEvent(ImGuiKey_Enter, true);
             Frame();
             io.AddKeyEvent(ImGuiKey_Enter, false);
             Frames(kPauseFrames);
         }
 
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
         ConfigSessionView _left;
         ConfigSessionView _right;
         bool _showRight = true;
@@ -449,7 +426,7 @@ namespace BECore::Tests {
 
     TEST_F(ConfigSessionViewTest, ATextStagedOrTakenBackThroughOneViewShowsInTheOther) {
         Select(kTextConfig);
-        Frames(kSettleFrames);
+        Settle();
 
         TypeInto(kLeftWindow, "x");
         ASSERT_EQ(Staged(), "onex");
@@ -459,7 +436,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Steps(), 2u);
 
         ASSERT_EQ(JumpTo(0), EditResult::Applied);
-        Frames(kSettleFrames);
+        Settle();
         TypeInto(kLeftWindow, "z");
 
         EXPECT_EQ(Staged(), "onez");
@@ -467,17 +444,17 @@ namespace BECore::Tests {
 
     TEST_F(ConfigSessionViewTest, AnEditThroughTheSessionAfterAViewDrewItShowsInEveryView) {
         Select(kTypedConfig);
-        Frames(kSettleFrames);
+        Settle();
         ASSERT_NE(Find(kRightWindow, "sinks[0]: ConsoleSink"), nullptr);
 
         ASSERT_TRUE(Document().ChangeType(0, 0, Require(TypeRegistry::GetInstance().Find("OutputSink"))).has_value());
-        Frames(kSettleFrames);
+        Settle();
 
         EXPECT_NE(Find(kLeftWindow, "sinks[0]: OutputSink"), nullptr);
         EXPECT_NE(Find(kRightWindow, "sinks[0]: OutputSink"), nullptr);
 
         ASSERT_EQ(Undo(), EditResult::Applied);
-        Frames(kSettleFrames);
+        Settle();
 
         EXPECT_NE(Find(kLeftWindow, "sinks[0]: ConsoleSink"), nullptr);
         EXPECT_NE(Find(kRightWindow, "sinks[0]: ConsoleSink"), nullptr);
@@ -485,7 +462,7 @@ namespace BECore::Tests {
 
     TEST_F(ConfigSessionViewTest, AGestureInOneOfTwoViewsIsOneStep) {
         Select(kTypedConfig);
-        Frames(kSettleFrames);
+        Settle();
 
         DragPriority(kLeftWindow);
         EXPECT_EQ(Steps(), 1u);
@@ -498,7 +475,7 @@ namespace BECore::Tests {
 
     TEST_F(ConfigSessionViewTest, AViewThatComesBackInTheMiddleOfAGestureDoesNotCutItInTwo) {
         Select(kTypedConfig);
-        Frames(kSettleFrames);
+        Settle();
         // The right view leaves while it knows of another item being active
         Press(CenterOf(Find(kLeftWindow, "colorEnabled##")));
         Frame();

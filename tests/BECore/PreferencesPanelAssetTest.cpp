@@ -2,17 +2,14 @@
 #include <BECore/EditorLayoutHostProbe.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
-#include <BECore/Input/ImGuiItemIndex.h>
-#include <BECore/RefCounted/New.h>
 #include <BECore/ScopedEditorHost.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorHost.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -23,8 +20,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
         constexpr StringView kPanelConfigName = "PreferencesPanel";
         constexpr StringView kWindowLabel = "Preferences###Preferences";
         constexpr StringView kRebindButton = "##rebind";
@@ -35,10 +30,6 @@ namespace BECore::Tests {
 
         Path ShippedAssetFile() {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "PreferencesPanel.xml";
-        }
-
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
         }
 
         /// The row of the Hotkeys table of the first command whose shortcut can be changed; the table lists what the host offers
@@ -69,7 +60,7 @@ namespace BECore::Tests {
 
     /// The shipped `PreferencesPanel.xml` hosted by a real `AssetPanelWidget` over the real `PreferencesPanelModel` and a fake editor host, in an ImGui context with
     /// no backend and the keyboard navigation of the editor, driven by the labels of `ImGuiItemIndex` with the mouse and the keyboard of ImGui
-    class PreferencesPanelAssetTest : public ::testing::Test {
+    class PreferencesPanelAssetTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -86,16 +77,7 @@ namespace BECore::Tests {
             _host.emplace(_settingsDir);
             _hostHandle = EditorLayoutHostRegistry::GetInstance().Register(*_host);
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui({.displaySize = kDisplaySize, .configFlags = ImGuiConfigFlags_NavEnableKeyboard});
 
             _widget = New<AssetPanelWidget>();
             _widget->SetConfigManager(_manager);
@@ -108,26 +90,15 @@ namespace BECore::Tests {
 
         void TearDown() override {
             _widget.Reset();
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             _hostHandle.Reset();
             _host.reset();
             RemoveDirectory(_dir);
             RemoveDirectory(_settingsDir);
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             _widget->Update();
-            ImGui::Render();
-        }
-
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
         }
 
         /// Shows the window the way the menu item and Ctrl+, do
@@ -136,46 +107,11 @@ namespace BECore::Tests {
             Settle();
         }
 
-        const ImGuiItemRecord* Find(StringView part) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && Contains(item.label, part)) {
-                    return &item;
-                }
-            }
-            return nullptr;
-        }
-
-        const ImGuiItemRecord* FindNth(StringView part, size_t n) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && Contains(item.label, part) && n-- == 0) {
-                    return &item;
-                }
-            }
-            return nullptr;
-        }
-
-        void ClickAt(ImVec2 point) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(point.x, point.y);
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Frame();
-            Settle();
-        }
-
-        void Click(const ImGuiItemRecord* item) {
-            ASSERT_NE(item, nullptr);
-            ClickAt(ImVec2(item->CenterX(), item->CenterY()));
-        }
-
-        void PressKey(ImGuiKey key) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddKeyEvent(key, true);
-            Frame();
-            io.AddKeyEvent(key, false);
-            Settle();
+        /// The Rebind button of row @p row; the buttons of the rows share their label
+        void ClickRebind(size_t row) {
+            const ImGuiItemRecord* const button = FindNth(kRebindButton, row);
+            ASSERT_NE(button, nullptr) << row;
+            ClickItem(*button);
         }
 
         /// The second tab of the bar, found by ImGui's own tab list: a tab item is not in the item index
@@ -194,7 +130,7 @@ namespace BECore::Tests {
 
         /// The Rebind dialog is open while its Cancel button was drawn
         bool RebindDialogOpen() {
-            return Find(kCancelButton) != nullptr;
+            return Shows(kCancelButton);
         }
 
         EditorPreferences StoredPreferences() const {
@@ -215,21 +151,18 @@ namespace BECore::Tests {
         ConfigManager _manager{_fileSystem};
         Optional<ProbeEditorLayoutHost> _host;
         EditorLayoutHostHandle _hostHandle;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
         IntrusivePtr<AssetPanelWidget> _widget;
     };
 
     TEST_F(PreferencesPanelAssetTest, TheFileLoadsWithNoIssueAndTheWindowStartsHiddenAndOpensWithTheViewPreferencesCommand) {
         EXPECT_TRUE(_widget->GetHolder().Issues().empty());
         EXPECT_FALSE(_widget->IsOpen());
-        EXPECT_EQ(Find("##fontScale"), nullptr);
+        EXPECT_FALSE(Shows("##fontScale"));
 
         OpenWindow();
         EXPECT_TRUE(_widget->IsOpen());
-        EXPECT_NE(Find("##fontScale"), nullptr);
-        EXPECT_NE(Find("##externalEditor"), nullptr) << "a desktop can start the program";
+        EXPECT_TRUE(Shows("##fontScale"));
+        EXPECT_TRUE(Shows("##externalEditor")) << "a desktop can start the program";
         const ImGuiWindow* window = ImGui::FindWindowByName(String(kWindowLabel).c_str());
         ASSERT_NE(window, nullptr);
         EXPECT_EQ(window->DockId, 0u) << "a window of its own";
@@ -248,9 +181,9 @@ namespace BECore::Tests {
 
     TEST_F(PreferencesPanelBrowserTest, ThePageThatCannotStartAProgramAsksForNoneToOpenFiles) {
         OpenWindow();
-        EXPECT_NE(Find("##viewportGrid"), nullptr);
-        EXPECT_EQ(Find("##externalEditor"), nullptr);
-        EXPECT_EQ(Find("Autostart MCP"), nullptr) << "a page serves no socket";
+        EXPECT_TRUE(Shows("##viewportGrid"));
+        EXPECT_FALSE(Shows("##externalEditor"));
+        EXPECT_FALSE(Shows("Autostart MCP")) << "a page serves no socket";
     }
 
     TEST_F(PreferencesPanelAssetTest, ReleasingTheFontScaleSliderAppliesTheValueAndSavesItThroughTheCommand) {
@@ -269,17 +202,17 @@ namespace BECore::Tests {
 
     TEST_F(PreferencesPanelAssetTest, TheGridStepSliderIsThereOnlyWhileTheGridIsOn) {
         OpenWindow();
-        ASSERT_EQ(Find("##viewportGridStep"), nullptr);
+        ASSERT_FALSE(Shows("##viewportGridStep"));
 
-        ASSERT_NO_FATAL_FAILURE(Click(Find("Show a grid over the image")));
-        EXPECT_NE(Find("##viewportGridStep"), nullptr);
+        ASSERT_NO_FATAL_FAILURE(Click("Show a grid over the image"));
+        EXPECT_TRUE(Shows("##viewportGridStep"));
         EXPECT_TRUE(StoredPreferences().viewportGrid) << "a checkbox is saved at once";
     }
 
     TEST_F(PreferencesPanelAssetTest, TheAutostartMcpCheckboxIsFoundByItsLabelAndStoresThePreference) {
         OpenWindow();
         ASSERT_FALSE(StoredPreferences().autostartMcp);
-        ASSERT_NO_FATAL_FAILURE(Click(Find("Autostart MCP")));
+        ASSERT_NO_FATAL_FAILURE(Click("Autostart MCP"));
         EXPECT_TRUE(StoredPreferences().autostartMcp);
     }
 
@@ -289,8 +222,8 @@ namespace BECore::Tests {
         // A combo's own item has no label in the index: it is the one drawn right after the font scale slider
         const ImGuiItemRecord* slider = Find("##fontScale");
         ASSERT_NE(slider, nullptr);
-        ASSERT_NO_FATAL_FAILURE(Click(slider + 1));
-        ASSERT_NO_FATAL_FAILURE(Click(Find("Phone")));
+        ASSERT_NO_FATAL_FAILURE(ClickItem(*(slider + 1)));
+        ASSERT_NO_FATAL_FAILURE(Click("Phone"));
 
         EXPECT_EQ(_host->settings->GetPreferences().layout, EditorLayoutChoice::Phone);
         EXPECT_GT(_host->preferencesNotified, 0);
@@ -299,7 +232,7 @@ namespace BECore::Tests {
 
     TEST_F(PreferencesPanelAssetTest, TextTypedIntoAFieldIsStoredWhenTheCommandClosesTheWindow) {
         OpenWindow();
-        ASSERT_NO_FATAL_FAILURE(Click(Find("##externalEditor")));
+        ASSERT_NO_FATAL_FAILURE(Click("##externalEditor"));
         ImGui::GetIO().AddInputCharactersUTF8("code {file}");
         Frame();
 
@@ -312,20 +245,20 @@ namespace BECore::Tests {
 
     TEST_F(PreferencesPanelAssetTest, TheTabsSwitchBetweenTheGeneralFieldsAndTheHotkeyTable) {
         OpenWindow();
-        ASSERT_NE(Find("##fontScale"), nullptr);
-        EXPECT_EQ(Find("Reset all"), nullptr);
+        ASSERT_TRUE(Shows("##fontScale"));
+        EXPECT_FALSE(Shows("Reset all"));
 
         ASSERT_NO_FATAL_FAILURE(ClickHotkeysTab());
-        EXPECT_EQ(Find("##fontScale"), nullptr);
-        EXPECT_NE(Find("Reset all"), nullptr);
-        EXPECT_NE(Find(kRebindButton), nullptr);
+        EXPECT_FALSE(Shows("##fontScale"));
+        EXPECT_TRUE(Shows("Reset all"));
+        EXPECT_TRUE(Shows(kRebindButton));
     }
 
     TEST_F(PreferencesPanelAssetTest, ARebindClickOpensTheDialogAndAPressedChordIsBoundAndSaved) {
         OpenWindow();
         ASSERT_NO_FATAL_FAILURE(ClickHotkeysTab());
         const PoolString command = FirstRebindableCommand();
-        ASSERT_NO_FATAL_FAILURE(Click(FindNth(kRebindButton, FirstRebindableRow())));
+        ASSERT_NO_FATAL_FAILURE(ClickRebind(FirstRebindableRow()));
         ASSERT_TRUE(RebindDialogOpen());
 
         PressKey(kNewChord.key);
@@ -338,20 +271,20 @@ namespace BECore::Tests {
     TEST_F(PreferencesPanelAssetTest, EscClosesTheRebindDialogAndTheNextRebindOpensItAgain) {
         OpenWindow();
         ASSERT_NO_FATAL_FAILURE(ClickHotkeysTab());
-        ASSERT_NO_FATAL_FAILURE(Click(FindNth(kRebindButton, FirstRebindableRow())));
+        ASSERT_NO_FATAL_FAILURE(ClickRebind(FirstRebindableRow()));
         ASSERT_TRUE(RebindDialogOpen());
 
         PressKey(ImGuiKey_Escape);
         EXPECT_FALSE(RebindDialogOpen());
 
-        ASSERT_NO_FATAL_FAILURE(Click(FindNth(kRebindButton, FirstRebindableRow())));
+        ASSERT_NO_FATAL_FAILURE(ClickRebind(FirstRebindableRow()));
         EXPECT_TRUE(RebindDialogOpen());
     }
 
     TEST_F(PreferencesPanelAssetTest, SpaceAndEnterWhileCapturingAreRefusedAsChordsAndDoNotPressTheCancelButton) {
         OpenWindow();
         ASSERT_NO_FATAL_FAILURE(ClickHotkeysTab());
-        ASSERT_NO_FATAL_FAILURE(Click(FindNth(kRebindButton, FirstRebindableRow())));
+        ASSERT_NO_FATAL_FAILURE(ClickRebind(FirstRebindableRow()));
         ASSERT_TRUE(RebindDialogOpen());
 
         // A key of the keyboard navigation shows its cursor, which is what lets Space and Enter press the focused item

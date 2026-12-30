@@ -1,4 +1,5 @@
 #include <BECore/Model/ModelPose.h>
+#include <Common/MathTestSupport.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <gtest/gtest.h>
@@ -15,17 +16,8 @@ namespace BECore::Tests {
         const Vec3 kAxisZ{0.0f, 0.0f, 1.0f};
 
         void ExpectNear(const Vec3& actual, const Vec3& expected, StringView what = {}) {
-            const String label(what);
-            EXPECT_NEAR(actual.x, expected.x, kTolerance) << label.c_str();
-            EXPECT_NEAR(actual.y, expected.y, kTolerance) << label.c_str();
-            EXPECT_NEAR(actual.z, expected.z, kTolerance) << label.c_str();
-        }
-
-        void ExpectNear(const Quat& actual, const Quat& expected) {
-            EXPECT_NEAR(actual.x, expected.x, kTolerance);
-            EXPECT_NEAR(actual.y, expected.y, kTolerance);
-            EXPECT_NEAR(actual.z, expected.z, kTolerance);
-            EXPECT_NEAR(actual.w, expected.w, kTolerance);
+            SCOPED_TRACE(String(what).c_str());
+            ExpectVecNear(actual, expected, kTolerance);
         }
 
         ModelChannel Channel(uint32_t node, ModelChannelPath path, ModelInterpolation interpolation, std::initializer_list<float> times, std::initializer_list<Vec4> values) {
@@ -89,7 +81,7 @@ namespace BECore::Tests {
     TEST(ModelPoseTest, ALinearRotationTurnsAtAConstantSpeed) {
         const Quat quarter = Quat::FromAxisAngle(kAxisZ, kHalfTurn * 0.5f);
         const ModelChannel turn = Channel(0, ModelChannelPath::Rotation, ModelInterpolation::Linear, {0.0f, 1.0f}, {{0, 0, 0, 1}, {quarter.x, quarter.y, quarter.z, quarter.w}});
-        ExpectNear(SampleOneNode(turn, 0.25f).rotation, Quat::FromAxisAngle(kAxisZ, kHalfTurn * 0.125f));
+        ExpectQuatNear(SampleOneNode(turn, 0.25f).rotation, Quat::FromAxisAngle(kAxisZ, kHalfTurn * 0.125f), kTolerance);
     }
 
     TEST(ModelPoseTest, ACubicSplineFollowsItsTangentsOverTheInterval) {
@@ -103,7 +95,7 @@ namespace BECore::Tests {
 
         const ModelChannel turn = Channel(0, ModelChannelPath::Rotation, ModelInterpolation::CubicSpline, {0.0f, 1.0f}, {{}, {0, 0, 0, 1}, {}, {}, {0, 0, 1, 0}, {}});
         // The spline gives (0, 0, 0.15625, 0.84375), which is not unit
-        ExpectNear(SampleOneNode(turn, 0.25f).rotation, {0.0f, 0.0f, 0.1820886f, 0.9832822f});
+        ExpectQuatNear(SampleOneNode(turn, 0.25f).rotation, {0.0f, 0.0f, 0.1820886f, 0.9832822f}, kTolerance);
     }
 
     TEST(ModelPoseTest, ATurnOfAJointCarriesWhatHangsFromIt) {
@@ -161,7 +153,7 @@ namespace BECore::Tests {
         ExpectNear(pose.locals[0].translation, {}, "outside the mask");
         ExpectNear(pose.locals[1].translation, {1.0f, 0.0f, 0.0f});
         ExpectNear(pose.locals[1].scale, {1.5f, 1.5f, 1.5f});
-        ExpectNear(pose.locals[1].rotation, Quat::FromAxisAngle(kAxisZ, kHalfTurn * 0.125f));
+        ExpectQuatNear(pose.locals[1].rotation, Quat::FromAxisAngle(kAxisZ, kHalfTurn * 0.125f), kTolerance);
 
         BlendPose(pose, target, 0.0f);
         ExpectNear(pose.locals[0].translation, {}, "a weight of 0");

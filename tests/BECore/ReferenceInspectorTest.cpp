@@ -2,15 +2,13 @@
 // nodes that can be named are offered.
 
 #include <BECore/Edit/SceneEditHistory.h>
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/SceneReferencesTest.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <LuauHost/ScriptComponent.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/ComponentInspectors.h>
 #include <Widgets/SceneEditor/ImGuiPropertyVisitor.h>
 #include <gtest/gtest.h>
@@ -20,29 +18,18 @@ namespace BECore::Tests {
 
     namespace {
 
-        constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
         constexpr ImVec2 kWindowSize{800.0f, 880.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
 
     }  // namespace
 
-    class ReferenceInspectorTest : public ::testing::Test {
+    class ReferenceInspectorTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
         }
 
         void SetUp() override {
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui();
 
             _scene = New<Scene>();
             _scene->Initialize();
@@ -52,9 +39,7 @@ namespace BECore::Tests {
         }
 
         void TearDown() override {
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
         }
 
         SceneNode& Make(StringView name) {
@@ -67,9 +52,7 @@ namespace BECore::Tests {
             return Require(_owner->GetComponent<SrLinkComponent>());
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
             ImGui::SetNextWindowSize(kWindowSize);
             ImGui::Begin("Inspector");
@@ -81,59 +64,14 @@ namespace BECore::Tests {
                 _history.CommitEdit(*_scene, _capture, "Edit");
             }
             ImGui::End();
-            ImGui::Render();
         }
 
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
-        }
-
-        /// The first visible item whose label holds @p part
-        const ImGuiItemRecord* Find(StringView part) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && StringView(item.label).find(part) != StringView::npos) {
-                    return &item;
-                }
-            }
-            return nullptr;
-        }
-
-        /// The item submitted before the first visible one whose label holds @p part: a combo records no label of its own
-        const ImGuiItemRecord* Before(StringView part) {
-            const ImGuiItemRecord* previous = nullptr;
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && StringView(item.label).find(part) != StringView::npos) {
-                    return previous;
-                }
-                previous = &item;
-            }
-            return nullptr;
-        }
-
-        void Press(const ImGuiItemRecord& item) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(item.CenterX(), item.CenterY());
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Settle();
-        }
-
-        bool Click(StringView part) {
+        /// The item submitted before the one `Find()` answers for @p part: a combo records no label of its own
+        const ImGuiItemRecord* Before(StringView part) const {
             const ImGuiItemRecord* const item = Find(part);
-            if (item == nullptr) {
-                return false;
-            }
-            Press(*item);
-            return true;
+            return item != nullptr && item != _index.Items().data() ? item - 1 : nullptr;
         }
 
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
         IntrusivePtr<Scene> _scene;
         SceneNode* _owner = nullptr;
         /// The component the inspector shows instead of the probe, when a case sets one
@@ -146,12 +84,12 @@ namespace BECore::Tests {
         SceneNode& goal = Make("Goal");
         Settle();
 
-        ASSERT_TRUE(Click("target_pick"));
-        ASSERT_TRUE(Click("Goal##picker_node"));
+        ASSERT_NO_FATAL_FAILURE(Click("target_pick"));
+        ASSERT_NO_FATAL_FAILURE(Click("Goal##picker_node"));
         EXPECT_EQ(Link().target.Get(*_owner), &goal);
         EXPECT_EQ(_history.GetSteps().GetStepCount(), 1u);
 
-        ASSERT_TRUE(Click("clear_reference"));
+        ASSERT_NO_FATAL_FAILURE(Click("clear_reference"));
         EXPECT_TRUE(Link().target.IsEmpty());
         EXPECT_EQ(_history.GetSteps().GetStepCount(), 2u);
     }
@@ -162,9 +100,9 @@ namespace BECore::Tests {
         linked.AddComponent(New<SrLinkComponent>());
         Settle();
 
-        ASSERT_TRUE(Click("link_pick"));
-        EXPECT_EQ(Find("Bare##picker_node"), nullptr);
-        ASSERT_TRUE(Click("Linked##picker_node"));
+        ASSERT_NO_FATAL_FAILURE(Click("link_pick"));
+        EXPECT_FALSE(Shows("Bare##picker_node"));
+        ASSERT_NO_FATAL_FAILURE(Click("Linked##picker_node"));
         EXPECT_EQ(Link().link.Get(*_owner), linked.GetComponent<SrLinkComponent>().Get());
     }
 
@@ -172,9 +110,9 @@ namespace BECore::Tests {
         Make("Made").SetGenerated(true);
         Settle();
 
-        ASSERT_TRUE(Click("target_pick"));
-        ASSERT_NE(Find("Owner##picker_node"), nullptr);
-        EXPECT_EQ(Find("Made##picker_node"), nullptr);
+        ASSERT_NO_FATAL_FAILURE(Click("target_pick"));
+        ASSERT_TRUE(Shows("Owner##picker_node"));
+        EXPECT_FALSE(Shows("Made##picker_node"));
     }
 
     TEST_F(ReferenceInspectorTest, ALinkFieldOfAScriptDrawsThePickerAndAChoiceACombo) {
@@ -195,18 +133,18 @@ namespace BECore::Tests {
         script->_values.SetSchema(schema);
         _shown = script.Get();
         Settle();
-        ASSERT_TRUE(Click("values"));
+        ASSERT_NO_FATAL_FAILURE(Click("values"));
 
-        ASSERT_TRUE(Click("door_pick"));
-        ASSERT_TRUE(Click("Goal##picker_node"));
+        ASSERT_NO_FATAL_FAILURE(Click("door_pick"));
+        ASSERT_NO_FATAL_FAILURE(Click("Goal##picker_node"));
         ASSERT_EQ(script->_values.GetEntries().size(), 1u);
         EXPECT_EQ(FindReferencedNode(*_owner, StringView(script->_values.GetEntries().front().value)), &goal);
         EXPECT_EQ(_history.GetSteps().GetStepCount(), 1u);
 
         const ImGuiItemRecord* const combo = Before("error##");
         ASSERT_NE(combo, nullptr);
-        Press(*combo);
-        ASSERT_TRUE(Click("fly"));
+        ClickItem(*combo);
+        ASSERT_NO_FATAL_FAILURE(Click("fly"));
         EXPECT_EQ(std::get<String>(script->_values.Effective(mode)), "fly");
         EXPECT_EQ(_history.GetSteps().GetStepCount(), 2u);
     }

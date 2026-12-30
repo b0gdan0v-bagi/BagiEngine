@@ -3,6 +3,7 @@
 #include <BECore/MainWindow/KeyboardInset.h>
 #include <BECore/MainWindow/MainWindowManager.h>
 #include <BECore/RefCounted/New.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/RecordingTextHandler.h>
 #include <Common/RecordingTextWindow.h>
@@ -177,7 +178,7 @@ namespace BECore::Tests {
         }
 
         /// A Phone page of text fields in an ImGui context with no backend, a fake main window that takes the text input, and the soft keyboard stepped as the widget steps it
-        class ImGuiSoftKeyboardFieldTest : public ::testing::Test {
+        class ImGuiSoftKeyboardFieldTest : public ::testing::Test, public ImGuiHarness {
         protected:
             void SetUp() override {
                 _window = New<RecordingTextWindow>();
@@ -188,12 +189,7 @@ namespace BECore::Tests {
                 _layout = GetActiveEditorLayout();
                 SetActiveEditorLayout(EditorLayoutKind::Phone);
                 SetPhonePageArea(EditorPanelIds::kConsole, 0.0f);
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                io.Fonts->AddFontDefault();
+                StartImGui({.displaySize = kDisplaySize, .fonts = ImGuiHarnessFonts::Default, .itemIndex = false, .frameSeconds = kFrameSeconds});
                 gPreviousImeDataCalls = 0;
                 _fields.resize(kFieldCount);
                 _rects.resize(kFieldCount);
@@ -204,16 +200,14 @@ namespace BECore::Tests {
             void TearDown() override {
                 CoreManager::GetUIInput().GetTextInput().Blur();
                 _keyboard.Uninstall();
-                ImGui::DestroyContext();
+                StopImGui();
                 ClearPhonePageArea();
                 SetActiveEditorLayout(_layout);
                 SetActiveImGuiSizeProfile(_profile);
                 CoreManager::GetMainWindowManager().SetMainWindow(IntrusivePtr<IMainWindow>());
             }
 
-            void Frame() {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
+            void OnDraw() override {
                 _keyboard.Update();
                 ImGuiWindowFlags flags = ImGuiWindowFlags_None;
                 if (BeginPhonePage(EditorPanelIds::kConsole, PhoneWindowRole::Page, flags)) {
@@ -240,7 +234,6 @@ namespace BECore::Tests {
                 if (_inModal) {
                     DrawModal();
                 }
-                ImGui::Render();
             }
 
             // A dialog as the editor's are: in the middle, as high as what it holds; its field is the first of _rects

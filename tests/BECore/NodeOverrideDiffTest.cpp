@@ -11,6 +11,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/TestText.h>
 #include <Generated/NodeOverrideDiffTest.gen.hpp>
 #include <gtest/gtest.h>
 
@@ -31,17 +32,6 @@ namespace BECore::Tests {
         void Parse(pugi::xml_document& out, StringView text) {
             const pugi::xml_parse_result result = out.load_buffer(text.data(), text.size());
             EXPECT_TRUE(result) << result.description() << ": " << String(text).c_str();
-        }
-
-        /// @p text with one occurrence of @p from replaced by @p to: the live side of a case, as an edit of the file's
-        String Edited(StringView text, StringView from, StringView to) {
-            String result(text);
-            const size_t at = result.find(from.data(), 0, from.size());
-            EXPECT_NE(at, String::npos) << String(from).c_str();
-            if (at != String::npos) {
-                result.replace(at, from.size(), to.data(), to.size());
-            }
-            return result;
         }
 
         size_t CountNamed(pugi::xml_node element, const char* name) {
@@ -184,24 +174,24 @@ namespace BECore::Tests {
     }
 
     TEST_F(NodeOverrideDiffTest, OneDeepFieldIsOnePatchSetWithOneAttribute) {
-        const String shown = Edited(kCanvas, R"(visible="false")", R"(visible="true")");
+        const String shown = Replaced(kCanvas, R"(visible="false")", R"(visible="true")");
 
-        DiffComponent(kCanvas, Edited(shown, R"(name="Seat")", R"(name="Seat" visible="false")"));
+        DiffComponent(kCanvas, Replaced(shown, R"(name="Seat")", R"(name="Seat" visible="false")"));
 
         EXPECT_EQ(Text(), R"(<component visible="true"><patch-set at-path="elements[Plate].children[Seat]" visible="false"/></component>)");
     }
 
     TEST_F(NodeOverrideDiffTest, AnAttributeTheLiveObjectNoLongerWritesLeavesNoElementBehind) {
         // The flat style of an element writes `visible` only when it hides; the applied file must not keep an element no reader asks for
-        DiffComponent(kCanvas, Edited(kCanvas, R"(name="Dim" visible="false")", R"(name="Dim")"));
+        DiffComponent(kCanvas, Replaced(kCanvas, R"(name="Dim" visible="false")", R"(name="Dim")"));
 
         EXPECT_EQ(Text(), R"(<component><patch-set at-path="elements[Dim]"><visible/></patch-set></component>)");
     }
 
     TEST_F(NodeOverrideDiffTest, ItemsOfANestedListAreRemovedAndAddedAtTheirPlace) {
-        String live = Edited(kCanvas, R"(<element type="UIElement" name="Foot"/>)", R"(<element type="UIElement" name="Last"/>)");
-        live = Edited(live, R"(<element type="UIElement" name="Seat"/>)", R"(<element type="UIElement" name="Mid"/><element type="UIElement" name="Seat"/>)");
-        live = Edited(live, R"(<children>)", R"(<children><element type="UIElement" name="First"/>)");
+        String live = Replaced(kCanvas, R"(<element type="UIElement" name="Foot"/>)", R"(<element type="UIElement" name="Last"/>)");
+        live = Replaced(live, R"(<element type="UIElement" name="Seat"/>)", R"(<element type="UIElement" name="Mid"/><element type="UIElement" name="Seat"/>)");
+        live = Replaced(live, R"(<children>)", R"(<children><element type="UIElement" name="First"/>)");
 
         const pugi::xml_node out = DiffComponent(kCanvas, live);
 
@@ -215,7 +205,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(NodeOverrideDiffTest, AnItemOfAnotherTypeUnderTheSameKeyIsRemovedAndAdded) {
-        const pugi::xml_node out = DiffComponent(kCanvas, Edited(kCanvas, R"(type="UIElement" name="Seat")", R"(type="UIPanel" name="Seat")"));
+        const pugi::xml_node out = DiffComponent(kCanvas, Replaced(kCanvas, R"(type="UIElement" name="Seat")", R"(type="UIPanel" name="Seat")"));
 
         EXPECT_TRUE(PatchAt(out, "patch-remove", "elements[Plate].children[Seat]")) << Text().c_str();
         EXPECT_STREQ(PatchAt(out, "patch-add", "elements[Plate].children[Seat]").child("element").attribute("type").value(), "UIPanel") << Text().c_str();
@@ -224,9 +214,9 @@ namespace BECore::Tests {
     TEST_F(NodeOverrideDiffTest, AListWithoutAKeyOrInAnotherOrderIsWrittenWhole) {
         constexpr const char* kSeat = R"(<element type="UIElement" name="Seat"/>)";
         constexpr const char* kFoot = R"(<element type="UIElement" name="Foot"/>)";
-        const String reordered = Edited(Edited(Edited(kCanvas, kSeat, "<swap/>"), kFoot, kSeat), "<swap/>", kFoot);
-        const String unnamed = Edited(kCanvas, kFoot, R"(<element type="UIElement"/>)");
-        const String twins = Edited(kCanvas, kFoot, kSeat);
+        const String reordered = Replaced(Replaced(Replaced(kCanvas, kSeat, "<swap/>"), kFoot, kSeat), "<swap/>", kFoot);
+        const String unnamed = Replaced(kCanvas, kFoot, R"(<element type="UIElement"/>)");
+        const String twins = Replaced(kCanvas, kFoot, kSeat);
 
         for (const String& live : {reordered, unnamed, twins}) {
             const pugi::xml_node out = DiffComponent(kCanvas, live);
@@ -238,7 +228,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(NodeOverrideDiffTest, TheComponentsOfAnElementAreToldApartByType) {
-        const String live = Edited(kCanvas, R"(<component type="UITextComponent" text="A"/>)", R"(<component type="UITextComponent" text="B"/><component type="UIInputClicker" action="Go"/>)");
+        const String live = Replaced(kCanvas, R"(<component type="UITextComponent" text="A"/>)", R"(<component type="UITextComponent" text="B"/><component type="UIInputClicker" action="Go"/>)");
 
         const pugi::xml_node out = DiffComponent(kCanvas, live);
 
@@ -264,18 +254,18 @@ namespace BECore::Tests {
 
     TEST_F(NodeOverrideDiffTest, AValueTypeThatIsNotRegisteredStaysWhole) {
         constexpr const char* kQuad = R"(<component type="QuadRendererComponent"><color r="1" g="2" b="3" a="255"/></component>)";
-        pugi::xml_node out = DiffComponent(kQuad, Edited(kQuad, R"(g="2")", R"(g="9")"));
+        pugi::xml_node out = DiffComponent(kQuad, Replaced(kQuad, R"(g="2")", R"(g="9")"));
         EXPECT_STREQ(out.child("color").attribute("r").value(), "1") << Text().c_str();
         EXPECT_EQ(CountNamed(out, "patch-set"), 0u) << Text().c_str();
 
         constexpr const char* kTurned = R"(<component type="TransformComponent"><rotation x="0" y="0" z="0" w="1"/></component>)";
-        out = DiffComponent(kTurned, Edited(kTurned, R"(z="0" w="1")", R"(z="1" w="0")"));
+        out = DiffComponent(kTurned, Replaced(kTurned, R"(z="0" w="1")", R"(z="1" w="0")"));
         EXPECT_STREQ(out.child("rotation").attribute("x").value(), "0") << Text().c_str();
         EXPECT_EQ(CountNamed(out, "patch-set"), 0u) << Text().c_str();
     }
 
     TEST_F(NodeOverrideDiffTest, WholeFieldsOnlyWritesTheDifferingFieldComplete) {
-        const pugi::xml_node out = DiffComponent(kCanvas, Edited(kCanvas, R"(name="Seat")", R"(name="Seat" visible="false")"), NodeOverrideDepth::WholeFields);
+        const pugi::xml_node out = DiffComponent(kCanvas, Replaced(kCanvas, R"(name="Seat")", R"(name="Seat" visible="false")"), NodeOverrideDepth::WholeFields);
 
         EXPECT_EQ(CountNamed(out.child("elements"), "element"), 2u) << Text().c_str();
         EXPECT_EQ(CountNamed(out, "patch-set"), 0u) << Text().c_str();

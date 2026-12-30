@@ -3,6 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/FakeMainWindow.h>
 #include <Common/LogRecorder.h>
 #include <Common/MachineProbes.h>
 #include <Common/Require.h>
@@ -18,34 +19,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr const char* kWindowConfig = "config/SDLWindowConfig.xml";
-
-        /// A window that only has a size, like a test double or a platform that knows no more
-        class SizeOnlyWindow : public IMainWindow {
-        public:
-            SizeOnlyWindow(int width, int height) : _width(width), _height(height) {}
-
-            bool Initialize(StringView /*configPath*/) override {
-                return true;
-            }
-
-            void Destroy() override {}
-
-            bool IsValid() const override {
-                return true;
-            }
-
-            int GetWidth() const override {
-                return _width;
-            }
-
-            int GetHeight() const override {
-                return _height;
-            }
-
-        private:
-            int _width;
-            int _height;
-        };
 
         /// Counts SafeAreaChangedEvent, which SDLMainWindow::Simulate() emits when the safe area moves
         class SafeAreaCounter : public SubscriptionHolder {
@@ -69,7 +42,7 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST(WindowMetricsTest, AWindowThatKnowsOnlyItsSizeHasNeutralMetrics) {
-        const SizeOnlyWindow window(1280, 720);
+        const FakeMainWindow window(1280, 720);
 
         EXPECT_FLOAT_EQ(window.GetPixelDensity(), 1.0f);
         EXPECT_FLOAT_EQ(window.GetDisplayScale(), 1.0f);
@@ -89,7 +62,7 @@ namespace BECore::Tests {
     }
 
     TEST(WindowMetricsTest, AWindowThatKnowsOnlyItsSizeIsNotHidden) {
-        const SizeOnlyWindow window(1280, 720);
+        const FakeMainWindow window(1280, 720);
         const IMainWindow& asked = window;
 
         EXPECT_FALSE(asked.IsHidden());

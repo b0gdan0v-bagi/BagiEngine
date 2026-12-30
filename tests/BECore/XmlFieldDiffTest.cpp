@@ -3,6 +3,7 @@
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <Common/Printers.h>
+#include <Common/TestText.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -196,16 +197,6 @@ namespace BECore::Tests {
             }
         };
 
-        /// @p text with its one occurrence of @p from replaced by @p to
-        String With(String text, const char* from, const char* to) {
-            const size_t at = text.find(from);
-            EXPECT_NE(at, String::npos) << from;
-            if (at != String::npos) {
-                text.replace(at, String(from).size(), to);
-            }
-            return text;
-        }
-
     }  // namespace
 
     TEST(XmlFieldDiffTest, APatchOfAnUnchangedObjectLeavesTheElementAsItWas) {
@@ -226,7 +217,7 @@ namespace BECore::Tests {
         file.Patch();
 
         // An attribute keeps its place, one the file lacked goes after the others
-        EXPECT_EQ(file.Text(), With(before, R"(limit="9")", R"(limit="12" size="7")"));
+        EXPECT_EQ(file.Text(), Replaced(before, R"(limit="9")", R"(limit="12" size="7")"));
     }
 
     TEST(XmlFieldDiffTest, APatchRemovesAFieldTheObjectNoLongerWrites) {
@@ -246,7 +237,7 @@ namespace BECore::Tests {
 
         file.Patch();
 
-        EXPECT_EQ(file.Text(), With(before, R"(<stats attack="4"/>)", R"(<stats attack="4" defence="6"/>)"));
+        EXPECT_EQ(file.Text(), Replaced(before, R"(<stats attack="4"/>)", R"(<stats attack="4" defence="6"/>)"));
     }
 
     TEST(XmlFieldDiffTest, APatchRemovesTheOtherSpellingOfAChangedField) {
@@ -270,7 +261,7 @@ namespace BECore::Tests {
 
         file.Patch();
 
-        EXPECT_EQ(file.Text(), With(before, R"(<part count="2"/>)", R"(<part count="2" weight="9"/>)"));
+        EXPECT_EQ(file.Text(), Replaced(before, R"(<part count="2"/>)", R"(<part count="2" weight="9"/>)"));
         EXPECT_EQ(file.Reloaded(), DiffFile::Written(file.object));
     }
 

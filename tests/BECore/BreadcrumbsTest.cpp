@@ -4,11 +4,10 @@
 #include <BECore/Scene/Scene.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Widgets/Icons/IconsLucide.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/Breadcrumbs.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -22,26 +21,16 @@ namespace BECore::Tests {
         constexpr float kWideWindow = 800.0f;
         /// Too narrow for the whole path, wide enough for any one of its names
         constexpr float kNarrowWindow = 130.0f;
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
         constexpr StringView kCrumb = "##crumb";
 
-        class BreadcrumbsTest : public ::testing::Test {
+        class BreadcrumbsTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
             }
 
             void SetUp() override {
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                _fonts = LoadImGuiFonts(io, _buffers);
-                SetActiveImGuiFonts(_fonts);
-                ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-                _index.Arm(*ImGui::GetCurrentContext());
+                StartImGui({.displaySize = kDisplaySize});
 
                 _scene = New<Scene>();
                 _scene->Initialize();
@@ -52,37 +41,19 @@ namespace BECore::Tests {
             }
 
             void TearDown() override {
-                _index.Disarm();
-                ImGui::DestroyContext();
-                SetActiveImGuiFonts({});
+                StopImGui();
             }
 
-            /// One frame with the path of `_selected`; an ancestor it answers is kept in `_clicked`. With @p log the text it drew goes into `_text`
-            void Frame(bool log = false) {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
+            /// The path of `_selected`; an ancestor it answers is kept in `_clicked`
+            void OnDraw() override {
                 ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
                 ImGui::SetNextWindowSize(ImVec2(_width, 400.0f));
                 ImGui::Begin("Inspector");
-                if (log) {
-                    ImGui::LogBegin(ImGuiLogFlags_OutputBuffer, 0);
-                }
                 _right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
                 if (SceneNode* const clicked = DrawBreadcrumbs(*_selected, _ancestors)) {
                     _clicked.push_back(clicked);
                 }
-                if (log) {
-                    _text = ImGui::GetCurrentContext()->LogBuffer.c_str();
-                    ImGui::LogFinish();
-                }
                 ImGui::End();
-                ImGui::Render();
-            }
-
-            void Settle() {
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    Frame();
-                }
             }
 
             [[nodiscard]] Vector<const ImGuiItemRecord*> Links() const {
@@ -105,9 +76,6 @@ namespace BECore::Tests {
             Vector<SceneNode*> _ancestors;
             Vector<SceneNode*> _clicked;
             String _text;
-            ImGuiItemIndex _index;
-            ImGuiFontBuffers _buffers;
-            ImGuiFonts _fonts;
         };
 
         TEST_F(BreadcrumbsTest, LinksEveryAncestorFromTheRootAndWritesTheNodePlain) {
@@ -118,7 +86,7 @@ namespace BECore::Tests {
             EXPECT_EQ(At(links, 1)->label, "Table##crumb1");
             EXPECT_EQ(At(links, 2)->label, "Hand##crumb2");
 
-            Frame(true);
+            Frame(&_text);
             const size_t hand = _text.find("Hand");
             const size_t chevron = _text.find(ICON_LC_CHEVRON_RIGHT, hand);
             const size_t node = _text.find("Tile_12", hand);
@@ -129,7 +97,7 @@ namespace BECore::Tests {
 
         TEST_F(BreadcrumbsTest, TheRootAloneHasNoLink) {
             _selected = &_scene->GetRootNode();
-            Frame(true);
+            Frame(&_text);
             EXPECT_TRUE(Links().empty());
             EXPECT_NE(_text.find("Root"), String::npos) << _text.c_str();
             EXPECT_EQ(_text.find(ICON_LC_CHEVRON_RIGHT), String::npos) << _text.c_str();

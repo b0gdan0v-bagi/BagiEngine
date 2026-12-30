@@ -1,5 +1,6 @@
 #include <BECore/Input/ImGuiInputEvents.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <cmath>
 #include <imgui.h>
@@ -57,32 +58,23 @@ namespace BECore::Tests {
 
         /// A context with no backend and one window: a button, a text field and a list that scrolls. Every frame leaves what the widgets
         /// saw in the members, so a test reads the reaction of ImGui and not its internals
-        class ImGuiInputEventsTest : public ::testing::Test {
+        class ImGuiInputEventsTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
             }
 
             void SetUp() override {
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                io.Fonts->AddFontDefault();
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    RunFrame();
-                }
+                StartImGui({.displaySize = kDisplaySize, .fonts = ImGuiHarnessFonts::Default, .itemIndex = false, .frameSeconds = kFrameSeconds});
+                Settle(kSettleFrames);
             }
 
             void TearDown() override {
-                ImGui::DestroyContext();
+                StopImGui();
             }
 
-            void RunFrame() {
-                ImGuiIO& io = ImGui::GetIO();
-                io.DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
+            void OnDraw() override {
+                const ImGuiIO& io = ImGui::GetIO();
                 maxClickedCount = std::max(maxClickedCount, static_cast<int>(io.MouseClickedCount[0]));
                 if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_A)) {
                     ++chordPresses;
@@ -107,7 +99,6 @@ namespace BECore::Tests {
                 ImGui::EndChild();
                 listCenter = Center();
                 ImGui::End();
-                ImGui::Render();
             }
 
             /// The centre of the item submitted last, in ImGui units
@@ -122,7 +113,7 @@ namespace BECore::Tests {
             int Drain() {
                 int frames = 0;
                 while (!ImGuiInputQueueEmpty(ImGui::GetIO()) && frames < kMaxDrainFrames) {
-                    RunFrame();
+                    Frame();
                     ++frames;
                 }
                 return frames;
@@ -154,7 +145,7 @@ namespace BECore::Tests {
         EXPECT_LT(frames, kMaxDrainFrames);
         EXPECT_TRUE(ImGuiInputQueueEmpty(ImGui::GetIO()));
         EXPECT_EQ(buttonPresses, 1);
-        RunFrame();
+        Frame();
         EXPECT_EQ(buttonPresses, 1);
     }
 
@@ -179,7 +170,7 @@ namespace BECore::Tests {
         wheel.dy = -2.0f;
         ASSERT_TRUE(Queue({MakeMove(listCenter.x, listCenter.y), wheel}));
         Drain();
-        RunFrame();
+        Frame();
 
         EXPECT_GT(scrollY, 0.0f);
     }
@@ -187,7 +178,7 @@ namespace BECore::Tests {
     TEST_F(ImGuiInputEventsTest, AKeyNameIsMatchedWithoutRegardToLetterCase) {
         ASSERT_TRUE(Queue({MakeKey("enter")}));
         Drain();
-        RunFrame();
+        Frame();
         EXPECT_EQ(enterPresses, 1);
 
         ASSERT_TRUE(Queue({MakeKey("ENTER")}));
@@ -200,26 +191,26 @@ namespace BECore::Tests {
         chord.mods.ctrl = true;
         ASSERT_TRUE(Queue({chord}));
         Drain();
-        RunFrame();
+        Frame();
 
         EXPECT_EQ(chordPresses, 1);
         // The modifier is let go again: a later plain key is not a chord
         EXPECT_FALSE(ImGui::GetIO().KeyCtrl);
         ASSERT_TRUE(Queue({MakeKey("A")}));
         Drain();
-        RunFrame();
+        Frame();
         EXPECT_EQ(chordPresses, 1);
     }
 
     TEST_F(ImGuiInputEventsTest, TextLandsInTheFocusedField) {
         ASSERT_TRUE(Queue({MakeClick(fieldCenter.x, fieldCenter.y)}));
         Drain();
-        RunFrame();
+        Frame();
         ASSERT_TRUE(ImGui::GetIO().WantTextInput);
 
         ASSERT_TRUE(Queue({MakeText("h\xC3\xA9llo")}));
         Drain();
-        RunFrame();
+        Frame();
 
         EXPECT_EQ(StringView{field}, "h\xC3\xA9llo");
     }

@@ -168,7 +168,7 @@ namespace BECore::Tests {
                 }
                 _document.Register(CoreManager::GetContentDocuments(), CoreManager::GetEditorDocuments(), "library:sprites"_intern);
                 ASSERT_NO_FATAL_FAILURE(Choose(kBoard));
-                ASSERT_NO_FATAL_FAILURE(ClickItem("##row"));
+                ASSERT_NO_FATAL_FAILURE(ClickFirstRow());
             }
 
             void PlaceWindows() override {
@@ -353,15 +353,11 @@ namespace BECore::Tests {
                 return IsOfMaterial() ? kMaterialPath : kNodeFilePath;
             }
 
-            /// The first visible item of the asset's window and its children whose label holds @p part
+            /// The item of the asset's window and its children whose label holds @p part
             [[nodiscard]] const ImGuiItemRecord* Item(StringView part) const {
                 const AssetInspectorWindow* const window = _widget->GetHost().Find(AssetPath());
-                for (const ImGuiItemRecord& item : _index.Items()) {
-                    if (window != nullptr && item.visible && StringView(item.window).starts_with(StringView(window->title)) && item.label.find(part.data(), 0, part.size()) != String::npos) {
-                        return &item;
-                    }
-                }
-                return nullptr;
+                return Only([window, part](const ImGuiItemRecord& item) { return window != nullptr && StringView(item.window).starts_with(StringView(window->title)) && LabelHolds(item, part); },
+                            "labelled '{}' in the asset's window"_format(part));
             }
 
             void MouseTo(ImVec2 point) {
@@ -372,13 +368,6 @@ namespace BECore::Tests {
             void MouseButton(bool down) {
                 ImGui::GetIO().AddMouseButtonEvent(0, down);
                 Frame();
-            }
-
-            void ClickAt(ImVec2 point) {
-                MouseTo(point);
-                MouseButton(true);
-                MouseButton(false);
-                Settle();
             }
 
             /// The field the gesture is made on: the red of the material's tint, or x of the transform of the node `Lid`
@@ -392,12 +381,9 @@ namespace BECore::Tests {
                         }
                     }
                 } else {
-                    for (const ImGuiItemRecord& item : _index.Items()) {
-                        if (item.visible && item.MatchesLabel("##0")) {
-                            field = &item;
-                            break;
-                        }
-                    }
+                    // The numbers of a card carry no name of their own; x is the first of them
+                    const Vector<const ImGuiItemRecord*> numbers = Matching([](const ImGuiItemRecord& item) { return item.MatchesLabel("##0"); });
+                    field = numbers.empty() ? nullptr : numbers.front();
                 }
                 ASSERT_NE(field, nullptr);
                 center = ImVec2(field->CenterX(), field->CenterY());

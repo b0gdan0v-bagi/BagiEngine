@@ -5,6 +5,7 @@
 #include <BECore/Skeleton2D/SkeletonData.h>
 #include <BECore/SkeletonTest/SkeletonTestData.h>
 #include <Common/Printers.h>
+#include <Common/ReflectedRoundTrip.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -13,31 +14,11 @@ namespace BECore::Tests {
 
         constexpr StringView kRootName = "skeleton";
 
-        String SaveXml(const SkeletonData& data) {
-            XmlSerializer serializer;
-            if (serializer.BeginObject(kRootName)) {
-                data.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.SaveToString();
-        }
-
-        Vector<uint8_t> SaveBinary(const SkeletonData& data) {
-            BinarySerializer serializer;
-            if (serializer.BeginObject(kRootName)) {
-                data.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.GetData();
-        }
-
         /// Use through ASSERT_NO_FATAL_FAILURE.
         void LoadXml(const String& xml, SkeletonData& out) {
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(xml)) << xml.c_str();
-            ASSERT_TRUE(deserializer.BeginObject(kRootName));
-            out.Deserialize(deserializer);
-            deserializer.EndObject();
+            ASSERT_TRUE(ReadReflected(deserializer, out, kRootName));
             EXPECT_FALSE(deserializer.HasErrors());
         }
 
@@ -45,9 +26,7 @@ namespace BECore::Tests {
         void LoadBinary(const Vector<uint8_t>& bytes, SkeletonData& out) {
             BinaryDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromBuffer(bytes));
-            ASSERT_TRUE(deserializer.BeginObject(kRootName));
-            out.Deserialize(deserializer);
-            deserializer.EndObject();
+            ASSERT_TRUE(ReadReflected(deserializer, out, kRootName));
             EXPECT_FALSE(deserializer.HasErrors());
         }
 
@@ -83,25 +62,25 @@ namespace BECore::Tests {
 
     TEST(SkeletonDataTest, XmlRoundTripKeepsEverything) {
         const SkeletonData original = MakeArmSkeleton();
-        const String xml = SaveXml(original);
+        const String xml = SaveXml(original, kRootName);
 
         SkeletonData loaded;
         ASSERT_NO_FATAL_FAILURE(LoadXml(xml, loaded));
         ExpectArmSpots(loaded);
         EXPECT_EQ(loaded.name, original.name);
-        EXPECT_EQ(SaveXml(loaded), xml);
-        EXPECT_EQ(SaveBinary(loaded), SaveBinary(original));
+        EXPECT_EQ(SaveXml(loaded, kRootName), xml);
+        EXPECT_EQ(SaveBinary(loaded, kRootName), SaveBinary(original, kRootName));
     }
 
     TEST(SkeletonDataTest, BinaryRoundTripKeepsEverything) {
         const SkeletonData original = MakeArmSkeleton();
-        const Vector<uint8_t> bytes = SaveBinary(original);
+        const Vector<uint8_t> bytes = SaveBinary(original, kRootName);
 
         SkeletonData loaded;
         ASSERT_NO_FATAL_FAILURE(LoadBinary(bytes, loaded));
         ExpectArmSpots(loaded);
-        EXPECT_EQ(SaveBinary(loaded), bytes);
-        EXPECT_EQ(SaveXml(loaded), SaveXml(original));
+        EXPECT_EQ(SaveBinary(loaded, kRootName), bytes);
+        EXPECT_EQ(SaveXml(loaded, kRootName), SaveXml(original, kRootName));
     }
 
     TEST(SkeletonDataTest, EmptyFileGivesTheDefaults) {

@@ -6,6 +6,7 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -49,15 +50,11 @@ namespace BECore::Tests {
             {"particlePresets", &MakeParticlePresetsCase, kAlways | Bit(NextAct::Reload)},
         };
 
-        bool Holds(StringView text, StringView mark) {
-            return String(text).find(mark.data(), 0, mark.size()) != String::npos;
-        }
-
         /// "Clean" means that the live object is what the file loads as; a folder in place of the file holds no edit
         void ExpectAgreement(OutsideWriteDocument& document) {
             const Optional<bool> live = document.LiveHasEdit();
             if (live && !document.IsUnsaved()) {
-                const bool onDisk = IsFile(document.File()) && Holds(ReadFile(document.File()), document.EditMark());
+                const bool onDisk = IsFile(document.File()) && Contains(ReadFile(document.File()), document.EditMark());
                 EXPECT_EQ(*live, onDisk) << "nothing is unsaved, and the live object is not what the file holds";
             }
         }
@@ -148,7 +145,7 @@ namespace BECore::Tests {
                 EXPECT_EQ(live, Optional<bool>(editExpected)) << "the edit was dropped with nobody asking";
                 EXPECT_TRUE(document->Save());
                 EXPECT_FALSE(document->IsUnsaved());
-                EXPECT_EQ(Holds(ReadFile(file), document->EditMark()), editExpected) << "the file does not hold the edit as the live object does";
+                EXPECT_EQ(Contains(ReadFile(file), document->EditMark()), editExpected) << "the file does not hold the edit as the live object does";
                 ExpectAgreement(*document);
             }
             RemoveDirectory(folder);

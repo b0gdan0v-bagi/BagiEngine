@@ -5,6 +5,7 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <Widgets/ArtGen/ArtGenVerdict.h>
 #include <gtest/gtest.h>
 
@@ -16,10 +17,6 @@ namespace BECore::Tests {
             const JsonDoc doc(provenance);
             EXPECT_TRUE(doc.IsParsed());
             return ArtGenVerdictFromProvenance(doc);
-        }
-
-        bool Contains(const String& text, StringView part) {
-            return StringView(text).find(part) != StringView::npos;
         }
 
         ArtGenVerdict UnreadableWithError(const String& error) {

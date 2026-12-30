@@ -55,9 +55,9 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] bool Save() override {
-                const size_t before = _toasts.errors.size();
+                const size_t before = _toasts.Count(ToastLevel::Error);
                 EXPECT_TRUE(_model->RunCommand(PoolString(EditorCommandIds::kConfigSave).ToStringView(), {}));
-                return _toasts.errors.size() == before;
+                return _toasts.Count(ToastLevel::Error) == before;
             }
 
             [[nodiscard]] bool IsUnsaved() override {
@@ -125,7 +125,7 @@ namespace BECore::Tests {
 
             WatchedConfigs _configs;
             IntrusivePtr<ConfigEditorPanelModel> _model;
-            ErrorToastRecorder _toasts;
+            ToastRecorder _toasts;
             Path _file;
         };
 
@@ -388,9 +388,9 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] bool Save() override {
-                const size_t before = _toasts.errors.size();
+                const size_t before = _toasts.Count(ToastLevel::Error);
                 EXPECT_TRUE(_model->RunCommand(PoolString(EditorCommandIds::kFieldHelpSave).ToStringView(), {}));
-                return _toasts.errors.size() == before;
+                return _toasts.Count(ToastLevel::Error) == before;
             }
 
             [[nodiscard]] bool IsUnsaved() override {
@@ -442,7 +442,7 @@ namespace BECore::Tests {
         private:
             WatchedConfigs _configs;
             IntrusivePtr<FieldHelpPanelModel> _model;
-            ErrorToastRecorder _toasts;
+            ToastRecorder _toasts;
             Path _file;
         };
 

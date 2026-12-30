@@ -1,6 +1,7 @@
 // The history of the primary selections that Alt+Left and Alt+Right step through, and the chords against a text field that has the keyboard.
 
 #include <BECore/Types/Types.h>
+#include <Common/ImGuiHarness.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/SceneEditor/SelectionHistory.h>
 #include <gtest/gtest.h>
@@ -155,35 +156,35 @@ namespace BECore::Tests {
         }
 
         // The editor asks ImGui::Shortcut for every chord whatever has the keyboard; Option+arrows move by word in a text field, so ImGui must keep them there
-        class SelectionChordTest : public ::testing::TestWithParam<bool> {
+        class SelectionChordTest : public ::testing::TestWithParam<bool>, public ImGuiHarness {
         protected:
             void SetUp() override {
-                ImGui::CreateContext();
+                StartImGui({.displaySize = ImVec2(800.0f, 600.0f), .fonts = ImGuiHarnessFonts::None, .itemIndex = false});
                 ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = ImVec2(800.0f, 600.0f);
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
                 io.ConfigMacOSXBehaviors = GetParam();
             }
 
             void TearDown() override {
-                ImGui::DestroyContext();
+                StopImGui();
             }
 
             /// One frame: the chord is asked for in a window of its own, as the editor's dispatch does, then a second window draws a text field
-            void Frame(ImGuiKeyChord chord, bool focusText) {
-                ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
-                ImGui::NewFrame();
+            void ChordFrame(ImGuiKeyChord chord, bool focusText) {
+                _chord = chord;
+                _focusText = focusText;
+                Frame();
+            }
+
+            void OnDraw() override {
                 ImGui::Begin("Dispatch");
-                _fired |= ImGui::Shortcut(chord, ImGuiInputFlags_RouteGlobal);
+                _fired |= ImGui::Shortcut(_chord, ImGuiInputFlags_RouteGlobal);
                 ImGui::End();
                 ImGui::Begin("Panel");
-                if (focusText) {
+                if (_focusText) {
                     ImGui::SetKeyboardFocusHere();
                 }
                 ImGui::InputText("##text", _text, sizeof(_text));
                 ImGui::End();
-                ImGui::Render();
             }
 
             /// Whether pressing the default chord of @p command reaches the editor, with the text field holding the keyboard or not
@@ -195,7 +196,7 @@ namespace BECore::Tests {
                 }
                 const ImGuiKeyChord chord = row->defaultChord->ToImGui();
                 for (int i = 0; i < 3; ++i) {
-                    Frame(chord, inText && i == 0);
+                    ChordFrame(chord, inText && i == 0);
                 }
                 EXPECT_EQ(ImGui::GetIO().WantTextInput, inText);
                 _fired = false;
@@ -204,7 +205,7 @@ namespace BECore::Tests {
                     ImGui::GetIO().AddKeyEvent(ImGuiMod_Alt, down);
                     ImGui::GetIO().AddKeyEvent(key, down);
                     for (int i = 0; i < 3; ++i) {
-                        Frame(chord, false);
+                        ChordFrame(chord, false);
                     }
                 }
                 return _fired;
@@ -212,13 +213,15 @@ namespace BECore::Tests {
 
             char _text[32] = "two words";
             bool _fired = false;
+            ImGuiKeyChord _chord = ImGuiKey_None;
+            bool _focusText = false;
         };
 
         TEST_P(SelectionChordTest, ReachesTheEditorOnlyWhileNoTextFieldHasTheKeyboard) {
             for (const PoolString command : {PoolString(EditorCommandIds::kSceneEditorSelectionBack), PoolString(EditorCommandIds::kSceneEditorSelectionForward)}) {
                 EXPECT_TRUE(Fires(command, false)) << command.CStr();
                 EXPECT_FALSE(Fires(command, true)) << command.CStr();
-                ImGui::DestroyContext();
+                StopImGui();
                 SetUp();
             }
         }

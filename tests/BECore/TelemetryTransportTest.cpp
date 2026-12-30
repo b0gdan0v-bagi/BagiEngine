@@ -2,6 +2,7 @@
 #include <BECore/Telemetry/Telemetry.h>
 #include <BECore/TelemetryTestSupport.h>
 #include <BECore/Threading/Mutex.h>
+#include <Common/LoopbackHttpServer.h>
 #include <Common/Printers.h>
 #include <Common/Wait.h>
 #include <RemoteControl/Socket.h>
@@ -25,18 +26,9 @@ namespace BECore::Tests {
         /// A receiver on a loopback port that takes one connection after another, keeps what it reads and answers as told
         class Receiver {
         public:
-            struct Request {
-                String head;
-                String body;
-
+            struct Request : HttpRequestText {
                 [[nodiscard]] String Header(StringView name) const {
-                    const String needle = Format("\r\n{}: ", name);
-                    const size_t at = head.find(needle);
-                    if (at == String::npos) {
-                        return {};
-                    }
-                    const size_t start = at + needle.size();
-                    return head.substr(start, head.find("\r\n", start) - start);
+                    return HttpHeaderOf(head, name);
                 }
 
                 [[nodiscard]] String Line() const {
@@ -89,44 +81,31 @@ namespace BECore::Tests {
 
             void Handle(Socket& peer) {
                 peer.SetReceiveTimeout(kSlice);
-                String buffered;
-                Request request;
-                const auto take = [&] {
+                const auto take = [&](String& into) {
                     Array<uint8_t, 4096> chunk;
                     const auto received = peer.Receive(Span<uint8_t>(chunk.data(), chunk.size()));
                     if (received) {
-                        buffered.append(reinterpret_cast<const char*>(chunk.data()), *received);
+                        into.append(reinterpret_cast<const char*>(chunk.data()), *received);
                     }
                     return received.has_value() || received.error() == SocketError::TimedOut;
                 };
-                const bool read = WaitUntil([&] {
-                    const bool open = take();
-                    const size_t headEnd = buffered.find("\r\n\r\n");
-                    if (headEnd != String::npos) {
-                        request.head = buffered.substr(0, headEnd + 4);
-                        const size_t bytes = StringUtils::ParseNumber<size_t>(request.Header("Content-Length")).value_or(0);
-                        if (buffered.size() >= headEnd + 4 + bytes) {
-                            request.body = buffered.substr(headEnd + 4, bytes);
-                            return true;
-                        }
-                    }
-                    return !open || _stop.load();
-                });
-                if (!read || request.body.empty()) {
+                String buffered;
+                Optional<HttpRequestText> request = ReadHttpRequest(buffered, [&](String& into) { return take(into) && !_stop.load(); });
+                if (!request || request->body.empty()) {
                     return;
                 }
                 const int status = _status;
                 {
                     LockGuard lock(_mutex);
-                    _requests.push_back(std::move(request));
+                    _requests.push_back(Request{std::move(*request)});
                 }
                 if (status == kNeverAnswer) {
-                    WaitUntil([&] { return !take() || _stop.load(); });
+                    WaitUntil([&] { return !take(buffered) || _stop.load(); });
                 } else if (status != kNoAnswer) {
                     const String answer = Format("HTTP/1.1 {} Test\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", status);
                     EXPECT_TRUE(peer.SendAll(Span<const uint8_t>(reinterpret_cast<const uint8_t*>(answer.data()), answer.size())));
                     // The client closes first: closing on unread bytes would reset the answer away
-                    WaitUntil([&] { return !take() || _stop.load(); });
+                    WaitUntil([&] { return !take(buffered) || _stop.load(); });
                 }
             }
 

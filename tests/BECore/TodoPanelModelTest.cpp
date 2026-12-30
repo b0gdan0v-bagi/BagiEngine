@@ -14,6 +14,7 @@
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <Events/RenderEvents.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -41,10 +42,6 @@ namespace BECore::Tests {
         constexpr double kStep = 1.0;
 
         double gNow = 0.0;
-
-        bool Has(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
 
         double FakeNow() {
             return gNow;
@@ -183,8 +180,8 @@ namespace BECore::Tests {
             void ExpectNoSecretInTheView() {
                 const TodoPanelView& view = _model->GetView();
                 for (const String* text : {&view.stateText, &view.notice, &view.signInText, &view.signInCode, &view.signInPage, &view.formError, &view.loginAddress, &view.windowTitle}) {
-                    EXPECT_FALSE(Has(*text, kTodoTestSecret)) << *text;
-                    EXPECT_FALSE(Has(*text, kTodoTestToken)) << *text;
+                    EXPECT_FALSE(Contains(*text, kTodoTestSecret)) << *text;
+                    EXPECT_FALSE(Contains(*text, kTodoTestToken)) << *text;
                 }
             }
 
@@ -312,7 +309,7 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kTodoSend);
 
         ASSERT_EQ(_model->GetOutbox().Items().size(), 1U);
-        EXPECT_TRUE(Has(FileText(), "fix-the-thing")) << "on disk before a request is made";
+        EXPECT_TRUE(Contains(FileText(), "fix-the-thing")) << "on disk before a request is made";
         EXPECT_TRUE(View().title.empty()) << "the form is clear after a send";
 
         Settle();
@@ -337,7 +334,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(_model->GetOutbox().Items().empty());
         EXPECT_TRUE(View().pending.empty());
         EXPECT_EQ(View().windowTitle, "Todo");
-        EXPECT_FALSE(Has(FileText(), "fix-the-thing"));
+        EXPECT_FALSE(Contains(FileText(), "fix-the-thing"));
         EXPECT_EQ(Posts(), 1U);
     }
 
@@ -373,8 +370,8 @@ namespace BECore::Tests {
         for (const TodoOutboxItem& item : _model->GetOutbox().Items()) {
             EXPECT_EQ(item.state, TodoOutboxState::Waiting) << item.entry.id;
         }
-        EXPECT_TRUE(Has(FileText(), "first-kept")) << FileText();
-        EXPECT_TRUE(Has(FileText(), "second-kept")) << FileText();
+        EXPECT_TRUE(Contains(FileText(), "first-kept")) << FileText();
+        EXPECT_TRUE(Contains(FileText(), "second-kept")) << FileText();
         EXPECT_GT(Posts(), 1U) << "it is tried again after the delay";
         EXPECT_LE(Posts(), 4U) << "and not before it";
 
@@ -415,7 +412,7 @@ namespace BECore::Tests {
         }
         EXPECT_TRUE(View().showSignIn);
         EXPECT_TRUE(View().canSignIn);
-        EXPECT_TRUE(Has(View().stateText, "sign-in")) << View().stateText;
+        EXPECT_TRUE(Contains(View().stateText, "sign-in")) << View().stateText;
 
         _folder.Write("cli/login.json", Format(R"({{"url": "{}", "token": "a-new-token", "name": "Person"}})", kAddress));
         _store->EchoPosts();
@@ -502,7 +499,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(Posts(), before) << "nothing of the first store goes to the second by itself";
         ASSERT_EQ(View().pending.size(), 1U);
-        EXPECT_TRUE(Has(View().pending[0].text, "filed for https://todo.example.org")) << View().pending[0].text;
+        EXPECT_TRUE(Contains(View().pending[0].text, "filed for https://todo.example.org")) << View().pending[0].text;
         EXPECT_EQ(View().pending[0].style, PanelTextStyle::Warning);
         EXPECT_TRUE(View().pending[0].canSendNow);
 
@@ -510,7 +507,7 @@ namespace BECore::Tests {
         Settle();
         EXPECT_EQ(Posts(), before + 1);
         EXPECT_EQ(LastPost().address, "https://other.example.org");
-        EXPECT_FALSE(Has(LastPost().body, "\"store\"")) << LastPost().body;
+        EXPECT_FALSE(Contains(LastPost().body, "\"store\"")) << LastPost().body;
         EXPECT_TRUE(_model->GetOutbox().Items().empty());
     }
 
@@ -528,7 +525,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(Posts(), 0U);
         ASSERT_EQ(View().pending.size(), 1U);
-        EXPECT_TRUE(Has(View().pending[0].text, "filed for no store")) << View().pending[0].text;
+        EXPECT_TRUE(Contains(View().pending[0].text, "filed for no store")) << View().pending[0].text;
 
         Run(EditorCommandIds::kTodoSendNow, "from-an-older-editor");
         Settle();
@@ -544,7 +541,7 @@ namespace BECore::Tests {
         Settle();
 
         EXPECT_EQ(Posts(), 2U);
-        EXPECT_TRUE(Has(LastPost().body, "\"seen-before-2\"")) << LastPost().body;
+        EXPECT_TRUE(Contains(LastPost().body, "\"seen-before-2\"")) << LastPost().body;
         EXPECT_TRUE(_model->GetOutbox().Items().empty());
     }
 
@@ -558,7 +555,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Posts(), 1U + kTodoMaxIdRenames);
         ASSERT_EQ(View().pending.size(), 1U);
         EXPECT_EQ(View().pending[0].status, "Refused");
-        EXPECT_TRUE(Has(View().pending[0].text, "The id is used")) << View().pending[0].text;
+        EXPECT_TRUE(Contains(View().pending[0].text, "The id is used")) << View().pending[0].text;
     }
 
     TEST_F(TodoPanelModelTest, ATakenIdAfterAnUnansweredTryIsNeverPostedAsASecondCopy) {
@@ -581,7 +578,7 @@ namespace BECore::Tests {
         ASSERT_EQ(View().pending.size(), 1U);
         EXPECT_EQ(View().pending[0].id, "perhaps-there");
         EXPECT_EQ(View().pending[0].status, "Refused");
-        EXPECT_TRUE(Has(View().pending[0].text, "sent before")) << View().pending[0].text;
+        EXPECT_TRUE(Contains(View().pending[0].text, "sent before")) << View().pending[0].text;
 
         Run(EditorCommandIds::kTodoSendNow, "perhaps-there");
         Wait(kTodoRetrySeconds * 2);
@@ -598,7 +595,7 @@ namespace BECore::Tests {
         Wait(kTodoRetrySeconds + 5.0);
 
         EXPECT_EQ(Posts(), 3U);
-        EXPECT_TRUE(Has(LastPost().body, "\"only-slowed-2\"")) << LastPost().body;
+        EXPECT_TRUE(Contains(LastPost().body, "\"only-slowed-2\"")) << LastPost().body;
         EXPECT_TRUE(_model->GetOutbox().Items().empty());
     }
 
@@ -644,7 +641,7 @@ namespace BECore::Tests {
         EXPECT_EQ(View().pending[0].style, PanelTextStyle::Error);
         EXPECT_TRUE(View().pending[0].canEdit);
         EXPECT_FALSE(View().pending[0].text.empty());
-        EXPECT_TRUE(Has(FileText(), "Same title")) << "the text stays on disk";
+        EXPECT_TRUE(Contains(FileText(), "Same title")) << "the text stays on disk";
         Wait(kTodoRetrySeconds * 3);
         EXPECT_EQ(Posts(), 1U);
 
@@ -653,7 +650,7 @@ namespace BECore::Tests {
         EXPECT_EQ(View().title, "Same title");
         EXPECT_EQ(View().body, "What is wrong");
         ASSERT_EQ(_model->GetOutbox().Items().size(), 1U) << "the entry stays until the edited one is queued";
-        EXPECT_TRUE(Has(FileText(), "Same title"));
+        EXPECT_TRUE(Contains(FileText(), "Same title"));
         EXPECT_FALSE(View().pending[0].canEdit);
         EXPECT_FALSE(View().pending[0].canSendNow);
         EXPECT_TRUE(View().pending[0].canDiscard);
@@ -688,21 +685,21 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kTodoEdit, "kept");
         Settle();
         EXPECT_TRUE(View().canKeepContext);
-        EXPECT_TRUE(Has(View().contextPreview, "Root/Seen")) << View().contextPreview;
+        EXPECT_TRUE(Contains(View().contextPreview, "Root/Seen")) << View().contextPreview;
         View().keepContext = false;
         Settle();
-        EXPECT_TRUE(Has(View().contextPreview, "Root/Later")) << View().contextPreview;
+        EXPECT_TRUE(Contains(View().contextPreview, "Root/Later")) << View().contextPreview;
         View().keepContext = true;
         Settle();
-        EXPECT_TRUE(Has(View().contextPreview, "Root/Seen"));
+        EXPECT_TRUE(Contains(View().contextPreview, "Root/Seen"));
 
         _store->EchoPosts();
         Run(EditorCommandIds::kTodoSend);
         Settle();
-        EXPECT_TRUE(Has(LastPost().body, "Root/Seen")) << LastPost().body;
-        EXPECT_FALSE(Has(LastPost().body, "Root/Later"));
+        EXPECT_TRUE(Contains(LastPost().body, "Root/Seen")) << LastPost().body;
+        EXPECT_FALSE(Contains(LastPost().body, "Root/Later"));
         EXPECT_TRUE(_model->GetOutbox().Items().empty());
-        EXPECT_TRUE(Has(View().contextPreview, "Root/Later")) << "the next entry gathers its own";
+        EXPECT_TRUE(Contains(View().contextPreview, "Root/Later")) << "the next entry gathers its own";
     }
 
     TEST_F(TodoPanelModelTest, AModelMadeAgainBetweenEditAndSendStillHasTheRefusedEntry) {
@@ -746,7 +743,7 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kTodoSend);
         Settle();
         EXPECT_TRUE(View().formError.empty()) << View().formError;
-        EXPECT_TRUE(Has(LastPost().body, "old-2")) << LastPost().body;
+        EXPECT_TRUE(Contains(LastPost().body, "old-2")) << LastPost().body;
     }
 
     TEST_F(TodoPanelModelTest, AnEditedEntryAnotherEditorSendsAgainIsNotReplaced) {
@@ -838,7 +835,7 @@ namespace BECore::Tests {
 
     TEST_F(TodoPanelModelTest, ThePreviewMovesWithItsKeysAndOnlyWithThem) {
         Open();
-        EXPECT_FALSE(Has(View().contextPreview, "node:"));
+        EXPECT_FALSE(Contains(View().contextPreview, "node:"));
         const size_t reads = _host.selectionReads;
 
         SceneSelectedNode node;
@@ -847,29 +844,29 @@ namespace BECore::Tests {
         _host.selection.nodes.push_back(node);
         Settle();
         EXPECT_EQ(_host.selectionReads, reads) << "the selection is read when an event says it moved";
-        EXPECT_FALSE(Has(View().contextPreview, "node:"));
+        EXPECT_FALSE(Contains(View().contextPreview, "node:"));
 
         SceneNodeSelectedEvent::Emit(nullptr, nullptr);
         Settle();
         EXPECT_EQ(_host.selectionReads, reads + 1);
-        EXPECT_TRUE(Has(View().contextPreview, "node: Root/Ball"));
-        EXPECT_TRUE(Has(View().contextPreview, "scene: Main"));
+        EXPECT_TRUE(Contains(View().contextPreview, "node: Root/Ball"));
+        EXPECT_TRUE(Contains(View().contextPreview, "scene: Main"));
 
         AssetSelectedEvent::Emit("config/Thing.xml"_intern);
         Settle();
-        EXPECT_TRUE(Has(View().contextPreview, "asset: config/Thing.xml"));
+        EXPECT_TRUE(Contains(View().contextPreview, "asset: config/Thing.xml"));
         EXPECT_EQ(_host.selectionReads, reads + 2) << "a rebuild reads the selection once, and a settled frame never";
 
-        EXPECT_FALSE(Has(View().contextPreview, "screenshot:"));
+        EXPECT_FALSE(Contains(View().contextPreview, "screenshot:"));
         SaveViewportCapture(Image());
         Settle();
-        EXPECT_TRUE(Has(View().contextPreview, "screenshot:"));
+        EXPECT_TRUE(Contains(View().contextPreview, "screenshot:"));
 
         _history.Add(LogLevel::Warning, "Something odd happened", LogSite{}, "12:00:00.000");
         Settle();
-        EXPECT_FALSE(Has(View().contextPreview, "Something odd happened")) << "the log alone waits for its turn";
+        EXPECT_FALSE(Contains(View().contextPreview, "Something odd happened")) << "the log alone waits for its turn";
         Wait(kTodoLogPreviewSeconds);
-        EXPECT_TRUE(Has(View().contextPreview, "Something odd happened"));
+        EXPECT_TRUE(Contains(View().contextPreview, "Something odd happened"));
 
         View().attachContext = false;
         Settle();
@@ -897,7 +894,7 @@ namespace BECore::Tests {
         View().newEntryShown = true;
         Settle();
         EXPECT_EQ(_host.selectionReads, reads + 1);
-        EXPECT_TRUE(Has(View().contextPreview, "Loaded"));
+        EXPECT_TRUE(Contains(View().contextPreview, "Loaded"));
 
         _history.Add(LogLevel::Info, "Again", LogSite{}, "12:00:00.000");
         Settle();
@@ -1029,8 +1026,8 @@ namespace BECore::Tests {
         const IntrusivePtr<TodoPanelModel> other = OpenOther();
         File(*_model, "From the first");
         File(*other, "From the second");
-        EXPECT_TRUE(Has(FileText(), "from-the-first")) << FileText();
-        EXPECT_TRUE(Has(FileText(), "from-the-second")) << FileText();
+        EXPECT_TRUE(Contains(FileText(), "from-the-first")) << FileText();
+        EXPECT_TRUE(Contains(FileText(), "from-the-second")) << FileText();
         EXPECT_EQ(other->GetOutbox().Items().size(), 2U) << "the list shows what the file holds";
     }
 
@@ -1042,8 +1039,8 @@ namespace BECore::Tests {
         const IntrusivePtr<TodoPanelModel> other = OpenOther();
         _model->RunCommand(PoolString(EditorCommandIds::kTodoDiscard).ToStringView(), "thrown-away");
         File(*other, "Kept");
-        EXPECT_FALSE(Has(FileText(), "thrown-away")) << FileText();
-        EXPECT_TRUE(Has(FileText(), "kept")) << FileText();
+        EXPECT_FALSE(Contains(FileText(), "thrown-away")) << FileText();
+        EXPECT_TRUE(Contains(FileText(), "kept")) << FileText();
     }
 
     TEST_F(TodoPanelModelTest, AnEntryDiscardedWhileTheFileCouldNotBeWrittenDoesNotComeBack) {
@@ -1058,13 +1055,13 @@ namespace BECore::Tests {
             Settle();
             EXPECT_FALSE(View().notice.empty());
             EXPECT_TRUE(View().pending.empty());
-            ASSERT_TRUE(Has(FileText(), "thrown-away")) << "the write failed";
+            ASSERT_TRUE(Contains(FileText(), "thrown-away")) << "the write failed";
         }
 
         File(*_model, "Kept");
 
-        EXPECT_FALSE(Has(FileText(), "thrown-away")) << FileText();
-        EXPECT_TRUE(Has(FileText(), "kept")) << FileText();
+        EXPECT_FALSE(Contains(FileText(), "thrown-away")) << FileText();
+        EXPECT_TRUE(Contains(FileText(), "kept")) << FileText();
     }
 
     TEST_F(TodoPanelModelTest, NothingIsSentWhileAnotherEditorIsSending) {
@@ -1145,7 +1142,7 @@ namespace BECore::Tests {
         const size_t asked = _store->GetSeen().size();
         RenderEvents::ImGuiNewFrameEvent::Emit();
         EXPECT_TRUE(_model->GetOutbox().Items().empty());
-        EXPECT_FALSE(Has(FileText(), "closing"));
+        EXPECT_FALSE(Contains(FileText(), "closing"));
         EXPECT_TRUE(TakeSendLock().has_value());
         EXPECT_EQ(_store->GetSeen().size(), asked) << "a closed panel asks the store nothing";
     }
@@ -1183,12 +1180,12 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kTodoSignIn);
 
         const TodoPanelView& view = _model->GetView();
-        EXPECT_FALSE(Has(FileText(), kTodoTestToken));
+        EXPECT_FALSE(Contains(FileText(), kTodoTestToken));
         for (const String* text : {&view.stateText, &view.notice, &view.formError, &view.contextPreview, &view.windowTitle, &view.tagHint}) {
-            EXPECT_FALSE(Has(*text, kTodoTestToken)) << *text;
+            EXPECT_FALSE(Contains(*text, kTodoTestToken)) << *text;
         }
         for (const TodoPendingRow& row : view.pending) {
-            EXPECT_FALSE(Has(row.text, kTodoTestToken));
+            EXPECT_FALSE(Contains(row.text, kTodoTestToken));
         }
         _store->ExpectTokenOnlyWhereItBelongs();
     }
@@ -1254,7 +1251,7 @@ namespace BECore::Tests {
         Settle();
 
         EXPECT_FALSE(View().notice.empty());
-        EXPECT_TRUE(Has(View().notice, "Advanced")) << View().notice;
+        EXPECT_TRUE(Contains(View().notice, "Advanced")) << View().notice;
         EXPECT_TRUE(View().showSignIn);
         EXPECT_FALSE(View().signInRunning);
         EXPECT_TRUE(_store->GetSeen().empty());
@@ -1266,8 +1263,8 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kTodoSignIn);
         Settle();
         EXPECT_FALSE(View().notice.empty());
-        EXPECT_TRUE(Has(View().notice, "todo.py")) << View().notice;
-        EXPECT_FALSE(Has(View().notice, "Advanced")) << "that file's own sentence, not the advice for no file";
+        EXPECT_TRUE(Contains(View().notice, "todo.py")) << View().notice;
+        EXPECT_FALSE(Contains(View().notice, "Advanced")) << "that file's own sentence, not the advice for no file";
         EXPECT_TRUE(_store->GetSeen().empty());
 
         ASSERT_NO_FATAL_FAILURE(PressSignIn());
@@ -1373,9 +1370,9 @@ namespace BECore::Tests {
 
     TEST_F(TodoPanelModelTest, TheStateLineNamesThePersonAndTheStore) {
         Open();
-        EXPECT_TRUE(Has(View().stateText, "Person")) << View().stateText;
-        EXPECT_TRUE(Has(View().stateText, "todo.example.org")) << View().stateText;
-        EXPECT_FALSE(Has(View().stateText, kTodoTestToken));
+        EXPECT_TRUE(Contains(View().stateText, "Person")) << View().stateText;
+        EXPECT_TRUE(Contains(View().stateText, "todo.example.org")) << View().stateText;
+        EXPECT_FALSE(Contains(View().stateText, kTodoTestToken));
     }
 
     TEST_F(TodoPanelModelTest, EditKeepsAFormThatHoldsOnlyTags) {
@@ -1417,7 +1414,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(PressSignIn("https://todo.example.org/secret-path"));
 
         EXPECT_FALSE(View().notice.empty());
-        EXPECT_FALSE(Has(View().notice, "secret-path")) << View().notice;
+        EXPECT_FALSE(Contains(View().notice, "secret-path")) << View().notice;
         EXPECT_TRUE(_store->GetSeen().empty());
         EXPECT_FALSE(View().signInRunning);
     }
@@ -1452,7 +1449,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(View().signInRunning);
         EXPECT_EQ(View().signInCode, kTodoTestCode) << "the person can open the store's own page and type it";
         EXPECT_EQ(View().signInPage, "https://other.example.org/login");
-        EXPECT_TRUE(Has(View().signInText, "not opened")) << View().signInText;
+        EXPECT_TRUE(Contains(View().signInText, "not opened")) << View().signInText;
         EXPECT_TRUE(gOpened.empty());
 
         Run(EditorCommandIds::kTodoSignInCancel);
@@ -1476,8 +1473,8 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(View().signInRunning);
         EXPECT_EQ(View().signInCode, kTodoTestCode);
-        EXPECT_TRUE(Has(View().signInText, "no browser")) << View().signInText;
-        EXPECT_TRUE(Has(View().signInText, "by hand") || Has(View().signInText, "in a browser")) << View().signInText;
+        EXPECT_TRUE(Contains(View().signInText, "no browser")) << View().signInText;
+        EXPECT_TRUE(Contains(View().signInText, "by hand") || Contains(View().signInText, "in a browser")) << View().signInText;
         EXPECT_EQ(gOpened.size(), 1U);
     }
 
@@ -1510,17 +1507,17 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(PressSignIn());
 
         EXPECT_FALSE(View().signInRunning);
-        EXPECT_TRUE(Has(View().signInText, "sign-in is off here")) << View().signInText;
+        EXPECT_TRUE(Contains(View().signInText, "sign-in is off here")) << View().signInText;
         EXPECT_EQ(View().signInStyle, PanelTextStyle::Error);
         EXPECT_TRUE(View().canSignIn);
         Wait(10);
-        EXPECT_TRUE(Has(View().signInText, "sign-in is off here"));
+        EXPECT_TRUE(Contains(View().signInText, "sign-in is off here"));
 
         _store->SetLoginStart(200, Format(R"({{"url": "{}", "code": "{}", "secret": "{}", "expiresIn": 600, "interval": 5}})", kTodoTestPage, kTodoTestCode, kTodoTestSecret));
         Run(EditorCommandIds::kTodoSignIn);
         Settle();
         EXPECT_TRUE(View().signInRunning);
-        EXPECT_FALSE(Has(View().signInText, "sign-in is off here"));
+        EXPECT_FALSE(Contains(View().signInText, "sign-in is off here"));
     }
 
     TEST_F(TodoPanelModelTest, CancelAndAPanelCloseEndTheFlowAndClearTheView) {

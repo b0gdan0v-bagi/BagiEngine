@@ -6,16 +6,16 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/PanelHotReloadProbe.h>
-#include <BECore/RefCounted/New.h>
 #include <Common/AllocCheck.h>
+#include <Common/EditorCommandRecorder.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/ImGuiLocate.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/ConfigEvents.h>
-#include <Events/SubscriptionHolder.h>
 #include <Generated/PanelHotReloadProbe.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/ImGuiFonts.h>
@@ -31,7 +31,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr float kSearchStep = 6.0f;
         constexpr const char* kWindowName = "###Hot";
         constexpr const char* kBannerWindowName = "###HotPanel";
@@ -167,7 +166,7 @@ namespace BECore::Tests {
     }  // namespace
 
     /// The widget in an ImGui context of its own with no backend, reading a config folder of its own through a `ConfigManager` of its own
-    class PanelAssetHotReloadTest : public ::testing::Test {
+    class PanelAssetHotReloadTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -179,20 +178,12 @@ namespace BECore::Tests {
             ReloadingPanelModel::Reset();
             _dir = TestTempDirectory("panel_hot");
             MakeEmptyDirectory(_dir);
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
+            StartImGui({.displaySize = kDisplaySize, .itemIndex = false});
         }
 
         void TearDown() override {
             _widget.Reset();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             RemoveDirectory(_dir);
         }
 
@@ -217,14 +208,12 @@ namespace BECore::Tests {
             Settle();
         }
 
+        /// Two frames: the cases about what a model is told count the frames after a change
         void Settle() {
-            Frame();
-            Frame();
+            ImGuiHarness::Settle(2);
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             _widget->Update();
             if (_hostBar) {
                 // What a C++ window does: its own window, the bar drawn into it
@@ -235,7 +224,9 @@ namespace BECore::Tests {
                 }
                 ImGui::End();
             }
-            ImGui::Render();
+        }
+
+        void OnAfterRender() override {
             // `NewFrame` asserts that the frame before it did this
             if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {
                 ImGui::UpdatePlatformWindows();
@@ -274,16 +265,6 @@ namespace BECore::Tests {
             return LocateImGuiItem(id, from, to, kSearchStep, frame);
         }
 
-        void ClickAt(ImVec2 point) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(point.x, point.y);
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Frame();
-        }
-
         static void Command(PoolString id) {
             EditorCommandEvent::Emit(id);
         }
@@ -294,8 +275,6 @@ namespace BECore::Tests {
         Path _dir;
         FileSystem _fileSystem;
         ConfigManager _manager{_fileSystem};
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
         IntrusivePtr<AssetPanelWidget> _widget;
     };
 
@@ -710,25 +689,6 @@ namespace BECore::Tests {
         });
     }
 
-    namespace {
-
-        /// The ids of the commands emitted while it lives
-        class CommandRecorder : public SubscriptionHolder {
-        public:
-            CommandRecorder() {
-                Subscribe<EditorCommandEvent, &CommandRecorder::OnCommand>(this);
-            }
-
-            Vector<String> ids;
-
-        private:
-            void OnCommand(const EditorCommandEvent& event) {
-                ids.push_back(String(event.commandId.ToStringView()));
-            }
-        };
-
-    }  // namespace
-
     /// The widget while the games run: `AppManager` is initialized, so its registry is empty and inactive until a test makes a game active, and is empty again at the end
     class PanelAssetAppCommandTest : public PanelAssetHotReloadTest {
     protected:
@@ -774,7 +734,7 @@ namespace BECore::Tests {
             ClickAt(*point);
         }
 
-        CommandRecorder _recorder;
+        EditorCommandRecorder _recorder;
     };
 
     TEST_F(PanelAssetAppCommandTest, AButtonNamingAnActiveGamesCommandIsValidAndItsClickEmitsTheMethodId) {
@@ -784,8 +744,8 @@ namespace BECore::Tests {
         EXPECT_TRUE(_widget->GetHolder().Issues().empty());
         ASSERT_NO_FATAL_FAILURE(ClickGo("Deal"));
 
-        ASSERT_EQ(_recorder.ids.size(), 1U);
-        EXPECT_EQ(StringView(_recorder.ids.front()), kDeal);
+        ASSERT_EQ(_recorder.recorded.size(), 1U);
+        EXPECT_EQ(_recorder.recorded.front().commandId.ToStringView(), kDeal);
     }
 
     TEST_F(PanelAssetAppCommandTest, AnEditorCommandStillEmitsItsOwnRowWhileAGameIsActive) {
@@ -794,8 +754,8 @@ namespace BECore::Tests {
 
         ASSERT_NO_FATAL_FAILURE(ClickGo("Go"));
 
-        ASSERT_EQ(_recorder.ids.size(), 1U);
-        EXPECT_EQ(_recorder.ids.front(), "fileChanges.rescan");
+        ASSERT_EQ(_recorder.recorded.size(), 1U);
+        EXPECT_EQ(_recorder.recorded.front().commandId.ToStringView(), "fileChanges.rescan");
     }
 
     TEST_F(PanelAssetAppCommandTest, AnActiveGameThatLacksTheNameIsAnIssueAndTheLastGoodAssetStays) {
@@ -820,7 +780,7 @@ namespace BECore::Tests {
         ASSERT_EQ(_widget->GetHolder().Issues().size(), 1U);
         EXPECT_NE(_widget->GetHolder().Issues().front().message.find("unknown command"), String::npos);
         EXPECT_FALSE(TryLocate(ButtonId("Deal")).has_value()) << "a first load that failed shows the banner alone";
-        EXPECT_TRUE(_recorder.ids.empty());
+        EXPECT_TRUE(_recorder.recorded.empty());
 
         const uint32_t before = _widget->GetHolder().Version();
         AppManager::GetInstance().Initialize();
@@ -829,15 +789,15 @@ namespace BECore::Tests {
         EXPECT_TRUE(_widget->GetHolder().Issues().empty());
         EXPECT_NE(_widget->GetHolder().Version(), before) << "the asset was not read again";
         ASSERT_NO_FATAL_FAILURE(ClickGo("Deal"));
-        ASSERT_EQ(_recorder.ids.size(), 1U);
-        EXPECT_EQ(StringView(_recorder.ids.front()), kDeal);
+        ASSERT_EQ(_recorder.recorded.size(), 1U);
+        EXPECT_EQ(_recorder.recorded.front().commandId.ToStringView(), kDeal);
 
-        _recorder.ids.clear();
+        _recorder.recorded.clear();
         ActivateFake(false);
         Settle();
         EXPECT_FALSE(_widget->GetHolder().Issues().empty());
         ASSERT_NO_FATAL_FAILURE(ClickGo("Deal"));
-        EXPECT_TRUE(_recorder.ids.empty()) << "the game that registered the command is gone";
+        EXPECT_TRUE(_recorder.recorded.empty()) << "the game that registered the command is gone";
     }
 
     TEST_F(PanelAssetAppCommandTest, AnAssetWithEditorCommandsOnlyIsNotReadAgainWhenTheRegistryMoves) {

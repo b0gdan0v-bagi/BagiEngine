@@ -9,12 +9,12 @@
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
-#include <Events/SubscriptionHolder.h>
+#include <Common/ToastRecorder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/SceneEditor/SceneDialogEvents.h>
 #include <Widgets/SceneEditor/SceneEditorWidget.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
@@ -38,23 +38,18 @@ namespace BECore::Tests {
         public:
             SelectionRecorder() {
                 Subscribe<SceneNodeSelectedEvent, &SelectionRecorder::OnSelected>(this);
-                Subscribe<EditorToastEvent, &SelectionRecorder::OnToast>(this);
             }
 
             Vector<const SceneNode*> selected;
-            size_t warnings = 0;
+            ToastRecorder toasts;
 
         private:
             void OnSelected(const SceneNodeSelectedEvent& event) {
                 selected.push_back(event.node);
             }
-
-            void OnToast(const EditorToastEvent& event) {
-                warnings += event.level == ToastLevel::Warning ? 1 : 0;
-            }
         };
 
-        class SceneEditorSelectNodeTest : public ::testing::Test {
+        class SceneEditorSelectNodeTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
@@ -69,15 +64,10 @@ namespace BECore::Tests {
                 _scenes->SetActiveScene("Main"_intern);
                 EngineEnvironment::UseSceneManager(_scenes);
 
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = ImVec2(1280.0f, 720.0f);
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                io.Fonts->AddFontDefault();
+                StartImGui({.displaySize = ImVec2(1280.0f, 720.0f), .fonts = ImGuiHarnessFonts::Default, .itemIndex = false});
 
                 ASSERT_NO_FATAL_FAILURE(MakeEditor());
-                Frames();
+                Settle();
             }
 
             void MakeEditor() {
@@ -96,9 +86,9 @@ namespace BECore::Tests {
 
             /// The names of the selected nodes once the window has been drawn
             [[nodiscard]] Vector<String> SelectedAfterOpening() {
-                Frames();
+                Settle();
                 _editor->SetOpen(true);
-                Frames();
+                Settle();
                 Vector<String> names;
                 for (const SceneSelectedNode& node : _editor->ReadSelection().nodes) {
                     names.push_back(node.name);
@@ -116,24 +106,19 @@ namespace BECore::Tests {
 
             void TearDown() override {
                 _editor.Reset();
-                ImGui::DestroyContext();
+                StopImGui();
                 EngineEnvironment::UseSceneManager({});
                 _scenes.Reset();
                 CoreManager::GetSceneEditHistory().Clear();
             }
 
-            void Frames() {
-                for (int i = 0; i < 3; ++i) {
-                    ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
-                    ImGui::NewFrame();
-                    _editor->Update();
-                    ImGui::Render();
-                }
+            void OnDraw() override {
+                _editor->Update();
             }
 
             void Select(StringView path) {
                 EditorCommandEvent::Emit(EditorCommandIds::kSceneEditorSelectNode, String(path));
-                Frames();
+                Settle();
             }
 
             /// The second of the two children named Cell
@@ -154,14 +139,14 @@ namespace BECore::Tests {
 
     TEST_F(SceneEditorSelectNodeTest, TheNodeOfAPathIsSelectedAndTheClosedEditorOpens) {
         _editor->SetOpen(false);
-        Frames();
+        Settle();
 
         Select("Board/Cell[1]");
 
         EXPECT_TRUE(_editor->IsOpen());
         ASSERT_FALSE(_sent.selected.empty());
         EXPECT_EQ(_sent.selected.back(), SecondCell());
-        EXPECT_EQ(_sent.warnings, 0u);
+        EXPECT_EQ(_sent.toasts.Count(ToastLevel::Warning), 0u);
     }
 
     TEST_F(SceneEditorSelectNodeTest, APathWithNoNodeIsOneWarningAndLeavesTheSelection) {
@@ -171,7 +156,7 @@ namespace BECore::Tests {
         Select("Board/Gem");
 
         EXPECT_EQ(_sent.selected.size(), announced);
-        EXPECT_EQ(_sent.warnings, 1u);
+        EXPECT_EQ(_sent.toasts.Count(ToastLevel::Warning), 1u);
     }
 
     TEST_F(SceneEditorSelectNodeTest, AClickInTheViewportOfANeverDrawnEditorStaysSelected) {

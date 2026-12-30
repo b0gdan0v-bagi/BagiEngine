@@ -2,18 +2,19 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/RefCounted/New.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/ScopedEditorHost.h>
 #include <BECore/ScopedEditorVariable.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/LockedFile.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/ScopedShippedConfig.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/ToastRecorder.h>
 #include <Events/RenderEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
@@ -22,9 +23,6 @@
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/LayoutStore.h>
 #include <Widgets/EditorLayout/PanelShell/PanelShellModel.h>
-#include <Widgets/Feedback/ToastEvents.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -33,9 +31,6 @@
 namespace BECore::Tests {
 
     namespace {
-
-        constexpr int kSettleFrames = 4;
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
 
         struct StateAsset {
             const char* id;
@@ -65,24 +60,10 @@ namespace BECore::Tests {
             EditorPanelHandle _handle;
         };
 
-        class ToastRecorder : public SubscriptionHolder {
-        public:
-            ToastRecorder() {
-                Subscribe<EditorToastEvent, &ToastRecorder::OnToast>(this);
-            }
-
-            Vector<String> texts;
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                texts.push_back(event.text);
-            }
-        };
-
     }  // namespace
 
     /// The state of the panels beside the windows of the real layout widget: what a saved layout carries, and what the folder of an older build is told
-    class EditorLayoutStateTest : public ::testing::Test {
+    class EditorLayoutStateTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -114,15 +95,7 @@ namespace BECore::Tests {
         }
 
         void Start(const char* iniFile = nullptr) {
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = ImVec2(1280.0f, 720.0f);
-            io.IniFilename = iniFile;
-            io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
+            StartImGui({.displaySize = ImVec2(1280.0f, 720.0f), .configFlags = ImGuiConfigFlags_DockingEnable, .itemIndex = false, .iniFile = iniFile});
             _widget = New<EditorLayoutWidget>();
             XmlDeserializer deserializer;
             ASSERT_TRUE(_widget->Initialize(deserializer));
@@ -141,26 +114,17 @@ namespace BECore::Tests {
             _panels.clear();
             _viewport.reset();
             _widget.Reset();
-            if (ImGui::GetCurrentContext() != nullptr) {
-                ImGui::DestroyContext();
-            }
-            SetActiveImGuiFonts({});
+            StopImGui();
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
+        void OnBeforeNewFrame() override {
             RenderEvents::ImGuiNewFrameEvent::Emit();
-            ImGui::NewFrame();
+        }
+
+        void OnDraw() override {
             _widget->Update();
             for (const IntrusivePtr<AssetPanelWidget>& panel : _panels) {
                 panel->Update();
-            }
-            ImGui::Render();
-        }
-
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
             }
         }
 
@@ -191,8 +155,6 @@ namespace BECore::Tests {
         const ScopedEditorHost _host{EditorHostKind::Desktop};
         const ScopedEngineTools _tools{true};
         EditorLayoutKind _defaultLayout = EditorLayoutKind::Desktop;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
         IntrusivePtr<EditorLayoutWidget> _widget;
         Optional<ViewportFlag> _viewport;
         Vector<IntrusivePtr<AssetPanelWidget>> _panels;
@@ -212,7 +174,11 @@ namespace BECore::Tests {
         lock.Unlock();
 
         EXPECT_EQ(ImGui::GetIO().IniFilename, nullptr);
-        EXPECT_EQ(eastl::count_if(toasts.texts.begin(), toasts.texts.end(), [](const String& text) { return text.find("imgui.ini") != String::npos; }), 1);
+        const auto aboutIni = [](const RecordedToast& toast) { return toast.text.find("imgui.ini") != String::npos; };
+        const auto found = eastl::find_if(toasts.recorded.begin(), toasts.recorded.end(), aboutIni);
+        EXPECT_EQ(eastl::count_if(toasts.recorded.begin(), toasts.recorded.end(), aboutIni), 1);
+        ASSERT_NE(found, toasts.recorded.end());
+        EXPECT_EQ(found->level, ToastLevel::Warning);
         Stop();
         EXPECT_EQ(ReadFile(ini), stored);
     }
@@ -262,7 +228,8 @@ namespace BECore::Tests {
         EXPECT_EQ(String(ImGui::SaveIniSettingsToMemory()), screen);
         EXPECT_FALSE(IsOpen("Console"));
         EXPECT_TRUE(IsOpen("Profiler"));
-        EXPECT_EQ(toasts.texts.size(), 1u);
+        EXPECT_EQ(toasts.recorded.size(), 1u);
+        EXPECT_EQ(toasts.Count(ToastLevel::Warning), 1u);
         EXPECT_EQ(log.Count(LogLevel::Warning, {"'old'", "before panels moved to tabs"}), 1u);
     }
 
@@ -273,11 +240,13 @@ namespace BECore::Tests {
         ToastRecorder toasts;
 
         ASSERT_NO_FATAL_FAILURE(Start());
-        EXPECT_EQ(toasts.texts.size(), 1u);
+        EXPECT_EQ(toasts.recorded.size(), 1u);
+        EXPECT_EQ(toasts.Count(ToastLevel::Info), 1u);
         Stop();
         ASSERT_NO_FATAL_FAILURE(Start());
 
-        EXPECT_EQ(toasts.texts.size(), 1u);
+        EXPECT_EQ(toasts.recorded.size(), 1u);
+        EXPECT_EQ(toasts.Count(ToastLevel::Info), 1u);
         EXPECT_TRUE(IsFile(_directory / kPanelsFileName));
         EXPECT_EQ(ReadFile(_directory / "workspaces.json"), "{}");
     }

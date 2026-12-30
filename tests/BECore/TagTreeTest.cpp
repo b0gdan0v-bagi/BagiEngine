@@ -1,5 +1,6 @@
 #include <BECore/Rules/TagTree.h>
 #include <Common/Require.h>
+#include <Common/TestText.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -34,10 +35,6 @@ namespace BECore::Tests {
         /// The name of tag @p index padded to kMaxTagNameLength characters: "t000...0<index>"
         String LongestName(size_t index) {
             return Format("t{:0{}}", index, kMaxTagNameLength - 1);
-        }
-
-        bool Mentions(const String& text, StringView part) {
-            return text.find(String(part)) != String::npos;
         }
 
         /// "prefix" is a path prefix of "path" at a dot boundary (or the same path).
@@ -182,7 +179,7 @@ namespace BECore::Tests {
         TagTree tree;
         const auto result = tree.Add("a..b");
         ASSERT_FALSE(result.has_value());
-        EXPECT_TRUE(Mentions(result.error(), "a..b"));
+        EXPECT_TRUE(Contains(result.error(), "a..b"));
     }
 
     TEST(TagTreeTest, ACopyOfABakedTreeAnswersTheSame) {
@@ -288,14 +285,14 @@ namespace BECore::Tests {
         const String tooDeep = TagOfDepth(kMaxTagDepth + 1);
         const auto deep = tree.Add(tooDeep);
         ASSERT_FALSE(deep.has_value());
-        EXPECT_TRUE(Mentions(deep.error(), tooDeep));
-        EXPECT_TRUE(Mentions(deep.error(), Format("{}", kMaxTagDepth)));
+        EXPECT_TRUE(Contains(deep.error(), tooDeep));
+        EXPECT_TRUE(Contains(deep.error(), Format("{}", kMaxTagDepth)));
 
         const String tooLong(kMaxTagNameLength + 1, 'n');
         const auto longName = tree.Add(tooLong);
         ASSERT_FALSE(longName.has_value());
-        EXPECT_TRUE(Mentions(longName.error(), tooLong));
-        EXPECT_TRUE(Mentions(longName.error(), Format("{}", kMaxTagNameLength)));
+        EXPECT_TRUE(Contains(longName.error(), tooLong));
+        EXPECT_TRUE(Contains(longName.error(), Format("{}", kMaxTagNameLength)));
         EXPECT_EQ(tree.Count(), 0u);
     }
 
@@ -308,7 +305,7 @@ namespace BECore::Tests {
         for (StringView path : bad) {
             const auto result = tree.Add(path);
             ASSERT_FALSE(result.has_value()) << ToStd(path);
-            EXPECT_TRUE(Mentions(result.error(), path)) << ToStd(result.error());
+            EXPECT_TRUE(Contains(result.error(), path)) << ToStd(result.error());
         }
         EXPECT_EQ(tree.Count(), 4u);
     }
@@ -319,7 +316,7 @@ namespace BECore::Tests {
         for (StringView path : bad) {
             const auto result = tree.Add(path);
             ASSERT_FALSE(result.has_value());
-            EXPECT_TRUE(Mentions(result.error(), Format("'{}'", path))) << ToStd(result.error());
+            EXPECT_TRUE(Contains(result.error(), Format("'{}'", path))) << ToStd(result.error());
         }
 
         TagTree full;
@@ -328,8 +325,8 @@ namespace BECore::Tests {
         }
         const auto overflow = full.Add("another");
         ASSERT_FALSE(overflow.has_value());
-        EXPECT_TRUE(Mentions(overflow.error(), "another"));
-        EXPECT_TRUE(Mentions(overflow.error(), Format("{}", kMaxTagCount)));
+        EXPECT_TRUE(Contains(overflow.error(), "another"));
+        EXPECT_TRUE(Contains(overflow.error(), Format("{}", kMaxTagCount)));
     }
 
     TEST(TagTreeTest, TheNameBlobHasALimit) {
@@ -344,8 +341,8 @@ namespace BECore::Tests {
         const String doesNotFit = LongestName(kFit);
         const auto overflow = tree.Add(doesNotFit);
         ASSERT_FALSE(overflow.has_value());
-        EXPECT_TRUE(Mentions(overflow.error(), doesNotFit));
-        EXPECT_TRUE(Mentions(overflow.error(), Format("{}", kMaxTagNameBlob)));
+        EXPECT_TRUE(Contains(overflow.error(), doesNotFit));
+        EXPECT_TRUE(Contains(overflow.error(), Format("{}", kMaxTagNameBlob)));
         EXPECT_EQ(tree.Count(), kFit);
 
         // A failed Add took nothing from the rest of the blob, and a name that fits it exactly does.
@@ -418,9 +415,9 @@ namespace BECore::Tests {
         for (StringView pattern : bad) {
             const auto result = tree.Resolve(pattern);
             ASSERT_FALSE(result.has_value()) << "'" << ToStd(pattern) << "'";
-            EXPECT_TRUE(Mentions(result.error(), Format("'{}'", pattern))) << ToStd(result.error());
+            EXPECT_TRUE(Contains(result.error(), Format("'{}'", pattern))) << ToStd(result.error());
         }
-        EXPECT_TRUE(Mentions(ErrorOf(tree.Resolve("nope.*")), "nope"));
+        EXPECT_TRUE(Contains(ErrorOf(tree.Resolve("nope.*")), "nope"));
     }
 
     TEST(TagTreeTest, ResolveTagRefusesWildcardsAndUnknownNames) {
@@ -434,7 +431,7 @@ namespace BECore::Tests {
         for (StringView path : {"*", "a.*", "nope", "", "a..x", "a b"}) {
             const auto result = tree.ResolveTag(path);
             ASSERT_FALSE(result.has_value()) << "'" << ToStd(path) << "'";
-            EXPECT_TRUE(Mentions(result.error(), Format("'{}'", path))) << ToStd(result.error());
+            EXPECT_TRUE(Contains(result.error(), Format("'{}'", path))) << ToStd(result.error());
         }
     }
 

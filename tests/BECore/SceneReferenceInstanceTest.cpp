@@ -8,6 +8,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/PrefabApplyFixture.h>
 #include <BECore/Scene/NodeFileDocumentSource.h>
 #include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
@@ -26,6 +27,7 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <gtest/gtest.h>
 #include <pugixml.hpp>
 
@@ -75,14 +77,6 @@ namespace BECore::Tests {
             }
         }
 
-        size_t CountOf(StringView text, StringView part) {
-            size_t count = 0;
-            for (size_t at = text.find(part.data(), 0, part.size()); at != StringView::npos; at = text.find(part.data(), at + part.size(), part.size())) {
-                ++count;
-            }
-            return count;
-        }
-
     }  // namespace
 
     /// Ids and references of instances of node files, and of the copies of DuplicateNode(), over a config folder of the test's own
@@ -101,9 +95,7 @@ namespace BECore::Tests {
 
         void TearDown() override {
             // What a test that edits set in the services, also when it failed half way
-            CoreManager::GetPlaySession().Reset();
-            CoreManager::GetSceneEditHistory().Clear();
-            EngineEnvironment::UseSceneManager({});
+            EndEditingServices();
             _manager.Reset();
             RemoveDirectory(_folder);
         }
@@ -229,9 +221,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Load(R"(<node ref="nodes/Pair" name="First"/><node ref="nodes/Pair" name="Second"/>)"));
         EngineEnvironment::UseSceneManager(_manager);
         SceneEditHistory& history = CoreManager::GetSceneEditHistory();
-        history.Clear();
-        CoreManager::GetPlaySession().Reset();
-        CoreManager::GetPlaySession().BeginEditing();
+        BeginEditingServices();
         NodeFileImages images(_fileSystem);
         NodeFileSync sync(images);
         InstanceOverrides overrides(images);

@@ -12,11 +12,11 @@
 #include <BECore/Scene/Scene.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/Feedback/UIMotion.h>
-#include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/ComponentDefaults.h>
 #include <Widgets/SceneEditor/ComponentInspectors.h>
@@ -31,48 +31,31 @@ namespace BECore::Tests {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
         constexpr ImVec2 kInspectorSize{600.0f, 880.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
-        /// Longer than the delay of a tooltip at kFrameSeconds a frame
+        /// Longer than the delay of a tooltip at the harness's frame length
         constexpr int kTooltipFrames = 60;
         constexpr uint64_t kNode = 7;
         constexpr StringView kArrow = "##reset_";
 
-        class InspectorDefaultsTest : public ::testing::Test {
+        class InspectorDefaultsTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
             }
 
             void SetUp() override {
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                _fonts = LoadImGuiFonts(io, _buffers);
-                SetActiveImGuiFonts(_fonts);
-                ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-                _index.Arm(*ImGui::GetCurrentContext());
+                StartImGui({.displaySize = kDisplaySize});
                 _highlights.Connect(_service.Touches());
             }
 
             void TearDown() override {
-                _index.Disarm();
-                ImGui::DestroyContext();
-                SetActiveImGuiFonts({});
+                StopImGui();
             }
 
-            /// One frame with the inspector of `_component`, indented as a card's body is; with @p log the text it drew goes into `_text`
-            void Frame(bool log = false) {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
+            /// The inspector of `_component`, indented as a card's body is
+            void OnDraw() override {
                 ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
                 ImGui::SetNextWindowSize(kInspectorSize);
                 ImGui::Begin("Inspector");
-                if (log) {
-                    ImGui::LogBegin(ImGuiLogFlags_OutputBuffer, 0);
-                }
                 ImGui::Indent();
                 ImGui::BeginDisabled(_disabled);
                 const ComponentTouches touches{_highlights, kNode, _component->GetTypeMeta().typeName};
@@ -80,12 +63,7 @@ namespace BECore::Tests {
                 ImGui::EndDisabled();
                 ImGui::Unindent();
                 _markVertices = CountMarkVertices();
-                if (log) {
-                    _text = ImGui::GetCurrentContext()->LogBuffer.c_str();
-                    ImGui::LogFinish();
-                }
                 ImGui::End();
-                ImGui::Render();
             }
 
             /// The vertices of the window in the colour of the mark, whatever their alpha (a disabled scope dims it)
@@ -96,21 +74,6 @@ namespace BECore::Tests {
                     count += (vertex.col & ~IM_COL32_A_MASK) == mark ? 1u : 0u;
                 }
                 return count;
-            }
-
-            void Settle() {
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    Frame();
-                }
-            }
-
-            [[nodiscard]] const ImGuiItemRecord* Find(StringView part) const {
-                for (const ImGuiItemRecord& item : _index.Items()) {
-                    if (item.visible && StringView(item.label).find(part) != StringView::npos) {
-                        return &item;
-                    }
-                }
-                return nullptr;
             }
 
             /// The visible items whose label starts with @p start
@@ -139,12 +102,8 @@ namespace BECore::Tests {
             }
 
             void Click(StringView part) {
-                Hover(part);
-                ImGuiIO& io = ImGui::GetIO();
-                io.AddMouseButtonEvent(0, true);
-                Frame();
-                io.AddMouseButtonEvent(0, false);
                 Settle();
+                ImGuiHarness::Click(part);
             }
 
             /// Presses the item and keeps the button down
@@ -186,9 +145,6 @@ namespace BECore::Tests {
                 return _highlights.FindMark(kNode, component.GetTypeMeta().typeName, field);
             }
 
-            ImGuiFontBuffers _buffers;
-            ImGuiFonts _fonts;
-            ImGuiItemIndex _index;
             ControlService _service;
             IntrusivePtr<ControlClient> _agent = _service.OpenLocalClient("agent");
             TouchHighlights _highlights;
@@ -284,7 +240,7 @@ namespace BECore::Tests {
         for (int i = 0; i < kTooltipFrames; ++i) {
             Frame();
         }
-        Frame(true);
+        Frame(&_text);
 
         EXPECT_NE(_text.find("Reset to 1"), String::npos) << _text.c_str();
         EXPECT_FALSE(_changed);
@@ -296,7 +252,7 @@ namespace BECore::Tests {
         sprite->_srcRect.w = 8.0f;
         sprite->_flipX = true;
         Settle();
-        Frame(true);
+        Frame(&_text);
 
         EXPECT_NE(_text.find("srcRect differs from the default"), String::npos) << _text.c_str();
         EXPECT_EQ(_text.find("flipX differs from the default"), String::npos) << _text.c_str();
@@ -408,11 +364,11 @@ namespace BECore::Tests {
         // No number of the view stands for it, so its mark has a line of its own
         Touch(*transform, "scaleZ");
         Settle();
-        Frame(true);
+        Frame(&_text);
 
-        EXPECT_NE(Find("rotation##label_"), nullptr);
-        EXPECT_NE(Find("scaleY##label_"), nullptr);
-        EXPECT_EQ(Find("z##label_"), nullptr);
+        EXPECT_TRUE(Shows("rotation##label_"));
+        EXPECT_TRUE(Shows("scaleY##label_"));
+        EXPECT_FALSE(Shows("z##label_"));
         EXPECT_NE(_text.find("scaleZ"), String::npos) << _text.c_str();
         EXPECT_EQ(Arrows(), 1u);
 
@@ -435,15 +391,15 @@ namespace BECore::Tests {
         transform->SetPosition({});
         Frame();
 
-        EXPECT_NE(Find("z##label_"), nullptr);
+        EXPECT_TRUE(Shows("z##label_"));
         DragTo(-3.0f / perPixel);
         EXPECT_NEAR(transform->GetPosition().z, 2.0f, 1e-4f);
         EXPECT_EQ(transform->GetRotation(), Quat{}) << "the held item is no other field";
         transform->SetPosition({});
         Release();
 
-        EXPECT_EQ(Find("z##label_"), nullptr);
-        EXPECT_NE(Find("rotation##label_"), nullptr);
+        EXPECT_FALSE(Shows("z##label_"));
+        EXPECT_TRUE(Shows("rotation##label_"));
     }
 
     TEST_F(InspectorDefaultsTest, AFieldByFieldEditOfATransformShowsInTheNodesBelow) {

@@ -1,13 +1,11 @@
 // The "New chat" dialog's model: the programs a chat can run, and what a pick or a cancel does.
 
-#include <BECore/RefCounted/New.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Events/SubscriptionHolder.h>
+#include <Common/ToastRecorder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Terminal/TerminalChatEvents.h>
 #include <Widgets/Terminal/TerminalNewChatModel.h>
 #include <Widgets/Terminal/TerminalSettings.h>
@@ -21,19 +19,14 @@ namespace BECore::Tests {
         public:
             Recorder() {
                 Subscribe<TerminalChatRequestEvent, &Recorder::OnRequest>(this);
-                Subscribe<EditorToastEvent, &Recorder::OnToast>(this);
             }
 
             void OnRequest(const TerminalChatRequestEvent& event) {
                 kinds.push_back(event.kind);
             }
 
-            void OnToast(const EditorToastEvent& event) {
-                toasts.push_back(event.text);
-            }
-
             Vector<TerminalLauncherKind> kinds;
-            Vector<String> toasts;
+            ToastRecorder toasts;
         };
 
         const TerminalNewChatRow* FindRow(const TerminalNewChatModel& model, StringView key) {
@@ -127,7 +120,8 @@ namespace BECore::Tests {
         EXPECT_TRUE(_model->RunCommand("terminal.startChat", "nonsense"));
 
         EXPECT_TRUE(recorder.kinds.empty());
-        EXPECT_EQ(recorder.toasts.size(), 1u);
+        EXPECT_EQ(recorder.toasts.recorded.size(), 1u);
+        EXPECT_EQ(recorder.toasts.Count(ToastLevel::Warning), 1u);
         EXPECT_FALSE(_model->GetView().open);
     }
 

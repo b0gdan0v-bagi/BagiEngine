@@ -2,16 +2,17 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/FileWatcher.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
+#include <Common/EditorCommandRecorder.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Events/SubscriptionHolder.h>
+#include <Common/ToastRecorder.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/CommandPalette.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -19,7 +20,6 @@
 #include <Widgets/EditorLayout/Find/FindJump.h>
 #include <Widgets/EditorLayout/HotkeyDispatch.h>
 #include <Widgets/EditorLayout/HotkeyMap.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -30,8 +30,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ImVec2 kDisplaySize(1280.0f, 720.0f);
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 4;
 
         constexpr StringView kScenes = R"(<SceneManager><scenes>
   <scene type="Scene" name="Zed Main"><nodes><node name="Board"><children><node name="Zed Gem"/></children></node></nodes></scene>
@@ -43,14 +41,12 @@ namespace BECore::Tests {
             JumpRecorder() {
                 Subscribe<AssetRevealRequestEvent, &JumpRecorder::OnReveal>(this);
                 Subscribe<SelectSceneNodeRequestEvent, &JumpRecorder::OnSelect>(this);
-                Subscribe<EditorCommandEvent, &JumpRecorder::OnCommand>(this);
-                Subscribe<EditorToastEvent, &JumpRecorder::OnToast>(this);
             }
 
             Vector<PoolString> revealed;
             Vector<const SceneNode*> selected;
-            Vector<String> commands;  // "id" or "id argument"
-            Vector<String> toasts;
+            EditorCommandRecorder commands;
+            ToastRecorder toasts;
 
         private:
             void OnReveal(const AssetRevealRequestEvent& event) {
@@ -60,22 +56,9 @@ namespace BECore::Tests {
             void OnSelect(const SelectSceneNodeRequestEvent& event) {
                 selected.push_back(event.node);
             }
-
-            void OnCommand(const EditorCommandEvent& event) {
-                String text(event.commandId.ToStringView());
-                if (!event.argument.empty()) {
-                    text.push_back(' ');
-                    text.append(event.argument.begin(), event.argument.end());
-                }
-                commands.push_back(std::move(text));
-            }
-
-            void OnToast(const EditorToastEvent& event) {
-                toasts.push_back(event.text);
-            }
         };
 
-        class CommandPaletteTest : public ::testing::Test {
+        class CommandPaletteTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
@@ -104,18 +87,13 @@ namespace BECore::Tests {
                 panel.title = String("Zed Panel");
                 _panels.push_back(std::move(panel));
 
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                io.ConfigMacOSXBehaviors = false;  // ImGuiMod_Ctrl of a key event stays Ctrl on every platform
-                _index.Arm(*ImGui::GetCurrentContext());
+                StartImGui({.displaySize = kDisplaySize, .fonts = ImGuiHarnessFonts::None});
+                ImGui::GetIO().ConfigMacOSXBehaviors = false;  // ImGuiMod_Ctrl of a key event stays Ctrl on every platform
             }
 
             void TearDown() override {
                 SetActiveEditorLayout(EditorLayoutKind::Desktop);
-                ImGui::DestroyContext();
+                StopImGui();
                 EngineEnvironment::UseSceneManager({});
                 _scenes.Reset();
                 RemoveDirectory(_dir);
@@ -130,35 +108,18 @@ namespace BECore::Tests {
                 return sources;
             }
 
-            void Frame() {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
+            void OnDraw() override {
                 const Optional<FindKey> chosen = _palette.Draw([this] { return Sources(); }, 0, _field);
                 if (chosen) {
                     _chosen.push_back(*chosen);
                     JumpToFound(*chosen, [this](PoolString panel) { _shown.push_back(panel); });
                 }
-                ImGui::Render();
-            }
-
-            void Settle() {
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    Frame();
-                }
-            }
-
-            void Press(ImGuiKey key) {
-                ImGui::GetIO().AddKeyEvent(key, true);
-                Settle();
-                ImGui::GetIO().AddKeyEvent(key, false);
-                Settle();
             }
 
             void OpenWith(const char* query) {
                 _palette.Open();
                 Settle();
-                ImGui::GetIO().AddInputCharactersUTF8(query);
-                Settle();
+                Type(query);
             }
 
             [[nodiscard]] bool IsOpen() const {
@@ -166,7 +127,7 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] bool IsListed(StringView title) const {
-                return eastl::any_of(_index.Items().begin(), _index.Items().end(), [title](const ImGuiItemRecord& item) { return item.visible && StringView(item.label) == title; });
+                return !Matching([title](const ImGuiItemRecord& item) { return StringView(item.label) == title; }).empty();
             }
 
             [[nodiscard]] const SceneNode& Gem() const {
@@ -181,7 +142,6 @@ namespace BECore::Tests {
             Vector<PanelListRow> _panels;
             HotkeyMap _hotkeys;
             Optional<FindFieldRect> _field;
-            ImGuiItemIndex _index;
             JumpRecorder _sent;
             Vector<FindKey> _chosen;
             Vector<PoolString> _shown;
@@ -196,15 +156,15 @@ namespace BECore::Tests {
         for (const StringView title : {"Zed Panel", "Zed Main", "Zed Gem", "zed.png"}) {
             EXPECT_TRUE(IsListed(title)) << String(title).c_str();
         }
-        Press(ImGuiKey_Escape);
-        Press(ImGuiKey_Escape);
+        PressKey(ImGuiKey_Escape);
+        PressKey(ImGuiKey_Escape);
         OpenWith("save scene");
         EXPECT_TRUE(IsListed("Save Scene"));
     }
 
     TEST_F(CommandPaletteTest, EnterOnAFileAsksTheFilesPanelToRevealItAndClosesTheList) {
         OpenWith("zed.png");
-        Press(ImGuiKey_Enter);
+        PressKey(ImGuiKey_Enter);
 
         ASSERT_EQ(_sent.revealed.size(), 1u);
         EXPECT_EQ(_sent.revealed[0].ToStringView(), "assets/zed.png");
@@ -213,7 +173,7 @@ namespace BECore::Tests {
 
     TEST_F(CommandPaletteTest, EnterOnANodeAsksForItsSelection) {
         OpenWith("zed gem");
-        Press(ImGuiKey_Enter);
+        PressKey(ImGuiKey_Enter);
 
         ASSERT_EQ(_sent.selected.size(), 1u);
         EXPECT_EQ(_sent.selected[0], &Gem());
@@ -223,25 +183,27 @@ namespace BECore::Tests {
         OpenWith("zed gem");
         SceneNode& board = *_scenes->GetActiveScene()->GetRootNode().GetChildren().front();
         board.RemoveChild(board.GetChildren().front().Get());
-        Press(ImGuiKey_Enter);
+        PressKey(ImGuiKey_Enter);
 
         EXPECT_TRUE(_sent.selected.empty());
-        ASSERT_EQ(_sent.toasts.size(), 1u);
-        EXPECT_NE(_sent.toasts[0].find("Zed Gem"), String::npos);
+        ASSERT_EQ(_sent.toasts.recorded.size(), 1u);
+        EXPECT_EQ(_sent.toasts.recorded[0].level, ToastLevel::Warning);
+        EXPECT_NE(_sent.toasts.recorded[0].text.find("Zed Gem"), String::npos);
     }
 
     TEST_F(CommandPaletteTest, APanelIsShownByTheLayoutAndOpenedAsAPageInAPagedOne) {
         OpenWith("zed panel");
-        Press(ImGuiKey_Enter);
+        PressKey(ImGuiKey_Enter);
         ASSERT_EQ(_shown.size(), 1u);
         EXPECT_EQ(_shown[0], "SceneEditor"_intern);
 
         SetActiveEditorLayout(EditorLayoutKind::Phone);
         OpenWith("zed panel");
-        Press(ImGuiKey_Enter);
+        PressKey(ImGuiKey_Enter);
         EXPECT_EQ(_shown.size(), 1u);
-        ASSERT_EQ(_sent.commands.size(), 1u);
-        EXPECT_EQ(_sent.commands[0], "phone.open SceneEditor");
+        ASSERT_EQ(_sent.commands.recorded.size(), 1u);
+        EXPECT_EQ(_sent.commands.recorded[0].commandId.ToStringView(), "phone.open");
+        EXPECT_EQ(_sent.commands.recorded[0].argument, "SceneEditor");
     }
 
     TEST_F(CommandPaletteTest, ARowThatEndsTheSessionIsNotRunByAPlainEnter) {
@@ -249,20 +211,21 @@ namespace BECore::Tests {
         ASSERT_FALSE(_palette.GetModel().GetRows().empty());
         ASSERT_TRUE(_palette.GetModel().GetRows()[0].ending);
 
-        Press(ImGuiKey_Enter);
+        PressKey(ImGuiKey_Enter);
         EXPECT_TRUE(_chosen.empty());
         EXPECT_TRUE(IsOpen());
 
-        Press(ImGuiKey_DownArrow);
-        Press(ImGuiKey_Enter);
+        PressKey(ImGuiKey_DownArrow);
+        PressKey(ImGuiKey_Enter);
         ASSERT_EQ(_chosen.size(), 1u);
-        ASSERT_EQ(_sent.commands.size(), 1u);
-        EXPECT_EQ(_sent.commands[0], "file.quit");
+        ASSERT_EQ(_sent.commands.recorded.size(), 1u);
+        EXPECT_EQ(_sent.commands.recorded[0].commandId.ToStringView(), "file.quit");
+        EXPECT_TRUE(_sent.commands.recorded[0].argument.empty());
     }
 
     TEST_F(CommandPaletteTest, AChosenRowIsTheFirstOneOfTheNextEmptyQuery) {
         OpenWith("zed.png");
-        Press(ImGuiKey_Enter);
+        PressKey(ImGuiKey_Enter);
         _palette.Open();
         Settle();
 
@@ -272,13 +235,13 @@ namespace BECore::Tests {
 
     TEST_F(CommandPaletteTest, TheRowThePersonMovedToStaysSelectedWhenTheFilesAreListedAgain) {
         OpenWith("zed");
-        Press(ImGuiKey_DownArrow);
+        PressKey(ImGuiKey_DownArrow);
         const FindKey second = _palette.GetModel().GetRows()[1].key;
         // A file that goes before the others of its kind moves no row above the second one
         WriteFile(_dir / "assets/zzz_zed.png", "x");
         AssetMovedEvent::Emit();
         Settle();
-        Press(ImGuiKey_Enter);
+        PressKey(ImGuiKey_Enter);
 
         ASSERT_EQ(_chosen.size(), 1u);
         EXPECT_EQ(_chosen[0], second);
@@ -304,41 +267,34 @@ namespace BECore::Tests {
 
     namespace {
 
-        class SearchChordTest : public ::testing::Test {
+        class SearchChordTest : public ::testing::Test, public ImGuiHarness {
         protected:
             void SetUp() override {
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                io.ConfigMacOSXBehaviors = false;
+                StartImGui({.displaySize = kDisplaySize, .fonts = ImGuiHarnessFonts::None, .itemIndex = false});
+                ImGui::GetIO().ConfigMacOSXBehaviors = false;
             }
 
             void TearDown() override {
-                ImGui::DestroyContext();
+                StopImGui();
             }
 
-            void Frames(const HotkeyMap& hotkeys) {
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    ImGui::GetIO().DeltaTime = kFrameSeconds;
-                    ImGui::NewFrame();
-                    ImGui::Begin("Window");
-                    DispatchEditorHotkeys(hotkeys);
-                    ImGui::End();
-                    ImGui::Render();
-                }
+            void OnDraw() override {
+                ImGui::Begin("Window");
+                DispatchEditorHotkeys(*_dispatched);
+                ImGui::End();
             }
 
             void PressCtrlK(const HotkeyMap& hotkeys) {
-                Frames(hotkeys);  // ImGui routes a chord to a caller that asked for it in an earlier frame
+                _dispatched = &hotkeys;
+                Settle();  // ImGui routes a chord to a caller that asked for it in an earlier frame
                 for (const bool down : {true, false}) {
                     ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, down);
                     ImGui::GetIO().AddKeyEvent(ImGuiKey_K, down);
-                    Frames(hotkeys);
+                    Settle();
                 }
             }
 
+            const HotkeyMap* _dispatched = nullptr;
             JumpRecorder _sent;
         };
 
@@ -352,9 +308,11 @@ namespace BECore::Tests {
         ASSERT_TRUE(hotkeys.Unbind(EditorCommandIds::kViewCommandPalette));
         PressCtrlK(hotkeys);
 
-        ASSERT_EQ(_sent.commands.size(), 2u);
-        EXPECT_EQ(_sent.commands[0], "view.commandPalette");
-        EXPECT_EQ(_sent.commands[1], "view.commandPalette");
+        ASSERT_EQ(_sent.commands.recorded.size(), 2u);
+        EXPECT_EQ(_sent.commands.recorded[0].commandId.ToStringView(), "view.commandPalette");
+        EXPECT_TRUE(_sent.commands.recorded[0].argument.empty());
+        EXPECT_EQ(_sent.commands.recorded[1].commandId.ToStringView(), "view.commandPalette");
+        EXPECT_TRUE(_sent.commands.recorded[1].argument.empty());
     }
 
     TEST_F(SearchChordTest, ACtrlKTheUserGaveToAnotherCommandRunsThatOneAlone) {
@@ -362,8 +320,9 @@ namespace BECore::Tests {
         ASSERT_EQ(hotkeys.Assign(EditorCommandIds::kSceneSave, kCtrlK).status, AssignStatus::Assigned);
         PressCtrlK(hotkeys);
 
-        ASSERT_EQ(_sent.commands.size(), 1u);
-        EXPECT_EQ(_sent.commands[0], "scene.save");
+        ASSERT_EQ(_sent.commands.recorded.size(), 1u);
+        EXPECT_EQ(_sent.commands.recorded[0].commandId.ToStringView(), "scene.save");
+        EXPECT_TRUE(_sent.commands.recorded[0].argument.empty());
     }
 
 }  // namespace BECore::Tests

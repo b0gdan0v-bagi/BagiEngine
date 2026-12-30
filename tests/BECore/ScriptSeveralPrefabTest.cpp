@@ -7,6 +7,7 @@
 #include <BECore/ScriptSceneFixture.h>
 #include <Common/Printers.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/TestText.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -111,14 +112,6 @@ namespace BECore::Tests {
                 return component;
             }
 
-            static size_t Count(const String& text, StringView part) {
-                size_t count = 0;
-                for (size_t at = text.find(part.data(), 0, part.size()); at != String::npos; at = text.find(part.data(), at + part.size(), part.size())) {
-                    ++count;
-                }
-                return count;
-            }
-
             pugi::xml_document _file;
             NodeFileLoader _loader;
         };
@@ -169,12 +162,12 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(SaveAndReload());
 
         EXPECT_TRUE(Has(FileText(), "<!-- faster -->")) << FileText().c_str();
-        EXPECT_EQ(Count(FileText(), "patch-add"), 2u) << FileText().c_str();  // the element opens and closes
-        EXPECT_EQ(Count(FileText(), "patch-set"), 0u) << FileText().c_str();
+        EXPECT_EQ(CountOf(FileText(), "patch-add"), 2u) << FileText().c_str();  // the element opens and closes
+        EXPECT_EQ(CountOf(FileText(), "patch-set"), 0u) << FileText().c_str();
 
         Node("Actor").RemoveComponent(ScriptAt(1));
         ASSERT_NO_FATAL_FAILURE(SaveAndReload());
-        EXPECT_EQ(Count(FileText(), "patch-"), 0u) << FileText().c_str();
+        EXPECT_EQ(CountOf(FileText(), "patch-"), 0u) << FileText().c_str();
     }
 
     TEST_F(ScriptSeveralPrefabTest, AnOverrideByTypeStillMeansTheFirstAfterTheNodeFileGainsAScript) {
@@ -203,7 +196,7 @@ namespace BECore::Tests {
         SetSpeed(0, "9");
         ASSERT_NO_FATAL_FAILURE(SaveAndReload());
 
-        EXPECT_EQ(Count(FileText(), "patch-"), 0u) << FileText().c_str();
+        EXPECT_EQ(CountOf(FileText(), "patch-"), 0u) << FileText().c_str();
         EXPECT_TRUE(Has(FileText(), "<!-- the hero -->")) << FileText().c_str();
     }
 

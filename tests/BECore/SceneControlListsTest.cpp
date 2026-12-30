@@ -1,21 +1,18 @@
 // The control methods that change the number of elements of a list of a component: `scene_list_insert` and `scene_list_remove`.
 
 #include <BECore/Control/ControlTouches.h>
-#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/PoolString/PoolString.h>
-#include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlLists.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/SceneControlFixture.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <Common/ControlTestSupport.h>
-#include <Common/EngineEnvironment.h>
 #include <Common/FreshText.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
-#include <Events/SceneEvents.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -30,46 +27,14 @@ namespace BECore::Tests {
 </components></node>
 <node name="Plain"><components><component type="TransformComponent"/></components></node>)";
 
-        class ListEvents : public SubscriptionHolder {
-        public:
-            ListEvents() {
-                Subscribe<SceneEvents::SceneStructureEditedEvent, &ListEvents::OnEdited>(this);
-            }
-
-            Vector<const Scene*> scenes;
-
-        private:
-            void OnEdited(const SceneEvents::SceneStructureEditedEvent& event) {
-                scenes.push_back(event.scene);
-            }
-        };
-
-        class SceneControlListsTest : public ::testing::Test {
+        class SceneControlListsTest : public SceneControlFixture {
         protected:
-            static void SetUpTestSuite() {
-                EngineEnvironment::EnsureCoreServices();
-            }
-
             void SetUp() override {
-                XmlDeserializer deserializer;
                 const String xml = SceneConfigText(kListNodes);
-                ASSERT_TRUE(deserializer.LoadFromString(xml.c_str()));
-                _manager = LoadTestScenes(deserializer);
-                ASSERT_FALSE(deserializer.HasErrors());
-                _manager->Initialize();
-                _scene = _manager->GetSceneByName("Main"_intern);
-                ASSERT_NE(_scene, nullptr);
-                _active = _scene;
+                ASSERT_NO_FATAL_FAILURE(LoadScenes(xml.c_str()));
                 RegisterSceneControl(_service, [this] { return _active; }, [] { return true; }, &_history);
                 RegisterSceneListsControl(_service, [this] { return _active; }, _history, [this] { return _authoring; });
                 _client = _service.OpenLocalClient("tool");
-            }
-
-            ControlReply Call(StringView method, StringView params = {}) {
-                ControlReply reply;
-                _service.Post(MakeRequestText(1, method, params), [&reply](const String& text) { reply = ControlReply(StringView(text)); }, _client);
-                _service.Drain();
-                return reply;
             }
 
             SceneNode& Node(const char* name) {
@@ -91,13 +56,7 @@ namespace BECore::Tests {
                           Format(R"({{"at":{},"component":"UICanvasComponent","id":{},"node":"Hud","path":"{}","size":{}}})", at, Node("Hud").GetRuntimeId(), path, size));
             }
 
-            ControlService _service;
-            IntrusivePtr<SceneManager> _manager;
-            Scene* _scene = nullptr;
-            Scene* _active = nullptr;  // what the provider gives
             bool _authoring = true;
-            SceneEditHistory _history;
-            IntrusivePtr<ControlClient> _client;
         };
 
     }  // namespace
@@ -132,7 +91,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(SceneControlListsTest, AUIComponentIsNamedByItsClassAndAChangeIsAnnouncedAndReportedAsATouchOfTheField) {
-        const ListEvents events;
+        const StructureEvents events;
         const uint64_t id = Node("Hud").GetRuntimeId();
 
         ExpectList(Call("scene_list_insert", Format(R"({{"node":{},"component":"UICanvasComponent","path":"elements[0].components","at":0,"type":"UITextComponent"}})", id)), "elements[0].components",
@@ -208,7 +167,7 @@ namespace BECore::Tests {
         SceneNode& spawned = Require(_scene->CreateNode("Spawned"_intern, &Node("Plain")));
         spawned.AddComponent(New<UICanvasComponent>());
         const String fresh = FreshText("sceneListType");
-        const ListEvents events;
+        const StructureEvents events;
         const String before = Written();
 
         struct Refusal {

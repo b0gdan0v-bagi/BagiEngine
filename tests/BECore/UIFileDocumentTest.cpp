@@ -16,6 +16,7 @@
 #include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -69,17 +70,6 @@ namespace BECore::Tests {
             ContentAddress address;
             address.path = String(path);
             return address;
-        }
-
-        /// @p text with the one occurrence of @p from replaced by @p to
-        String Replaced(String text, StringView from, StringView to) {
-            const size_t found = text.find(from.data(), 0, from.size());
-            if (found == String::npos) {
-                ADD_FAILURE() << "no '" << String(from).c_str() << "' in the text";
-                return text;
-            }
-            text.replace(found, from.size(), to.data(), to.size());
-            return text;
         }
 
     }  // namespace

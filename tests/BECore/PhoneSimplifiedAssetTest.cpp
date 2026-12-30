@@ -1,15 +1,14 @@
 #include <BECore/Cook/ContentCook.h>
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorLayoutSource.h>
 #include <Widgets/EditorLayout/PhonePanelTable.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <Widgets/PanelAssets/PanelInterpreter.h>
 #include <Widgets/Profiler/ProfilerPanelModel.h>
@@ -24,8 +23,6 @@ namespace BECore::Tests {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 1400.0f};
         constexpr ImVec2 kWindowSize{900.0f, 1300.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
         constexpr StringView kPhoneTerm = "layout.phone";
         constexpr size_t kSixColumns = 6;
         constexpr size_t kTwoColumns = 2;
@@ -36,10 +33,6 @@ namespace BECore::Tests {
 
         bool IsKnownCommand(StringView name) {
             return FindEditorCommand(name) != nullptr;
-        }
-
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
         }
 
         /// The shipped asset under the real predicates: an issue fails the test
@@ -60,22 +53,14 @@ namespace BECore::Tests {
     }  // namespace
 
     /// The shipped Profiler and Field Help drawn by the interpreter in an ImGui context with no backend, under the source `layout` of the Desktop and of the Phone layout
-    class PhoneSimplifiedAssetTest : public ::testing::Test {
+    class PhoneSimplifiedAssetTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
         }
 
         void SetUp() override {
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui({.displaySize = kDisplaySize});
             // The `layout` source is global, as the widget's registry has the global one behind it
             _sources.SetParent(&PanelDataSources::GetInstance());
         }
@@ -83,9 +68,7 @@ namespace BECore::Tests {
         void TearDown() override {
             _handle.Reset();
             _interpreter.Prepare(IntrusivePtr<PanelAsset>{});
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
         }
 
         void Show(const IntrusivePtr<PanelAsset>& asset) {
@@ -94,22 +77,13 @@ namespace BECore::Tests {
             _interpreter.Prepare(asset);
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
             ImGui::SetNextWindowSize(kWindowSize);
             if (ImGui::Begin(_windowName.c_str())) {
                 _interpreter.Draw(_sources, _result, nullptr);
             }
             ImGui::End();
-            ImGui::Render();
-        }
-
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
         }
 
         [[nodiscard]] bool Drew(StringView part) const {
@@ -138,9 +112,6 @@ namespace BECore::Tests {
         PanelSourceHandle _handle;
         PanelInterpreter _interpreter;
         PanelDrawResult _result;
-        ImGuiItemIndex _index;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
         String _windowName;
         FieldHelpPanelView _help;
         ProfilerPanelView _profiler;

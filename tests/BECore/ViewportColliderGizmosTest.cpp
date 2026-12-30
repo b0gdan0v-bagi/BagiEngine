@@ -4,6 +4,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Physics/PhysicsSceneTestSupport.h>
 #include <Common/AllocCheck.h>
+#include <Common/ImGuiHarness.h>
 #include <Events/SubscriptionHolder.h>
 #include <Physics/Components/BoxColliderComponent.h>
 #include <Physics/Components/SphereColliderComponent.h>
@@ -24,18 +25,13 @@ namespace BECore::Tests {
         constexpr ImVec2 kOnRight{140.0f, 210.0f};
         constexpr ImVec2 kDragged{150.0f, 210.0f};
 
-        class ViewportColliderGizmosTest : public PhysicsSceneTest, public SubscriptionHolder {
+        class ViewportColliderGizmosTest : public PhysicsSceneTest, public SubscriptionHolder, public ImGuiHarness {
         protected:
             void SetUp() override {
                 PhysicsSceneTest::SetUp();
                 ASSERT_NO_FATAL_FAILURE(Load(kNode));
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kSize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                io.ConfigInputTrickleEventQueue = false;
-                io.ConfigMacOSXBehaviors = false;  // Ctrl is Ctrl on every system
+                StartImGui({.displaySize = kSize, .fonts = ImGuiHarnessFonts::None, .itemIndex = false, .trickle = false});
+                ImGui::GetIO().ConfigMacOSXBehaviors = false;  // Ctrl is Ctrl on every system
                 _settings.tool = Gizmo::Tool::Collider;
                 Subscribe<ColliderEditEvent, &ViewportColliderGizmosTest::OnEdit>(this);
             }
@@ -43,7 +39,7 @@ namespace BECore::Tests {
             void TearDown() override {
                 _gizmos.AbortDrag(&Main());
                 CoreManager::GetPlaySession().Reset();
-                ImGui::DestroyContext();
+                StopImGui();
                 PhysicsSceneTest::TearDown();
             }
 
@@ -51,15 +47,18 @@ namespace BECore::Tests {
                 _phases.push_back(event.phase);
             }
 
-            template <typename TBody>
-            void InFrame(TBody&& body) {
-                ImGui::NewFrame();
+            void OnDraw() override {
                 ImGui::SetNextWindowPos({0.0f, 0.0f});
                 ImGui::SetNextWindowSize(kSize);
                 ImGui::Begin("Viewport");
-                body();
+                (*_body)();
                 ImGui::End();
-                ImGui::Render();
+            }
+
+            void InFrame(FunctionRef<void()> body) {
+                _body = &body;
+                ImGuiHarness::Frame();
+                _body = nullptr;
             }
 
             /// One frame of the tool with the pointer at @p mouse and the left button @p down; true when it took the press
@@ -94,6 +93,8 @@ namespace BECore::Tests {
             ViewportGizmoSettings _settings;
             Vector<ColliderEditPhase> _phases;
             bool _selectNothing = false;
+            /// What InFrame draws in the window of the frame
+            const FunctionRef<void()>* _body = nullptr;
         };
 
     }  // namespace

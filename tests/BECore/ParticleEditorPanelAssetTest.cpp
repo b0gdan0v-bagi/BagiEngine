@@ -6,7 +6,6 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/ParticleEditorTestModel.h>
 #include <BECore/Particles/ParticleEffect.h>
 #include <BECore/Reflection/IPropertyVisitor.h>
@@ -18,6 +17,7 @@
 #include <BECore/Time/Time.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
@@ -25,8 +25,6 @@
 #include <Common/TestFiles.h>
 #include <Generated/ParticleEditorTestModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <gtest/gtest.h>
@@ -54,9 +52,7 @@ namespace BECore::Tests {
 </scenes></SceneManager>)";
 
         constexpr ImVec2 kDisplaySize{1280.0f, 1400.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr double kPreviewStep = 0.01;  ///< short, so the particles of the one-shot outlive the frames of a case
-        constexpr int kSettleFrames = 4;
         constexpr StringView kPanelConfigName = "ParticleEditorPanel";
         constexpr StringView kShippedModel = "model=\"ParticleEditorModel\"";
         constexpr StringView kTestModel = "model=\"ParticleEditorTestModel\"";
@@ -105,7 +101,7 @@ namespace BECore::Tests {
             int _depth = 0;
         };
 
-        class ParticleEditorPanelAssetTest : public ::testing::Test {
+        class ParticleEditorPanelAssetTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
@@ -139,16 +135,7 @@ namespace BECore::Tests {
                 _presetFiles.Initialize();
                 ParticleEditorTestModel::files = &_presetFiles;
                 _configs.Initialize();
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                ImGui::GetPlatformIO().Platform_SetClipboardTextFn = [](ImGuiContext*, const char* text) { Clipboard() = text; };
-                _fonts = LoadImGuiFonts(io, _buffers);
-                SetActiveImGuiFonts(_fonts);
-                ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-                _index.Arm(*ImGui::GetCurrentContext());
+                StartImGui({.displaySize = kDisplaySize});
 
                 _widget = New<AssetPanelWidget>();
                 _widget->SetConfigManager(_configs);
@@ -165,9 +152,7 @@ namespace BECore::Tests {
                 _widget.Reset();
                 ParticleEditorTestModel::files = nullptr;
                 ParticleEditorTestModel::made = nullptr;
-                _index.Disarm();
-                ImGui::DestroyContext();
-                SetActiveImGuiFonts({});
+                StopImGui();
                 CoreManager::GetPlaySession().Reset();
                 History().Clear();
                 EngineEnvironment::UseSceneManager({});
@@ -191,56 +176,18 @@ namespace BECore::Tests {
                 SceneSelectionChangedEvent::Emit(_scene, Span<SceneNode* const>(nodes));
             }
 
-            void Frame() {
+            void OnBeforeNewFrame() override {
                 CoreManager::GetTime().Advance(kPreviewStep);
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
+            }
+
+            void OnDraw() override {
                 _widget->Update();
-                ImGui::Render();
             }
 
-            void Settle() {
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    Frame();
-                }
-            }
-
-            const ImGuiItemRecord* Find(StringView part) const {
-                for (const ImGuiItemRecord& item : _index.Items()) {
-                    if (item.visible && StringView(item.label).find(part) != StringView::npos) {
-                        return &item;
-                    }
-                }
-                return nullptr;
-            }
-
-            void Click(StringView part) {
-                const ImGuiItemRecord* item = Find(part);
-                ASSERT_NE(item, nullptr) << "no item " << String(part).c_str();
-                ImGuiIO& io = ImGui::GetIO();
-                io.AddMousePosEvent(item->CenterX(), item->CenterY());
-                Frame();
-                io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
-                Frame();
-                io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
-                Frame();
-            }
-
-            /// The text the panel's window draws in one frame
+            /// The text one frame draws
             String DrawnText() {
-                Clipboard().clear();
-                CoreManager::GetTime().Advance(kPreviewStep);
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
-                // The log ends with the first window that ends, which is the panel's
-                ImGui::LogToClipboard();
-                _widget->Update();
-                ImGui::Render();
-                return Clipboard();
-            }
-
-            static String& Clipboard() {
-                static String text;
+                String text;
+                Frame(&text);
                 return text;
             }
 
@@ -254,9 +201,6 @@ namespace BECore::Tests {
             FileSystem _presetFiles;
             FileSystem _configFiles;
             ConfigManager _configs{_configFiles};
-            ImGuiFontBuffers _buffers;
-            ImGuiFonts _fonts;
-            ImGuiItemIndex _index;
             IntrusivePtr<AssetPanelWidget> _widget;
             IntrusivePtr<SceneManager> _manager;
             Scene* _scene = nullptr;
@@ -269,7 +213,7 @@ namespace BECore::Tests {
         Settle();
         EXPECT_NE(DrawnText().find("Select a node with a ParticleEmitterComponent"), String::npos);
         for (const char* const part : {"Pause", "Restart", "Burst", "Emission", "rate"}) {
-            EXPECT_EQ(Find(part), nullptr) << part;
+            EXPECT_FALSE(Shows(part)) << part;
         }
     }
 
@@ -280,7 +224,7 @@ namespace BECore::Tests {
         EXPECT_EQ(shown.find("Select a node with"), String::npos);
         EXPECT_NE(shown.find("Loop"), String::npos) << "the node's name";
         for (const char* const part : {"Pause", "Restart", "Burst", "Emission###emission", "rate##label", "seed##label"}) {
-            EXPECT_NE(Find(part), nullptr) << part;
+            EXPECT_TRUE(Shows(part)) << part;
         }
     }
 
@@ -349,27 +293,27 @@ namespace BECore::Tests {
         Select("Loop");
         Settle();
         EXPECT_NE(DrawnText().find("locked in the editor"), String::npos);
-        EXPECT_EQ(Find("looping"), nullptr);
-        EXPECT_EQ(Find("Emission"), nullptr);
-        EXPECT_NE(Find("Pause"), nullptr);
+        EXPECT_FALSE(Shows("looping"));
+        EXPECT_FALSE(Shows("Emission"));
+        EXPECT_TRUE(Shows("Pause"));
 
         Node("Loop").SetEditorFlags(EditorFlags::None);
         Settle();
-        EXPECT_NE(Find("looping"), nullptr) << "unlocked again";
+        EXPECT_TRUE(Shows("looping")) << "unlocked again";
     }
 
     TEST_F(ParticleEditorPanelAssetTest, ThePresetsAreListedForAnEmitterAndHiddenForALockedNode) {
         Select("Loop");
         Settle();
-        EXPECT_NE(Find("Presets###presets"), nullptr);
-        EXPECT_NE(Find("##apply"), nullptr);
+        EXPECT_TRUE(Shows("Presets###presets"));
+        EXPECT_TRUE(Shows("##apply"));
         EXPECT_NE(DrawnText().find("Sparks"), String::npos);
-        EXPECT_NE(Find("Save as preset"), nullptr);
+        EXPECT_TRUE(Shows("Save as preset"));
 
         Node("Loop").SetEditorFlags(EditorFlags::Locked);
         Settle();
-        EXPECT_EQ(Find("Presets###presets"), nullptr);
-        EXPECT_EQ(Find("##apply"), nullptr);
+        EXPECT_FALSE(Shows("Presets###presets"));
+        EXPECT_FALSE(Shows("##apply"));
         Node("Loop").SetEditorFlags(EditorFlags::None);
     }
 
@@ -380,7 +324,9 @@ namespace BECore::Tests {
         ASSERT_EQ(History().GetSteps().GetStepCount(), 0u);
 
         // The first row is the first name in order: Confetti, a burst of 80
-        ASSERT_NO_FATAL_FAILURE(Click("##apply"));
+        const ImGuiItemRecord* const apply = FindNth("##apply", 0);
+        ASSERT_NE(apply, nullptr);
+        ASSERT_NO_FATAL_FAILURE(ClickItem(*apply));
         Settle();
         EXPECT_EQ(fx._effect.burstCount, 80);
         ASSERT_EQ(History().GetSteps().GetStepCount(), 1u);

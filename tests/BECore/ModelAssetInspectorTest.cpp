@@ -57,29 +57,6 @@ namespace BECore::Tests {
             return static_cast<ModelAssetInspector&>(*window.inspector).GetPreview();
         }
 
-        /// The middle of the first visible item whose label holds @p part, in the window or in a list of it
-        Optional<ImVec2> FindItem(StringView part) const {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && item.label.find(part.data(), 0, part.size()) != String::npos) {
-                    return ImVec2(item.CenterX(), item.CenterY());
-                }
-            }
-            return std::nullopt;
-        }
-
-        /// `Click` for an item of a scrolling list too, which is a window of its own to ImGui
-        void ClickItem(StringView part) {
-            const Optional<ImVec2> item = FindItem(part);
-            ASSERT_TRUE(item.has_value()) << "no item '" << String(part).c_str() << "'";
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(item->x, item->y);
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Settle();
-        }
-
         /// Puts @p file on disk under the listed path, where the cache then reads it from on every reload of the host
         void UseModelFile(const Vector<uint8_t>& file) {
             WriteFile(_dir / kListed, StringView(reinterpret_cast<const char*>(file.data()), file.size()));
@@ -115,7 +92,7 @@ namespace BECore::Tests {
         Open(kListed);
         const uint32_t sway = Require(FindClip(_data, "sway"_intern));
 
-        ClickItem("sway (");
+        Click("sway (");
         EXPECT_EQ(Preview().GetClip(), Optional<uint32_t>(sway));
 
         Click(kListed, "Pause");
@@ -131,7 +108,7 @@ namespace BECore::Tests {
         Click(kListed, "Play");
         EXPECT_TRUE(Preview().IsPlaying());
 
-        ClickItem("Rest pose");
+        Click("Rest pose");
         EXPECT_FALSE(Preview().GetClip().has_value());
     }
 
@@ -141,15 +118,16 @@ namespace BECore::Tests {
         const ImGuiWindow* const frame = ImGui::FindWindowByName(window.title.c_str());
         ASSERT_NE(frame, nullptr);
         const ImVec2 place = frame->Pos;
-        const Optional<ImVec2> picture = FindItem("##view");
-        ASSERT_TRUE(picture.has_value());
+        const ImGuiItemRecord* const item = Find("##view");
+        ASSERT_NE(item, nullptr);
+        const ImVec2 picture(item->CenterX(), item->CenterY());
 
         ImGuiIO& io = ImGui::GetIO();
-        io.AddMousePosEvent(picture->x, picture->y);
+        io.AddMousePosEvent(picture.x, picture.y);
         Frame();
         io.AddMouseButtonEvent(0, true);
         Frame();
-        io.AddMousePosEvent(picture->x + 60.0f, picture->y);
+        io.AddMousePosEvent(picture.x + 60.0f, picture.y);
         Frame();
         io.AddMouseButtonEvent(0, false);
         Settle();
@@ -171,7 +149,7 @@ namespace BECore::Tests {
         UseRenderer({});
         Open(kListed);
         EXPECT_TRUE(Shows("cannot draw in 3D"));
-        ClickItem("sway (");
+        Click("sway (");
         EXPECT_EQ(Preview().GetClip(), Optional<uint32_t>(Require(FindClip(_data, "sway"_intern))));
 
         // The reason is asked for once, not in every frame
@@ -229,14 +207,14 @@ namespace BECore::Tests {
     TEST_F(ModelAssetInspectorTest, LevelsMadeElsewhereAreOfferedToBeReplaced) {
         UseModelFile(MakeForeignLodGlb());
         Open(kListed);
-        ASSERT_TRUE(FindItem("Replace levels").has_value()) << Shown().c_str();
+        ASSERT_TRUE(ImGuiHarness::Shows("Replace levels")) << Shown().c_str();
 
         Click(kListed, "Replace levels made elsewhere");
 
         EXPECT_TRUE(Shows("Level 2:")) << Shown().c_str();
         EXPECT_TRUE(Shows("were not made here"));
         // They are the engine's own now
-        EXPECT_FALSE(FindItem("Replace levels").has_value());
+        EXPECT_FALSE(ImGuiHarness::Shows("Replace levels"));
     }
 
     TEST_F(ModelAssetInspectorTest, ARefusedModelSaysWhyInTheWindow) {

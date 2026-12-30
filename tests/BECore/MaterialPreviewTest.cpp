@@ -15,6 +15,7 @@
 #include <Common/RecordingGpuDevice.h>
 #include <Common/Require.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <CoreSDL/ImageFile.h>
 #include <Widgets/AssetInspector/MaterialPreview.h>
 #include <gtest/gtest.h>
@@ -86,10 +87,6 @@ namespace BECore::Tests {
                 front += (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) > 0.0f ? 1 : 0;
             }
             return front;
-        }
-
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
         }
 
     }  // namespace

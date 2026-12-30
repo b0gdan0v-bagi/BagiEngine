@@ -17,7 +17,6 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/ScopedShippedConfig.h>
 #include <Common/TestFiles.h>
-#include <Common/WarningToastRecorder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/ParticleEditor/ParticleEditorModel.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
@@ -62,10 +61,10 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] bool Save() override {
-                const size_t before = _errors.errors.size();
+                const size_t before = _toasts.Count(ToastLevel::Error);
                 EditorCommandEvent::Emit(EditorCommandIds::kTextureSave);
                 _model->Update();
-                return _errors.errors.size() == before;
+                return _toasts.Count(ToastLevel::Error) == before;
             }
 
             [[nodiscard]] bool IsUnsaved() override {
@@ -94,7 +93,7 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] bool ToldOfDrop() override {
-                return !_warnings.warnings.empty();
+                return _toasts.Count(ToastLevel::Warning) != 0;
             }
 
             [[nodiscard]] Optional<bool> LiveHasEdit() override {
@@ -121,8 +120,7 @@ namespace BECore::Tests {
             UniquePtr<ScopedShippedConfig> _config;
             TextureLibrary _library;
             IntrusivePtr<SpriteLibraryPanelModel> _model;
-            ErrorToastRecorder _errors;
-            WarningToastRecorder _warnings;
+            ToastRecorder _toasts;
             Path _file;
         };
 
@@ -159,10 +157,10 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] bool Save() override {
-                const size_t before = _errors.errors.size();
+                const size_t before = _toasts.Count(ToastLevel::Error);
                 EXPECT_TRUE(_model->RunCommand(PoolString(EditorCommandIds::kStringTableSave).ToStringView(), {}));
                 _model->Update();
-                return _errors.errors.size() == before;
+                return _toasts.Count(ToastLevel::Error) == before;
             }
 
             [[nodiscard]] bool IsUnsaved() override {
@@ -210,7 +208,7 @@ namespace BECore::Tests {
             WatchedConfigs _configs;
             UIStrings _table;
             IntrusivePtr<StringTablePanelModel> _model;
-            ErrorToastRecorder _errors;
+            ToastRecorder _toasts;
             Path _file;
         };
 
@@ -249,10 +247,10 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] bool Save() override {
-                const size_t before = _errors.errors.size();
+                const size_t before = _toasts.Count(ToastLevel::Error);
                 EXPECT_TRUE(_model->RunCommand(PoolString(EditorCommandIds::kThemeEditorSave).ToStringView(), {}));
                 _model->Update();
-                return _errors.errors.size() == before;
+                return _toasts.Count(ToastLevel::Error) == before;
             }
 
             [[nodiscard]] bool IsUnsaved() override {
@@ -307,7 +305,7 @@ namespace BECore::Tests {
             WatchedConfigs _configs;
             UIThemes _table;
             IntrusivePtr<ThemeEditorPanelModel> _model;
-            ErrorToastRecorder _errors;
+            ToastRecorder _toasts;
             Path _file;
         };
 

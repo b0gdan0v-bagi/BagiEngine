@@ -1,6 +1,5 @@
 #include <BECore/Animation/Lerp.h>
 #include <BECore/Math/Vec4d.h>
-#include <Common/MathTestSupport.h>
 #include <gtest/gtest.h>
 #include <type_traits>
 
@@ -20,58 +19,6 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST(Vec4dTest, CompileTimeChecks) {}
-
-    TEST(Vec4dTest, DefaultIsZero) {
-        EXPECT_EQ(Vec4d{}, Vec4d(0.0, 0.0, 0.0, 0.0));
-    }
-
-    TEST(Vec4dTest, FromVec3dKeepsW) {
-        const Vec4d point{Vec3d(1.0, 2.0, 3.0), 1.0};
-        const Vec4d direction{Vec3d(1.0, 2.0, 3.0), 0.0};
-        EXPECT_EQ(point.w, 1.0);
-        EXPECT_EQ(direction.w, 0.0);
-        EXPECT_EQ(point.XYZ(), Vec3d(1.0, 2.0, 3.0));
-    }
-
-    TEST(Vec4dTest, XyzDropsWWithoutDividing) {
-        EXPECT_EQ(Vec4d(2.0, 4.0, 6.0, 2.0).XYZ(), Vec3d(2.0, 4.0, 6.0));
-    }
-
-    TEST(Vec4dTest, Arithmetic) {
-        const Vec4d a{1.0, 2.0, 3.0, 4.0};
-        const Vec4d b{4.0, -5.0, 6.0, 0.0};
-        EXPECT_EQ(a + b, Vec4d(5.0, -3.0, 9.0, 4.0));
-        EXPECT_EQ(a - b, Vec4d(-3.0, 7.0, -3.0, 4.0));
-        EXPECT_EQ(-a, Vec4d(-1.0, -2.0, -3.0, -4.0));
-        EXPECT_EQ(a * 2.0, Vec4d(2.0, 4.0, 6.0, 8.0));
-        EXPECT_EQ(2.0 * a, Vec4d(2.0, 4.0, 6.0, 8.0));
-        EXPECT_EQ(a / 2.0, Vec4d(0.5, 1.0, 1.5, 2.0));
-    }
-
-    TEST(Vec4dTest, DotAndLength) {
-        const Vec4d a{1.0, 2.0, 3.0, 4.0};
-        EXPECT_DOUBLE_EQ(Dot(a, Vec4d(2.0, 0.0, -1.0, 0.5)), 1.0);
-        EXPECT_DOUBLE_EQ(a.LengthSquared(), 30.0);
-        EXPECT_DOUBLE_EQ(Vec4d(2.0, 2.0, 2.0, 2.0).Length(), 4.0);
-    }
-
-    TEST(Vec4dTest, NormalizedHasUnitLength) {
-        EXPECT_NEAR(Vec4d(1.0, 2.0, 3.0, 4.0).Normalized().Length(), 1.0, 1e-15);
-    }
-
-    TEST(Vec4dTest, NormalizedZeroStaysZero) {
-        const Vec4d n = Vec4d{}.Normalized();
-        EXPECT_EQ(n, Vec4d{});
-        EXPECT_FALSE(std::isnan(n.x) || std::isnan(n.y) || std::isnan(n.z) || std::isnan(n.w));
-    }
-
-    TEST(Vec4dTest, Lerp) {
-        const Vec4d from{0.0, 10.0, -4.0, 1.0};
-        const Vec4d to{4.0, -10.0, 4.0, 3.0};
-        EXPECT_EQ(Lerp(from, to, 0.0), from);
-        EXPECT_EQ(Lerp(from, to, 0.5), Vec4d(2.0, 0.0, 0.0, 2.0));
-        EXPECT_EQ(Lerp(from, to, 1.0), to);
-    }
 
     TEST(Vec4dTest, WideningFromFloatIsExact) {
         const Vec4 f{0.1f, -3.5f, 1e20f, 0.125f};
@@ -96,18 +43,6 @@ namespace BECore::Tests {
         EXPECT_NE(v.x, 1.0);
         EXPECT_EQ(v.x - 1.0, kBeyondFloat - 1.0);
         EXPECT_EQ((v * 1.0).z, 1e300);
-    }
-
-    TEST(Vec4dTest, VisitPropertiesVisitsXYZWInOrder) {
-        Vec4d v{1.0, 2.0, 3.0, 4.0};
-        StepVisitor<double> visitor;
-        EXPECT_TRUE(v.VisitProperties(visitor));
-        ASSERT_EQ(visitor.names.size(), 4u);
-        EXPECT_EQ(visitor.names[0], "x");
-        EXPECT_EQ(visitor.names[1], "y");
-        EXPECT_EQ(visitor.names[2], "z");
-        EXPECT_EQ(visitor.names[3], "w");
-        EXPECT_EQ(v, Vec4d(2.0, 3.0, 4.0, 5.0));
     }
 
 }  // namespace BECore::Tests

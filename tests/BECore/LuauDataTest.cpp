@@ -6,6 +6,7 @@
 #include <BECore/Scripting/ScriptHost.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/TestText.h>
 #include <LuauHost/LuauData.h>
 #include <LuauHost/LuauVm.h>
 #include <gtest/gtest.h>
@@ -13,10 +14,6 @@
 namespace BECore::Tests {
 
     namespace {
-
-        bool Has(const String& text, StringView part) {
-            return StringView(text.data(), text.size()).find(part) != StringView::npos;
-        }
 
         class LuauDataTest : public ::testing::Test {
         protected:
@@ -121,7 +118,7 @@ return T)");
         ASSERT_EQ(data.entries.size(), 3u);
         // The rows past the named ones are counted
         ASSERT_EQ(read.losses.size(), kMaxLuauDataLosses + 1);
-        EXPECT_TRUE(Has(read.losses.back(), "and ")) << read.losses.back().c_str();
+        EXPECT_TRUE(Contains(read.losses.back(), "and ")) << read.losses.back().c_str();
 
         const LuauRef few = Instance(R"(local T = {}
 function T:make() local c = {} c.back = c return { items = { {}, { print } }, cycle = c } end
@@ -132,8 +129,8 @@ return T)");
         for (const String& loss : named.losses) {
             all += loss + "; ";
         }
-        EXPECT_TRUE(Has(all, "state.items[2][1]: a function")) << all.c_str();
-        EXPECT_TRUE(Has(all, "state.cycle.back: a table that holds itself")) << all.c_str();
+        EXPECT_TRUE(Contains(all, "state.items[2][1]: a function")) << all.c_str();
+        EXPECT_TRUE(Contains(all, "state.cycle.back: a table that holds itself")) << all.c_str();
 
         const LuauRef alone = Instance("local T = {} function T:make() return print end return T");
         const LuauDataRead nothing = Read(alone);
@@ -159,8 +156,8 @@ return T)",
         for (const String& loss : read.losses) {
             all += loss + "; ";
         }
-        EXPECT_TRUE(Has(all, "a table nested too deep")) << all.c_str();
-        EXPECT_TRUE(Has(all, "more entries than a dump holds")) << all.c_str();
+        EXPECT_TRUE(Contains(all, "a table nested too deep")) << all.c_str();
+        EXPECT_TRUE(Contains(all, "more entries than a dump holds")) << all.c_str();
         // What is left is within the limits, so it reads back
         const String written = Write(Require(read.data));
         LuauData again;

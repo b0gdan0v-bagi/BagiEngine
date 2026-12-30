@@ -11,6 +11,7 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
+#include <Common/TestText.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -92,10 +93,6 @@ namespace BECore::Tests {
             const auto loaded = Load(cooked, verifyHashes);
             EXPECT_FALSE(loaded.has_value());
             return loaded.has_value() ? String() : loaded.error();
-        }
-
-        bool Contains(const String& text, StringView part) {
-            return StringView(text).find(part) != StringView::npos;
         }
 
         /// Nothing of the file reached the pool as an entry

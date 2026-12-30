@@ -173,14 +173,6 @@ namespace BECore::Tests {
             return text;
         }
 
-        size_t CountOf(const String& text, StringView part) {
-            size_t count = 0;
-            for (size_t at = StringView(text).find(part); at != StringView::npos; at = StringView(text).find(part, at + 1)) {
-                ++count;
-            }
-            return count;
-        }
-
         /// The scene of the case with every method that works on it, made anew after a call that changed something
         class Session {
         public:

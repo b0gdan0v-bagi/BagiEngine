@@ -27,6 +27,7 @@
 #include <BECore/Widgets/ContentDocuments.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
@@ -35,8 +36,6 @@
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchHighlights.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <Widgets/SceneEditor/PrefabOverridesInspector.h>
 #include <Widgets/SceneEditor/SceneEditorWidget.h>
@@ -51,10 +50,8 @@ namespace BECore::Tests {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 2400.0f};
         constexpr ImVec2 kEditorSize{1200.0f, 2300.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 4;
         constexpr int kSteadyFrames = 10;
-        /// Longer than the delay of a tooltip at kFrameSeconds a frame
+        /// Longer than the delay of a tooltip at the harness's frame length
         constexpr int kTooltipFrames = 60;
         constexpr StringView kInspectorAsset = "SceneInspectorPanel";
 
@@ -123,7 +120,7 @@ namespace BECore::Tests {
             }
         };
 
-        class InspectorOverridesTest : public ::testing::Test {
+        class InspectorOverridesTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
@@ -154,15 +151,7 @@ namespace BECore::Tests {
                 _nodes = MakeUnique<NodeFileDocumentSource>(_fileSystem, []() -> ConfigManager* { return nullptr; }, [this]() -> Scene* { return _manager->GetActiveScene(); });
                 _handle = _documents.Add(*_nodes);
 
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                _fonts = LoadImGuiFonts(io, _buffers);
-                SetActiveImGuiFonts(_fonts);
-                ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-                _index.Arm(*ImGui::GetCurrentContext());
+                StartImGui({.displaySize = kDisplaySize});
 
                 _inspector = New<AssetPanelWidget>();
                 _inspector->SetConfigManager(_config);
@@ -187,9 +176,7 @@ namespace BECore::Tests {
                 _handle.Reset();
                 _nodes.reset();
                 _inspector.Reset();
-                _index.Disarm();
-                ImGui::DestroyContext();
-                SetActiveImGuiFonts({});
+                StopImGui();
                 CoreManager::GetPlaySession().Reset();
                 EngineEnvironment::UseSceneManager({});
                 _manager.Reset();
@@ -205,46 +192,21 @@ namespace BECore::Tests {
                 WriteFile(_dir / "nodes" / Format("{}.xml", name), Format(R"(<node name="{}" contentVersion="{}">{}</node>)", name, kContentVersion, body));
             }
 
-            /// One frame of the inspector bar and the editor; with @p log the text they drew goes into `_text`
-            void Frame(bool log = false) {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
-                if (log) {
-                    ImGui::LogBegin(ImGuiLogFlags_OutputBuffer, 0);
-                }
+            /// The inspector bar and the editor
+            void OnDraw() override {
                 _inspector->Update();
                 ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
                 _editor->Update();
-                if (log) {
-                    _text = ImGui::GetCurrentContext()->LogBuffer.c_str();
-                    ImGui::LogFinish();
-                }
-                ImGui::Render();
-            }
-
-            void Settle() {
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    Frame();
-                }
             }
 
             [[nodiscard]] const String& Text() {
-                Frame(true);
+                Frame(&_text);
                 return _text;
             }
 
-            [[nodiscard]] bool Shows(StringView text) {
+            /// Unlike `ImGuiHarness::Shows`: the text of the frame holds @p text, in an item or not
+            [[nodiscard]] bool Writes(StringView text) {
                 return Text().find(text.data(), 0, text.size()) != String::npos;
-            }
-
-            /// The visible item whose label holds @p part
-            [[nodiscard]] const ImGuiItemRecord* Find(StringView part) const {
-                for (const ImGuiItemRecord& item : _index.Items()) {
-                    if (item.visible && StringView(item.label).find(part) != StringView::npos) {
-                        return &item;
-                    }
-                }
-                return nullptr;
             }
 
             [[nodiscard]] size_t Count(StringView part) const {
@@ -264,12 +226,8 @@ namespace BECore::Tests {
             }
 
             void Click(StringView part) {
-                Hover(part);
-                ImGuiIO& io = ImGui::GetIO();
-                io.AddMouseButtonEvent(0, true);
-                Frame();
-                io.AddMouseButtonEvent(0, false);
                 Settle();
+                ImGuiHarness::Click(part);
             }
 
             /// The tooltip of the item and everything else the frame drew, once the pointer rested there
@@ -343,9 +301,6 @@ namespace BECore::Tests {
             UniquePtr<NodeFileDocumentSource> _nodes;
             ContentDocumentsHandle _handle;
             IntrusivePtr<SceneManager> _manager;
-            ImGuiFontBuffers _buffers;
-            ImGuiFonts _fonts;
-            ImGuiItemIndex _index;
             IntrusivePtr<AssetPanelWidget> _inspector;
             IntrusivePtr<SceneEditorWidget> _editor;
             String _text;
@@ -376,8 +331,8 @@ namespace BECore::Tests {
         Click(kTransformCard);
 
         EXPECT_EQ(Count(kArrow), 0u);
-        EXPECT_TRUE(Shows("No overrides")) << _text.c_str();
-        EXPECT_TRUE(Shows("nodes/Leaf")) << _text.c_str();
+        EXPECT_TRUE(Writes("No overrides")) << _text.c_str();
+        EXPECT_TRUE(Writes("nodes/Leaf")) << _text.c_str();
     }
 
     TEST_F(InspectorOverridesTest, ACustomInspectorListsItsFieldsThatDifferFromThePrefabAndTheOthersAreMarkedInPlace) {
@@ -385,8 +340,8 @@ namespace BECore::Tests {
         Select(Node("Badge"));
         Click(kClickableCard);
 
-        EXPECT_TRUE(Shows("actionName differs from the prefab")) << _text.c_str();
-        EXPECT_FALSE(Shows("blocksInput differs")) << _text.c_str();
+        EXPECT_TRUE(Writes("actionName differs from the prefab")) << _text.c_str();
+        EXPECT_FALSE(Writes("blocksInput differs")) << _text.c_str();
         EXPECT_NE(TextWhileHovering("##reset_blocksInput").find("Revert to the prefab"), String::npos) << _text.c_str();
 
         Click("##reset_blocksInput");
@@ -400,7 +355,7 @@ namespace BECore::Tests {
         Select(Node("Plain"));
         Click(kTransformCard);
 
-        EXPECT_EQ(Find(kSection), nullptr);
+        EXPECT_FALSE(Shows(kSection));
         EXPECT_NE(TextWhileHovering("##reset_x").find("Reset to 0"), String::npos) << _text.c_str();
 
         const auto added = New<QuadRendererComponent>();
@@ -433,8 +388,8 @@ namespace BECore::Tests {
     TEST_F(InspectorOverridesTest, ARowOfTheSectionRevertsItsItemAsAStep) {
         Select(Node("Badge"));
         ASSERT_EQ(Count(kRow), 2u);
-        EXPECT_TRUE(Shows("TransformComponent.x")) << _text.c_str();
-        EXPECT_TRUE(Shows("ClickableComponent.blocksInput")) << _text.c_str();
+        EXPECT_TRUE(Writes("TransformComponent.x")) << _text.c_str();
+        EXPECT_TRUE(Writes("ClickableComponent.blocksInput")) << _text.c_str();
         EXPECT_NE(TextWhileHovering("##revert_override0").find("Revert to the prefab: 10"), String::npos) << _text.c_str();
 
         Click("##revert_override0");
@@ -460,7 +415,7 @@ namespace BECore::Tests {
         EXPECT_EQ(FindNodeBelow(ActiveScene().GetRootNode(), "Extra"), nullptr);
         EXPECT_GT(told.count, 0u);
         EXPECT_TRUE(told.nodes.empty());
-        EXPECT_EQ(Find(kSection), nullptr);
+        EXPECT_FALSE(Shows(kSection));
         Undo();
         EXPECT_NE(FindNodeBelow(ActiveScene().GetRootNode(), "Extra"), nullptr);
     }
@@ -481,7 +436,7 @@ namespace BECore::Tests {
         EXPECT_EQ(FindNodeBelow(ActiveScene().GetRootNode(), "Extra"), nullptr);
         EXPECT_EQ(StepCount(), steps + 1);
         EXPECT_EQ(told.nodes, Vector<const SceneNode*>{&badge});
-        EXPECT_TRUE(Shows("No overrides")) << _text.c_str();
+        EXPECT_TRUE(Writes("No overrides")) << _text.c_str();
         Undo();
         EXPECT_FLOAT_EQ(X("Badge"), kPersonX);
         EXPECT_NE(FindNodeBelow(ActiveScene().GetRootNode(), "Extra"), nullptr);
@@ -508,13 +463,13 @@ namespace BECore::Tests {
         EXPECT_NE(NodeFileText("Badge").find(R"(x="40")"), String::npos) << NodeFileText("Badge").c_str();
         EXPECT_FLOAT_EQ(X("Badge"), 40.0f);
         EXPECT_EQ(Count(kRow), 1u);
-        EXPECT_TRUE(Shows("ClickableComponent.blocksInput")) << _text.c_str();
+        EXPECT_TRUE(Writes("ClickableComponent.blocksInput")) << _text.c_str();
         EXPECT_EQ(NodeFileText("Badge").find("blocksInput"), String::npos) << "the other override is not in the file";
     }
 
     TEST_F(InspectorOverridesTest, ApplyAllDoesNothingWithNothingEditedAndAfterAnEditTakesOnlyTheEditedField) {
         Select(Node("Badge"));
-        ASSERT_NE(Find(kApplyAll), nullptr);
+        ASSERT_TRUE(Shows(kApplyAll));
         const String before = NodeFileText("Badge");
 
         Click(kApplyAll);
@@ -529,7 +484,7 @@ namespace BECore::Tests {
         EXPECT_NE(NodeFileText("Badge").find(R"(x="40")"), String::npos) << NodeFileText("Badge").c_str();
         EXPECT_EQ(NodeFileText("Badge").find("blocksInput"), String::npos) << "a value no edit made stays an override";
         EXPECT_EQ(Count(kRow), 1u);
-        EXPECT_TRUE(Shows("ClickableComponent.blocksInput")) << _text.c_str();
+        EXPECT_TRUE(Writes("ClickableComponent.blocksInput")) << _text.c_str();
         EXPECT_EQ(History().GetJournal().Count(), 0u) << "what was applied is forgotten";
     }
 
@@ -576,7 +531,7 @@ namespace BECore::Tests {
         EXPECT_EQ(&Node("Leaf"), told.nodes[0]);
         ASSERT_EQ(toasts.texts.size(), 1u);
         EXPECT_NE(toasts.texts[0].find("Applied 1 to nodes/Leaf"), String::npos) << toasts.texts[0].c_str();
-        EXPECT_TRUE(Shows("No overrides")) << _text.c_str();
+        EXPECT_TRUE(Writes("No overrides")) << _text.c_str();
     }
 
     TEST_F(InspectorOverridesTest, ApplyToPrefabOfACardIsDisabledUntilAFieldOfItWasEdited) {
@@ -584,7 +539,10 @@ namespace BECore::Tests {
         Click(kTransformCard);
         const ToastRecorder toasts;
 
-        Click("##card_menu");
+        // Every card has the same menu button; the transform's card is the first
+        const ImGuiItemRecord* const menu = FindNth("##card_menu", 0);
+        ASSERT_NE(menu, nullptr);
+        ClickItem(*menu);
         Click("##card_apply_prefab");
 
         EXPECT_TRUE(toasts.texts.empty());
@@ -597,8 +555,8 @@ namespace BECore::Tests {
 
         Click("##card_menu");
 
-        EXPECT_NE(Find("Remove"), nullptr);
-        EXPECT_EQ(Find("##card_apply_prefab"), nullptr);
+        EXPECT_TRUE(Shows("Remove"));
+        EXPECT_FALSE(Shows("##card_apply_prefab"));
     }
 
     TEST_F(InspectorOverridesTest, EveryRowHasAnApplyButtonAndThatOfAnAddedChildIsEnabledByTheEdit) {
@@ -627,7 +585,7 @@ namespace BECore::Tests {
         EXPECT_NE(NodeFileText("Leaf").find("ClickableComponent"), String::npos) << NodeFileText("Leaf").c_str();
         EXPECT_NE(Node("Spare").GetComponent<ClickableComponent>(), nullptr) << "the other instance follows";
         EXPECT_EQ(Count(kRow), 0u);
-        EXPECT_TRUE(Shows("No overrides")) << _text.c_str();
+        EXPECT_TRUE(Writes("No overrides")) << _text.c_str();
     }
 
     TEST_F(InspectorOverridesTest, TheTooltipOfARemovalNamesTheFile) {
@@ -689,7 +647,7 @@ namespace BECore::Tests {
         SceneNode& leaf = Node("Leaf");
         const uint64_t id = leaf.GetRuntimeId();
         Select(leaf);
-        ASSERT_NE(Find(kUndoApply), nullptr) << "the section shows it with no overrides too";
+        ASSERT_TRUE(Shows(kUndoApply)) << "the section shows it with no overrides too";
         EXPECT_NE(TextWhileHovering(kUndoApply).find("Nothing to take back"), String::npos) << _text.c_str();
         const String before = NodeFileText("Leaf");
         {

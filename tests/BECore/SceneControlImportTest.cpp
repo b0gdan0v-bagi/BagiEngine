@@ -128,10 +128,7 @@ namespace BECore::Tests {
             }
 
             ControlReply Send(StringView method, StringView params = {}) {
-                ControlReply reply;
-                _service.Post(MakeRequestText(1, method, params), [&reply](const String& text) { reply = ControlReply(StringView(text)); }, _client);
-                _service.Drain();
-                return reply;
+                return CallControlText(_service, 1, method, params, _client);
             }
 
             SceneImportLayoutAnswer Import(StringView params = kImportLevel) {

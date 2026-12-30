@@ -6,16 +6,14 @@
 #include <BECore/FakeControlEndpoint.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Physics/PhysicsSceneTestSupport.h>
 #include <BECore/RefCounted/New.h>
 #include <Common/AllocCheck.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Events/RenderEvents.h>
 #include <Physics/PhysicsSimulation.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <Widgets/PhysicsPanel/PhysicsPanelModel.h>
 #include <Widgets/RemoteEditor/RemoteSession.h>
@@ -203,28 +201,17 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 720.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 4;
         constexpr StringView kPanelConfigName = "PhysicsPanel";
 
         /// The shipped asset hosted by a real `AssetPanelWidget`, which is what ties its buttons and bindings to the model
-        class PhysicsPanelAssetTest : public PhysicsPanelTest {
+        class PhysicsPanelAssetTest : public PhysicsPanelTest, public ImGuiHarness {
         protected:
             void SetUp() override {
                 PhysicsPanelTest::SetUp();
                 ASSERT_TRUE(_configFiles.Mount(MountPoints::config, AbsoluteNormalPath(Path(__FILE__).Parent().Parent().Parent() / "config" / "panels")));
                 _configs.Initialize();
 
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                ImGui::GetPlatformIO().Platform_SetClipboardTextFn = [](ImGuiContext*, const char* text) { Clipboard() = text; };
-                _fonts = LoadImGuiFonts(io, _buffers);
-                SetActiveImGuiFonts(_fonts);
-                ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-                _index.Arm(*ImGui::GetCurrentContext());
+                StartImGui({.displaySize = kDisplaySize});
 
                 _widget = New<AssetPanelWidget>();
                 _widget->SetConfigManager(_configs);
@@ -237,63 +224,23 @@ namespace BECore::Tests {
 
             void TearDown() override {
                 _widget.Reset();
-                _index.Disarm();
-                ImGui::DestroyContext();
-                SetActiveImGuiFonts({});
+                StopImGui();
                 PhysicsPanelTest::TearDown();
             }
 
-            static String& Clipboard() {
-                static String text;
-                return text;
-            }
-
-            void Frame() {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
+            void OnDraw() override {
                 _widget->Update();
-                ImGui::Render();
             }
 
-            void Settle() {
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    Frame();
-                }
-            }
-
-            /// The text the panel's window draws in one frame
+            /// The text one frame draws
             String DrawnText() {
-                Clipboard().clear();
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
-                // The log ends with the first window that ends, which is the panel's
-                ImGui::LogToClipboard();
-                _widget->Update();
-                ImGui::Render();
-                return Clipboard();
-            }
-
-            void Click(StringView part) {
-                for (const ImGuiItemRecord& item : _index.Items()) {
-                    if (item.visible && StringView(item.label).find(part) != StringView::npos) {
-                        ImGuiIO& io = ImGui::GetIO();
-                        io.AddMousePosEvent(item.CenterX(), item.CenterY());
-                        Frame();
-                        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
-                        Frame();
-                        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
-                        Settle();
-                        return;
-                    }
-                }
-                FAIL() << "no item " << String(part).c_str();
+                String text;
+                Frame(&text);
+                return text;
             }
 
             FileSystem _configFiles;
             ConfigManager _configs{_configFiles};
-            ImGuiFontBuffers _buffers;
-            ImGuiFonts _fonts;
-            ImGuiItemIndex _index;
             IntrusivePtr<AssetPanelWidget> _widget;
         };
 

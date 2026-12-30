@@ -14,9 +14,8 @@
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Events/SubscriptionHolder.h>
+#include <Common/ToastRecorder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/StringTable/StringTablePanelModel.h>
 #include <Widgets/Viewport/ViewportEvents.h>
 #include <gtest/gtest.h>
@@ -40,18 +39,6 @@ namespace BECore::Tests {
         constexpr size_t kEn = 0;
         constexpr size_t kRu = 1;
         constexpr int kSteadyFrames = 10;
-
-        struct Toasts : SubscriptionHolder {
-            Toasts() {
-                Subscribe<EditorToastEvent, &Toasts::OnToast>(this);
-            }
-
-            void OnToast(const EditorToastEvent& event) {
-                texts.push_back(event.text);
-            }
-
-            Vector<String> texts;
-        };
 
         struct Highlights : SubscriptionHolder {
             Highlights() {
@@ -335,7 +322,7 @@ namespace BECore::Tests {
                 ASSERT_TRUE(row);
                 EXPECT_EQ(_model->GetDocument().GetText(*row, kEn), StringView{"Play"});
             };
-            const Toasts toasts;
+            const ToastRecorder toasts;
 
             const String wrongRoot = "<Strings/>\n";
             WriteFile(TableFile(), wrongRoot);
@@ -349,7 +336,8 @@ namespace BECore::Tests {
             expectKept();
             Run(EditorCommandIds::kStringTableSave);
             EXPECT_FALSE(PathExists(TableFile()));
-            EXPECT_EQ(toasts.texts.size(), 2u);
+            EXPECT_EQ(toasts.recorded.size(), 2u);
+            EXPECT_EQ(toasts.Count(ToastLevel::Error), 2u);
 
             WriteFile(TableFile(), kFile);
             ASSERT_TRUE(_configs.ReloadConfig("UIStrings"_intern));
@@ -365,13 +353,14 @@ namespace BECore::Tests {
             String other{kFile};
             other.replace(other.find("the menu"), 8, "THE MENU");
             WriteFile(TableFile(), other);
-            const Toasts toasts;
+            const ToastRecorder toasts;
 
             Run(EditorCommandIds::kStringTableSave);
 
             EXPECT_EQ(ReadFile(TableFile()), other);
             EXPECT_TRUE(View().dirty);
-            EXPECT_EQ(toasts.texts.size(), 1u);
+            EXPECT_EQ(toasts.recorded.size(), 1u);
+            EXPECT_EQ(toasts.Count(ToastLevel::Error), 1u);
         }
 
         TEST_F(StringTablePanelModelTest, SaveWaitsWhileAnotherEditorHasUnsavedEditsOfTheTable) {
@@ -385,13 +374,14 @@ namespace BECore::Tests {
                 table.path = "config/UIStrings.xml";
                 out.push_back(eastl::move(table));
             });
-            const Toasts toasts;
+            const ToastRecorder toasts;
 
             Run(EditorCommandIds::kStringTableSave);
 
             EXPECT_EQ(ReadFile(TableFile()), kFile);
             EXPECT_TRUE(View().dirty);
-            EXPECT_EQ(toasts.texts.size(), 1u);
+            EXPECT_EQ(toasts.recorded.size(), 1u);
+            EXPECT_EQ(toasts.Count(ToastLevel::Error), 1u);
 
             other.Reset();
             Run(EditorCommandIds::kStringTableSave);
@@ -411,27 +401,29 @@ namespace BECore::Tests {
             ASSERT_TRUE(document->Set(address, PropertyValue(std::in_place_type<String>, String("Exit"))).has_value());
             // The model's own dirty row of the file is the first and wins; a save leaves it out while it asks, so this row is what stops the save
             EditorDocumentsHandle documents = CoreManager::GetEditorDocuments().Add([&source](Vector<EditorDocumentState>& out) { source.AppendUnsaved(out); });
-            const Toasts toasts;
+            const ToastRecorder toasts;
 
             Run(EditorCommandIds::kStringTableSave);
 
             EXPECT_EQ(ReadFile(TableFile()), kFile);
             EXPECT_TRUE(View().dirty);
-            EXPECT_EQ(toasts.texts.size(), 1u);
+            EXPECT_EQ(toasts.recorded.size(), 1u);
+            EXPECT_EQ(toasts.Count(ToastLevel::Error), 1u);
         }
 
         TEST_F(StringTablePanelModelTest, SaveRefusesATextThatCannotBeDrawnAndNamesIt) {
             StartWithFile();
             Type("menu.start", kRu, "\u05D0");
             Type("menu.quit", kEn, "\u4E2D");
-            const Toasts toasts;
+            const ToastRecorder toasts;
 
             Run(EditorCommandIds::kStringTableSave);
 
             EXPECT_EQ(ReadFile(TableFile()), kFile);
             EXPECT_TRUE(View().dirty);
-            ASSERT_EQ(toasts.texts.size(), 1u);
-            EXPECT_EQ(toasts.texts[0], "Not saved: ru: the string 'menu.start' holds Hebrew (U+05D0), which needs shaping that the engine does not do (and 1 more)");
+            ASSERT_EQ(toasts.recorded.size(), 1u);
+            EXPECT_EQ(toasts.recorded[0],
+                      (RecordedToast{ToastLevel::Error, "Not saved: ru: the string 'menu.start' holds Hebrew (U+05D0), which needs shaping that the engine does not do (and 1 more)"}));
         }
 
         TEST_F(StringTablePanelModelTest, ADeletionOfANamedKeyAsksFirst) {

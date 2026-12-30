@@ -1,18 +1,16 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/ExportTestModel.h>
 #include <BECore/FileSystem/MountPoints.h>
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/ScopedEditorHost.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Generated/ExportTestModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Icons/IconsLucide.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -24,8 +22,6 @@ namespace BECore::Tests {
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
         constexpr StringView kLockedScene = "Menu";
         constexpr StringView kFreeScene = "Level";
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
         constexpr int kSteadyFrames = 8;
         /// More lines than the window shows at once
         constexpr int kManyLines = 200;
@@ -49,7 +45,7 @@ namespace BECore::Tests {
 
     /// The shipped `ExportPanel.xml` hosted by a real `AssetPanelWidget` in an ImGui context with no backend, over a model with a fake process, driven by
     /// the labels of `ImGuiItemIndex`
-    class ExportAssetTest : public ::testing::Test {
+    class ExportAssetTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -68,17 +64,9 @@ namespace BECore::Tests {
             _manager.Initialize();
             ExportTestModel::fixture = &_fixture;
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+            StartImGui({.displaySize = kDisplaySize});
             ImGui::GetPlatformIO().Platform_SetClipboardTextFn = [](ImGuiContext*, const char* text) { Clipboard() = text; };
             Clipboard().clear();
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
 
             ASSERT_NO_FATAL_FAILURE(OpenPanel());
         }
@@ -99,9 +87,7 @@ namespace BECore::Tests {
 
         void TearDown() override {
             _widget.Reset();
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             ExportTestModel::fixture = nullptr;
             RemoveDirectory(_dir);
         }
@@ -110,27 +96,8 @@ namespace BECore::Tests {
             return ExportTestModel::instance->GetView();
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             _widget->Update();
-            ImGui::Render();
-        }
-
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
-        }
-
-        /// The first visible item whose label holds @p part
-        const ImGuiItemRecord* Find(StringView part) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && StringView(item.label).find(part) != StringView::npos) {
-                    return &item;
-                }
-            }
-            return nullptr;
         }
 
         /// Whether the export that was started leaves the scene @p name out
@@ -148,34 +115,17 @@ namespace BECore::Tests {
             return count;
         }
 
-        /// A click on the centre of the item, which must be there
-        void Click(StringView part, int button = ImGuiMouseButton_Left) {
-            const ImGuiItemRecord* item = Find(part);
-            ASSERT_NE(item, nullptr) << String(part).c_str();
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(item->CenterX(), item->CenterY());
-            Frame();
-            io.AddMouseButtonEvent(button, true);
-            Frame();
-            io.AddMouseButtonEvent(button, false);
-            Frame();
-            Settle();
-        }
-
         /// Before the asset is prepared, which drops the button of a command the host does not offer
         const ScopedBagiCi _bagiCi{true};
         Path _dir;
         FileSystem _configFiles;
         ConfigManager _manager{_configFiles};
         ExportFixture _fixture{"export_asset"};
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
         IntrusivePtr<AssetPanelWidget> _widget;
     };
 
     TEST_F(ExportAssetTest, UploadToBuildsIsOfferedWithTheToolAndThePageOfASendCanBeOpened) {
-        EXPECT_EQ(Find("Upload to builds"), nullptr);
+        EXPECT_FALSE(Shows("Upload to builds"));
         const Path project = _fixture.OpenProject();
         WriteFile(project / "project.xml", "<project name=\"Sky Fort\" startScene=\"Menu\"/>");
         ExportTestModel::instance->SetUploadTool("/tools/bagi-ci");
@@ -187,7 +137,7 @@ namespace BECore::Tests {
         _fixture.launcher.End(0, "== export ok: /pkg\n");
         Settle();
         ASSERT_EQ(_fixture.launcher.uploadStarts, 1);
-        EXPECT_EQ(Find(" Open builds page"), nullptr);
+        EXPECT_FALSE(Shows(" Open builds page"));
         _fixture.launcher.EndUpload(0, R"({"ok": true, "builds": [{"status": "sent"}], "page": "https://example.invalid/builds"})");
         Settle();
 
@@ -204,18 +154,18 @@ namespace BECore::Tests {
         _fixture.launcher.End(0, "== export ok: /pkg\n");
         Settle();
 
-        EXPECT_EQ(Find(" Upload anyway"), nullptr);
+        EXPECT_FALSE(Shows(" Upload anyway"));
         WriteFile(project / "config" / "New.xml", "<New/>");
         ASSERT_NO_FATAL_FAILURE(Click(" Upload to builds"));
         EXPECT_EQ(_fixture.launcher.uploadStarts, 0);
         ASSERT_NO_FATAL_FAILURE(Click(" Upload anyway"));
         EXPECT_EQ(_fixture.launcher.uploadStarts, 1);
-        EXPECT_EQ(Find(" Upload anyway"), nullptr);
+        EXPECT_FALSE(Shows(" Upload anyway"));
     }
 
     TEST_F(ExportAssetTest, TheButtonsRunTheirCommandsAndFollowTheState) {
-        EXPECT_EQ(Find(" Open folder"), nullptr);
-        EXPECT_EQ(Find(" Run"), nullptr);
+        EXPECT_FALSE(Shows(" Open folder"));
+        EXPECT_FALSE(Shows(" Run"));
         ASSERT_NO_FATAL_FAILURE(Click(" Cancel"));
         EXPECT_EQ(_fixture.launcher.starts, 0);
 
@@ -266,25 +216,25 @@ namespace BECore::Tests {
 
     TEST_F(ExportAssetTest, TheChoicesThatDoNotApplyAreHidden) {
         for (const StringView part : {StringView("Web"), StringView("Release"), StringView("Scenes")}) {
-            EXPECT_NE(Find(part), nullptr) << part.data();
+            EXPECT_TRUE(Shows(part)) << part.data();
         }
-        EXPECT_EQ(Find("Android"), nullptr);
+        EXPECT_FALSE(Shows("Android"));
 
         _fixture.OpenProject();
         ExportTestModel::instance->NotePointerOver(false);
         ExportTestModel::instance->NotePointerOver(true);
         Settle();
-        EXPECT_NE(Find("Web"), nullptr);
-        EXPECT_NE(Find("Android"), nullptr);
-        EXPECT_EQ(Find("Scenes"), nullptr);
-        EXPECT_NE(Find("Release"), nullptr);
+        EXPECT_TRUE(Shows("Web"));
+        EXPECT_TRUE(Shows("Android"));
+        EXPECT_FALSE(Shows("Scenes"));
+        EXPECT_TRUE(Shows("Release"));
 
         ExportTestModel::instance->SetPackage(Path("/editor.app/Contents/Resources"));
         Settle();
-        EXPECT_EQ(Find("Web"), nullptr);
-        EXPECT_EQ(Find("Android"), nullptr);
-        EXPECT_EQ(Find("Release"), nullptr);
-        EXPECT_NE(Find(kExportButton), nullptr);
+        EXPECT_FALSE(Shows("Web"));
+        EXPECT_FALSE(Shows("Android"));
+        EXPECT_FALSE(Shows("Release"));
+        EXPECT_TRUE(Shows(kExportButton));
     }
 
     TEST_F(ExportAssetTest, AnApkIsChosenByItsBoxAndItsResultHasNoRun) {
@@ -302,8 +252,8 @@ namespace BECore::Tests {
         _fixture.launcher.End(0, "== export ok: /apk\n");
         Settle();
 
-        EXPECT_NE(Find(" Open folder"), nullptr);
-        EXPECT_EQ(Find(" Run"), nullptr);
+        EXPECT_TRUE(Shows(" Open folder"));
+        EXPECT_FALSE(Shows(" Run"));
     }
 
     TEST_F(ExportAssetTest, TheDeviceSectionListsTheDevicesAndRunsTheApkOfARow) {
@@ -343,9 +293,12 @@ namespace BECore::Tests {
         Settle();
 
         ASSERT_EQ(View().results.size(), 2u);
-        EXPECT_EQ(Find(" Open folder"), nullptr);
-        EXPECT_EQ(Find(" Run"), nullptr);
-        ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_FOLDER_OPEN));
+        EXPECT_FALSE(Shows(" Open folder"));
+        EXPECT_FALSE(Shows(" Run"));
+        // Every row has the button under one label
+        const ImGuiItemRecord* const open = FindNth(ICON_LC_FOLDER_OPEN, 0);
+        ASSERT_NE(open, nullptr);
+        ASSERT_NO_FATAL_FAILURE(ClickItem(*open));
         EXPECT_EQ(_fixture.openedUrl, "file:///mac") << "the button of the first row";
     }
 
@@ -362,8 +315,8 @@ namespace BECore::Tests {
         Settle();
 
         ASSERT_EQ(View().results.size(), 2u);
-        EXPECT_NE(Find(ICON_LC_FOLDER_OPEN), nullptr);
-        EXPECT_EQ(Find(ICON_LC_UPLOAD), nullptr);
+        EXPECT_TRUE(Shows(ICON_LC_FOLDER_OPEN));
+        EXPECT_FALSE(Shows(ICON_LC_UPLOAD));
     }
 
     TEST_F(ExportAssetTest, CheckAssetsFillsTheFindings) {
@@ -384,7 +337,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click(kExportButton));
         _fixture.launcher.End(0, "== export ok: /pkg\n");
         Settle();
-        EXPECT_EQ(Find(" Stop"), nullptr);
+        EXPECT_FALSE(Shows(" Stop"));
 
         ASSERT_NO_FATAL_FAILURE(Click(" Run"));
         ASSERT_EQ(_fixture.launcher.serverStarts, 1);
@@ -395,7 +348,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(_fixture.launcher.server.cancelled);
         _fixture.launcher.server.exitCode = kExportExitCancelled;
         Settle();
-        EXPECT_EQ(Find(" Stop"), nullptr);
+        EXPECT_FALSE(Shows(" Stop"));
     }
 
     TEST_F(ExportAssetTest, ErrorsOnlyHidesTheOtherLinesAndALineIsCopiedFromItsMenu) {
@@ -408,7 +361,9 @@ namespace BECore::Tests {
         EXPECT_EQ(VisibleLines(), 1u);
 
         // The one line left is the error
-        ASSERT_NO_FATAL_FAILURE(Click(kLineLabel, ImGuiMouseButton_Right));
+        const ImGuiItemRecord* const line = Find(kLineLabel);
+        ASSERT_NE(line, nullptr);
+        ASSERT_NO_FATAL_FAILURE(ClickAt(ImVec2(line->CenterX(), line->CenterY()), ImGuiMouseButton_Right));
         ASSERT_NO_FATAL_FAILURE(Click("Copy line"));
         EXPECT_EQ(Clipboard(), "A.cpp:2: error: the broken one");
 

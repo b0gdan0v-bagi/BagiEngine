@@ -10,6 +10,7 @@
 #include <BECore/Values/Programs/ProgramCompiler.h>
 #include <BECore/Values/ValueLinkScope.h>
 #include <Common/Printers.h>
+#include <Common/ReflectedRoundTrip.h>
 #include <Common/TestText.h>
 #include <Generated/NamedFormulaTestTypes.gen.hpp>
 #include <gtest/gtest.h>
@@ -30,24 +31,6 @@ namespace BECore::Tests {
         constexpr StringView kRepeated = R"(<repeated expr="select(min(total.raw, total.cap) % 10 == 0, min(total.raw, total.cap), )"
                                          R"x(min(total.raw, total.cap) + 10 - min(total.raw, total.cap) % 10)"/>)x";
 
-        String ReportsOf(const IDeserializer& reader) {
-            String out;
-            for (const Vector<DeserializeError>* list : {&reader.GetErrors(), &reader.GetWarnings()}) {
-                for (const DeserializeError& report : *list) {
-                    AppendFormat(out, "{}: {}\n", report.path, report.errorMessage);
-                }
-            }
-            return out;
-        }
-
-        template <typename Struct>
-        String Read(IDeserializer& reader, Struct& target) {
-            EXPECT_TRUE(reader.BeginObject(kState));
-            target.Deserialize(reader);
-            reader.EndObject();
-            return ReportsOf(reader);
-        }
-
         /// Loads the whole text @p xml into @p target; the caller has the link scope open. Every error and warning, one text
         template <typename Struct>
         String LoadDocument(StringView xml, Struct& target) {
@@ -55,22 +38,12 @@ namespace BECore::Tests {
             reader.SetDiagnostics(DiagnosticsMode::Warn);
             reader.SetStrictValues(true);
             EXPECT_TRUE(reader.LoadFromString(xml)) << String(xml).c_str();
-            return Read(reader, target);
+            return ReadAndReport(reader, target);
         }
 
         template <typename Struct>
         String LoadXml(StringView children, Struct& target) {
             return LoadDocument(Format("<root><State>{}</State></root>", children), target);
-        }
-
-        template <typename Struct>
-        String SaveXml(const Struct& value) {
-            XmlSerializer serializer;
-            if (serializer.BeginObject(kState)) {
-                value.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.SaveToString();
         }
 
         struct Totals {
@@ -234,7 +207,7 @@ namespace BECore::Tests {
         BinaryDeserializer reader;
         ASSERT_TRUE(reader.LoadFromBuffer(serializer.GetData()));
         NamedFormulaDocument binary;
-        const String reports = Read(reader, binary);
+        const String reports = ReadAndReport(reader, binary);
         ASSERT_TRUE(reports.empty()) << reports.c_str();
         EXPECT_EQ(binary.score, first.score);
         EXPECT_EQ(binary.repeated, first.repeated);

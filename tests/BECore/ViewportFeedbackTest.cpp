@@ -6,9 +6,8 @@
 #include <BECore/ViewportWidgetHarness.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
-#include <Events/SubscriptionHolder.h>
+#include <Common/ToastRecorder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/SceneSelection.h>
 #include <Widgets/Viewport/ViewportUIGizmos.h>
@@ -29,7 +28,7 @@ namespace BECore::Tests {
   </nodes></scene>
 </scenes></SceneManager>)";
 
-        class ViewportElementOutlineTest : public ::testing::Test {
+        class ViewportElementOutlineTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
@@ -59,15 +58,11 @@ namespace BECore::Tests {
                 _canvas->Invalidate();
                 _manager->DrawAll();
 
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kCanvasSize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+                StartImGui({.displaySize = kCanvasSize, .fonts = ImGuiHarnessFonts::None, .itemIndex = false});
             }
 
             void TearDown() override {
-                ImGui::DestroyContext();
+                StopImGui();
                 _stack = {};
                 _child = {};
                 _canvas = {};
@@ -83,23 +78,36 @@ namespace BECore::Tests {
             /// What one frame of the gizmos draws with @p element selected
             Drawn Draw(const UIElement& element) {
                 _gizmos.OnSelected({_manager->GetActiveScene(), _hud, &element});
-                ImGui::NewFrame();
-                ImGui::SetNextWindowPos({0.0f, 0.0f});
-                ImGui::SetNextWindowSize(kCanvasSize);
-                ImGui::Begin("Viewport");
-                const ViewportFrame frame = MakeViewportFrame(ViewportCamera{}, {0.0f, 0.0f}, kCanvasSize, kCanvasSize, 1.0f);
-                _gizmos.Update({_manager->GetActiveScene(), _hud, &frame, true, true, false});
-                const ImU32 accent = ImGui::ColorConvertFloat4ToU32(GetImGuiPalette().accent);
-                const ImDrawList& drawList = *ImGui::GetWindowDrawList();
-                Drawn drawn{0, drawList.VtxBuffer.Size};
-                for (const ImDrawVert& vertex : drawList.VtxBuffer) {
-                    drawn.accent += vertex.col == accent ? 1 : 0;
-                }
-                ImGui::End();
-                ImGui::Render();
+                Drawn drawn;
+                InViewportWindow([&] {
+                    const ViewportFrame frame = MakeViewportFrame(ViewportCamera{}, {0.0f, 0.0f}, kCanvasSize, kCanvasSize, 1.0f);
+                    _gizmos.Update({_manager->GetActiveScene(), _hud, &frame, true, true, false});
+                    const ImU32 accent = ImGui::ColorConvertFloat4ToU32(GetImGuiPalette().accent);
+                    const ImDrawList& drawList = *ImGui::GetWindowDrawList();
+                    drawn = {0, drawList.VtxBuffer.Size};
+                    for (const ImDrawVert& vertex : drawList.VtxBuffer) {
+                        drawn.accent += vertex.col == accent ? 1 : 0;
+                    }
+                });
                 return drawn;
             }
 
+            /// One frame with @p draw inside the window of the viewport, which covers the canvas
+            void InViewportWindow(MoveOnlyFunction<void()> draw) {
+                _draw = std::move(draw);
+                Frame();
+                _draw = {};
+            }
+
+            void OnDraw() override {
+                ImGui::SetNextWindowPos({0.0f, 0.0f});
+                ImGui::SetNextWindowSize(kCanvasSize);
+                ImGui::Begin("Viewport");
+                _draw();
+                ImGui::End();
+            }
+
+            MoveOnlyFunction<void()> _draw;
             IntrusivePtr<RecordingRenderer> _renderer;
             IntrusivePtr<SceneManager> _manager;
             SceneNode* _hud = nullptr;
@@ -109,21 +117,6 @@ namespace BECore::Tests {
             ViewportUIGizmos _gizmos;
         };
 
-        /// The Info toasts the editor showed
-        class InfoToasts : public SubscriptionHolder {
-        public:
-            InfoToasts() {
-                Subscribe<EditorToastEvent, &InfoToasts::OnToast>(this);
-            }
-
-            int count = 0;
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                count += event.level == ToastLevel::Info ? 1 : 0;
-            }
-        };
-
         constexpr ImVec2 kOtherWindowPos{900.0f, 0.0f};
         constexpr ImVec2 kOtherWindowSize{300.0f, 300.0f};
 
@@ -131,23 +124,28 @@ namespace BECore::Tests {
         protected:
             /// A frame with a window named @p other beside the Viewport: it takes the focus with @p focus, and with @p typing a text field of it is active
             void FrameBeside(const char* other, bool focus, bool typing) {
-                ImGuiIO& io = ImGui::GetIO();
-                io.DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
-                ImGui::SetNextWindowPos({0.0f, 0.0f});
-                _viewport->Update();
+                _other = other;
+                _otherTakesFocus = focus;
+                _isTyping = typing;
+                Frame();
+                _other = nullptr;
+            }
+
+            void UpdateOtherWidgets() override {
+                if (_other == nullptr) {
+                    return;
+                }
                 ImGui::SetNextWindowPos(kOtherWindowPos);
                 ImGui::SetNextWindowSize(kOtherWindowSize);
-                if (focus) {
+                if (_otherTakesFocus) {
                     ImGui::SetNextWindowFocus();
                 }
-                ImGui::Begin(other);
-                if (typing) {
+                ImGui::Begin(_other);
+                if (_isTyping) {
                     ImGui::SetKeyboardFocusHere();
                 }
                 ImGui::InputText("##field", _text.data(), _text.size());
                 ImGui::End();
-                ImGui::Render();
             }
 
             /// The tool that pressing E asks for while @p other holds the focus
@@ -169,6 +167,9 @@ namespace BECore::Tests {
             }
 
             Array<char, 16> _text{};
+            const char* _other = nullptr;
+            bool _otherTakesFocus = false;
+            bool _isTyping = false;
         };
 
     }  // namespace
@@ -193,27 +194,25 @@ namespace BECore::Tests {
     }
 
     TEST_F(ViewportElementOutlineTest, TwoLinesOfTheCornerDoNotOverlap) {
-        ImGui::NewFrame();
-        ImGui::SetNextWindowPos({0.0f, 0.0f});
-        ImGui::SetNextWindowSize(kCanvasSize);
-        ImGui::Begin("Viewport");
-        const ViewportFrame frame = MakeViewportFrame(ViewportCamera{}, {0.0f, 0.0f}, kCanvasSize, kCanvasSize, 1.0f);
-        const ImDrawList& drawList = *ImGui::GetWindowDrawList();
-        // The top and the bottom of what a row adds to the draw list
-        const auto extent = [&](int row) {
-            const int first = drawList.VtxBuffer.Size;
-            DrawViewportNotice(frame, "Why not", row);
-            ImVec2 range{kCanvasSize.y, 0.0f};
-            for (int i = first; i < drawList.VtxBuffer.Size; ++i) {
-                range.x = std::min(range.x, drawList.VtxBuffer[i].pos.y);
-                range.y = std::max(range.y, drawList.VtxBuffer[i].pos.y);
-            }
-            return range;
-        };
-        const ImVec2 lower = extent(0);
-        const ImVec2 upper = extent(1);
-        ImGui::End();
-        ImGui::Render();
+        ImVec2 lower;
+        ImVec2 upper;
+        InViewportWindow([&] {
+            const ViewportFrame frame = MakeViewportFrame(ViewportCamera{}, {0.0f, 0.0f}, kCanvasSize, kCanvasSize, 1.0f);
+            const ImDrawList& drawList = *ImGui::GetWindowDrawList();
+            // The top and the bottom of what a row adds to the draw list
+            const auto extent = [&](int row) {
+                const int first = drawList.VtxBuffer.Size;
+                DrawViewportNotice(frame, "Why not", row);
+                ImVec2 range{kCanvasSize.y, 0.0f};
+                for (int i = first; i < drawList.VtxBuffer.Size; ++i) {
+                    range.x = std::min(range.x, drawList.VtxBuffer[i].pos.y);
+                    range.y = std::max(range.y, drawList.VtxBuffer[i].pos.y);
+                }
+                return range;
+            };
+            lower = extent(0);
+            upper = extent(1);
+        });
         EXPECT_LT(upper.y, lower.x);
     }
 
@@ -224,14 +223,14 @@ namespace BECore::Tests {
     }
 
     TEST_F(ViewportKeysTest, FramingNothingSaysSoAndFramingANodeDoesNot) {
-        InfoToasts toasts;
+        const ToastRecorder toasts;
         FrameSelected();
-        EXPECT_EQ(toasts.count, 1);
+        EXPECT_EQ(toasts.Count(ToastLevel::Info), 1u);
 
         SelectBox();
         Frame();
         FrameSelected();
-        EXPECT_EQ(toasts.count, 1);
+        EXPECT_EQ(toasts.Count(ToastLevel::Info), 1u);
         EXPECT_TRUE(_toolbar.moved) << "the camera framed the node";
     }
 

@@ -23,6 +23,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/TestText.h>
 #include <EASTL/algorithm.h>
 #include <Events/InputEvents.h>
 #include <Events/SceneEvents.h>
@@ -107,16 +108,6 @@ namespace BECore::Tests {
             int32_t restores = 0;
             bool restarting = false;
         };
-
-        /// @p text with the first @p from in it replaced by @p to
-        String Replaced(String text, const String& from, const String& to) {
-            const size_t at = text.find(from);
-            EXPECT_NE(at, String::npos) << from.c_str() << " is not in " << text.c_str();
-            if (at != String::npos) {
-                text.replace(at, from.size(), to);
-            }
-            return text;
-        }
 
     }  // namespace
 

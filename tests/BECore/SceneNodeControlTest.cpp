@@ -2,17 +2,15 @@
 
 #include <BECore/Control/ControlClient.h>
 #include <BECore/Control/ControlTouches.h>
-#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeControl.h>
 #include <BECore/Scene/SceneNodePath.h>
+#include <BECore/SceneControlFixture.h>
 #include <Common/ControlTestSupport.h>
-#include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
@@ -28,29 +26,18 @@ namespace BECore::Tests {
 <node name="Back"><components><component type="QuadRendererComponent"/></components></node>
 <node name="Front"><components><component type="QuadRendererComponent"/></components></node>)";
 
-        class SceneNodeControlTest : public ::testing::Test, public SubscriptionHolder {
+        class SceneNodeControlTest : public SceneControlFixture, public SubscriptionHolder {
         protected:
-            static void SetUpTestSuite() {
-                EngineEnvironment::EnsureCoreServices();
-            }
-
             void SetUp() override {
                 CoreManager::GetRendererManager().SetRenderer(New<RecordingRenderer>());
-                XmlDeserializer deserializer;
                 const String xml = SceneConfigText(kLayeredNodes);
-                ASSERT_TRUE(deserializer.LoadFromString(xml.c_str()));
-                _manager = LoadTestScenes(deserializer);
-                ASSERT_FALSE(deserializer.HasErrors());
-                _manager->Initialize();
-                _scene = _manager->GetSceneByName("Main"_intern);
-                ASSERT_NE(_scene, nullptr);
+                ASSERT_NO_FATAL_FAILURE(LoadScenes(xml.c_str()));
                 RegisterSceneNodeControl(_service, [this] { return _active; }, &_history);
-                _active = _scene;
                 Subscribe<SceneEvents::SceneNodeEditedEvent, &SceneNodeControlTest::OnEdited>(this);
             }
 
             void TearDown() override {
-                _manager.Reset();
+                SceneControlFixture::TearDown();
                 CoreManager::GetRendererManager().SetRenderer({});
             }
 
@@ -63,11 +50,6 @@ namespace BECore::Tests {
                 return Require(found.has_value() ? *found : nullptr);
             }
 
-            ControlService _service;
-            IntrusivePtr<SceneManager> _manager;
-            Scene* _scene = nullptr;
-            Scene* _active = nullptr;  // what the provider gives
-            SceneEditHistory _history;
             Vector<Pair<const Scene*, const SceneNode*>> _edits;
 
         private:

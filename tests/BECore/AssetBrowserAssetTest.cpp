@@ -3,23 +3,23 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <Generated/AssetBrowserTestModel.gen.hpp>
 #include <Widgets/AssetBrowser/AssetDetail.h>
 #include <Widgets/AssetBrowser/AssetDrag.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Icons/IconsLucide.h>
-#include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <gtest/gtest.h>
@@ -32,8 +32,6 @@ namespace BECore::Tests {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
         constexpr float kPanelHeight = 820.0f;
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
         constexpr int kScrollSteps = 20;
         constexpr int kSteadyFrames = 8;
         /// Longer than ImGui waits before a tooltip: its window is made by then
@@ -53,10 +51,6 @@ namespace BECore::Tests {
 
         Path ShippedAssetFile() {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "AssetBrowserPanel.xml";
-        }
-
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
         }
 
         /// A picture that needs no renderer and has a texture id of its own, so a test finds it in the draw data
@@ -150,7 +144,7 @@ namespace BECore::Tests {
 
     /// The shipped `AssetBrowserPanel.xml` hosted by a real `AssetPanelWidget` in an ImGui context with no backend, over a content root of its own, driven
     /// by the labels of `ImGuiItemIndex`. Textures are probes put into the resource cache; a picture with none there fails to load
-    class AssetBrowserAssetTest : public ::testing::Test {
+    class AssetBrowserAssetTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -176,23 +170,14 @@ namespace BECore::Tests {
             _content.Initialize();
             AssetBrowserTestModel::fileSystem = &_content;
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            // The second flag lets a window's border be dragged
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_HasMouseCursors;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui({.displaySize = kDisplaySize});
+            // Lets a window's border be dragged
+            ImGui::GetIO().BackendFlags |= ImGuiBackendFlags_HasMouseCursors;
         }
 
         void TearDown() override {
             _widget.Reset();
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             AssetBrowserTestModel::fileSystem = nullptr;
             AssetBrowserTestModel::contentDocuments = nullptr;
             for (const PoolString path : _cached) {
@@ -248,27 +233,8 @@ namespace BECore::Tests {
             return AssetBrowserTestModel::instance->GetView();
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             _widget->Update();
-            ImGui::Render();
-        }
-
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
-        }
-
-        /// The first visible item whose label holds @p part
-        const ImGuiItemRecord* Find(StringView part) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && Contains(item.label, part)) {
-                    return &item;
-                }
-            }
-            return nullptr;
         }
 
         /// A combo gives ImGui no label: the unlabelled item of the window of @p input that is nearest above or below it. Null when there is none
@@ -290,7 +256,7 @@ namespace BECore::Tests {
             ImGuiIO& io = ImGui::GetIO();
             io.AddMousePosEvent(row->CenterX(), row->CenterY());
             Frame();
-            for (int i = 0; i < kScrollSteps && Find(part) == nullptr; ++i) {
+            for (int i = 0; i < kScrollSteps && !Shows(part); ++i) {
                 io.AddMouseWheelEvent(0.0f, -1.0f);
                 Settle();
             }
@@ -300,17 +266,6 @@ namespace BECore::Tests {
         int CountOf(StringView part) const {
             const auto holds = [part](const ImGuiItemRecord& item) { return item.visible && Contains(item.label, part); };
             return static_cast<int>(eastl::count_if(_index.Items().begin(), _index.Items().end(), holds));
-        }
-
-        /// A click on the centre of the item, which must be there
-        void Click(StringView part) {
-            const ImGuiItemRecord* item = Find(part);
-            ASSERT_NE(item, nullptr) << String(part).c_str();
-            ClickAt(ImVec2(item->CenterX(), item->CenterY()));
-        }
-
-        void ClickItem(const ImGuiItemRecord& record) {
-            ClickAt(ImVec2(record.CenterX(), record.CenterY()));
         }
 
         /// Longer than ImGui's double click time, so the next click is one of its own and reaches what stands under the list
@@ -348,25 +303,11 @@ namespace BECore::Tests {
             return nullptr;
         }
 
-        void ClickAt(const ImVec2& point) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(point.x, point.y);
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Frame();
-            Settle();
-        }
-
         Path _dir;
         FileSystem _configFiles;
         ConfigManager _manager{_configFiles};
         FileSystem _content;
         Vector<PoolString> _cached;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
         IntrusivePtr<AssetPanelWidget> _widget;
     };
 
@@ -374,15 +315,15 @@ namespace BECore::Tests {
         const IntrusivePtr<ThumbnailProbe> board = CacheProbe(kBoard);
         ASSERT_NO_FATAL_FAILURE(Open());
 
-        EXPECT_NE(Find("##search"), nullptr);
-        EXPECT_NE(Find("##pieces"), nullptr);
-        EXPECT_NE(Find("##browser_probe_board.png"), nullptr);
-        EXPECT_NE(Find("##browser_probe_click.wav"), nullptr);
-        EXPECT_EQ(Find("##browser_probe_rook.wav"), nullptr);
+        EXPECT_TRUE(Shows("##search"));
+        EXPECT_TRUE(Shows("##pieces"));
+        EXPECT_TRUE(Shows("##browser_probe_board.png"));
+        EXPECT_TRUE(Shows("##browser_probe_click.wav"));
+        EXPECT_FALSE(Shows("##browser_probe_rook.wav"));
         EXPECT_TRUE(IsDrawn(*board));
 
         Toggle();
-        EXPECT_EQ(Find("##search"), nullptr);
+        EXPECT_FALSE(Shows("##search"));
     }
 
     TEST_F(AssetBrowserAssetTest, AClickOnAFolderOpensAndClosesItAndAClickOnAFileSelectsIt) {
@@ -452,7 +393,8 @@ namespace BECore::Tests {
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
         ASSERT_NO_FATAL_FAILURE(Click("##browser_probe_click.wav"));
         Wait();
-        const ImGuiItemRecord* row = Find("##browser_probe_click.wav");
+        // The opened file has a row among the recent files too, under the same label: the first of the two
+        const ImGuiItemRecord* row = FindNth("##browser_probe_click.wav", 0);
         ASSERT_NE(row, nullptr);
         const ImVec2 point(row->CenterX(), row->CenterY());
         ASSERT_NO_FATAL_FAILURE(ClickAt(point));
@@ -493,7 +435,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click("##Texture"));
         ASSERT_NO_FATAL_FAILURE(Click("##toggleGrid"));
         Settle();
-        ASSERT_NE(Find("##browser_probe_board.png"), nullptr);
+        ASSERT_TRUE(Shows("##browser_probe_board.png"));
         EXPECT_TRUE(IsUnsavedMarkDrawn());
 
         dirty = false;
@@ -509,13 +451,13 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click("##search"));
         ImGui::GetIO().AddInputCharactersUTF8("rook");
         Settle();
-        EXPECT_NE(Find("##browser_probe_rook.wav"), nullptr);
-        EXPECT_EQ(Find("##browser_probe_click.wav"), nullptr);
+        EXPECT_TRUE(Shows("##browser_probe_rook.wav"));
+        EXPECT_FALSE(Shows("##browser_probe_click.wav"));
 
         ImGui::GetIO().AddInputCharactersUTF8("zzz");
         Settle();
         EXPECT_TRUE(View().showEmpty);
-        EXPECT_EQ(Find("##browser_probe_"), nullptr);
+        EXPECT_FALSE(Shows("##browser_probe_"));
     }
 
     TEST_F(AssetBrowserAssetTest, ATextureThatDidNotLoadIsTriedAgainAfterRescanOnly) {
@@ -609,8 +551,8 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(AssetBrowserTestModel::instance->Reveal("assets/many/browser_probe_2000.wav"));
         Settle();
-        ASSERT_NE(Find("##browser_probe_2000.wav"), nullptr);
-        EXPECT_EQ(Find("##browser_probe_0000.wav"), nullptr);
+        ASSERT_TRUE(Shows("##browser_probe_2000.wav"));
+        EXPECT_FALSE(Shows("##browser_probe_0000.wav"));
         EXPECT_LT(rowsDrawn(), kMostRowsInView);
 
         // Rows appear above the ones in view, which stay where they are on screen
@@ -619,7 +561,7 @@ namespace BECore::Tests {
         WriteFile(_dir / "content/assets/many/browser_probe_0000b.wav", "x");
         AssetBrowserTestModel::instance->RunCommand("assetBrowser.rescan", "");
         Settle();
-        ASSERT_NE(Find("##browser_probe_2000.wav"), nullptr);
+        ASSERT_TRUE(Shows("##browser_probe_2000.wav"));
         EXPECT_FLOAT_EQ(Find("##browser_probe_2000.wav")->CenterY(), before);
 
         ExpectNoAllocations([&] {
@@ -634,36 +576,36 @@ namespace BECore::Tests {
         CacheProbe(kBoard);
         const IntrusivePtr<ThumbnailProbe> pawn = CacheProbe("assets/pieces/browser_probe_pawn.png");
         ASSERT_NO_FATAL_FAILURE(Open());
-        ASSERT_EQ(Find("##browser_probe_pawn.png"), nullptr);
+        ASSERT_FALSE(Shows("##browser_probe_pawn.png"));
 
         ASSERT_NO_FATAL_FAILURE(Click("##Texture"));
         Settle();
         ASSERT_NO_FATAL_FAILURE(Click("##toggleGrid"));
         Settle();
 
-        EXPECT_NE(Find("##browser_probe_pawn.png"), nullptr);
-        EXPECT_NE(Find("##browser_probe_board.png"), nullptr);
-        EXPECT_EQ(Find("##pieces"), nullptr);
+        EXPECT_TRUE(Shows("##browser_probe_pawn.png"));
+        EXPECT_TRUE(Shows("##browser_probe_board.png"));
+        EXPECT_FALSE(Shows("##pieces"));
         EXPECT_TRUE(IsDrawn(*pawn));
     }
 
     TEST_F(AssetBrowserAssetTest, AChipNarrowsTheTreeAndCollapseAllClosesEveryFolder) {
         CacheProbe(kBoard);
         ASSERT_NO_FATAL_FAILURE(Open());
-        EXPECT_NE(Find("Sounds 2##Sound"), nullptr);
-        EXPECT_EQ(Find("##Font"), nullptr) << "a kind outside the first five has a chip only with a file";
-        EXPECT_EQ(Find("##toggleGrid"), nullptr);
+        EXPECT_TRUE(Shows("Sounds 2##Sound"));
+        EXPECT_FALSE(Shows("##Font")) << "a kind outside the first five has a chip only with a file";
+        EXPECT_FALSE(Shows("##toggleGrid"));
 
         ASSERT_NO_FATAL_FAILURE(Click("##Sound"));
         Settle();
-        EXPECT_EQ(Find("##browser_probe_board.png"), nullptr);
-        ASSERT_NE(Find("##browser_probe_click.wav"), nullptr);
+        EXPECT_FALSE(Shows("##browser_probe_board.png"));
+        ASSERT_TRUE(Shows("##browser_probe_click.wav"));
 
         ASSERT_NO_FATAL_FAILURE(Click("##collapseAll"));
         Settle();
-        EXPECT_EQ(Find("##pieces"), nullptr);
-        EXPECT_EQ(Find("##browser_probe_click.wav"), nullptr);
-        EXPECT_NE(Find("##assets"), nullptr);
+        EXPECT_FALSE(Shows("##pieces"));
+        EXPECT_FALSE(Shows("##browser_probe_click.wav"));
+        EXPECT_TRUE(Shows("##assets"));
     }
 
     TEST_F(AssetBrowserAssetTest, AClickOnAPartOfThePathScrollsToThatFolder) {
@@ -674,14 +616,14 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Open());
         ASSERT_TRUE(AssetBrowserTestModel::instance->Reveal("assets/many/browser_probe_0150.wav"));
         Settle();
-        ASSERT_EQ(Find("##many"), nullptr);
+        ASSERT_FALSE(Shows("##many"));
 
         ASSERT_NO_FATAL_FAILURE(Click("many##path"));
         Settle();
 
-        ASSERT_NE(Find("##many"), nullptr);
-        EXPECT_NE(Find("##browser_probe_0000.wav"), nullptr);
-        EXPECT_EQ(Find("##browser_probe_0150.wav"), nullptr);
+        ASSERT_TRUE(Shows("##many"));
+        EXPECT_TRUE(Shows("##browser_probe_0000.wav"));
+        EXPECT_FALSE(Shows("##browser_probe_0150.wav"));
     }
 
     TEST_F(AssetBrowserAssetTest, ADragOfARowCarriesItsFile) {
@@ -718,8 +660,8 @@ namespace BECore::Tests {
 
         ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_TRASH_2 "##delete"));
         EXPECT_TRUE(View().change.deleteOpen);
-        EXPECT_NE(Find(" Cancel"), nullptr);
-        EXPECT_EQ(Find(" Delete anyway"), nullptr);
+        EXPECT_TRUE(Shows(" Cancel"));
+        EXPECT_FALSE(Shows(" Delete anyway"));
 
         ImGuiIO& io = ImGui::GetIO();
         io.AddKeyEvent(ImGuiKey_Escape, true);
@@ -728,7 +670,7 @@ namespace BECore::Tests {
         Settle();
 
         EXPECT_FALSE(View().change.deleteOpen);
-        EXPECT_EQ(Find(" Cancel"), nullptr);
+        EXPECT_FALSE(Shows(" Cancel"));
         EXPECT_TRUE(IsFile(_dir / "content/assets/browser_probe_click.wav"));
     }
 
@@ -739,15 +681,15 @@ namespace BECore::Tests {
 
         ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_PLUS "##make"));
         ASSERT_TRUE(View().make.open);
-        EXPECT_NE(Find("Size"), nullptr);
-        EXPECT_EQ(Find("Pitch"), nullptr);
+        EXPECT_TRUE(Shows("Size"));
+        EXPECT_FALSE(Shows("Pitch"));
         ImGui::GetIO().AddInputCharactersUTF8("browser_probe_made");
         Settle();
         ASSERT_NO_FATAL_FAILURE(Click(" Create"));
 
         EXPECT_FALSE(View().make.open) << View().make.problem.c_str();
         EXPECT_EQ(View().selectedPath, "assets/textures/browser_probe_made.png");
-        EXPECT_NE(Find("##browser_probe_made.png"), nullptr) << "its folder is opened";
+        EXPECT_TRUE(Shows("##browser_probe_made.png")) << "its folder is opened";
         EXPECT_TRUE(IsFile(_dir / "content/assets/textures/browser_probe_made.png"));
     }
 
@@ -770,7 +712,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(ScrollTo("probe: assets/<name>.probe", "Ring"));
         ASSERT_NO_FATAL_FAILURE(Click("probe: assets/<name>.probe"));
 
-        EXPECT_EQ(Find("##makeName"), nullptr);
+        EXPECT_FALSE(Shows("##makeName"));
         input = Find("##makePath");
         ASSERT_NE(input, nullptr);
         combo = FindComboNextTo(*input, /*above=*/false);
@@ -798,8 +740,8 @@ namespace BECore::Tests {
 
         EXPECT_EQ(detail.path.ToStringView(), "assets/browser_probe_click.wav");
         EXPECT_EQ(detail.kind, AssetKind::Sound);
-        EXPECT_NE(Find("detailProbe"), nullptr);
-        EXPECT_NE(Find("##closeFile"), nullptr);
+        EXPECT_TRUE(Shows("detailProbe"));
+        EXPECT_TRUE(Shows("##closeFile"));
 
         Wait();
         ASSERT_NO_FATAL_FAILURE(Click("Open in window"));
@@ -813,7 +755,7 @@ namespace BECore::Tests {
         const int draws = detail.draws;
         Settle();
         EXPECT_EQ(detail.draws, draws);
-        EXPECT_EQ(Find("Open in window"), nullptr);
+        EXPECT_FALSE(Shows("Open in window"));
         // The list stays where it was; the row of the recent files now stands above the one that was clicked
         float lowest = 0.0f;
         for (const ImGuiItemRecord& item : _index.Items()) {
@@ -895,7 +837,7 @@ namespace BECore::Tests {
         Wait();
 
         EXPECT_GT(detail.draws, 0);
-        EXPECT_EQ(Find("Open in window"), nullptr);
+        EXPECT_FALSE(Shows("Open in window"));
         ASSERT_NO_FATAL_FAILURE(Click("Show in the Scene Editor"));
 
         ASSERT_EQ(requests.paths.size(), 1u);

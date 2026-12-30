@@ -1,11 +1,9 @@
 #include <BECore/Tls/FakeTlsStream.h>
-#include <BECore/Utils/MoveOnlyFunction.h>
-#include <BECore/Utils/StringUtils.h>
+#include <Common/LoopbackHttpServer.h>
 #include <Common/Printers.h>
 #include <Common/Wait.h>
 #include <RemoteControl/HttpClient.h>
 #include <RemoteControl/Socket.h>
-#include <atomic>
 #include <gtest/gtest.h>
 #include <thread>
 
@@ -29,28 +27,17 @@ namespace BECore::Tests {
             /// Reads the head and, by its `Content-Length`, the body of the request; false when it did not come whole in time, or the client
             /// ended the connection first. A test failure then, unless the request is not @p required
             bool ReadRequest(bool required = true) {
-                bool whole = false;
-                WaitUntil([&] {
-                    Fill();
-                    const size_t headEnd = _buffered.find("\r\n\r\n");
-                    if (headEnd == String::npos) {
-                        return _ended;
+                String received;
+                Optional<HttpRequestText> request = ReadHttpRequest(received, [this](String& into) { return Fill(into); });
+                if (!request) {
+                    if (required) {
+                        ADD_FAILURE() << "no whole request";
                     }
-                    const size_t bodyAt = headEnd + 4;
-                    const String length = HeaderOf(_buffered.substr(0, bodyAt), "Content-Length");
-                    const size_t bodyBytes = length.empty() ? 0 : StringUtils::ParseNumber<size_t>(length).value_or(0);
-                    if (_buffered.size() < bodyAt + bodyBytes) {
-                        return _ended;
-                    }
-                    _head = _buffered.substr(0, bodyAt);
-                    _body = _buffered.substr(bodyAt, bodyBytes);
-                    whole = true;
-                    return true;
-                });
-                if (!whole && required) {
-                    ADD_FAILURE() << "no whole request";
+                    return false;
                 }
-                return whole;
+                _head = std::move(request->head);
+                _body = std::move(request->body);
+                return true;
             }
 
             void Send(StringView text) {
@@ -86,38 +73,27 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] String Header(const String& name) const {
-                return HeaderOf(_head, name);
+                return HttpHeaderOf(_head, name);
             }
 
         private:
-            static String HeaderOf(const String& head, const String& name) {
-                const String needle = Format("\r\n{}: ", name);
-                const size_t at = head.find(needle);
-                if (at == String::npos) {
-                    return {};
-                }
-                const size_t start = at + needle.size();
-                return head.substr(start, head.find("\r\n", start) - start);
-            }
-
-            void Fill() {
+            /// Appends what has arrived to @p into; false once the client has ended the connection
+            bool Fill(String& into) {
                 Array<uint8_t, 4096> chunk;
                 _peer.SetReceiveTimeout(kReceiveSlice);
                 const auto received = _peer.Receive(Span<uint8_t>(chunk.data(), chunk.size()));
-                if (received) {
-                    if (_tls) {
-                        FakeTlsMask(chunk.data(), *received);
-                    }
-                    _buffered.append(reinterpret_cast<const char*>(chunk.data()), *received);
-                } else {
-                    _ended = received.error() != SocketError::TimedOut;
+                if (!received) {
+                    return received.error() == SocketError::TimedOut;
                 }
+                if (_tls) {
+                    FakeTlsMask(chunk.data(), *received);
+                }
+                into.append(reinterpret_cast<const char*>(chunk.data()), *received);
+                return true;
             }
 
             Socket _peer;
             bool _tls;
-            bool _ended = false;
-            String _buffered;
             String _head;
             String _body;
         };

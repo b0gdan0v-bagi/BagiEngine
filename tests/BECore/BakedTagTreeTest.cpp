@@ -1,4 +1,5 @@
 #include <BECore/Rules/TagTree.h>
+#include <Common/TestText.h>
 #include <gtest/gtest.h>
 
 /// The baked, memcpy-able form of a TagTree: the same ids and answers as the tree it came from, byte-equal for the same input.
@@ -34,10 +35,6 @@ namespace BECore::Tests {
             const auto range = tree.Resolve(pattern);
             EXPECT_TRUE(range.has_value()) << ToStd(pattern);
             return range.value_or(TagRange{});
-        }
-
-        bool Mentions(const String& text, StringView part) {
-            return text.find(String(part)) != String::npos;
         }
 
         String Text(StringView view) {
@@ -355,7 +352,7 @@ namespace BECore::Tests {
         for (const StringView pattern : {"nope", "nope.*", "match.nope", "match.nope.*", "", "a..b", "match..direct", ".match", "match.", "a.*.b", "a*", "a.**", "*.match", "match.*.*"}) {
             const auto range = tree.Resolve(pattern);
             ASSERT_FALSE(range.has_value()) << ToStd(pattern);
-            EXPECT_TRUE(Mentions(range.error(), Format("'{}'", pattern))) << ToStd(range.error());
+            EXPECT_TRUE(Contains(range.error(), Format("'{}'", pattern))) << ToStd(range.error());
         }
     }
 
@@ -370,7 +367,7 @@ namespace BECore::Tests {
             ASSERT_FALSE(result.has_value()) << ToStd(path);
             EXPECT_FALSE(result.error().empty());
         }
-        EXPECT_TRUE(Mentions(tree.ResolveTag("special.*").error(), "special.*"));
+        EXPECT_TRUE(Contains(tree.ResolveTag("special.*").error(), "special.*"));
     }
 
     TEST(BakedTagTreeTest, ParentChainEndsAtNoTag) {

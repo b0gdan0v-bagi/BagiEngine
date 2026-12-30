@@ -17,6 +17,7 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/TestText.h>
 #include <Generated/ContentCookTest.gen.hpp>
 
 namespace BECore::Tests {
@@ -45,10 +46,6 @@ namespace BECore::Tests {
             XmlSerializer text;
             object->Serialize(text);
             return text.SaveToString();
-        }
-
-        bool Contains(const String& text, StringView part) {
-            return text.find(part.data(), 0, part.size()) != String::npos;
         }
 
         constexpr StringView kHudRef = "nodes/Hud";

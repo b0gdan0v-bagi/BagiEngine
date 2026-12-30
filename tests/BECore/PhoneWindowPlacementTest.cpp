@@ -4,6 +4,7 @@
 #include <BECore/PanelHotReloadProbe.h>
 #include <BECore/RefCounted/New.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -13,8 +14,6 @@
 #include <Widgets/EditorLayout/PanelShell/PanelCatalog.h>
 #include <Widgets/EditorLayout/PanelShell/PanelDock.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -29,7 +28,6 @@ namespace BECore::Tests {
         constexpr ImVec2 kDisplaySize{1600.0f, 900.0f};
         constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr float kBarHeight = 48.0f;
-        constexpr int kSettleFrames = 4;
         constexpr float kIniSavingSeconds = 0.01f;
 
         /// A docked panel as the editor has it: a window drawn while it is open, asking the Phone layout first like the three window sources do
@@ -91,7 +89,7 @@ namespace BECore::Tests {
     }  // namespace
 
     /// The dock and the placement over a real ImGui docking context with no backend, driven as EditorLayoutWidget drives them
-    class PhoneWindowPlacementTest : public ::testing::Test {
+    class PhoneWindowPlacementTest : public ::testing::Test, public ImGuiHarness {
     protected:
         void SetUp() override {
             _directory = TestTempDirectory("PhoneWindowPlacement");
@@ -109,15 +107,10 @@ namespace BECore::Tests {
 
         /// A new editor: a context with no ini, new panels, a dock that reads the folder. @p preset applies the Scene workspace, so that there are panels on screen
         void StartRun(bool preset = true) {
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
             // As the editor has it: ImGui writes this file by itself, soon after a change
             _ini = _directory / "imgui.ini";
-            io.IniFilename = _ini.CStr();
-            io.IniSavingRate = kIniSavingSeconds;
-            io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+            StartImGui({.displaySize = kDisplaySize, .configFlags = ImGuiConfigFlags_DockingEnable, .fonts = ImGuiHarnessFonts::None, .itemIndex = false, .iniFile = _ini.CStr()});
+            ImGui::GetIO().IniSavingRate = kIniSavingSeconds;
             for (const WorkspacePanel& panel : GetWorkspacePanels()) {
                 _panels.push_back(MakeUnique<PageWindow>(panel));
             }
@@ -136,18 +129,19 @@ namespace BECore::Tests {
                 _dock->Shutdown();
                 _dock.reset();
             }
-            ImGui::DestroyContext();
+            StopImGui();
         }
 
         /// A frame as the layout widget makes it: the layout in force changes before the frame, the Phone layout has no dock space
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
+        void OnBeforeNewFrame() override {
             if (_wanted != GetActiveEditorLayout()) {
                 SetActiveEditorLayout(_wanted);
                 _dock->SetPaged(_wanted == EditorLayoutKind::Phone);
             }
             _dock->ApplyPending();
-            ImGui::NewFrame();
+        }
+
+        void OnDraw() override {
             SetPhonePageArea(_page, kBarHeight);
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
             ImGui::SetNextWindowSize(kDisplaySize);
@@ -158,13 +152,6 @@ namespace BECore::Tests {
             ImGui::End();
             for (const UniquePtr<PageWindow>& panel : _panels) {
                 panel->Draw();
-            }
-            ImGui::EndFrame();
-        }
-
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
             }
         }
 
@@ -428,7 +415,7 @@ namespace BECore::Tests {
     }
 
     /// The asset widget, which draws the windows of the panel assets, in the Phone layout
-    class PhoneAssetPanelTest : public ::testing::Test {
+    class PhoneAssetPanelTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -439,22 +426,13 @@ namespace BECore::Tests {
             _activeLayout = GetActiveEditorLayout();
             _dir = TestTempDirectory("PhoneAssetPanel");
             MakeEmptyDirectory(_dir);
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
+            StartImGui({.displaySize = kDisplaySize, .configFlags = ImGuiConfigFlags_DockingEnable, .itemIndex = false});
             SetActiveEditorLayout(EditorLayoutKind::Phone);
         }
 
         void TearDown() override {
             _widget.Reset();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             SetActiveEditorLayout(_activeLayout);
             ClearPhonePageArea();
             RemoveDirectory(_dir);
@@ -473,17 +451,8 @@ namespace BECore::Tests {
             Settle();
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             _widget->Update();
-            ImGui::EndFrame();
-        }
-
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
         }
 
         /// The window of the asset, null before it was ever drawn
@@ -499,8 +468,6 @@ namespace BECore::Tests {
         Path _dir;
         FileSystem _fileSystem;
         ConfigManager _manager{_fileSystem};
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
         EditorLayoutKind _activeLayout = EditorLayoutKind::Desktop;
         IntrusivePtr<AssetPanelWidget> _widget;
     };
@@ -513,7 +480,7 @@ namespace BECore::Tests {
         Settle();
 
         EXPECT_FALSE(IsDrawn());
-        EXPECT_EQ(CountingPanelModel::updates, updates + kSettleFrames) << "the model of a page that is not shown goes on, like that of a collapsed window";
+        EXPECT_EQ(CountingPanelModel::updates, updates + kDefaultSettleFrames) << "the model of a page that is not shown goes on, like that of a collapsed window";
         EXPECT_TRUE(EditorPanelRegistry::GetInstance().Find("Probe"_intern)->IsOpen());
     }
 

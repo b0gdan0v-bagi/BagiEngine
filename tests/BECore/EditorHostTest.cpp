@@ -6,6 +6,7 @@
 #include <BECore/RefCounted/New.h>
 #include <BECore/ScopedEditorHost.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -13,8 +14,6 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/HotkeyMap.h>
 #include <Widgets/EditorLayout/PreferencesHotkeys.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <Widgets/Projects/Builds/BagiCi.h>
 #include <algorithm>
@@ -366,7 +365,7 @@ namespace BECore::Tests {
     }
 
     /// An `AssetPanelWidget` in an ImGui context with no backend, reading a config folder of its own
-    class EditorHostPanelTest : public ::testing::Test {
+    class EditorHostPanelTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -377,20 +376,12 @@ namespace BECore::Tests {
             _dir = TestTempDirectory("editor_host");
             MakeEmptyDirectory(_dir);
             WriteFile(_dir / "HostPanel.xml", kUnofferedPanel);
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = ImVec2(1280.0f, 900.0f);
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
+            StartImGui({.itemIndex = false});
         }
 
         void TearDown() override {
             _widget.Reset();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
             RemoveDirectory(_dir);
         }
 
@@ -406,11 +397,8 @@ namespace BECore::Tests {
             Frame();
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
-            ImGui::NewFrame();
+        void OnDraw() override {
             _widget->Update();
-            ImGui::Render();
         }
 
         static bool IsWindowDrawn() {
@@ -421,8 +409,6 @@ namespace BECore::Tests {
         Path _dir;
         FileSystem _fileSystem;
         ConfigManager _manager{_fileSystem};
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
         IntrusivePtr<AssetPanelWidget> _widget;
     };
 

@@ -10,16 +10,14 @@
 #include <BECore/Scene/SceneNode.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
-#include <Events/SubscriptionHolder.h>
+#include <Common/ToastRecorder.h>
 #include <LuauHost/ScriptComponent.h>
-#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/Feedback/UIMotion.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/ComponentCard.h>
 #include <Widgets/SceneEditor/ComponentDefaults.h>
 #include <gtest/gtest.h>
@@ -32,8 +30,6 @@ namespace BECore::Tests {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
         constexpr ImVec2 kInspectorSize{600.0f, 880.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
         constexpr uint64_t kNode = 7;
         constexpr StringView kHeader = "TransformComponent##card";
         constexpr StringView kMenuButton = "##card_menu";
@@ -42,48 +38,23 @@ namespace BECore::Tests {
         constexpr StringView kBodyButton = "Body";
         constexpr StringView kApplyItem = "##card_apply_prefab";
 
-        class ToastRecorder : public SubscriptionHolder {
-        public:
-            ToastRecorder() {
-                Subscribe<EditorToastEvent, &ToastRecorder::OnToast>(this);
-            }
-
-            void OnToast(const EditorToastEvent& event) {
-                levels.push_back(event.level);
-            }
-
-            Vector<ToastLevel> levels;
-        };
-
-        class ComponentCardTest : public ::testing::Test {
+        class ComponentCardTest : public ::testing::Test, public ImGuiHarness {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
             }
 
             void SetUp() override {
-                ImGui::CreateContext();
-                ImGuiIO& io = ImGui::GetIO();
-                io.DisplaySize = kDisplaySize;
-                io.IniFilename = nullptr;
-                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-                _fonts = LoadImGuiFonts(io, _buffers);
-                SetActiveImGuiFonts(_fonts);
-                ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-                _index.Arm(*ImGui::GetCurrentContext());
+                StartImGui({.displaySize = kDisplaySize});
                 _highlights.Connect(_service.Touches());
             }
 
             void TearDown() override {
-                _index.Disarm();
-                ImGui::DestroyContext();
-                SetActiveImGuiFonts({});
+                StopImGui();
             }
 
             /// One frame with the card of `_component` (the transform unless a test says otherwise), whose body is a button
-            void Frame() {
-                ImGui::GetIO().DeltaTime = kFrameSeconds;
-                ImGui::NewFrame();
+            void OnDraw() override {
                 ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
                 ImGui::SetNextWindowSize(kInspectorSize);
                 ImGui::Begin("Inspector");
@@ -99,37 +70,22 @@ namespace BECore::Tests {
                 }
                 _applied |= answer.applyToPrefab;
                 ImGui::End();
-                ImGui::Render();
             }
 
-            void Settle() {
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    Frame();
-                }
+            /// The header of the one card; `##card` alone is also in the labels of its checkbox and its menu button
+            [[nodiscard]] const ImGuiItemRecord* Header() const {
+                return Only([](const ImGuiItemRecord& item) { return StringView(item.label).ends_with("##card"); }, "the card header");
             }
 
-            /// The visible item whose label holds @p part; null when there is none
-            [[nodiscard]] const ImGuiItemRecord* Find(StringView part) const {
-                for (const ImGuiItemRecord& item : _index.Items()) {
-                    if (item.visible && StringView(item.label).find(part) != StringView::npos) {
-                        return &item;
-                    }
-                }
-                return nullptr;
+            void ClickHeader() {
+                Settle();
+                ClickItem(Require(Header()));
             }
 
+            /// A click after the card has settled on what the case changed
             void Click(StringView part) {
                 Settle();
-                const ImGuiItemRecord* const item = Find(part);
-                ASSERT_NE(item, nullptr) << "no item " << String(part).c_str();
-                const ImVec2 at{item->CenterX(), item->CenterY()};
-                ImGuiIO& io = ImGui::GetIO();
-                io.AddMousePosEvent(at.x, at.y);
-                Frame();
-                io.AddMouseButtonEvent(0, true);
-                Frame();
-                io.AddMouseButtonEvent(0, false);
-                Settle();
+                ImGuiHarness::Click(part);
             }
 
             /// A node with a script, a quad and a second script, in this order
@@ -151,9 +107,6 @@ namespace BECore::Tests {
             IntrusivePtr<ScriptComponent> _first;
             IntrusivePtr<ScriptComponent> _second;
             Optional<size_t> _moveTo;
-            ImGuiFontBuffers _buffers;
-            ImGuiFonts _fonts;
-            ImGuiItemIndex _index;
             ControlService _service;
             IntrusivePtr<ControlClient> _agent = _service.OpenLocalClient("agent");
             TouchHighlights _highlights;
@@ -179,7 +132,7 @@ namespace BECore::Tests {
         EXPECT_GT(header.label.find(kHeader.data()), 1u) << "an icon and a space come first: " << header.label.c_str();
         EXPECT_FLOAT_EQ(menu.minY, header.minY);
         EXPECT_LE(menu.maxX, header.maxX);
-        EXPECT_EQ(Find(kBodyButton), nullptr) << "a closed card draws no body";
+        EXPECT_FALSE(Shows(kBodyButton)) << "a closed card draws no body";
     }
 
     TEST_F(ComponentCardTest, TheBodyOfAnOpenCardIsDrawnAndItsChangeIsAnswered) {
@@ -201,14 +154,14 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(_transform->GetPosition2D().x, 0.0f);
         EXPECT_TRUE(_changed);
         EXPECT_EQ(_highlights.FindMark(kNode, _transform->GetTypeMeta().typeName, "x"), nullptr);
-        EXPECT_EQ(Find("Reset"), nullptr) << "the menu closed";
+        EXPECT_FALSE(Shows("Reset")) << "the menu closed";
     }
 
     TEST_F(ComponentCardTest, ResetIsDisabledWhileNothingDiffers) {
         Choose("Reset");
 
         EXPECT_FALSE(_changed);
-        EXPECT_NE(Find("Reset"), nullptr) << "a disabled item leaves the menu open";
+        EXPECT_TRUE(Shows("Reset")) << "a disabled item leaves the menu open";
     }
 
     TEST_F(ComponentCardTest, CopyPutsTheElementOfASceneFileOnTheClipboard) {
@@ -220,7 +173,8 @@ namespace BECore::Tests {
         Choose("Copy");
 
         EXPECT_EQ(clipboard->Content(), String(R"(<component type="TransformComponent" x="12" />)"));
-        EXPECT_EQ(toasts.levels, (Vector<ToastLevel>{ToastLevel::Success}));
+        ASSERT_EQ(toasts.recorded.size(), 1u);
+        EXPECT_EQ(toasts.recorded.front().level, ToastLevel::Success);
         EXPECT_FALSE(_changed);
     }
 
@@ -232,7 +186,8 @@ namespace BECore::Tests {
 
         Choose("Copy");
 
-        EXPECT_EQ(toasts.levels, (Vector<ToastLevel>{ToastLevel::Error}));
+        ASSERT_EQ(toasts.recorded.size(), 1u);
+        EXPECT_EQ(toasts.recorded.front().level, ToastLevel::Error);
     }
 
     TEST_F(ComponentCardTest, RemoveIsAnsweredToTheCaller) {
@@ -245,8 +200,8 @@ namespace BECore::Tests {
     TEST_F(ComponentCardTest, ApplyToPrefabIsOnlyInTheMenuOfAComponentTheNodeFileHas) {
         Click(kMenuButton);
 
-        EXPECT_EQ(Find(kApplyItem), nullptr);
-        EXPECT_NE(Find("Remove"), nullptr);
+        EXPECT_FALSE(Shows(kApplyItem));
+        EXPECT_TRUE(Shows("Remove"));
     }
 
     TEST_F(ComponentCardTest, ApplyToPrefabIsAnsweredToTheCallerAndWritesNothingItself) {
@@ -259,7 +214,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(_changed);
         EXPECT_FALSE(_removed);
         EXPECT_FLOAT_EQ(_transform->GetPosition2D().x, 12.0f);
-        EXPECT_EQ(Find(kApplyItem), nullptr) << "the menu closed";
+        EXPECT_FALSE(Shows(kApplyItem)) << "the menu closed";
     }
 
     TEST_F(ComponentCardTest, ApplyToPrefabIsDisabledWhileNothingOfTheComponentWasEdited) {
@@ -268,14 +223,14 @@ namespace BECore::Tests {
         Choose(kApplyItem);
 
         EXPECT_FALSE(_applied);
-        EXPECT_NE(Find(kApplyItem), nullptr) << "a disabled item leaves the menu open";
+        EXPECT_TRUE(Shows(kApplyItem)) << "a disabled item leaves the menu open";
     }
 
     TEST_F(ComponentCardTest, TheCheckboxStandsOnTheHeadersRowBesideTheMenuButton) {
         _component = New<EnabledProbeComponent>();
         Settle();
 
-        const ImGuiItemRecord& header = Require(Find("##card"));
+        const ImGuiItemRecord& header = Require(Header());
         const ImGuiItemRecord& box = Require(Find(kEnabledBox));
         const ImGuiItemRecord& menu = Require(Find(kMenuButton));
 
@@ -286,7 +241,7 @@ namespace BECore::Tests {
     TEST_F(ComponentCardTest, AComponentWithNothingToSwitchOffHasNoCheckbox) {
         Settle();
 
-        EXPECT_EQ(Find(kEnabledBox), nullptr);
+        EXPECT_FALSE(Shows(kEnabledBox));
     }
 
     TEST_F(ComponentCardTest, TheCheckboxSwitchesTheComponentTellsItAndDropsTheMarkOfTheFlag) {
@@ -345,7 +300,7 @@ namespace BECore::Tests {
     TEST_F(ComponentCardTest, ASettledFrameAllocatesNothing) {
         _component = New<EnabledProbeComponent>();
         _component->SetEnabled(false);  // the checkbox and the dimmed header
-        Click("##card");
+        ClickHeader();
         _index.Disarm();  // the index copies the labels
         Settle();
 
@@ -356,28 +311,28 @@ namespace BECore::Tests {
         const IntrusivePtr<ScriptComponent> script = New<ScriptComponent>();
         _component = script;
         Click("ScriptComponent###card");
-        ASSERT_NE(Find(kBodyButton), nullptr);
+        ASSERT_TRUE(Shows(kBodyButton));
 
         script->_script = "scripts/walk.luau";
         Settle();
 
-        EXPECT_NE(Find("ScriptComponent (scripts/walk.luau)###card"), nullptr);
-        EXPECT_NE(Find(kBodyButton), nullptr) << "the card stays open";
+        EXPECT_TRUE(Shows("ScriptComponent (scripts/walk.luau)###card"));
+        EXPECT_TRUE(Shows(kBodyButton)) << "the card stays open";
     }
 
     TEST_F(ComponentCardTest, ACardOpenedForOneComponentIsOpenForTheSameTypeElsewhereAndNoOther) {
         Click(kHeader);
-        ASSERT_NE(Find(kBodyButton), nullptr);
+        ASSERT_TRUE(Shows(kBodyButton));
 
         _component = New<TransformComponent>();
         _idStack = 1;
         Settle();
-        EXPECT_NE(Find(kBodyButton), nullptr);
+        EXPECT_TRUE(Shows(kBodyButton));
 
         _component = New<QuadRendererComponent>();
         Settle();
-        EXPECT_NE(Find("QuadRendererComponent##card"), nullptr);
-        EXPECT_EQ(Find(kBodyButton), nullptr);
+        EXPECT_TRUE(Shows("QuadRendererComponent##card"));
+        EXPECT_FALSE(Shows(kBodyButton));
     }
 
     TEST_F(ComponentCardTest, MoveIsAnsweredWithThePlaceOfTheNeighbourOfTheSameType) {
@@ -399,7 +354,7 @@ namespace BECore::Tests {
         Choose("Move up");
 
         EXPECT_FALSE(_moveTo.has_value());
-        EXPECT_NE(Find("Move up"), nullptr) << "a disabled item leaves the menu open";
+        EXPECT_TRUE(Shows("Move up")) << "a disabled item leaves the menu open";
     }
 
     TEST_F(ComponentCardTest, OneScriptAloneHasNothingToMove) {
@@ -410,8 +365,8 @@ namespace BECore::Tests {
 
         Click(kMenuButton);
 
-        EXPECT_NE(Find("Remove"), nullptr);
-        EXPECT_EQ(Find("Move"), nullptr);
+        EXPECT_TRUE(Shows("Remove"));
+        EXPECT_FALSE(Shows("Move"));
     }
 
     TEST_F(ComponentCardTest, ACardDropsTheMarksOfItsOwnScriptAlone) {

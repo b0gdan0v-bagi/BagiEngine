@@ -12,6 +12,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/FileWatcher.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/PrefabApplyFixture.h>
 #include <BECore/RefCounted/New.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Scene/Components/ClickableComponent.h>
@@ -124,15 +125,11 @@ namespace BECore::Tests {
                 _fileSystem.AddContentRoot(_folder / "root");
                 _fileSystem.Initialize();
                 ASSERT_NO_FATAL_FAILURE(LoadScene());
-                CoreManager::GetSceneEditHistory().Clear();
-                CoreManager::GetPlaySession().Reset();
-                CoreManager::GetPlaySession().BeginEditing();
+                BeginEditingServices();
             }
 
             void TearDown() override {
-                CoreManager::GetPlaySession().Reset();
-                CoreManager::GetSceneEditHistory().Clear();
-                EngineEnvironment::UseSceneManager({});
+                EndEditingServices();
                 _manager.Reset();
                 RemoveDirectory(_folder);
             }

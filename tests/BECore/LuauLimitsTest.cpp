@@ -6,6 +6,7 @@
 #include <BECore/Scripting/ScriptHost.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/TestText.h>
 #include <LuauHost/LuauVm.h>
 #include <gtest/gtest.h>
 
@@ -19,10 +20,6 @@ namespace BECore::Tests {
 
         /// Small enough for a runaway to end at once, with the time off: the verdicts are then the same everywhere
         constexpr LuauLimits kSmall{.callSteps = 10000, .callMilliseconds = 0.0, .frameSteps = 0, .frameMilliseconds = 0.0, .memoryBytes = 8 * kMebibyte};
-
-        bool Has(const String& text, StringView part) {
-            return StringView(text.data(), text.size()).find(part) != StringView::npos;
-        }
 
         class LuauLimitsTest : public ::testing::Test {
         protected:
@@ -52,7 +49,7 @@ namespace BECore::Tests {
                     ADD_FAILURE() << "ran: " << String(source).c_str();
                     return {};
                 }
-                EXPECT_TRUE(Has(result.error(), "script:") && Has(result.error(), ": script limit: ")) << result.error().c_str();
+                EXPECT_TRUE(Contains(result.error(), "script:") && Contains(result.error(), ": script limit: ")) << result.error().c_str();
                 return result.error();
             }
 
@@ -72,7 +69,7 @@ namespace BECore::Tests {
     TEST_F(LuauLimitsTest, ARunawayLoopIsARunErrorWithItsLineAndTheVmServesTheNextCall) {
         LuauVm vm(_host, nullptr, kSmall);
         const String error = LimitOf(vm, "local n = 0\nwhile true do n += 1 end");
-        EXPECT_TRUE(Has(error, "script:2: script limit: ")) << error.c_str();
+        EXPECT_TRUE(Contains(error, "script:2: script limit: ")) << error.c_str();
         EXPECT_EQ(vm.GetTrippedLimit(), LuauLimit::CallSteps);
 
         ExpectRuns(vm, "for i = 1, 1000 do end");
@@ -123,8 +120,8 @@ namespace BECore::Tests {
 
         const auto endless = vm.CallMethod(self, "wraps");
         ASSERT_FALSE(endless.has_value());
-        EXPECT_TRUE(Has(reentry.error, "script limit: ")) << reentry.error.c_str();
-        EXPECT_TRUE(Has(endless.error(), "script limit: ")) << endless.error().c_str();
+        EXPECT_TRUE(Contains(reentry.error, "script limit: ")) << reentry.error.c_str();
+        EXPECT_TRUE(Contains(endless.error(), "script limit: ")) << endless.error().c_str();
 
         // Neither half is over the limit of a call alone
         reentry.method = "some";
@@ -138,7 +135,7 @@ namespace BECore::Tests {
         LuauVm vm(_host, nullptr, kSmall);
         const auto loaded = vm.LoadClass("script", "while true do end\nreturn {}");
         ASSERT_FALSE(loaded.has_value());
-        EXPECT_TRUE(Has(loaded.error(), "script limit: ")) << loaded.error().c_str();
+        EXPECT_TRUE(Contains(loaded.error(), "script limit: ")) << loaded.error().c_str();
         EXPECT_TRUE(vm.LoadClass("script", "return {}").has_value());
     }
 
@@ -212,7 +209,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(vm.IsFrameBudgetSpent());
         const auto third = vm.CallMethod(self, "turn");
         ASSERT_FALSE(third.has_value());
-        EXPECT_TRUE(Has(third.error(), "script limit: ") && Has(third.error(), "frame")) << third.error().c_str();
+        EXPECT_TRUE(Contains(third.error(), "script limit: ") && Contains(third.error(), "frame")) << third.error().c_str();
         EXPECT_EQ(vm.GetTrippedLimit(), LuauLimit::FrameSteps);
         EXPECT_TRUE(vm.IsFrameBudgetSpent());
         EXPECT_FALSE(vm.CallMethod(self, "turn").has_value());

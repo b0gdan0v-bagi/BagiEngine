@@ -9,14 +9,11 @@
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/SceneEditorFileHarness.h>
 #include <Common/EngineEnvironment.h>
-#include <Common/ErrorToastRecorder.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Common/WarningToastRecorder.h>
-#include <Events/SubscriptionHolder.h>
+#include <Common/ToastRecorder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/Feedback/ToastEvents.h>
 
 namespace BECore::Tests {
 
@@ -25,23 +22,6 @@ namespace BECore::Tests {
         constexpr StringView kConflictText = "<<<<<<< ours\n<SceneManager/>\n=======\n<SceneManager/>\n>>>>>>> theirs\n";
         constexpr StringView kOutsideNode = R"(<node name="Outside"/>)";
         constexpr StringView kElsewhereNode = R"(<node name="Elsewhere"/>)";
-
-        /// The toasts that are no errors
-        class InfoToastRecorder : public SubscriptionHolder {
-        public:
-            InfoToastRecorder() {
-                Subscribe<EditorToastEvent, &InfoToastRecorder::OnToast>(this);
-            }
-
-            Vector<String> infos;
-
-        private:
-            void OnToast(const EditorToastEvent& event) {
-                if (event.level == ToastLevel::Info) {
-                    infos.push_back(event.text);
-                }
-            }
-        };
 
     }  // namespace
 
@@ -85,31 +65,32 @@ namespace BECore::Tests {
     };
 
     TEST_F(SceneEditorOutsideChange, ASaveThatLeavesAnAuthoredNodeOutSaysHowMany) {
-        const WarningToastRecorder toasts;
+        const ToastRecorder toasts;
         AddMine();
         Run(EditorCommandIds::kSceneSave);
-        EXPECT_TRUE(toasts.warnings.empty());
+        EXPECT_TRUE(toasts.Texts(ToastLevel::Warning).empty());
 
         const IntrusivePtr<SceneNode> made = GetScene("Main"_intern).CreateNode("Made"_intern);
         made->AddChild("Deep"_intern)->SetGenerated(false);
         CoreManager::GetSceneEditHistory().MarkChangedOutside();
         Run(EditorCommandIds::kSceneSave);
 
-        ASSERT_EQ(toasts.warnings.size(), 1u);
-        EXPECT_NE(toasts.warnings.front().find("1 node"), String::npos) << toasts.warnings.front().c_str();
+        const Vector<String> warnings = toasts.Texts(ToastLevel::Warning);
+        ASSERT_EQ(warnings.size(), 1u);
+        EXPECT_NE(warnings.front().find("1 node"), String::npos) << warnings.front().c_str();
         EXPECT_FALSE(_editor->GetInspected().dirty) << "the save still counts";
         EXPECT_FALSE(FileHas("Deep"));
     }
 
     TEST_F(SceneEditorOutsideChange, ASceneWithNoEditIsLoadedAgainAndASaveKeepsTheOutsideNode) {
-        const InfoToastRecorder toasts;
+        const ToastRecorder toasts;
         WriteOutside(kOutsideNode, kElsewhereNode);
 
         ASSERT_NO_FATAL_FAILURE(ReadAgain());
 
         EXPECT_TRUE(Has("Main"_intern, "Outside"));
         EXPECT_TRUE(Has("Other"_intern, "Elsewhere"));
-        EXPECT_EQ(toasts.infos.size(), 2u);
+        EXPECT_EQ(toasts.Count(ToastLevel::Info), 2u);
         EXPECT_FALSE(_editor->GetInspected().changedOnDisk);
 
         AddMine();
@@ -129,10 +110,11 @@ namespace BECore::Tests {
         EXPECT_FALSE(Has("Main"_intern, "Outside"));
         EXPECT_TRUE(_editor->GetInspected().changedOnDisk);
 
-        const ErrorToastRecorder errors;
+        const ToastRecorder toasts;
         Run(EditorCommandIds::kSceneSave);
-        ASSERT_EQ(errors.errors.size(), 1u);
-        EXPECT_NE(errors.errors.front().find("changed on disk"), String::npos);
+        const Vector<String> errors = toasts.Texts(ToastLevel::Error);
+        ASSERT_EQ(errors.size(), 1u);
+        EXPECT_NE(errors.front().find("changed on disk"), String::npos);
         EXPECT_EQ(ReadFile(File()), outside);
         EXPECT_TRUE(_editor->GetInspected().dirty);
     }
@@ -157,14 +139,14 @@ namespace BECore::Tests {
     TEST_F(SceneEditorOutsideChange, ReloadKeepsTheEditsWhenTheFileCannotBeRead) {
         AddMine();
         WriteFile(File(), kConflictText);
-        const ErrorToastRecorder errors;
+        const ToastRecorder toasts;
 
         Run(EditorCommandIds::kSceneEditorReloadFromDisk);
 
         EXPECT_TRUE(Has("Main"_intern, "Mine"));
         EXPECT_TRUE(_editor->GetInspected().dirty);
         EXPECT_TRUE(_editor->GetInspected().changedOnDisk);
-        EXPECT_EQ(errors.errors.size(), 1u);
+        EXPECT_EQ(toasts.Count(ToastLevel::Error), 1u);
     }
 
     TEST_F(SceneEditorOutsideChange, SaveOverWritesTheSceneAndKeepsTheOtherScenesOfTheFile) {

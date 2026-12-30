@@ -13,6 +13,7 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -39,16 +40,6 @@ namespace BECore::Tests {
             auto config = XmlConfig::Create();
             EXPECT_TRUE(config.LoadFromString(String(text).c_str()));
             return TextSettings::FromConfig(config.GetRoot());
-        }
-
-        String Replaced(String text, StringView from, StringView to) {
-            const size_t found = text.find(from.data(), 0, from.size());
-            if (found == String::npos) {
-                ADD_FAILURE() << "no '" << String(from).c_str() << "' in the text";
-                return text;
-            }
-            text.replace(found, from.size(), to.data(), to.size());
-            return text;
         }
 
     }  // namespace

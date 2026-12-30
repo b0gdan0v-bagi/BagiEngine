@@ -5,6 +5,7 @@
 #include <BECore/Reflection/PropertyVisitorDispatch.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
+#include <Common/ReflectedRoundTrip.h>
 #include <Generated/ReflectionFieldAttributesTest.gen.hpp>
 
 namespace BECore::Tests {
@@ -24,16 +25,6 @@ namespace BECore::Tests {
         static_assert(std::get<0>(AnnotatedFields).attributes.tooltip == "Share of the screen");
         static_assert(std::get<1>(AnnotatedFields).attributes.drawer == "dial");
         static_assert(std::get<4>(AnnotatedFields).attributes == FieldAttributes{});
-
-        template <typename State>
-        String SaveXml(const State& state) {
-            XmlSerializer serializer;
-            if (serializer.BeginObject("State")) {
-                state.Serialize(serializer);
-                serializer.EndObject();
-            }
-            return serializer.SaveToString();
-        }
 
         /// Overrides no field hook: the defaults of BeginField, EndField and ShowsHidden must be enough to edit a field
         class IncrementingVisitor final : public NullPropertyVisitor {
