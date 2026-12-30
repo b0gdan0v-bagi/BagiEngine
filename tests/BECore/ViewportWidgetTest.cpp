@@ -14,6 +14,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Time/PlayPause.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/LogRecorder.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/RecordingTextWindow.h>
@@ -33,7 +34,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 720.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr const char* kViewport = "Viewport";
         constexpr uint32_t kTargetWidth = 320;
         constexpr uint32_t kTargetHeight = 240;
@@ -138,7 +138,7 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    class ViewportWidgetTest : public ::testing::Test {
+    class ViewportWidgetTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -151,11 +151,7 @@ namespace BECore::Tests {
             _scenes = New<SceneManager>();
             EngineEnvironment::UseSceneManager(_scenes);
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+            StartImGui({.displaySize = kDisplaySize, .fonts = ImGuiHarnessFonts::None, .itemIndex = false});
 
             _viewport = New<ViewportWidget>();
             XmlDeserializer widgetConfig;
@@ -164,7 +160,7 @@ namespace BECore::Tests {
 
         void TearDown() override {
             _viewport.Reset();
-            ImGui::DestroyContext();
+            StopImGui();
             CoreManager::GetPause().SetPaused(false);
             CoreManager::GetInputMap().ReleaseAll();
             CoreManager::GetInputMap().Reload();
@@ -174,12 +170,9 @@ namespace BECore::Tests {
             CoreManager::GetRendererManager().SetRenderer({});
         }
 
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
             _viewport->Update();
-            ImGui::Render();
         }
 
         void MouseAt(ImVec2 position) {
