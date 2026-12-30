@@ -252,7 +252,8 @@ namespace BECore {
 
     String ChooseWindowsShell(FunctionRef<Optional<String>(StringView)> finder, StringView commandProcessor) {
         for (const StringView shell : kPowerShells) {
-            if (Optional<String> found = finder(shell)) {
+            // A batch file is no shell: the pty refuses to start one
+            if (Optional<String> found = finder(shell); found && !IsBatchFile(*found)) {
                 return std::move(*found);
             }
         }
