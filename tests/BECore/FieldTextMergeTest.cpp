@@ -66,6 +66,30 @@ namespace BECore::Tests {
             EXPECT_EQ(Merged(written, written, written), Merged(ReplaceDrawnParts(authored, drawn, written, now), written, written));
         }
 
+        TEST(FieldTextMergeTest, AQuaternionStillAsDrawnIsReplacedOnlyAsAWhole) {
+            const String authored = R"(<rotation x="0" y="0" z="0" w="1"/>)";
+            const String drawn = R"(<rotation x="0" y="1" z="0" w="0"/>)";
+            const String now = R"(<rotation x="0" y="0" z="1" w="0"/>)";
+            // One member written by the person: the others of the drawn turn are not taken from it
+            const String text = R"(<rotation x="0.5" y="1" z="0" w="0"/>)";
+
+            const String held = ReplaceDrawnParts(authored, drawn, drawn, now);
+            const String written = ReplaceDrawnParts(authored, drawn, text, now);
+
+            EXPECT_EQ(Merged(held, held, held), now);
+            EXPECT_EQ(Merged(written, written, written), text);
+        }
+
+        TEST(FieldTextMergeTest, WhereTheElementsDifferOnlyTheTextAsDrawnIsReplaced) {
+            const String authored = R"(<list><item value="1"/></list>)";
+            const String drawn = R"(<list><item value="2"/><item value="3"/></list>)";
+            const String text = R"(<list><item value="4"/><item value="3"/></list>)";
+            const String now = R"(<list><item value="5"/></list>)";
+
+            EXPECT_EQ(ReplaceDrawnParts(authored, drawn, drawn, now), now);
+            EXPECT_EQ(ReplaceDrawnParts(authored, drawn, text, now), text);
+        }
+
     }  // namespace
 
 }  // namespace BECore::Tests

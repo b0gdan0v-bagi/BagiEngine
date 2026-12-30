@@ -686,6 +686,7 @@ namespace BECore {
         capture._ids.clear();
         capture._scene = _scene;
         capture._stepNumber = _steps.GetStepNumber();
+        capture._groupSize = GroupSize();
     }
 
     Optional<PoolString> SceneEditHistory::MakeReference(Scene& scene, SceneEditCapture& capture, const SceneNode& from, SceneNode& target) {
@@ -734,6 +735,7 @@ namespace BECore {
             if (node == nullptr || !IsInScene(scene, *node)) {
                 continue;
             }
+            GiveWayToOthers(capture, target);
             ComponentEdit edit = target.state.Diff(component);
             if (edit.elementTreeChanged) {
                 MarkChangedOutside();
@@ -763,10 +765,12 @@ namespace BECore {
             if (node == nullptr || !IsInScene(scene, *node)) {
                 continue;
             }
+            // Ahead of what is kept to be written again: a part that is not the editor's change is none to write
+            GiveWayToOthers(capture, target);
             ComponentEdit edit = target.state.Diff(component);
             // What the edit authored: a draw may have written over what it wrote
             CoreManager::GetDrawWriteLedger().MakeAuthored(component, target.state, target.drawn, target.begunDrawn, edit);
-            KeepRecorded(component, capture._stepNumber, target.drawn, edit);
+            KeepRecorded(component, capture, target.drawn, edit);
             if (!edit.fields.empty()) {
                 target.suspended = MakeUnique<ComponentEditCommand>(AddressOf(component), eastl::move(edit));
                 // False only for what is gone, which the difference does not name
@@ -776,11 +780,41 @@ namespace BECore {
         }
     }
 
+    void SceneEditHistory::GiveWayToOthers(const SceneEditCapture& capture, const SceneEditCapture::Target& target) const {
+        // Without either, what the others left is what the editor began from
+        if (!target.begun && _steps.GetStepNumber() == capture._stepNumber && GroupSize() <= capture._groupSize) {
+            return;
+        }
+        IComponent& component = *target.component;
+        UICanvasComponent* const canvas = component.Cast<UICanvasComponent>();
+        const ComponentEditState& begun = target.begun ? *target.begun : target.state;
+        const ComponentEdit written = begun.Diff(component);
+        // From what the others left, in a rebased capture and in the steps recorded since it, to what is there now
+        ComponentEdit edit = target.state.Diff(component);
+        TakeRecorded(component, capture, target.drawn, edit);
+        for (EditedField& field : edit.fields) {
+            if (field.element) {
+                const UIElementPath& path = edit.elements[*field.element].path;
+                // What the editor began from is unknown for an element that a list edit brought to the path
+                if (!begun.HoldsAt(*FindElementAt(canvas->GetRoot(), path), path, field.part)) {
+                    field.before = field.after;
+                    continue;
+                }
+            }
+            // A field that `written` does not name holds what the editor began from, and none of it is the editor's
+            if (const EditedField* const mine = FindSameField(edit, field, written)) {
+                field.before = mine->before == field.before ? field.after : MergeFieldText(mine->before, field.after, field.before);
+            }
+        }
+        DropUnchanged(edit);
+        WriteBack(component, eastl::move(edit));
+    }
+
     void SceneEditHistory::TakeBackDrawn(const SceneEditCapture& capture, const SceneEditCapture::Target& target) {
         CoreManager::GetDrawWriteLedger().TakeBack(*target.component, target.state, target.drawn, [&](ComponentEdit& edit) {
             // The steps of a scene that was left by a switch are dropped, and name nothing
             if (capture._scene == _scene) {
-                TakeRecorded(*target.component, capture._stepNumber, target.drawn, edit);
+                TakeRecorded(*target.component, capture, target.drawn, edit);
             }
         });
     }
@@ -831,6 +865,7 @@ namespace BECore {
             }
         }
         capture._stepNumber = _steps.GetStepNumber();
+        capture._groupSize = GroupSize();
     }
 
     void SceneEditHistory::CancelEdit(Scene& scene, SceneEditCapture& capture) {
@@ -859,7 +894,7 @@ namespace BECore {
                 DropUnchanged(edit);
                 // The steps of a scene that was left by a switch are dropped, and name nothing
                 if (capture._scene == _scene) {
-                    KeepRecorded(component, capture._stepNumber, target.drawn, edit);
+                    KeepRecorded(component, capture, target.drawn, edit);
                 }
                 WriteBack(component, eastl::move(edit));
             }
@@ -868,8 +903,8 @@ namespace BECore {
         capture.Release();
     }
 
-    void SceneEditHistory::KeepRecorded(const IComponent& component, size_t stepNumber, const DrawnNotes& notes, ComponentEdit& edit) const {
-        TakeRecorded(component, stepNumber, notes, edit);
+    void SceneEditHistory::KeepRecorded(const IComponent& component, const SceneEditCapture& capture, const DrawnNotes& notes, ComponentEdit& edit) const {
+        TakeRecorded(component, capture, notes, edit);
         DropUnchanged(edit);
         // ComponentEditCommand::Apply() looks an element up by the name it has ahead of the write: one whose name is not written keeps it
         for (size_t k = 0; k < edit.elements.size(); ++k) {
@@ -881,7 +916,7 @@ namespace BECore {
         }
     }
 
-    void SceneEditHistory::TakeRecorded(const IComponent& component, size_t stepNumber, const DrawnNotes& notes, ComponentEdit& edit) const {
+    void SceneEditHistory::TakeRecorded(const IComponent& component, const SceneEditCapture& capture, const DrawnNotes& notes, ComponentEdit& edit) const {
         const ComponentAddress address = AddressOf(component);
         // The name of each element of the edit, followed from the one it was authored with at the capture through the renames of the steps
         Vector<PoolString> names;
@@ -889,9 +924,9 @@ namespace BECore {
         for (const EditedElement& element : edit.elements) {
             names.push_back(notes.AuthoredName(element.path, element.nameBefore));
         }
-        const auto keep = [&](const Vector<UniquePtr<IEditCommand>>& commands) {
-            for (const UniquePtr<IEditCommand>& command : commands) {
-                const auto* const recorded = dynamic_cast<const ComponentEditCommand*>(command.get());
+        const auto keep = [&](const Vector<UniquePtr<IEditCommand>>& commands, size_t from) {
+            for (size_t c = from; c < commands.size(); ++c) {
+                const auto* const recorded = dynamic_cast<const ComponentEditCommand*>(commands[c].get());
                 if (recorded == nullptr || recorded->GetAddress() != address) {
                     continue;
                 }
@@ -918,11 +953,12 @@ namespace BECore {
             }
         };
         const size_t position = _steps.GetPosition();
-        for (size_t i = _steps.FindPositionOf(stepNumber).value_or(0); i < position; ++i) {
-            keep(_steps.GetStep(i).commands);
+        for (size_t i = _steps.FindPositionOf(capture._stepNumber).value_or(0); i < position; ++i) {
+            keep(_steps.GetStep(i).commands, 0);
         }
         if (_group) {
-            keep(_group->commands);
+            // The older ones are in the capture, and one may name a component that another has replaced since
+            keep(_group->commands, capture._groupSize);
         }
     }
 

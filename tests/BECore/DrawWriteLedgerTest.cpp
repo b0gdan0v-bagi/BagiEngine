@@ -901,4 +901,100 @@ namespace BECore::Tests {
         });
     }
 
+    TEST_F(DrawWriteLedgerTest, AnUndoUnderADragIsNotTakenBackByTheWholeRectItWrites) {
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        EditSeat([](UIElementStyle& style) { style.rect.width = UILength::Px(kWrittenWidth); });
+        const UIRectSpec start = Element("Seat"_intern).style.rect;
+        IComponent* const dragged[] = {&Canvas()};
+        history.BeginEdit(*_scene, _capture, dragged);
+        WriteTheSeatRect(start, kFirstDragX);
+
+        history.SuspendEdit(*_scene, _capture);
+        ASSERT_EQ(history.Undo(*_scene), EditResult::Applied);
+        history.RebaseEdit(*_scene, _capture);
+        WriteTheSeatRect(start, kLastDragX);
+        ASSERT_TRUE(history.CommitEdit(*_scene, _capture, "Drag"));
+
+        EXPECT_EQ(Element("Seat"_intern).style.rect.width, UILength::Px(kSeatWidth));
+        EXPECT_EQ(Element("Seat"_intern).style.rect.x, UILength::Px(kLastDragX));
+        ASSERT_EQ(history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Element("Seat"_intern).style.rect.width, UILength::Px(kSeatWidth));
+    }
+
+    TEST_F(DrawWriteLedgerTest, AnUndoUnderADragHoldsThroughTheNextSuspend) {
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        EditSeat([](UIElementStyle& style) { style.rect.width = UILength::Px(kWrittenWidth); });
+        EditSeat([](UIElementStyle& style) { style.rect.width = UILength::Px(kDraggedWidth); });
+        const UIRectSpec start = Element("Seat"_intern).style.rect;
+        IComponent* const dragged[] = {&Canvas()};
+        history.BeginEdit(*_scene, _capture, dragged);
+        for (const float x : {kFirstDragX, kLastDragX}) {
+            WriteTheSeatRect(start, x);
+            history.SuspendEdit(*_scene, _capture);
+            ASSERT_EQ(history.Undo(*_scene), EditResult::Applied);
+            history.RebaseEdit(*_scene, _capture);
+        }
+        ASSERT_TRUE(history.CommitEdit(*_scene, _capture, "Drag"));
+
+        EXPECT_EQ(Element("Seat"_intern).style.rect.width, UILength::Px(kSeatWidth));
+        EXPECT_EQ(Element("Seat"_intern).style.rect.x, UILength::Px(kLastDragX));
+    }
+
+    TEST_F(DrawWriteLedgerTest, AStepRecordedUnderADragIsNotTakenBackByTheWholeRectItWrites) {
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        const UIRectSpec start = Element("Seat"_intern).style.rect;
+        IComponent* const dragged[] = {&Canvas()};
+        history.BeginEdit(*_scene, _capture, dragged);
+        WriteTheSeatRect(start, kFirstDragX);
+
+        SceneEditCapture other;
+        history.BeginEdit(*_scene, other, dragged);
+        Element("Seat"_intern).style.rect.width = UILength::Px(kWrittenWidth);
+        ASSERT_TRUE(history.CommitEdit(*_scene, other, "Write"));
+        WriteTheSeatRect(start, kLastDragX);
+        ASSERT_TRUE(history.CommitEdit(*_scene, _capture, "Drag"));
+
+        EXPECT_EQ(Element("Seat"_intern).style.rect.width, UILength::Px(kWrittenWidth));
+        EXPECT_EQ(Element("Seat"_intern).style.rect.x, UILength::Px(kLastDragX));
+    }
+
+    TEST_F(DrawWriteLedgerTest, AfterAReleaseTheElementShowsWhatWasWrittenOverADrawnPart) {
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        DrawSeatWidth(kDrawnWidth);
+        const UIRectSpec start = Element("Seat"_intern).style.rect;
+        IComponent* const dragged[] = {&Canvas()};
+        history.BeginEdit(*_scene, _capture, dragged);
+        WriteTheSeatRect(start, kFirstDragX);
+
+        history.SuspendEdit(*_scene, _capture);
+        SceneEditCapture client;
+        history.BeginEdit(*_scene, client, dragged);
+        Element("Seat"_intern).style.rect.width = UILength::Px(kWrittenWidth);
+        ASSERT_TRUE(history.CommitEdit(*_scene, client, "Write"));
+        history.RebaseEdit(*_scene, _capture);
+        WriteTheSeatRect(start, kLastDragX);
+        ASSERT_TRUE(history.CommitEdit(*_scene, _capture, "Drag"));
+
+        EXPECT_EQ(Element("Seat"_intern).style.rect.width, UILength::Px(kWrittenWidth));
+    }
+
+    TEST_F(DrawWriteLedgerTest, ADragOfAnElementThatAnInsertMovedKeepsWhatItWrites) {
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        UIElement& seat = Element("Seat"_intern);
+        const UIRectSpec start = seat.style.rect;
+        IComponent* const dragged[] = {&Canvas()};
+        history.BeginEdit(*_scene, _capture, dragged);
+        WriteTheSeatRect(start, kFirstDragX);
+
+        history.SuspendEdit(*_scene, _capture);
+        ASSERT_TRUE(history.InsertListElement(*_scene, Canvas(), "elements[0].children", 0, "UIElement").has_value());
+        history.RebaseEdit(*_scene, _capture);
+        UIRectSpec moved = start;
+        moved.x = UILength::Px(kLastDragX);
+        seat.style.rect = moved;
+        ASSERT_TRUE(history.CommitEdit(*_scene, _capture, "Drag"));
+
+        EXPECT_EQ(seat.style.rect.x, UILength::Px(kLastDragX));
+    }
+
 }  // namespace BECore::Tests

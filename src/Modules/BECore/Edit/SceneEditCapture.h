@@ -59,6 +59,7 @@ namespace BECore {
         Vector<GivenId> _ids;
         uint64_t _scene = 0;     // the runtime id of the root of the scene of the open edit; 0 while none is open
         size_t _stepNumber = 0;  // CommandHistory::GetStepNumber() when `state` was taken: the steps from there on are newer than it
+        size_t _groupSize = 0;   // the commands the open group held then: those past them are newer too
     };
 
 }  // namespace BECore

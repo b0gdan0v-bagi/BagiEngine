@@ -361,12 +361,19 @@ namespace BECore {
         void TakeBackKeys(const Optional<EditStep>& step);
         /// Ends the group whatever its nesting, as EndGroup() ends the outermost one
         bool EndWholeGroup();
-        /// In @p edit, the fields of @p component that are about to be written back to their `before`: one that a step from the number @p stepNumber on, or
-        /// the open group, names is to get the value of that step, and leaves @p edit when it holds that. @p notes are those of the capture, for the names
-        /// the steps know the elements by
-        void KeepRecorded(const IComponent& component, size_t stepNumber, const DrawnNotes& notes, ComponentEdit& edit) const;
+        /// In @p edit, the fields of @p component that are about to be written back to their `before`: one that a step recorded since @p capture was taken
+        /// names is to get the value of that step, and leaves @p edit when it holds that. @p notes are those of the capture, for the names the steps know
+        /// the elements by
+        void KeepRecorded(const IComponent& component, const SceneEditCapture& capture, const DrawnNotes& notes, ComponentEdit& edit) const;
         /// The part of KeepRecorded() that puts the values of the steps into `before`, dropping no field
-        void TakeRecorded(const IComponent& component, size_t stepNumber, const DrawnNotes& notes, ComponentEdit& edit) const;
+        void TakeRecorded(const IComponent& component, const SceneEditCapture& capture, const DrawnNotes& notes, ComponentEdit& edit) const;
+        /// For an editor that writes a field whole from what it read at the press: a part of @p target that is still as the editor began, and that a rebase
+        /// or a step recorded since changed, takes that value in the object
+        void GiveWayToOthers(const SceneEditCapture& capture, const SceneEditCapture::Target& target) const;
+        /// The number of commands the open group holds
+        [[nodiscard]] size_t GroupSize() const {
+            return _group ? _group->commands.size() : 0;
+        }
         /// Ledger side of taking back what an edit wrote (DrawWriteLedger::TakeBack)
         void TakeBackDrawn(const SceneEditCapture& capture, const SceneEditCapture::Target& target);
         /// Runs @p run over the steps with the apply function of a scene edit, and announces what it did; the common part of JumpTo and RollbackGroup
