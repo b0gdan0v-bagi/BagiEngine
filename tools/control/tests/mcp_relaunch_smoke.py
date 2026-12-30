@@ -13,7 +13,6 @@ import json
 import os
 import socket
 import sys
-import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -23,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app_process import DEFAULT_STARTUP_TIMEOUT, AppLaunchError, AppProcess, build_app_command, free_port, launch_app  # noqa: E402
+from bagi_session import editor_directory  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  # noqa: E402
 
 TOKEN_FILE = "mcp-token"
@@ -129,9 +129,8 @@ def main() -> int:
         print(f"SKIP: no executable {args.exe}")
         return EXIT_SKIPPED
     try:
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-            os.environ["BAGI_EDITOR_DIR"] = folder  # both programs keep the token there, so nothing of the person's is read
-            check_relaunch(args.exe.resolve(), Path(folder))
+        with editor_directory() as folder:  # both programs keep the token there, so nothing of the person's is read
+            check_relaunch(args.exe.resolve(), folder)
     except (SmokeFailure, AppLaunchError, OSError) as failure:
         print(f"FAIL: {failure}")
         return EXIT_FAILED

@@ -28,9 +28,7 @@ from bagi_session import AppSession, SessionError, editor_directory  # noqa: E40
 from app_process import preset_executable  # noqa: E402
 
 MANIFEST = REPOSITORY_ROOT / "tools" / "docs" / "guide_shots.json"
-# The editor reads its layout and preferences from the per-user folder this variable names: a picture of it must not depend on, or write into, the
-# folder of whoever takes it
-# What an editor row finds in that folder: a picture is of the whole editor, whatever layout the game's EditorConfig.xml opens a fresh one in
+# What an editor row finds in its editor folder: a picture is of the whole editor, whatever layout the game's EditorConfig.xml opens a fresh one in
 EDITOR_PREFERENCES = {"version": 1, "layout": "desktop"}
 DEFAULT_OUT = REPOSITORY_ROOT / "docs" / "guide" / "img"
 DEFAULT_PRESETS = {"darwin": "macos-debug", "win32": "windows-clang-debug"}
@@ -126,6 +124,7 @@ def take(row: dict[str, Any], exe: Path, out: Path) -> Path:
         overlay = copy_overlay(row, Path(scratch) / "content") if "contentOverlay" in row else None
         session = AppSession(client_name="guide_shots")
         gpu = row.get("gpu", False)
+        # The editor reads its layout and preferences from a per-user folder: a picture of it must not depend on, or write into, the one of whoever takes it
         with editor_directory(Path(scratch) / "editor") as editor_folder:
             (editor_folder / "preferences.json").write_text(json.dumps(EDITOR_PREFERENCES), encoding="utf-8")
             try:

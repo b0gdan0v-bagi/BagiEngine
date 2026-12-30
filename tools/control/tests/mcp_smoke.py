@@ -18,10 +18,8 @@ import asyncio
 import base64
 import contextlib
 import json
-import os
 import re
 import sys
-import tempfile
 import time
 from pathlib import Path
 
@@ -31,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "schema"))
 
 from bagi_control_client import BagiControlClient  # noqa: E402
 from app_process import DEFAULT_STARTUP_TIMEOUT, AppLaunchError, AppProcess, build_app_command, free_port, launch_app  # noqa: E402
+from bagi_session import editor_directory  # noqa: E402
 from schema_to_luals import APP_LIBRARY, INPUT_LIBRARY, NODE_LIBRARY, SCRIPT_CALLS_LIBRARY, STORE_LIBRARY, TURN_LIBRARY, VARS_LIBRARY, class_block, struct_classes  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  # noqa: E402
 
@@ -359,9 +358,8 @@ def main() -> int:
         return EXIT_SKIPPED
     exe = args.exe.resolve()
     try:
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-            os.environ["BAGI_EDITOR_DIR"] = folder  # the editor keeps the token there, so nothing of the person's is read
-            overlay = Path(folder) / "overlay"  # without it `script_write` writes into the checkout
+        with editor_directory() as folder:  # the editor keeps the token there, so nothing of the person's is read
+            overlay = folder / "overlay"  # without it `script_write` writes into the checkout
             ports: list[int] = []
 
             def command() -> list[str]:
@@ -371,7 +369,7 @@ def main() -> int:
             process, client = launch_app(command, lambda app: app.connect(ports[-1]), cwd=exe.parent)
             try:
                 url = wait_for_address(process)
-                token = (Path(folder) / TOKEN_FILE).read_text().strip()
+                token = (folder / TOKEN_FILE).read_text().strip()
                 check_refusals(url, token)
                 check_annotations(client)
                 asyncio.run(asyncio.wait_for(check_server(url, token, overlay), CALL_TIMEOUT))
@@ -379,7 +377,7 @@ def main() -> int:
                 client.close()
                 check(process.stop(EXIT_TIMEOUT) == 0, f"the program did not quit cleanly: {process.exit_code}\n{process.log_tail()}")
                 check(token not in process.log_path.read_text(errors="replace"), "the token is in the log")
-                check_journal(Path(folder), token)
+                check_journal(folder, token)
                 problems = [line for line in process.log_problems() if REFUSAL not in line and not is_asked_refusal(line)]
                 check(not problems, "warnings or errors in the log:\n" + "\n".join(problems))
             except Exception as error:  # a timeout, a lost connection and an HTTP error would end the script without the log
