@@ -775,20 +775,24 @@ namespace BECore::Tests {
                     }
                 };
                 const auto read = [&] { return element ? element->style.rect.width : UILength::Px(transform->GetPosition2D().x); };
-                const auto write = [&](const UILength& value) {
-                    if (element) {
-                        element->style.rect.width = value;
-                        Require(component->Cast<UICanvasComponent>()).Invalidate();
-                    } else {
-                        MoveToX(*transform, value.value);
-                    }
-                };
-
                 BindAhead(scene);
                 if ((step.second & 128) != 0) {
                     draw(0);
                 }
                 const UILength start = read();
+                const UIRectSpec startRect = element ? element->style.rect : UIRectSpec{};
+                const Vec2 startPosition = transform != nullptr ? transform->GetPosition2D() : Vec2{};
+                // As the sessions of the viewport: the whole rect or position read at the press, with only the dragged member changed
+                const auto write = [&](const UILength& value) {
+                    if (element) {
+                        UIRectSpec rect = startRect;
+                        rect.width = value;
+                        element->style.rect = rect;
+                        Require(component->Cast<UICanvasComponent>()).Invalidate();
+                    } else {
+                        transform->SetPosition2D({value.value, startPosition.y});
+                    }
+                };
                 String reference = AuthoredText(scene);
                 SceneEditCapture capture;
                 IComponent* const dragged[] = {component.Get()};
@@ -823,6 +827,9 @@ namespace BECore::Tests {
                     reference = AuthoredText(scene);
                     History().RebaseEdit(scene, capture);
                     draw(frames + 1);
+                    // A move on writes over what the undo left, from the values of the press
+                    move(frames + 1);
+                    draw(frames + 2);
                     undone = true;
                     ++tally.draggedUnderUndo;
                 }

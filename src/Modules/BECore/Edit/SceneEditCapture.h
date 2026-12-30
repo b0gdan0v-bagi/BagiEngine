@@ -42,6 +42,8 @@ namespace BECore {
             DrawnNotes drawn;
             /// What the editor began from, kept from the first SceneEditHistory::RebaseEdit(), which makes `state` newer than that
             Optional<ComponentEditState> begun;
+            /// The values a draw had written into `begun`
+            DrawnNotes begunDrawn;
             /// What SuspendEdit() took back, for RebaseEdit() to make again; null for nothing
             UniquePtr<ComponentEditCommand> suspended;
         };

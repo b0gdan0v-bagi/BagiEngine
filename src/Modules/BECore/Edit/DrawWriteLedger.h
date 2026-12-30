@@ -93,9 +93,11 @@ namespace BECore {
          * at, in the edit or not.
          *
          * @param captured The state of @p component that @p edit starts from, taken along with @p notes
+         * @param begun The notes of the capture the editor began from, where @p captured is a newer one; else empty. A part that was drawn then and still
+         * holds that drawn value is not the editor's change, and keeps what @p captured has authored
          * @param edit What differs in @p component since then, as ComponentEditState::Diff() answers it
          */
-        void MakeAuthored(IComponent& component, const ComponentEditState& captured, const DrawnNotes& notes, ComponentEdit& edit);
+        void MakeAuthored(IComponent& component, const ComponentEditState& captured, const DrawnNotes& notes, const DrawnNotes& begun, ComponentEdit& edit);
 
         /**
          * @brief For an edit of @p component that has taken back what it wrote: in the fields a draw wrote, what is authored is again what it was at the

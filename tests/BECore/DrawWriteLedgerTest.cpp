@@ -27,6 +27,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Generated/DrawWriteLedgerTypes.gen.hpp>
+#include <Widgets/Viewport/ViewportGizmos.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -76,6 +77,9 @@ namespace BECore::Tests {
         constexpr float kDraggedWidth = 20.0f;
         constexpr float kDrawnWidth = 15.0f;
         constexpr float kAnimatedFontSize = 41.0f;
+        constexpr float kWrittenWidth = 12.0f;
+        constexpr float kFirstDragX = 21.0f;
+        constexpr float kLastDragX = 23.0f;
         constexpr int32_t kDragFrames = 3;
         constexpr int32_t kSettlingDraws = 3;
 
@@ -246,6 +250,58 @@ namespace BECore::Tests {
             void AbortTheSeatDrag(const UIRectSpec& start) {
                 Element("Seat"_intern).style.rect = start;
                 CoreManager::GetSceneEditHistory().CancelEdit(*_scene, _capture);
+            }
+
+            /// As the rect tool of the viewport writes: the whole rect it read at the press, with another x
+            void WriteTheSeatRect(UIRectSpec start, float x) {
+                start.x = UILength::Px(x);
+                Element("Seat"_intern).style.rect = start;
+            }
+
+            void DrawSeatWidth(float width) {
+                DrawOnce([this, width] { Element("Seat"_intern).style.rect.width = UILength::Px(width); });
+            }
+
+            /// A drag of the seat's x over a width drawn ahead of the press, which the later draws change each frame with @p animates and else leave alone, with
+            /// @p undos steps undone under it, then the release
+            void ExpectARectDragWithUndosUnderItToSaveNoDrawnWidth(int32_t undos, bool animates) {
+                SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+                const String authored = Save();
+                for (int32_t i = 1; i <= undos; ++i) {
+                    ASSERT_TRUE(history.SetNodeLayer(*_scene, Node("Driver"), i));
+                }
+                DrawSeatWidth(kDrawnWidth);
+                float width = kDrawnWidth;
+                const auto draw = [&] {
+                    if (animates) {
+                        DrawSeatWidth(width += 1.0f);
+                    } else {
+                        _scene->Draw();
+                    }
+                };
+                const UIRectSpec start = Element("Seat"_intern).style.rect;
+                IComponent* const dragged[] = {&Canvas()};
+                history.BeginEdit(*_scene, _capture, dragged);
+                WriteTheSeatRect(start, kFirstDragX);
+                draw();
+
+                for (int32_t i = 0; i < undos; ++i) {
+                    history.SuspendEdit(*_scene, _capture);
+                    ASSERT_EQ(history.Undo(*_scene), EditResult::Applied);
+                    history.RebaseEdit(*_scene, _capture);
+                    draw();
+                    WriteTheSeatRect(start, kLastDragX + static_cast<float>(i - undos + 1));
+                    draw();
+                }
+                ASSERT_TRUE(history.CommitEdit(*_scene, _capture, "Drag"));
+
+                {
+                    const AuthoredView view(*_scene);
+                    EXPECT_EQ(Element("Seat"_intern).style.rect.width, UILength::Px(kSeatWidth));
+                    EXPECT_EQ(Element("Seat"_intern).style.rect.x, UILength::Px(kLastDragX));
+                }
+                ASSERT_EQ(history.Undo(*_scene), EditResult::Applied);
+                EXPECT_EQ(Save(), authored);
             }
 
             /// The commit of a drag of the seat under @p draw, its save and the undo of it
@@ -566,6 +622,97 @@ namespace BECore::Tests {
         const String saved = Save();
         EXPECT_EQ(saved.find(R"(opacity="0.25")"), String::npos) << saved.c_str();
         EXPECT_NE(saved.find(R"(width="20")"), String::npos) << saved.c_str();
+    }
+
+    TEST_F(DrawWriteLedgerTest, AnUndoUnderADragThatWritesTheWholeRectSavesNoDrawnWidth) {
+        ExpectARectDragWithUndosUnderItToSaveNoDrawnWidth(1, false);
+    }
+
+    TEST_F(DrawWriteLedgerTest, AnUndoUnderADragThatWritesTheWholeRectSavesNoAnimatedWidth) {
+        ExpectARectDragWithUndosUnderItToSaveNoDrawnWidth(1, true);
+    }
+
+    TEST_F(DrawWriteLedgerTest, TwoUndosUnderADragThatWritesTheWholeRectSaveNoDrawnWidth) {
+        for (const bool animates : {false, true}) {
+            SCOPED_TRACE(animates);
+            CoreManager::GetSceneEditHistory().Clear();
+            CoreManager::GetDrawWriteLedger().Clear();
+            Element("Seat"_intern).style.rect = {.width = UILength::Px(kSeatWidth), .height = UILength::Px(kSeatWidth)};
+
+            ExpectARectDragWithUndosUnderItToSaveNoDrawnWidth(2, animates);
+        }
+    }
+
+    TEST_F(DrawWriteLedgerTest, AValueWrittenIntoADrawnPartUnderADragStays) {
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        DrawSeatWidth(kDrawnWidth);
+        const UIRectSpec start = Element("Seat"_intern).style.rect;
+        IComponent* const dragged[] = {&Canvas()};
+        history.BeginEdit(*_scene, _capture, dragged);
+        WriteTheSeatRect(start, kFirstDragX);
+
+        history.SuspendEdit(*_scene, _capture);
+        SceneEditCapture client;
+        history.BeginEdit(*_scene, client, dragged);
+        Element("Seat"_intern).style.rect.width = UILength::Px(kWrittenWidth);
+        ASSERT_TRUE(history.CommitEdit(*_scene, client, "Write"));
+        history.RebaseEdit(*_scene, _capture);
+        WriteTheSeatRect(start, kLastDragX);
+        ASSERT_TRUE(history.CommitEdit(*_scene, _capture, "Drag"));
+
+        const AuthoredView view(*_scene);
+        EXPECT_EQ(Element("Seat"_intern).style.rect.width, UILength::Px(kWrittenWidth));
+        EXPECT_EQ(Element("Seat"_intern).style.rect.x, UILength::Px(kLastDragX));
+    }
+
+    TEST_F(DrawWriteLedgerTest, AnUndoUnderAGizmoDragSavesNoDrawnPosition) {
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        const String authored = Save();
+        for (const bool animates : {false, true}) {
+            SCOPED_TRACE(animates);
+            history.Clear();
+            CoreManager::GetDrawWriteLedger().Clear();
+            DriverTransform().SetPosition2D({kAuthoredX, 0.0f});
+            ASSERT_TRUE(history.SetNodeLayer(*_scene, Node("Driver"), 2));
+            float y = kDrawnX;
+            const auto drawY = [&] { DrawOnce([this, &y] { MoveToY(DriverTransform(), y); }); };
+            drawY();
+            SceneNode* const nodes[] = {&Node("Driver")};
+            const Gizmo::Item items[] = {ItemOf(Node("Driver"))};
+            GizmoEditSession session;
+            const Vec2 press{kAuthoredX, kDrawnX};
+            ASSERT_TRUE(session.Begin(*_scene, nodes, items, Gizmo::Tool::Translate, Gizmo::Space::World, Gizmo::Handle::Free, press, {}));
+            IComponent* const dragged[] = {&DriverTransform()};
+            history.BeginEdit(*_scene, _capture, dragged);
+            const auto frame = [&](float x) {
+                session.Update(*_scene, {x, kDrawnX}, false, false);
+                if (animates) {
+                    y += 1.0f;
+                    drawY();
+                } else {
+                    _scene->Draw();
+                }
+            };
+            frame(kOtherDrawnX);
+
+            history.SuspendEdit(*_scene, _capture);
+            ASSERT_EQ(history.Undo(*_scene), EditResult::Applied);
+            history.RebaseEdit(*_scene, _capture);
+            // The pointer stands still, so the session writes nothing
+            frame(kOtherDrawnX);
+            frame(kPersonX);
+            frame(kPersonX);
+            session.Finish(*_scene);
+            ASSERT_TRUE(history.CommitEdit(*_scene, _capture, "Drag"));
+
+            {
+                const AuthoredView view(*_scene);
+                EXPECT_FLOAT_EQ(DriverTransform().GetPosition2D().x, kPersonX);
+                EXPECT_FLOAT_EQ(DriverTransform().GetPosition2D().y, 0.0f);
+            }
+            ASSERT_EQ(history.Undo(*_scene), EditResult::Applied);
+            EXPECT_EQ(Save(), authored);
+        }
     }
 
     TEST_F(DrawWriteLedgerTest, BeginningAnEditOverDrawnValuesAgainAllocatesNothing) {

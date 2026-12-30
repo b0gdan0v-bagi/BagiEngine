@@ -12,4 +12,12 @@ namespace BECore {
      */
     [[nodiscard]] String MergeFieldText(const String& base, const String& mine, const String& theirs);
 
+    /**
+     * @brief @p text, in which every part that a draw had set (@p drawn holds it otherwise than @p authored) and that still holds the drawn value takes that
+     * of @p now: for a writer that writes a field whole, from what it held before
+     *
+     * A quaternion is taken whole. Where the four do not have the same elements, the answer is @p now if @p text is @p drawn, else @p text.
+     */
+    [[nodiscard]] String ReplaceDrawnParts(const String& authored, const String& drawn, const String& text, const String& now);
+
 }  // namespace BECore

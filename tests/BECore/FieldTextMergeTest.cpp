@@ -52,6 +52,20 @@ namespace BECore::Tests {
             EXPECT_EQ(Merged(base, mine, theirs), R"(<style size="30"/>)");
         }
 
+        TEST(FieldTextMergeTest, APartThatStillHoldsItsDrawnValueTakesThatOfNow) {
+            const String authored = R"(<style size="10" color="red" font="mono"/>)";
+            const String drawn = R"(<style size="15" color="red" visible="false"/>)";
+            const String text = R"(<style size="15" color="blue" visible="false"/>)";
+            const String now = R"(<style size="12" color="red" font="mono"/>)";
+
+            const String replaced = ReplaceDrawnParts(authored, drawn, text, now);
+
+            EXPECT_EQ(Merged(replaced, replaced, replaced), R"(<style size="12" color="blue" font="mono"/>)");
+            // A part written again since is the writer's
+            const String written = R"(<style size="20" color="red"/>)";
+            EXPECT_EQ(Merged(written, written, written), Merged(ReplaceDrawnParts(authored, drawn, written, now), written, written));
+        }
+
     }  // namespace
 
 }  // namespace BECore::Tests

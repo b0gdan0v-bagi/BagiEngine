@@ -441,14 +441,14 @@ namespace BECore {
         }
     }
 
-    void DrawWriteLedger::MakeAuthored(IComponent& component, const ComponentEditState& captured, const DrawnNotes& notes, ComponentEdit& edit) {
+    void DrawWriteLedger::MakeAuthored(IComponent& component, const ComponentEditState& captured, const DrawnNotes& notes, const DrawnNotes& begun, ComponentEdit& edit) {
         SceneNode* const node = component.TryGetNode();
         if (node == nullptr || !IsEditing()) {
             return;
         }
         LookAtNode(*node, false);
         const uint64_t id = node->GetRuntimeId();
-        if (notes.fields.empty() && _records.find(id) == _records.end()) {
+        if (notes.fields.empty() && begun.fields.empty() && _records.find(id) == _records.end()) {
             return;
         }
         AddUnchanged(component, captured, notes, edit);
@@ -461,10 +461,11 @@ namespace BECore {
             EditedElement* const edited = change.element ? &edit.elements[*change.element] : nullptr;
             UIElement* const element = edited != nullptr ? FindElementAt(canvas->GetRoot(), edited->path) : nullptr;
             const DrawnField* const note = FindNote(notes, element, change.part, change.field);
+            const DrawnField* const atStart = FindNote(begun, element, change.part, change.field);
             const auto record = FindRecord(records, type, ordinal, element, change.part, change.field);
             const bool recorded = record != records.end();
             // In a view the object holds the authored value already
-            if ((note == nullptr && !recorded) || (recorded && record->view != 0)) {
+            if ((note == nullptr && atStart == nullptr && !recorded) || (recorded && record->view != 0)) {
                 continue;
             }
             const Optional<Target> target = TargetAt(component, element, change.part, *change.field);
@@ -480,6 +481,12 @@ namespace BECore {
             String after = now;
             if (baseAuthored != base) {
                 after = now == base ? baseAuthored : AsSaved(*target->object.type, *target->field, MergeFieldText(base, now, baseAuthored));
+            }
+            // An editor that writes a field whole writes what it began from, drawn parts and all, also over a capture that no longer holds them
+            if (atStart != nullptr) {
+                if (String kept = ReplaceDrawnParts(atStart->authored, atStart->drawn, after, baseAuthored); kept != after) {
+                    after = AsSaved(*target->object.type, *target->field, eastl::move(kept));
+                }
             }
 
             const bool isName = element != nullptr && change.part.empty() && change.field->name == kNameField;

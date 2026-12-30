@@ -679,6 +679,7 @@ namespace BECore {
             target.state.Capture(*components[i]);
             CoreManager::GetDrawWriteLedger().NoteApplying(*components[i], target.drawn);
             target.begun.reset();
+            target.begunDrawn.fields.clear();
             target.suspended.reset();
         }
         capture._ids.clear();
@@ -737,7 +738,7 @@ namespace BECore {
                 MarkChangedOutside();
             }
             // A step holds no value a draw wrote: an undo would give it to a save as authored
-            CoreManager::GetDrawWriteLedger().MakeAuthored(component, target.state, target.drawn, edit);
+            CoreManager::GetDrawWriteLedger().MakeAuthored(component, target.state, target.drawn, target.begunDrawn, edit);
             if (!edit.fields.empty()) {
                 KeysOfEdit(keys, _journal, component, edit);
                 step.commands.push_back(MakeUnique<ComponentEditCommand>(AddressOf(component), eastl::move(edit)));
@@ -763,7 +764,7 @@ namespace BECore {
             }
             ComponentEdit edit = target.state.Diff(component);
             // What the edit authored: a draw may have written over what it wrote
-            CoreManager::GetDrawWriteLedger().MakeAuthored(component, target.state, target.drawn, edit);
+            CoreManager::GetDrawWriteLedger().MakeAuthored(component, target.state, target.drawn, target.begunDrawn, edit);
             KeepRecorded(component, capture._stepNumber, target.drawn, edit);
             if (!edit.fields.empty()) {
                 target.suspended = MakeUnique<ComponentEditCommand>(AddressOf(component), eastl::move(edit));
@@ -819,6 +820,7 @@ namespace BECore {
             }
             if (!target.begun) {
                 target.begun = eastl::move(target.state);
+                target.begunDrawn = eastl::exchange(target.drawn, {});
             }
             target.state.Capture(component);
             CoreManager::GetDrawWriteLedger().NoteApplying(component, target.drawn);
