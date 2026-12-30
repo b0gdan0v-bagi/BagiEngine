@@ -2,7 +2,6 @@
 #include <BECore/EditorLayoutHostProbe.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
-#include <BECore/RefCounted/New.h>
 #include <BECore/ScopedEditorHost.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/ImGuiHarness.h>
@@ -31,10 +30,6 @@ namespace BECore::Tests {
 
         Path ShippedAssetFile() {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "PreferencesPanel.xml";
-        }
-
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
         }
 
         /// The row of the Hotkeys table of the first command whose shortcut can be changed; the table lists what the host offers

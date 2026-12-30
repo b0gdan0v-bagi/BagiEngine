@@ -3,10 +3,8 @@
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
-#include <BECore/Math/Color.h>
 #include <BECore/Math/Mat4d.h>
 #include <BECore/Math/Quatd.h>
-#include <BECore/Math/Rect.h>
 #include <BECore/Math/Vec2.h>
 #include <BECore/Math/Vec2d.h>
 #include <BECore/Math/Vec3.h>
@@ -306,7 +304,6 @@ namespace BECore::Tests {
         EXPECT_EQ(vector.x, vectorBefore.x);
         EXPECT_EQ(rotation.w, rotationBefore.w);
 
-        // The first item of that name in the window is the vector's, the quaternion's comes after it
         DragItem("y##label_2");
         EXPECT_GT(vector.y, vectorBefore.y);
         EXPECT_EQ(vector.x, vectorBefore.x);
@@ -315,9 +312,7 @@ namespace BECore::Tests {
         EXPECT_EQ(rotation.y, rotationBefore.y);
 
         const Vec4d vectorAfter = vector;
-        // The elements of the list have the same labels
-        const ImGuiItemRecord& second = Require(FindNth("y##label_", 1));
-        Drag({second.CenterX(), second.CenterY()}, kDragPixels);
+        DragItem("y##label_7");
         EXPECT_GT(rotation.y, rotationBefore.y);
         EXPECT_EQ(rotation.x, rotationBefore.x);
         EXPECT_EQ(rotation.z, rotationBefore.z);

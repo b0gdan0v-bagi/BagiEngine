@@ -6,7 +6,6 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/PanelHotReloadProbe.h>
-#include <BECore/RefCounted/New.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/ImGuiHarness.h>
@@ -16,7 +15,6 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/ConfigEvents.h>
-#include <Events/SubscriptionHolder.h>
 #include <Generated/PanelHotReloadProbe.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/ImGuiFonts.h>
@@ -32,7 +30,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr float kSearchStep = 6.0f;
         constexpr const char* kWindowName = "###Hot";
         constexpr const char* kBannerWindowName = "###HotPanel";

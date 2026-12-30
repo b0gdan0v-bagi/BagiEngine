@@ -72,10 +72,6 @@ namespace BECore::Tests {
             return FindEditorCommand(name) != nullptr;
         }
 
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
-        }
-
     }  // namespace
 
     /// The shipped `ProfilerPanel.xml` drawn over `ProfilerPanelModel` and its seven slots in an ImGui context with no backend, found and driven by

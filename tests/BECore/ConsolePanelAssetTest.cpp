@@ -1,13 +1,11 @@
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/TestFiles.h>
 #include <Widgets/Console/ConsolePanelModel.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelInterpreter.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -17,11 +15,8 @@ namespace BECore::Tests {
 
     namespace {
 
-        constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
         /// Wider than the asset's 720 px: the toolbar is longer than that, and a button outside the window cannot be clicked
         constexpr ImVec2 kWindowSize{1000.0f, 280.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
         constexpr int kTooltipFrames = 40;
         constexpr float kRightOfTheButtons = 12.0f;
         constexpr StringView kTime = "12:34:56.789";
@@ -49,22 +44,14 @@ namespace BECore::Tests {
 
     /// The shipped `ConsolePanel.xml` drawn over `ConsolePanelModel` and its three slots in an ImGui context with no backend, found and driven by the
     /// labels of `ImGuiItemIndex` like a control client does
-    class ConsolePanelAssetTest : public ::testing::Test {
+    class ConsolePanelAssetTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
         }
 
         void SetUp() override {
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui();
 
             const FunctionRef<bool(StringView)> knownCommand(IsKnownCommand);
             const FunctionRef<bool(StringView)> knownModel(IsKnownPanelModel);
@@ -94,9 +81,7 @@ namespace BECore::Tests {
             _handle.Reset();
             _model = {};
             _interpreter.Prepare(IntrusivePtr<PanelAsset>{});
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
         }
 
         ConsolePanelView& View() {
@@ -104,9 +89,7 @@ namespace BECore::Tests {
         }
 
         /// The frame of the widget: the model updates, the window is drawn, and a click is run as a command after it
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        void OnDraw() override {
             _model->Update();
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
             ImGui::SetNextWindowSize(kWindowSize);
@@ -114,25 +97,12 @@ namespace BECore::Tests {
                 _interpreter.Draw(_sources, _result, nullptr);
             }
             ImGui::End();
-            ImGui::Render();
+        }
+
+        void OnAfterRender() override {
             if (_result.clicked) {
                 EXPECT_TRUE(_model->RunCommand(_result.command, _result.argument)) << _result.command.c_str();
             }
-        }
-
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
-        }
-
-        const ImGuiItemRecord* Find(StringView part) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && Contains(item.label, part)) {
-                    return &item;
-                }
-            }
-            return nullptr;
         }
 
         /// The category combo: ImGui reports a combo with no label, and the toolbar adds it right before the filter
@@ -167,34 +137,8 @@ namespace BECore::Tests {
             return count;
         }
 
-        void ClickAt(ImVec2 point) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(point.x, point.y);
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Frame();
-            Settle();
-        }
-
-        /// A click on the centre of the item, which must be there
-        void Click(StringView part) {
-            const ImGuiItemRecord* item = Find(part);
-            ASSERT_NE(item, nullptr) << String(part).c_str();
-            ClickAt(ImVec2(item->CenterX(), item->CenterY()));
-        }
-
-        void Type(const char* text) {
-            ImGui::GetIO().AddInputCharactersUTF8(text);
-            Settle();
-        }
-
         LogHistory _history{16};
         IntrusivePtr<ConsolePanelModel> _model;
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
         IntrusivePtr<PanelAsset> _asset;
         String _windowName;
         PanelDataSources _sources;
@@ -217,7 +161,7 @@ namespace BECore::Tests {
         EXPECT_NE(Combo(), nullptr);
         EXPECT_NE(Find("##filter"), nullptr);
         EXPECT_NE(Find("Pause"), nullptr);
-        EXPECT_NE(Find("Clear"), nullptr);
+        EXPECT_NE(Find(" Clear"), nullptr);
         EXPECT_NE(Find("##consoleCommand"), nullptr);
         EXPECT_EQ(CountRows(), 4U);
     }
@@ -235,7 +179,7 @@ namespace BECore::Tests {
     TEST_F(ConsolePanelAssetTest, TheCategoryComboNarrowsTheRowsToTheChosenModule) {
         const ImGuiItemRecord* combo = Combo();
         ASSERT_NE(combo, nullptr);
-        ClickAt(ImVec2(combo->CenterX(), combo->CenterY()));
+        ClickItem(*combo);
         ASSERT_NO_FATAL_FAILURE(Click("Chess"));
 
         EXPECT_GT(View().category, 0);
@@ -266,7 +210,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ConsolePanelAssetTest, ClearEmptiesTheHistory) {
-        ASSERT_NO_FATAL_FAILURE(Click("Clear"));
+        ASSERT_NO_FATAL_FAILURE(Click(" Clear"));
 
         EXPECT_EQ(_history.Size(), 0U);
         EXPECT_EQ(CountRows(), 0U);
@@ -325,7 +269,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ConsolePanelAssetTest, TheLostCounterIsOnTheToolbarOnlyAboveZero) {
-        const ImGuiItemRecord* clear = Find("Clear");
+        const ImGuiItemRecord* clear = Find(" Clear");
         ASSERT_NE(clear, nullptr);
         const ImVec2 afterTheButtons(clear->maxX + kRightOfTheButtons, clear->CenterY());
         // The model reads the process-wide queue's counter, which an earlier case of this process may have raised: the view is set as the model would set it
