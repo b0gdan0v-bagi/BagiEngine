@@ -15,6 +15,7 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <Generated/ArtGenPanelTestModel.gen.hpp>
 #include <Widgets/ArtGen/ArtGenImage.h>
 #include <Widgets/ArtGen/ArtGenPresetForm.h>
@@ -86,10 +87,6 @@ namespace BECore::Tests {
 
         Path ShippedAssetFile() {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "GeneratePanel.xml";
-        }
-
-        bool Contains(StringView text, StringView part) {
-            return text.find(part) != StringView::npos;
         }
 
         /// The number element @p id of the tree, or null

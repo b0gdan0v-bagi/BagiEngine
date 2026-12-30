@@ -5,10 +5,10 @@
 #include <BECore/Edit/NodeFileSync.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/EditingServices.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
-#include <BECore/PrefabApplyFixture.h>
 #include <BECore/Scene/NodeFileDocumentSource.h>
 #include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>

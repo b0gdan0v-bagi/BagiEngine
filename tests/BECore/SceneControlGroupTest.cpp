@@ -23,6 +23,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeControl.h>
+#include <BECore/SceneControlFixture.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/ControlTestSupport.h>
@@ -38,45 +39,18 @@ namespace BECore::Tests {
 
     namespace {
 
-        constexpr const char* kGroupScenes = R"(
-<SceneManager><scenes>
-  <scene type="Scene" name="Main"><nodes>
-    <node name="Thing"><components>
-      <component type="TransformComponent" x="1" y="2"/>
-      <component type="RectComponent" width="3" height="4"/>
-    </components></node>
-    <node name="Hud"><components><component type="UICanvasComponent"><elements><element type="UIElement" name="Panel"/></elements></component></components></node>
-    <node name="Group"><children>
-      <node name="Cell" layer="1"/>
-      <node name="Other"/>
-    </children></node>
-  </nodes></scene>
-  <scene type="Scene" name="Second"><nodes><node name="Foreign"/></nodes></scene>
-</scenes></SceneManager>)";
-
-        /// The methods of the gate's list of writes that this fixture does not register for real: a stub that counts the calls that reach it
         /// The params of a call about the document of the active scene: what the gate treats as a write to the scene
         constexpr StringView kSceneDocument = R"({"document":"scene:Main"})";
 
+        /// The methods of the gate's list of writes that this fixture does not register for real: a stub that counts the calls that reach it
         constexpr StringView kStubbed[] = {"doc_set", "doc_put", "doc_list_insert", "doc_list_remove", "artgen_accept", "doc_save", "scene_save", "files_apply", "asset_delete"};
 
-        class SceneControlGroupTest : public ::testing::Test {
+        class SceneControlGroupTest : public SceneControlFixture {
         protected:
-            static void SetUpTestSuite() {
-                EngineEnvironment::EnsureCoreServices();
-            }
-
             void SetUp() override {
-                XmlDeserializer deserializer;
-                ASSERT_TRUE(deserializer.LoadFromString(kGroupScenes));
-                _manager = LoadTestScenes(deserializer);
-                ASSERT_FALSE(deserializer.HasErrors());
-                _manager->Initialize();
-                _scene = _manager->GetSceneByName("Main"_intern);
+                ASSERT_NO_FATAL_FAILURE(LoadScenes(kUndoScenes));
                 _second = _manager->GetSceneByName("Second"_intern);
-                ASSERT_NE(_scene, nullptr);
                 ASSERT_NE(_second, nullptr);
-                _active = _scene;
                 // Outside the authoring mode a client may only name what the pool holds
                 const PoolString fresh = "Fresh"_intern;
                 ASSERT_FALSE(fresh.Empty());
@@ -102,18 +76,7 @@ namespace BECore::Tests {
                 }
                 _alpha = _service.OpenLocalClient("alpha");
                 _beta = _service.OpenLocalClient("beta");
-            }
-
-            void TearDown() override {
-                _history.Clear();
-                _manager.Reset();
-            }
-
-            ControlReply CallAs(const IntrusivePtr<ControlClient>& client, StringView method, StringView params = {}) {
-                ControlReply reply;
-                _service.Post(MakeRequestText(1, method, params), [&reply](const String& text) { reply = ControlReply(StringView(text)); }, client);
-                _service.Drain();
-                return reply;
+                _client = _beta;
             }
 
             ControlReply Alpha(StringView method, StringView params = {}) {
@@ -127,13 +90,6 @@ namespace BECore::Tests {
             void ExpectOk(const IntrusivePtr<ControlClient>& client, StringView method, StringView params) {
                 const ControlReply reply = CallAs(client, method, params);
                 EXPECT_TRUE(reply.IsOk()) << String(method).c_str() << ": " << reply.ErrorMessage().c_str();
-            }
-
-            /// The whole scene as `scene_snapshot` writes it, runtime ids included
-            String Snapshot() {
-                const ControlReply reply = Beta("scene_snapshot");
-                EXPECT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
-                return RawOf(reply.Result(), "snapshot");
             }
 
             SceneNode& Node(StringView name) {
@@ -156,12 +112,7 @@ namespace BECore::Tests {
                 ExpectOk(client, "scene_put", Format(R"({{"node":"Group","snapshot":{}}})", group));
             }
 
-            ControlService _service;
-            IntrusivePtr<SceneManager> _manager;
-            Scene* _scene = nullptr;
             Scene* _second = nullptr;
-            Scene* _active = nullptr;  // what the provider gives
-            SceneEditHistory _history;
             IntrusivePtr<ControlClient> _alpha;
             IntrusivePtr<ControlClient> _beta;
             int _stubCalls = 0;
@@ -184,7 +135,7 @@ namespace BECore::Tests {
 
             void SetUp() override {
                 XmlDeserializer deserializer;
-                ASSERT_TRUE(deserializer.LoadFromString(kGroupScenes));
+                ASSERT_TRUE(deserializer.LoadFromString(kUndoScenes));
                 _manager = LoadTestScenes(deserializer);
                 _manager->Initialize();
                 EngineEnvironment::UseSceneManager(_manager);

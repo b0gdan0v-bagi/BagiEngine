@@ -31,6 +31,7 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -208,10 +209,6 @@ namespace BECore::Tests {
                 ASSERT_TRUE(reader.LoadFromXmlNode(data.GetRoot()));
                 UICanvasComponent& canvas = Require(Node(node).GetComponent<UICanvasComponent>());
                 ASSERT_TRUE(History().InsertLoadedListElement(*_scene, canvas, "elements", {}, reader).has_value());
-            }
-
-            static bool Has(const String& text, StringView part) {
-                return text.find(part.data(), 0, part.size()) != String::npos;
             }
 
             Vector<String> Labels(SceneNode& node) {
@@ -570,8 +567,8 @@ namespace BECore::Tests {
 
             EXPECT_EQ(Apply(Node("Hud")).applied, 1u);
 
-            EXPECT_TRUE(Has(Text("Screen"), "Second"));
-            EXPECT_FALSE(Has(Text("Screen"), "First"));
+            EXPECT_TRUE(Contains(Text("Screen"), "Second"));
+            EXPECT_FALSE(Contains(Text("Screen"), "First"));
         }
 
         TEST_F(PrefabUndoLossTest, AnUndoOfThatRevertLeavesBothElementsApplicable) {
@@ -588,8 +585,8 @@ namespace BECore::Tests {
 
             EXPECT_EQ(Apply(Node("One")).applied, 2u) << "a child added and a child removed";
 
-            EXPECT_TRUE(Has(Text("Badge"), "Spot"));
-            EXPECT_FALSE(Has(Text("Badge"), "Dot"));
+            EXPECT_TRUE(Contains(Text("Badge"), "Spot"));
+            EXPECT_FALSE(Contains(Text("Badge"), "Dot"));
             EXPECT_NE(FindNodeBelow(Node("Two"), "Spot"), nullptr);
             EXPECT_EQ(FindNodeBelow(Node("Two"), "Dot"), nullptr);
         }
@@ -615,8 +612,8 @@ namespace BECore::Tests {
 
             EXPECT_EQ(Apply(Node("Hud")).applied, 2u) << "an element added and an element removed";
 
-            EXPECT_TRUE(Has(Text("Screen"), "Bench"));
-            EXPECT_FALSE(Has(Text("Screen"), "Seat"));
+            EXPECT_TRUE(Contains(Text("Screen"), "Bench"));
+            EXPECT_FALSE(Contains(Text("Screen"), "Seat"));
         }
 
     }  // namespace

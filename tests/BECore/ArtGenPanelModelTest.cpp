@@ -22,6 +22,7 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <Widgets/ArtGen/ArtGenDrag.h>
 #include <Widgets/ArtGen/ArtGenPanelModel.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
@@ -79,13 +80,7 @@ namespace BECore::Tests {
 
         /// `kPaidPoll` with @p from replaced by @p to
         String PaidPollWith(StringView from, StringView to) {
-            String poll(kPaidPoll);
-            const size_t at = poll.find(from.data(), 0, from.size());
-            EXPECT_NE(at, String::npos) << String(from).c_str();
-            if (at != String::npos) {
-                poll.replace(at, from.size(), to.data(), to.size());
-            }
-            return poll;
+            return Replaced(kPaidPoll, from, to);
         }
 
         String GeminiWithoutKey() {

@@ -5,6 +5,7 @@
 #include <BECore/Edit/ReflectedEditState.h>
 #include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/PoolString/PoolString.h>
+#include <BECore/PoolString/PoolStringMap.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/TypedRef.h>
 #include <BECore/Scene/SceneNode.h>
