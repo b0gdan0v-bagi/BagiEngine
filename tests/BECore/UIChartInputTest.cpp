@@ -320,7 +320,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(Chart().GetReadout().IsShown()) << "no point to read";
     }
 
-    // The allocations are counted only in a build with ENGINE_PROFILER_ALLOC (macos-profile)
+    // The allocations are counted only in a build with ENGINE_PROFILER_ALLOC (the profile presets)
     TEST_F(UIChartInputTest, ASteadyFrameWithAReadoutBuildsAndAllocatesNothing) {
         constexpr int kWarmUpFrames = 4;
         constexpr int kMeasuredFrames = 20;
@@ -491,7 +491,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(failures.empty()) << DescribeMatrixFailures(failures).c_str();
     }
 
-    // The allocations are counted only in a build with ENGINE_PROFILER_ALLOC (macos-profile)
+    // The allocations are counted only in a build with ENGINE_PROFILER_ALLOC (the profile presets)
     TEST_F(UIChartInputTest, ZoomingAFullSeriesAllocatesNothingOnceItsBuffersGrew) {
         constexpr size_t kLimit = 300;
         constexpr int kNotches = 4;
