@@ -103,6 +103,15 @@ namespace BECore::Tests {
             EXPECT_FALSE(library.FindBuild(4));
         }
 
+        TEST_F(ProjectLibraryTest, ABuildRecordedWhereNoListCanBeWrittenIsStillRecorded) {
+            const Path folder = MakeProject(_bagi / "k", "K");
+            ProjectLibrary library(Path(), _bagi);
+
+            EXPECT_TRUE(library.RecordBuild(folder, {"K", 4, "a", "mac", "t", "f", "s"}).has_value());
+
+            EXPECT_EQ(library.FindBuild(4), Optional<Path>(folder));
+        }
+
         TEST_F(ProjectLibraryTest, BrokenFileIsPutAsideByTheFirstWriteAndNotByAReading) {
             const Path folder = MakeProject(_bagi / "k", "K");
             ASSERT_TRUE(CreateDirectories(_user.View()).has_value());
