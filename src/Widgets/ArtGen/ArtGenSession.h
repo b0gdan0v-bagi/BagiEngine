@@ -595,6 +595,8 @@ namespace BECore {
         void EndLostActions(StringView instance, Optional<int64_t> heldRun, Optional<int64_t> heldSetup);
         /// Takes what moved in the order into the run, ends the run with it
         void SyncGpuRun();
+        /// Notes in the inbox the order the client has taken whole
+        void NoteGpuOrderTaken();
         /// With no service connected, the form lists the presets and workflows of the files (ArtGenGpuCatalog)
         void ReadGpuCatalog();
         /// What a control call or a queued job left for TickGpu() is done in the next frame

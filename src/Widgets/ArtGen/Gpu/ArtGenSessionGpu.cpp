@@ -225,12 +225,25 @@ namespace BECore {
             return;
         }
         ++_version;
+        NoteGpuOrderTaken();
         if (!_gpu->bound || _run.target != ArtGenTarget::Gpu || !IsRunInWork()) {
             return;
         }
         if (_gpu->Follow(_run, Path(StringView(_appRoot)), [this](ArtGenVariant variant) { AddRunVariant(std::move(variant)); })) {
             EndSetJob("cancelled");
             PumpSets();
+        }
+    }
+
+    void ArtGenSession::NoteGpuOrderTaken() {
+        const ArtGenGpuOrderView& order = _gpu->client.GetOrder();
+        // Until the client is bound again its order is of the project left, and the inbox is of the new one
+        if (!_gpu->bound || order.phase != ArtGenGpuPhase::Done || order.id.empty() || _inbox.State().IsFetched(StringView(order.id))) {
+            return;
+        }
+        // So the inbox's reader does not download it again, also after the person deleted its files
+        if (const auto noted = _inbox.NoteFetched(StringView(order.id)); !noted) {
+            LOG_WARNING("ArtGen GPU: the order {} is not noted as taken: {}", order.id, noted.error());
         }
     }
 

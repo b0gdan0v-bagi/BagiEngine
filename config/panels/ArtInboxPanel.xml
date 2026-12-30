@@ -60,6 +60,7 @@
     </element>
     <element type="PanelText" id="saved" bind="inbox.picked.message" style="Success" wrap="true" visible="inbox.picked.message and !inbox.picked.failed"/>
     <element type="PanelText" id="failed" bind="inbox.picked.message" style="Error" wrap="true" visible="inbox.picked.message and inbox.picked.failed"/>
+    <element type="PanelText" id="unsaved" bind="inbox.picked.unsaved" style="Error" wrap="true" visible="inbox.picked.unsaved"/>
     <element type="PanelSlot" id="variants" name="artInboxVariants" visible="inbox.picked.has"/>
   </elements>
 </PanelAsset>

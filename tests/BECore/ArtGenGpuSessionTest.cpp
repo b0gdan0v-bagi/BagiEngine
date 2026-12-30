@@ -226,6 +226,38 @@ namespace BECore::Tests {
         EXPECT_FALSE(_session->IsBusy());
     }
 
+    TEST_F(ArtGenGpuSessionTest, AnOrderTheClientTookIsNotTakenAgainByTheInbox) {
+        ASSERT_TRUE(Call("artgen_generate", R"({"preset":"sprite","subject":"a gem"})").IsOk());
+        Pump();
+        Serve("o1", "done", {{"gem_5.png", "first picture", 5}});
+        Pump();
+        ASSERT_EQ(RunState(), ArtGenRunState::Done);
+        // What the person threw away stays away
+        ASSERT_TRUE(RemoveTree(ArtGenGpuOutputFolder(App(), "o1").View()).has_value());
+
+        Start();
+        auto transport = MakeUnique<FakeArtGenGpuServer>();
+        FakeArtGenGpuServer& reader = *transport;
+        reader.Answer(ArtGenGpuMethod::Get, kArtGenGpuOrdersPath, 200, R"({"orders": [{"id": "o1", "key": "k", "app": "game", "state": "done"}]})");
+        _session->EnableArtInboxServer(std::move(transport), Path(_folder.PathOf("user")));
+        for (int frame = 0; frame < kFrames; ++frame) {
+            _session->TickArtInbox(_now);
+        }
+
+        ASSERT_EQ(reader.GetSeen().size(), 1u);
+        EXPECT_EQ(StringView(reader.GetSeen()[0].path), kArtGenGpuOrdersPath);
+    }
+
+    TEST_F(ArtGenGpuSessionTest, AnOrderThatFailedIsNotNotedAsTaken) {
+        ASSERT_TRUE(Call("artgen_generate", R"({"preset":"sprite","subject":"a gem"})").IsOk());
+        Pump();
+        Serve("o1", "failed");
+        Pump();
+
+        ASSERT_EQ(RunState(), ArtGenRunState::Failed);
+        EXPECT_FALSE(_session->GetInbox().State().IsFetched("o1"));
+    }
+
     TEST_F(ArtGenGpuSessionTest, ARestartTakesTheOrderUpAgainAndDoesNotSendItTwice) {
         ASSERT_TRUE(Call("artgen_generate", R"({"preset":"sprite","subject":"a gem","count":2})").IsOk());
         Pump();

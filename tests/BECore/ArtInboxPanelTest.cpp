@@ -324,6 +324,37 @@ namespace BECore::Tests {
         EXPECT_TRUE(Stored().IsRejected(StringView(id), 2));
     }
 
+    TEST_F(ArtInboxPanelTest, AnUnwrittenManifestIsSaidUntilTheRetryWritesIt) {
+        ArtGenSet set;
+        set.name = "pieces";
+        set.created = "2026-11-17T10:00:00Z";
+        set.preset = "wood";
+        ArtGenSetJob job;
+        job.name = "knight";
+        job.subject = "a knight";
+        job.state = ArtGenSetJobState::Done;
+        job.variants.push_back({100, "knight/knight_100.png", "knight/knight_100.artgen.json", "image"});
+        set.jobs.push_back(std::move(job));
+        ASSERT_TRUE(WriteManifest(Game(), set).has_value());
+        Put("pieces/knight/knight_100.png", R"({"seed":100,"subject":"a knight","preset":"wood"})");
+        Open();
+        ASSERT_NO_FATAL_FAILURE(Click("a knight"));
+        // What a save writes first: a folder of that name makes every save fail
+        const Path blocker = Game() / kArtGenOutFolder / "pieces" / "manifest.json.tmp";
+        MakeDirectory(blocker);
+
+        ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_CHECK " Choose"));
+        EXPECT_NE(StringView(View().picked.unsaved).find("manifest.json is not written"), StringView::npos);
+
+        RemoveDirectory(blocker);
+        const std::chrono::steady_clock::time_point now;
+        _session.RetryUnsavedSets(now);
+        _session.RetryUnsavedSets(now + std::chrono::minutes(1));
+        Settle();
+
+        EXPECT_TRUE(View().picked.unsaved.empty());
+    }
+
     TEST_F(ArtInboxPanelTest, ARemoteOrderOfAnotherProjectIsTakenOnItsButton) {
         _session.EnableGpu(MakeUnique<FakeArtGenGpuServer>(), User(), _dir.Root() / "engine");
         auto server = MakeUnique<FakeArtGenGpuServer>();

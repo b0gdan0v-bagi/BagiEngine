@@ -159,6 +159,13 @@ namespace BECore {
             view.useOnSelectedTip = String(tip);
         }
         view.canAccept = view.has && _seed && IsValidSpriteName(StringView(view.name));
+        // Read on every call: the retry that writes the manifest moves neither the inbox nor the server
+        const ArtGenSet* set = _pickedSet.empty() ? nullptr : GetSession().FindSet(StringView(_pickedSet));
+        const StringView unsaved = set != nullptr ? StringView(set->unsaved) : StringView();
+        if (StringView(_unsaved) != unsaved) {
+            _unsaved = String(unsaved);
+            view.unsaved = unsaved.empty() ? String() : Format("manifest.json is not written: {}; trying again", unsaved);
+        }
     }
 
     void ArtInboxPanelModel::EndUpdate() {
@@ -224,6 +231,7 @@ namespace BECore {
         ArtInboxPickedView& view = _view.picked;
         const ArtInboxOrder* order = _selected.empty() ? nullptr : inbox.Find(StringView(_selected));
         view.has = order != nullptr;
+        _pickedSet = order != nullptr ? order->set : String();
         view.canChoose = false;
         view.canReject = false;
         view.canUnmark = false;
@@ -330,15 +338,7 @@ namespace BECore {
         }
         ArtGenSession& session = GetSession();
         const auto done = session.SetInboxChoice(StringView(_selected), seed, choice);
-        String message = done ? String() : done.error().message;
-        bool failed = !done;
-        if (const ArtInboxOrder* order = session.GetInbox().Find(StringView(_selected)); done && order != nullptr) {
-            if (const ArtGenSet* set = session.FindSet(StringView(order->set)); set != nullptr && !set->unsaved.empty()) {
-                message = Format("manifest.json is not written: {}; trying again", set->unsaved);
-                failed = true;
-            }
-        }
-        SetMessage(std::move(message), failed);
+        SetMessage(done ? String() : done.error().message, !done);
         _stale = true;
     }
 
