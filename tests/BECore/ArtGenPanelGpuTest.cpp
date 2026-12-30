@@ -2,6 +2,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <Common/AllocCheck.h>
 #include <Common/ArtGenGpuAnswers.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/FakeArtGenGpuServer.h>
@@ -234,6 +235,30 @@ namespace BECore::Tests {
         EXPECT_TRUE(view.run.hasImages);
         EXPECT_TRUE(view.run.noteText.empty());
         EXPECT_FALSE(_model.ReadProgress().has_value());
+    }
+
+    TEST_F(ArtGenPanelGpuTest, AQueuedOrderBetweenTwoPollsAllocatesNothing) {
+        SignIn();
+        Generate();
+        ASSERT_EQ(_model.GetView().run.state, ArtGenRunState::Queued);
+        const auto frame = [this] {
+            _session.TickGpu(_now);
+            EXPECT_TRUE(_session.GetNextGpuRequestTime().has_value());
+            _session.RetryUnsavedSets(_now);
+            EXPECT_FALSE(_session.GetNextManifestRetry().has_value());
+            _model.Update();
+            _model.EndUpdate();
+        };
+        frame();
+        const size_t asked = _server->GetSeen().size();
+
+        ExpectNoAllocations([&frame] {
+            for (int i = 0; i < kFrames; ++i) {
+                frame();
+            }
+        });
+
+        EXPECT_EQ(_server->GetSeen().size(), asked);
     }
 
     TEST_F(ArtGenPanelGpuTest, AnOrderThatFailedSaysTheServersReason) {

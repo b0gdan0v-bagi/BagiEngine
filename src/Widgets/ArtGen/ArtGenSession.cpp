@@ -30,18 +30,6 @@ namespace BECore {
             const auto now = std::chrono::steady_clock::now().time_since_epoch();
             return std::chrono::duration<double>(now).count();
         }
-
-        /// Reports to @p service that its call running now wrote @p field of the node's TComponent; nothing without a service or the component
-        template <typename TComponent>
-        void ReportUsedOn(ControlService* service, const SceneNode& node, StringView field) {
-            if (service == nullptr) {
-                return;
-            }
-            if (const auto component = node.GetComponent<TComponent>()) {
-                ReportNodeTouched(*service, node, component->GetTypeMeta().typeName, field);
-            }
-        }
-
     }  // namespace
 
     ArtGenSession::ArtGenSession(Clock clock) : _clock(clock ? std::move(clock) : Clock(&SteadySeconds)) {}
@@ -434,7 +422,7 @@ namespace BECore {
 
     std::expected<String, String> ArtGenSession::SavePreset(StringView name, StringView presetText) {
         if (!IsValidSpriteName(name)) {
-            return std::unexpected(String("a preset name is 1 to 64 of A-Z a-z 0-9 _ -"));
+            return std::unexpected(Format("a preset name is {}", kSpriteNameRule));
         }
         JsonTape tape;
         if (!tape.Parse(presetText)) {

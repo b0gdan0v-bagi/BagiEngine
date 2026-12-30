@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import shutil
 import sys
@@ -25,14 +24,11 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPOSITORY_ROOT / "tools" / "control"))
 
 from bagi_control_client import ControlError  # noqa: E402
-from bagi_session import AppSession, SessionError  # noqa: E402
+from bagi_session import AppSession, SessionError, editor_directory  # noqa: E402
 from app_process import preset_executable  # noqa: E402
 
 MANIFEST = REPOSITORY_ROOT / "tools" / "docs" / "guide_shots.json"
-# The editor reads its layout and preferences from the per-user folder this variable names: a picture of it must not depend on, or write into, the
-# folder of whoever takes it
-EDITOR_DIRECTORY_VARIABLE = "BAGI_EDITOR_DIR"
-# What an editor row finds in that folder: a picture is of the whole editor, whatever layout the game's EditorConfig.xml opens a fresh one in
+# What an editor row finds in its editor folder: a picture is of the whole editor, whatever layout the game's EditorConfig.xml opens a fresh one in
 EDITOR_PREFERENCES = {"version": 1, "layout": "desktop"}
 DEFAULT_OUT = REPOSITORY_ROOT / "docs" / "guide" / "img"
 DEFAULT_PRESETS = {"darwin": "macos-debug", "win32": "windows-clang-debug"}
@@ -128,32 +124,26 @@ def take(row: dict[str, Any], exe: Path, out: Path) -> Path:
         overlay = copy_overlay(row, Path(scratch) / "content") if "contentOverlay" in row else None
         session = AppSession(client_name="guide_shots")
         gpu = row.get("gpu", False)
-        previous_editor_directory = os.environ.get(EDITOR_DIRECTORY_VARIABLE)
-        editor_directory = Path(scratch) / "editor"
-        editor_directory.mkdir()
-        (editor_directory / "preferences.json").write_text(json.dumps(EDITOR_PREFERENCES), encoding="utf-8")
-        os.environ[EDITOR_DIRECTORY_VARIABLE] = str(editor_directory)
-        try:
-            description = session.launch(
-                exe=str(exe),
-                headless=not gpu,
-                window=row.get("window"),
-                density=row.get("density"),
-                editor=bool(row.get("editor")),
-                extra=[GPU_FLAG] * gpu + row.get("extra", []),
-                content_overlay=None if overlay is None else str(overlay),
-            )
-            if row.get("editor") and description["status"].get("runMode") != EDITOR_RUN_MODE:
-                raise ShotError(f"row {row['name']}: the build has no editor (status.runMode is {description['status'].get('runMode')!r})")
-            for method, params in row.get("steps", []):
-                session.call(method, params)
-            png, _ = session.screenshot(row.get("maxSize", DEFAULT_MAX_SIZE))
-        finally:
-            session.close()
-            if previous_editor_directory is None:
-                os.environ.pop(EDITOR_DIRECTORY_VARIABLE, None)
-            else:
-                os.environ[EDITOR_DIRECTORY_VARIABLE] = previous_editor_directory
+        # The editor reads its layout and preferences from a per-user folder: a picture of it must not depend on, or write into, the one of whoever takes it
+        with editor_directory(Path(scratch) / "editor") as editor_folder:
+            (editor_folder / "preferences.json").write_text(json.dumps(EDITOR_PREFERENCES), encoding="utf-8")
+            try:
+                description = session.launch(
+                    exe=str(exe),
+                    headless=not gpu,
+                    window=row.get("window"),
+                    density=row.get("density"),
+                    editor=bool(row.get("editor")),
+                    extra=[GPU_FLAG] * gpu + row.get("extra", []),
+                    content_overlay=None if overlay is None else str(overlay),
+                )
+                if row.get("editor") and description["status"].get("runMode") != EDITOR_RUN_MODE:
+                    raise ShotError(f"row {row['name']}: the build has no editor (status.runMode is {description['status'].get('runMode')!r})")
+                for method, params in row.get("steps", []):
+                    session.call(method, params)
+                png, _ = session.screenshot(row.get("maxSize", DEFAULT_MAX_SIZE))
+            finally:
+                session.close()
     target = out / f"{row['name']}.png"
     out.mkdir(parents=True, exist_ok=True)
     target.write_bytes(png)

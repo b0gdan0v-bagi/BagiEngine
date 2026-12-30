@@ -124,7 +124,7 @@ namespace BECore {
                                    : String();
             view.previewError = _previewError;
         }
-        const StringView nodeTip = _view.accept.haveNode ? kUseOnSelectedTip : kSelectANodeTip;
+        const StringView nodeTip = _view.accept.haveNode ? kUseOnSelectedTip : (_nodeRefusal.empty() ? kSelectANodeTip : _nodeRefusal);
         if (StringView(view.useOnSelectedTip) != nodeTip) {
             view.useOnSelectedTip = String(nodeTip);
         }

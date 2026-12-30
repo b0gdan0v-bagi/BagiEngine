@@ -43,7 +43,7 @@ namespace BECore {
                 row.madeFor = order.madeFor;
             }
             row.preset = order.preset;
-            row.seen = mark != nullptr && mark->seen;
+            row.seen = inbox.IsSeen(order);
             if (!order.set.empty()) {
                 row.set = order.set;
                 row.job = order.job;
@@ -156,10 +156,8 @@ namespace BECore {
                     return std::unexpected(node.error());
                 }
                 auto accepted = WriteSetVariant(StringView(order.set), StringView(order.job), seed, StringView(request.name), *node);
-                if (accepted && *node != nullptr && _registeredOn != nullptr) {
-                    if (const auto sprite = (*node)->GetComponent<SpriteRendererComponent>()) {
-                        ReportNodeTouched(*_registeredOn, **node, sprite->GetTypeMeta().typeName, "spriteId");
-                    }
+                if (accepted && *node != nullptr) {
+                    ReportUsedOn<SpriteRendererComponent>(_registeredOn, **node, "spriteId");
                 }
                 return accepted;
             }

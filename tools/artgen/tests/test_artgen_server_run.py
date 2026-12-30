@@ -165,6 +165,18 @@ sys.exit(1)"""
     assert ended(store, order_id)["note"] == "the disk is full"
 
 
+def test_a_preset_that_starts_with_a_dash_reaches_the_run(store, start, tmp_path):
+    body = """import argparse
+parser = argparse.ArgumentParser()
+parser.add_argument("--preset")
+print("error: preset " + parser.parse_known_args()[0].preset)
+sys.exit(1)"""
+    order_id = submit(store)
+    store._records[order_id]["preset"] = "-x"
+    start(script=script(tmp_path, body))
+    assert ended(store, order_id)["note"] == "preset -x"
+
+
 def test_a_crash_without_a_reason_names_the_exit_code(store, start, tmp_path):
     order_id = submit(store)
     start(script=script(tmp_path, "sys.exit(3)"))

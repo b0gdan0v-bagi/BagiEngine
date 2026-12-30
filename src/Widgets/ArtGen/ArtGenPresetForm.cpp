@@ -142,7 +142,7 @@ namespace BECore {
         if (FindParam(preset, "atlas")) {
             const auto group = GetParamString(preset, "atlas");
             if (!group || !IsValidSpriteName(StringView(*group))) {
-                return std::unexpected(String("\"atlas\" must be an atlas group name: 1 to 64 of A-Z a-z 0-9 _ -"));
+                return std::unexpected(Format("\"atlas\" must be an atlas group name: {}", kSpriteNameRule));
             }
         }
         if (const Optional<JsonView> reference = FindParam(preset, "reference")) {
@@ -317,10 +317,14 @@ namespace BECore {
         _base.clear();
         _baseName.clear();
         _baseSource.clear();
+        _untouched.clear();
+        _copyOfEdits = false;
         Touch();
     }
 
     void ArtGenPresetForm::Duplicate() {
+        _copyOfEdits = HasUnsavedEdits();
+        _untouched.clear();
         const size_t length = Utf8::CutToBytes(StringView(name), sizeof(name) - 1 - kCopySuffix.size()).size();
         std::memcpy(name + length, kCopySuffix.data(), kCopySuffix.size());
         name[length + kCopySuffix.size()] = '\0';
@@ -356,6 +360,23 @@ namespace BECore {
         _baseName = String(name);
         _baseSource = "app";
         Touch();
+    }
+
+    void ArtGenPresetForm::MarkUntouched() {
+        if (!_copyOfEdits) {
+            _untouched = ToJsonText();
+            _untouchedName = String(name);
+        }
+    }
+
+    bool ArtGenPresetForm::HasUnsavedEdits() const {
+        if (IsEmpty()) {
+            return false;
+        }
+        if (HasBase()) {
+            return IsDirty();
+        }
+        return _untouched.empty() || ViewOf(_untouchedName) != StringView(name) || !SameJsonText(ToJsonText(), ViewOf(_untouched));
     }
 
     bool ArtGenPresetForm::IsDirty() const {

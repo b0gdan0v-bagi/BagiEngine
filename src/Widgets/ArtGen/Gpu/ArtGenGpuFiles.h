@@ -27,7 +27,8 @@ namespace BECore {
 
     /**
      * @brief Moves out of @p order the files that are to be taken. A run that made models gives only those; a file of no known kind or with no
-     * seed in its record is left out and handed to @p onSkipped with the reason. Rows the answer's reader refused are not handed over
+     * seed in its record is left out and handed to @p onSkipped with the reason. Rows the answer's reader refused are not handed over: they are
+     * warned of here, once for the order
      */
     [[nodiscard]] Vector<ArtGenGpuFile> SelectArtGenGpuFiles(ArtGenGpuOrder& order, FunctionRef<void(const ArtGenGpuFile&, StringView)> onSkipped);
 

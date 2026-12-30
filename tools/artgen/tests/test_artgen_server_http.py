@@ -337,6 +337,13 @@ def test_the_tokens_are_issued_listed_and_revoked_on_the_command_line(tmp_path, 
     assert artgen_server.main(["token", "issue", "--name", "a b", *data]) == 1
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no POSIX mode of a folder")
+def test_the_token_command_makes_a_data_folder_only_its_owner_opens(tmp_path, capsys):
+    data = tmp_path / "data"
+    assert artgen_server.main(["token", "issue", "--name", "mac", "--data", str(data)]) == 0
+    assert data.stat().st_mode & 0o777 == 0o700
+
+
 def test_the_machine_says_what_keeps_a_run_from_starting(monkeypatch):
     assert server_http.machine_state("fake", None) == MACHINE
     lock = artgen_gpu_lock.FileLock(artgen_gpu_lock.gpu_lock_path())
@@ -367,10 +374,13 @@ def serving(data):
 
 def test_serve_runs_an_order_to_its_files_alone_in_its_data_folder(tmp_path):
     token = server_tokens.TokenStore(tmp_path / artgen_server.TOKENS_FILE).issue("mac")[0]
+    tmp_path.chmod(0o755)
     process, lines = serving(tmp_path)
     second = None
     try:
         port = int(re.search(r"http://127\.0\.0\.1:(\d+)/api/art/v1", lines.get(timeout=DEADLINE_SECONDS))[1])
+        if os.name != "nt":
+            assert tmp_path.stat().st_mode & 0o777 == 0o700
         second, said = serving(tmp_path)
         assert second.wait(DEADLINE_SECONDS) == 1 and "another service" in said.get(timeout=DEADLINE_SECONDS)
         order_id = call(port, token, "POST", "/orders", submission(count=1))[2]["id"]

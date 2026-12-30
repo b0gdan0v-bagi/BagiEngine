@@ -122,7 +122,8 @@ def describe(path, name, attribution, verdict, cleanup=None, blender=None):
     elif verdict["passed"] is None:
         counts = f"not checked: {verdict['error']}"
     else:
-        counts = f"{verdict['metrics'].get('triangles', '?')} triangles"
+        level0 = (verdict["metrics"].get("levels") or [verdict["metrics"]])[0]  # `triangles` alone is the sum of the levels
+        counts = f"{level0.get('triangles', '?')} triangles"
     row = f"no row in {NOTICES_FILE}" if attribution["licence"] == LICENCE_NO_ROW else f"a row in {NOTICES_FILE}"
     return (f"{name}: {path.name} -> {artgen_picks.ASSETS_FOLDER.as_posix()}/{name}{artgen_model.MODEL_SUFFIX} ({counts}), "
             f"\"{attribution['title']}\" by {attribution['author']}, {attribution['licence']}: {row}")

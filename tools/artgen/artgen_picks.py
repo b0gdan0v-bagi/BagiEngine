@@ -119,7 +119,7 @@ def _relative_parts(text):
 
 class ModelSource:
     """Where the models of picked pictures are looked for: the store of this machine by the path a picture records, or, with
-    `folder`, any file of the model's name at any depth under it."""
+    `folder`, any file under it at any depth that has the model's name, else any `.glb` there with its sha256."""
 
     def __init__(self, folder=None):
         self.folder = None if folder is None else Path(folder)
@@ -265,9 +265,10 @@ def derive_names(picks, taken):
         stem = artgen_service.slug(pick.subject)
         number = 1
         named = pick.provenance.get("name")
-        bare = isinstance(named, str) and NAME_PATTERN.fullmatch(named) is not None
-        if bare:
+        bare = False
+        if isinstance(named, str) and NAME_PATTERN.fullmatch(named):
             stem = named
+            bare = not artgen_store.is_device_name(named)  # a device's name is taken only with a number
         while True:
             tail = "" if bare and number == 1 else f"_{number}"
             name = stem[:MAX_NAME_LENGTH - len(tail)] + tail
@@ -287,8 +288,8 @@ def check_names(names, picks, taken, replace=False):
     held = {name.casefold() for name in taken}
     seen = set()
     for name, pick in zip(names, picks):
-        if not NAME_PATTERN.fullmatch(name):
-            raise PicksRefused(f"'{name}' is not a name: 1 to {MAX_NAME_LENGTH} of A-Z a-z 0-9 _ -")
+        if not NAME_PATTERN.fullmatch(name) or artgen_store.is_device_name(name):
+            raise PicksRefused(f"'{name}' is not a name: 1 to {MAX_NAME_LENGTH} of A-Z a-z 0-9 _ -, no Windows device name")
         if name.casefold() in seen:
             raise PicksRefused(f"the name '{name}' is given twice")
         seen.add(name.casefold())

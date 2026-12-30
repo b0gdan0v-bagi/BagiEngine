@@ -126,14 +126,13 @@ def launch_editor(exe, app_root):
     """Yields a `AppSession` of the app's Debug editor, started headless on the manual clock with its per-user files in a
     temporary folder. A PicksRefused for a build without the editor or an editor on another app than `app_root` (it writes into
     its own app). The editor is asked to quit when the block ends, and killed when it ends with an error."""
-    import headless_check
-    from bagi_session import AppSession, SessionError
+    from bagi_session import AppSession, SessionError, editor_directory
 
     exe = Path(exe).expanduser().resolve()
     if not exe.is_file():
         raise PicksRefused(f"there is no app executable at {exe}: build the app's Debug editor first")
     session = AppSession()
-    with headless_check.temporary_editor_directory():
+    with editor_directory():
         try:
             try:
                 description = session.launch(str(exe), editor=True)

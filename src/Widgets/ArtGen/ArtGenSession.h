@@ -272,6 +272,8 @@ namespace BECore {
         void SetReferenceSlot(ArtGenReference reference);
         void ClearReferenceSlot();
 
+        /// `<app root>/artgen/presets/<name>.json`; empty without an app root
+        [[nodiscard]] Path PresetFile(StringView name) const;
         /// Writes @p preset as `<game root>/artgen/presets/<name>.json` (an engine starter saved under its name becomes the game's own) and
         /// shows it at once; the service checks it at its next look (asked for in the next poll). The path, or why not: a bad name, a shape
         /// that is not a preset (CheckArtGenPresetShape: @p presetText is not a JSON object too), no game root, a write that failed. @p presetText
@@ -288,7 +290,8 @@ namespace BECore {
         [[nodiscard]] const ArtGenPreset* FindPreset(StringView name) const;
         /// The provider the service described by that name, or null
         [[nodiscard]] const ArtGenProvider* FindProvider(StringView name) const;
-        /// Asks the service, or the server of an order, to stop the run; the images already made stay
+        /// Asks the service, or the server of an order, to stop the run; the images already made stay. A queued run of the service, or a running one
+        /// while no service is connected, ends at once
         void Cancel();
 
         /// Gives the session "My GPU machine": @p userDirectory keeps the sign-in and the orders, @p engineFolder holds the engine's `presets/`
@@ -335,7 +338,8 @@ namespace BECore {
         /// Asks the service to plan, install, start or stop the generator (the panel's Set up / Start / Stop); refused while a setup action or a
         /// run is in work. An install is asked only after the owner saw the plan: the service downloads without asking again
         std::expected<uint32_t, String> RequestSetup(ArtGenSetupAction action);
-        /// Asks the service to stop an install; what is downloaded stays and the next install resumes
+        /// Asks the service to stop an install; what is downloaded stays and the next install resumes. A queued setup action, or a running one while
+        /// no service is connected, ends at once
         void CancelSetup();
         /// Asks the service to exit (the panel's Disconnect): the next poll answers `shutdown`, and from then the service counts as gone; a run or
         /// a setup action in work ends there (the service cancels it and says nothing more)
@@ -544,8 +548,6 @@ namespace BECore {
         std::expected<ArtGenAcceptAnswer, ControlError> HandleAccept(JsonView params);
         std::expected<ArtInboxAnswer, ControlError> HandleInbox(JsonView params);
         std::expected<ArtGenStaleAnswer, ControlError> HandleSetupReport(JsonView params);
-        /// `<app root>/artgen/presets/<name>.json`; empty without an app root
-        [[nodiscard]] Path PresetFile(StringView name) const;
         /// The app preset that is @p name in other letters; none when one is named exactly @p name
         [[nodiscard]] Optional<String> FindAppPresetOfOtherCase(StringView name) const;
         std::expected<ArtGenEnqueueAnswer, ControlError> HandleEnqueue(JsonView params);
@@ -595,6 +597,8 @@ namespace BECore {
         void EndLostActions(StringView instance, Optional<int64_t> heldRun, Optional<int64_t> heldSetup);
         /// Takes what moved in the order into the run, ends the run with it
         void SyncGpuRun();
+        /// Notes in the inbox the order the client has taken whole
+        void NoteGpuOrderTaken();
         /// With no service connected, the form lists the presets and workflows of the files (ArtGenGpuCatalog)
         void ReadGpuCatalog();
         /// What a control call or a queued job left for TickGpu() is done in the next frame

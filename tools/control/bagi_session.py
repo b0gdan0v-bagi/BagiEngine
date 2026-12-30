@@ -18,6 +18,7 @@ the hook is AppSession.call, so the file holds what was called and how the app a
 
 import base64
 import collections
+import contextlib
 import copy
 import math
 import os
@@ -27,7 +28,7 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Sequence
+from typing import Any, Callable, Iterator, Sequence
 
 import scenario
 from bagi_control_client import DEFAULT_HOST, DEFAULT_PORT, BagiControlClient, ConnectionClosed, ControlError
@@ -82,6 +83,27 @@ class _Recording:
     header: scenario.Header
     versions: scenario.VersionTracker
     steps: list[scenario.Step]
+
+
+@contextlib.contextmanager
+def editor_directory(folder: str | Path | None = None) -> Iterator[Path]:
+    """`BAGI_EDITOR_DIR` is `folder` while the block runs and what it was before afterwards: an app started inside inherits it.
+
+    A given `folder` is made when missing and kept; with none it is a temporary one, removed at the end of the block.
+    """
+    temporary = tempfile.TemporaryDirectory(prefix=EDITOR_DIR_PREFIX, ignore_cleanup_errors=True) if folder is None else contextlib.nullcontext(folder)
+    with temporary as name:
+        path = Path(name)
+        path.mkdir(parents=True, exist_ok=True)
+        previous = os.environ.get(EDITOR_DIR_VARIABLE)
+        os.environ[EDITOR_DIR_VARIABLE] = str(path)
+        try:
+            yield path
+        finally:
+            if previous is None:
+                os.environ.pop(EDITOR_DIR_VARIABLE, None)
+            else:
+                os.environ[EDITOR_DIR_VARIABLE] = previous
 
 
 def selected_app(apps: Any) -> str | None:

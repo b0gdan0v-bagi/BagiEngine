@@ -50,6 +50,19 @@ namespace BECore::Tests {
         return String(reinterpret_cast<const char*>(bytes.data()), bytes.size());
     }
 
+    /// The bytes of a `.glb` whose node has two levels of detail: two triangles, then one
+    inline String MakeLevelsModelBytes() {
+        const float positions[] = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+        GlbBuilder glb;
+        const uint32_t full = glb.Accessor<float>("VEC3", Span<const float>(positions, 18));
+        const uint32_t low = glb.Accessor<float>("VEC3", Span<const float>(positions, 9));
+        const Vector<uint8_t> bytes =
+            glb.Build(Format(R"("extensionsUsed":["MSFT_lod"],"meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}}}}]}},{{"primitives":[{{"attributes":{{"POSITION":{}}}}}]}}],)"
+                             R"("nodes":[{{"mesh":0,"extensions":{{"MSFT_lod":{{"ids":[1]}}}}}},{{"mesh":1}}],"scenes":[{{"nodes":[0]}}],"scene":0)",
+                             full, low));
+        return String(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    }
+
     /// True when every pixel of the rect @p at of @p atlas has the colour of a MakeSolid image
     inline bool RectIsSolid(const RgbaImage& atlas, const Rect& at, uint8_t red, uint8_t green, uint8_t blue) {
         for (uint32_t y = static_cast<uint32_t>(at.y); y < static_cast<uint32_t>(at.y + at.h); ++y) {

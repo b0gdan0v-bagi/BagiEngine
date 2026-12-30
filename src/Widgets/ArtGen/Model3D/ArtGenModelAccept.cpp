@@ -26,7 +26,7 @@ namespace BECore {
             writer.Member("model", written.modelPath);
             writer.Member("skins", written.counts.skins);
             writer.Member("source", source.View());
-            writer.Member("triangles", written.counts.triangles);
+            writer.Member("triangles", written.levelZeroTriangles);
             writer.Member("vertices", written.counts.vertices);
             writer.EndObject();
         }
@@ -70,7 +70,6 @@ namespace BECore {
         void SetCounts(ArtGenAcceptAnswer& reply, const ModelCounts& counts) {
             reply.meshes = static_cast<uint32_t>(counts.meshes);
             reply.vertices = static_cast<uint32_t>(counts.vertices);
-            reply.triangles = static_cast<uint32_t>(counts.triangles);
             reply.materials = static_cast<uint32_t>(counts.materials);
             reply.images = static_cast<uint32_t>(counts.images);
             reply.skins = static_cast<uint32_t>(counts.skins);
@@ -83,7 +82,7 @@ namespace BECore {
 
     std::expected<ArtGenModelWritten, String> WriteModelIntoAssets(const Path& sourceFile, const Path& provenance, const Path& assetsDir, StringView name) {
         if (!IsValidSpriteName(name)) {
-            return std::unexpected(Format("'{}' is not a model name (1 to {} of A-Z a-z 0-9 _ -, no Windows device name)", name, kMaxSpriteNameLength));
+            return std::unexpected(Format("'{}' is not a model name ({})", name, kSpriteNameRule));
         }
         auto bytes = ReadFileBytes(sourceFile);
         if (!bytes) {
@@ -109,6 +108,7 @@ namespace BECore {
         written.modelFile = assetsDir / kArtGenAssetsFolder / Format("{}{}", name, kArtGenModelExtension);
         written.provenanceFile = ProvenanceFileOf(written.modelFile);
         written.counts = CountModel(*model);
+        written.levelZeroTriangles = CountModelLevels(*model).front().triangles;
         if (auto spelled = CheckFileCase(written.modelFile, written.provenanceFile); !spelled) {
             return std::unexpected(spelled.error());
         }
@@ -166,6 +166,7 @@ namespace BECore {
             reply.model = written->modelPath;
             reply.file = String(written->modelFile.View());
             SetCounts(reply, written->counts);
+            reply.triangles = static_cast<uint32_t>(written->levelZeroTriangles);
             return ArtGenAcceptedFile{written->modelPath, written->modelFile};
         });
     }

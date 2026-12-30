@@ -134,9 +134,6 @@ namespace BECore {
                 }
                 order.files.push_back(std::move(*file));
             }
-            if (order.refusedFiles > 0) {
-                LOG_WARNING("ArtGen GPU: {} files of an order are not taken (an unusable or repeated row, or past the cap)", order.refusedFiles);
-            }
         }
 
         /// Tapes @p text into @p tape; the error, and every error of the readers, names nothing of the text

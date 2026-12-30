@@ -33,12 +33,11 @@ import argparse
 import contextlib
 import json
 import math
-import os
 import shutil
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any, Iterator, Mapping, Sequence
+from typing import Any, Mapping, Sequence
 
 TOOLS_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS_DIR / "control"))
@@ -46,7 +45,7 @@ sys.path.insert(0, str(TOOLS_DIR / "qa"))
 
 import bagi_qa_editor as editor  # noqa: E402
 from bagi_control_client import ControlError  # noqa: E402
-from bagi_session import AppSession, SessionError  # noqa: E402
+from bagi_session import AppSession, SessionError, editor_directory  # noqa: E402
 
 EXIT_FAILED = 1
 EXIT_SKIPPED = 77  # the convention of the smokes (tools/control/CLAUDE.md); perf.py reads it
@@ -64,7 +63,6 @@ PARKED_POINTER = (-10.0, -10.0)  # outside the window: no hover colour, no toolt
 SETTLE_FRAMES = 3
 UNMEASURED_STAGES = ("Present", "Wait")
 RUN_MODE_EDITOR = "Editor"
-EDITOR_DIR_VARIABLE = "BAGI_EDITOR_DIR"
 QUIT_METHOD = "quit"
 
 
@@ -153,20 +151,6 @@ def measure(session: Any, args: argparse.Namespace) -> dict[str, Any]:
     return result
 
 
-@contextlib.contextmanager
-def editor_environment(folder: Path) -> Iterator[None]:
-    """`BAGI_EDITOR_DIR` is `folder` while the app starts (it inherits the variable) and what it was before afterwards."""
-    previous = os.environ.get(EDITOR_DIR_VARIABLE)
-    os.environ[EDITOR_DIR_VARIABLE] = str(folder)
-    try:
-        yield
-    finally:
-        if previous is None:
-            os.environ.pop(EDITOR_DIR_VARIABLE, None)
-        else:
-            os.environ[EDITOR_DIR_VARIABLE] = previous
-
-
 def app_flags(args: argparse.Namespace) -> list[str]:
     flags = ["--draw-steps"]  # the editor is always headless here, and the frame it draws is what is measured
     if args.reset is None:
@@ -193,7 +177,7 @@ def run(args: argparse.Namespace) -> int:
     scratch = Path(tempfile.mkdtemp(prefix="bagi-editor-frames-"))
     session = AppSession()
     try:
-        with editor_environment(scratch):
+        with editor_directory(scratch):
             description = session.launch(exe=str(exe), window=WINDOW, editor=True, extra=app_flags(args))
         run_mode = (description.get("status") or {}).get("runMode")
         if run_mode != RUN_MODE_EDITOR:

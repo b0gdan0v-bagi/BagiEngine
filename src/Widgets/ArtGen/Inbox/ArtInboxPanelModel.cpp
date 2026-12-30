@@ -16,11 +16,14 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/PanelAssets/ViewText.h>
+#include <Widgets/SceneEditor/HierarchyModel.h>
 #include <chrono>
 
 namespace BECore {
 
     namespace {
+
+        constexpr StringView kUseOnSelectedTip = "Put it on the node selected in the Scene Editor too";
 
         /// The line of a done accept: what was written
         String AcceptedText(const ArtGenAcceptAnswer& answer, StringView name) {
@@ -145,8 +148,24 @@ namespace BECore {
         }
         _modelView.Show(model);
         view.playing = _playingSeed.has_value();
-        view.haveNode = GetSession().GetSelectedNodeIfAlive() != nullptr;
+        const SceneNode* node = GetSession().GetSelectedNodeIfAlive();
+        const StringView refusal = node != nullptr ? HierarchyModel::UnsavedComponentRefusal(*node) : StringView();
+        view.haveNode = node != nullptr && refusal.empty();
+        if (!view.haveNode) {
+            view.useOnSelected = false;
+        }
+        const StringView tip = refusal.empty() ? kUseOnSelectedTip : refusal;
+        if (StringView(view.useOnSelectedTip) != tip) {
+            view.useOnSelectedTip = String(tip);
+        }
         view.canAccept = view.has && _seed && IsValidSpriteName(StringView(view.name));
+        // Read on every call: the retry that writes the manifest moves neither the inbox nor the server
+        const ArtGenSet* set = _pickedSet.empty() ? nullptr : GetSession().FindSet(StringView(_pickedSet));
+        const StringView unsaved = set != nullptr ? StringView(set->unsaved) : StringView();
+        if (StringView(_unsaved) != unsaved) {
+            _unsaved = String(unsaved);
+            view.unsaved = unsaved.empty() ? String() : Format("manifest.json is not written: {}; trying again", unsaved);
+        }
     }
 
     void ArtInboxPanelModel::EndUpdate() {
@@ -161,14 +180,19 @@ namespace BECore {
 
     void ArtInboxPanelModel::Refresh() {
         ArtGenSession& session = GetSession();
-        const ArtInbox& inbox = session.GetInbox();
+        ArtInbox& inbox = session.GetInbox();
+        // The picked order is on screen, so a variant that came for it is seen
+        if (const ArtInboxOrder* picked = inbox.Find(StringView(_selected)); picked != nullptr && !inbox.IsSeen(*picked)) {
+            // Kept in memory when the file does not take it, which the notice says
+            (void)inbox.MarkSeen(StringView(_selected));
+        }
 
         _view.orders.clear();
         for (const ArtInboxOrder& order : inbox.Orders()) {
             ArtInboxOrderView& row = _view.orders.emplace_back();
             row.id = order.id;
             row.selected = order.id == _selected;
-            row.newMark = inbox.IsSeen(StringView(order.id)) ? "" : "new";
+            row.newMark = inbox.IsSeen(order) ? "" : "new";
             row.subject = order.subject.empty() ? order.folder : order.subject;
             row.source = order.sourceTitle;
             row.date = MinuteOfTimestamp(StringView(order.date));
@@ -207,6 +231,7 @@ namespace BECore {
         ArtInboxPickedView& view = _view.picked;
         const ArtInboxOrder* order = _selected.empty() ? nullptr : inbox.Find(StringView(_selected));
         view.has = order != nullptr;
+        _pickedSet = order != nullptr ? order->set : String();
         view.canChoose = false;
         view.canReject = false;
         view.canUnmark = false;
@@ -313,15 +338,7 @@ namespace BECore {
         }
         ArtGenSession& session = GetSession();
         const auto done = session.SetInboxChoice(StringView(_selected), seed, choice);
-        String message = done ? String() : done.error().message;
-        bool failed = !done;
-        if (const ArtInboxOrder* order = session.GetInbox().Find(StringView(_selected)); done && order != nullptr) {
-            if (const ArtGenSet* set = session.FindSet(StringView(order->set)); set != nullptr && !set->unsaved.empty()) {
-                message = Format("manifest.json is not written: {}; trying again", set->unsaved);
-                failed = true;
-            }
-        }
-        SetMessage(std::move(message), failed);
+        SetMessage(done ? String() : done.error().message, !done);
         _stale = true;
     }
 

@@ -167,8 +167,8 @@ def test_a_name_alone_keeps_the_default_folder(game):
     assert Path(editor.run["variants"][0]["path"]) == game / "artgen" / "out" / "piece_3.png"
 
 
-BAD_OUT_DIRS = ["..", "a/../b", "../out2", "/abs", "C:/x", "C:\\x", "a\\b", "a//b", "a/", "", "a b", "a.b", "x" * 65, 5]
-BAD_NAMES = ["", "a b", "../x", "a/b", "a\\b", "x" * 65, "knight.png", 7]
+BAD_OUT_DIRS = ["..", "a/../b", "../out2", "/abs", "C:/x", "C:\\x", "a\\b", "a//b", "a/", "", "a b", "a.b", "x" * 65, 5, "con", "a/Aux"]
+BAD_NAMES = ["", "a b", "../x", "a/b", "a\\b", "x" * 65, "knight.png", 7, "con", "COM1"]
 
 
 @pytest.mark.parametrize("bad", BAD_OUT_DIRS)

@@ -401,13 +401,13 @@ def test_checks_the_accepted_silhouettes_pass(path):
     assert verdict["failed"] == [], verdict["metrics"]
 
 
-def on_a_plate(scale, plate_top):
+def on_a_plate(scale, plate_top, small_top=130):
     """A tall body and a small one side by side on a plate, 145 high in all: the plate's thickness is the valley's floor."""
     side = SIDE * scale
     return draw(side,
                 square(20 * scale, plate_top * scale, 170 * scale, 175 * scale),
                 square(100 * scale, 30 * scale, 160 * scale, plate_top * scale),
-                square(30 * scale, 130 * scale, 55 * scale, plate_top * scale))
+                square(30 * scale, small_top * scale, 55 * scale, plate_top * scale))
 
 
 def test_checks_a_small_body_beside_a_tall_one_on_a_thin_plate_fails_bodies():
@@ -415,6 +415,13 @@ def test_checks_a_small_body_beside_a_tall_one_on_a_thin_plate_fails_bodies():
     assert verdict["failed"] == ["bodies"]
     assert verdict["metrics"]["valley"] < DEFAULTS["maxValley"], "the small neighbour makes the valley shallow"
     assert verdict["metrics"]["floor"] == pytest.approx(15 / 145, abs=0.02)
+
+
+def test_checks_two_bodies_on_a_plate_under_a_quarter_of_their_height_fail_bodies():
+    # Such a picture was accepted: two objects on one board a little under a quarter as thick as the taller one is high
+    verdict = check_alpha(on_a_plate(1, 142, small_top=90))
+    assert verdict["metrics"]["floor"] == pytest.approx(33 / 145, abs=0.005) and verdict["metrics"]["valley"] < DEFAULTS["maxValley"]
+    assert verdict["failed"] == ["bodies"]
 
 
 def test_checks_the_same_bodies_on_a_thick_plate_are_one_object():

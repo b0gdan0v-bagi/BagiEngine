@@ -172,6 +172,7 @@ namespace BECore {
         _runJobHandle = service.Jobs().RegisterKind(kArtGenRunJobKind, _runJobKind);
         _setupJobHandle = service.Jobs().RegisterKind(kArtGenSetupJobKind, _setupJobKind);
         _slots.Register();
+        _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); }, [this](StringView) { SaveForm(StringView(_form.name), false); });
         _progressSource = EditorProgressRegistry::GetInstance().Register([this] { return ReadProgress(); });
     }
 
@@ -262,6 +263,7 @@ namespace BECore {
         const bool sessionMoved = _runVersion != session.Version();
         _runVersion = session.Version();
         UpdateRun(sessionMoved);
+        _view.run.modelFromPicture = _view.preset.isModel && _view.ref.has;
         UpdateAccept();
         RefreshPlaying();
         ApplySoundEdits();

@@ -24,6 +24,9 @@ namespace BECore {
     inline constexpr StringView kArtGenAssetsFolder = "artgen";
     inline constexpr StringView kArtGenModelExtension = ".glb";
     inline constexpr size_t kMaxSpriteNameLength = 64;
+    /// What a refusal or a tooltip says of a name IsValidSpriteName() checks. A `char` array, so ImGui takes it as it is
+    inline constexpr char kSpriteNameRule[] = "1 to 64 of A-Z a-z 0-9 _ -, no Windows device name";
+    static_assert(kMaxSpriteNameLength == 64, "kSpriteNameRule spells the length");
 
     /// A sprite name the panel accepts: 1 to kMaxSpriteNameLength of `A-Z a-z 0-9 _ -` and no Windows device name (also the file name, so no path can be smuggled in)
     [[nodiscard]] bool IsValidSpriteName(StringView name);

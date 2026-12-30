@@ -60,10 +60,12 @@ namespace BECore {
         BE_REFLECT_FIELD String name;  // what Accept writes the variant as; typed by the person
         BE_REFLECT_FIELD bool useOnSelected = false;
         BE_REFLECT_FIELD bool haveNode = false;
+        BE_REFLECT_FIELD String useOnSelectedTip;
         BE_REFLECT_FIELD bool canAccept = false;
         BE_REFLECT_FIELD String madeFor;
         BE_REFLECT_FIELD String message;
         BE_REFLECT_FIELD bool failed = false;
+        BE_REFLECT_FIELD String unsaved;  // why the manifest of a row's set is behind; goes by itself once it is written
     };
 
     /// What `ArtInboxPanel.xml` binds to, as `inbox.<field>`
@@ -177,6 +179,8 @@ namespace BECore {
         String _selected;  // the id of the picked order; empty: none
         Optional<int64_t> _seed;
         Optional<int64_t> _pickedSeed;
+        String _pickedSet;  // of a picked row of a set; empty otherwise
+        String _unsaved;    // the `ArtGenSet::unsaved` of it the view shows
         Vector<ArtInboxTile> _tiles;
         ArtGenModelView _modelView;
         AudioHandle _playing;

@@ -1,6 +1,7 @@
 #include <BECore/ArtInboxPanelTestModel.h>
 #include <BECore/Audio/AudioManager.h>
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
@@ -8,6 +9,9 @@
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/RefCounted/New.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNode.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <Common/AllocCheck.h>
 #include <Common/ArtGenGpuAnswers.h>
@@ -16,6 +20,8 @@
 #include <Common/EvictProbe.h>
 #include <Common/FakeArtGenGpuServer.h>
 #include <Common/Printers.h>
+#include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/ScopedContentMount.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -272,6 +278,26 @@ namespace BECore::Tests {
         EXPECT_TRUE(Stored().IsSeen(StringView(View().orders[1].id)));
     }
 
+    TEST_F(ArtInboxPanelTest, AVariantThatComesForThePickedOrderIsSeenAtOnce) {
+        Put("x/a.png", R"({"seed":1,"subject":"pawn","preset":"wood"})");
+        Put("x/b.png", R"({"seed":2,"subject":"king","preset":"wood"})");
+        Open();
+        ASSERT_NO_FATAL_FAILURE(Click("king"));
+        ASSERT_NO_FATAL_FAILURE(Click("pawn"));
+        const auto rowOf = [](StringView subject) -> const ArtInboxOrderView& {
+            return *std::find_if(View().orders.begin(), View().orders.end(), [subject](const ArtInboxOrderView& row) { return StringView(row.subject) == subject; });
+        };
+
+        Put("x/c.png", R"({"seed":3,"subject":"pawn","preset":"wood"})");
+        Put("x/d.png", R"({"seed":4,"subject":"king","preset":"wood"})");
+        _session.GetInbox().Rescan();
+        Settle();
+
+        EXPECT_EQ(rowOf("pawn").newMark, "");
+        EXPECT_EQ(rowOf("king").newMark, "new");
+        EXPECT_TRUE(Stored().IsSeen(StringView(rowOf("pawn").id)));
+    }
+
     TEST_F(ArtInboxPanelTest, ChooseRejectAndUnmarkAreWritten) {
         Put("x/a.png", R"({"seed":1,"subject":"pawn","preset":"wood"})");
         Put("x/b.png", R"({"seed":2,"subject":"pawn","preset":"wood"})");
@@ -296,6 +322,56 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_TRASH_2 " Reject order"));
         EXPECT_TRUE(Stored().IsRejected(StringView(id), 1));
         EXPECT_TRUE(Stored().IsRejected(StringView(id), 2));
+    }
+
+    TEST_F(ArtInboxPanelTest, ChooseOnOneOfSeveralChosenLeavesItAlone) {
+        Put("x/a.png", R"({"seed":1,"subject":"pawn","preset":"wood"})");
+        Put("x/b.png", R"({"seed":2,"subject":"pawn","preset":"wood"})");
+        Open();
+        ASSERT_NO_FATAL_FAILURE(Click("pawn"));
+        const String id = View().orders[0].id;
+        ASSERT_TRUE(_session.GetInbox().ApplyServerChoices(StringView(id), {{1, ArtInboxChoice::Chosen}, {2, ArtInboxChoice::Chosen}}, {}).has_value());
+        Settle();
+        ASSERT_TRUE(View().picked.canChoose);
+
+        ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_CHECK " Choose"));
+
+        const ArtInbox inbox = Stored();
+        const ArtInboxOrder& order = *inbox.Find(StringView(id));
+        EXPECT_EQ(inbox.WordOf(order, 1), ArtInboxChoice::Chosen);
+        EXPECT_EQ(inbox.WordOf(order, 2), ArtInboxChoice::None);
+        EXPECT_FALSE(View().picked.canChoose);
+    }
+
+    TEST_F(ArtInboxPanelTest, AnUnwrittenManifestIsSaidUntilTheRetryWritesIt) {
+        ArtGenSet set;
+        set.name = "pieces";
+        set.created = "2026-11-17T10:00:00Z";
+        set.preset = "wood";
+        ArtGenSetJob job;
+        job.name = "knight";
+        job.subject = "a knight";
+        job.state = ArtGenSetJobState::Done;
+        job.variants.push_back({100, "knight/knight_100.png", "knight/knight_100.artgen.json", "image"});
+        set.jobs.push_back(std::move(job));
+        ASSERT_TRUE(WriteManifest(Game(), set).has_value());
+        Put("pieces/knight/knight_100.png", R"({"seed":100,"subject":"a knight","preset":"wood"})");
+        Open();
+        ASSERT_NO_FATAL_FAILURE(Click("a knight"));
+        // What a save writes first: a folder of that name makes every save fail
+        const Path blocker = Game() / kArtGenOutFolder / "pieces" / "manifest.json.tmp";
+        MakeDirectory(blocker);
+
+        ASSERT_NO_FATAL_FAILURE(Click(ICON_LC_CHECK " Choose"));
+        EXPECT_NE(StringView(View().picked.unsaved).find("manifest.json is not written"), StringView::npos);
+
+        RemoveDirectory(blocker);
+        const std::chrono::steady_clock::time_point now;
+        _session.RetryUnsavedSets(now);
+        _session.RetryUnsavedSets(now + std::chrono::minutes(1));
+        Settle();
+
+        EXPECT_TRUE(View().picked.unsaved.empty());
     }
 
     TEST_F(ArtInboxPanelTest, ARemoteOrderOfAnotherProjectIsTakenOnItsButton) {
@@ -334,6 +410,27 @@ namespace BECore::Tests {
         EXPECT_EQ(gAccepted[0], "image red_pawn 1");
         EXPECT_FALSE(View().picked.failed);
         EXPECT_EQ(View().picked.message, "Accepted as 'red_pawn' (assets/artgen/red_pawn.png)");
+    }
+
+    TEST_F(ArtInboxPanelTest, UseOnSelectedIsOffForANodeAnAcceptRefuses) {
+        const IntrusivePtr<SceneManager> scenes = LoadTestScenes(StringView(SceneConfigText(R"(<node name="Hero"/>)")));
+        scenes->Initialize();
+        EngineEnvironment::UseSceneManager(scenes);
+        _session.SetSelectedNode(IntrusivePtr<SceneNode>(&Require(scenes->GetActiveScene()).GetRootNode()));
+        CoreManager::GetPlaySession().BeginEditing();
+        Put("x/a.png", R"({"seed":1,"subject":"red pawn","preset":"wood","app":"Another"})");
+        Open();
+        ASSERT_NO_FATAL_FAILURE(Click("red pawn"));
+
+        EXPECT_FALSE(View().picked.haveNode);
+        EXPECT_NE(View().picked.useOnSelectedTip.find("root"), String::npos) << View().picked.useOnSelectedTip.c_str();
+
+        CoreManager::GetPlaySession().Reset();
+        Settle();
+        EXPECT_TRUE(View().picked.haveNode);
+
+        _session.SetSelectedNode({});
+        EngineEnvironment::UseSceneManager({});
     }
 
     TEST_F(ArtInboxPanelTest, ASoundPlaysStopsAndIsAccepted) {

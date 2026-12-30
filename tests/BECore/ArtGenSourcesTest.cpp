@@ -5,8 +5,11 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
+#include <Common/TestFiles.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
 #include <Widgets/ArtGen/Gpu/ArtGenGpuClient.h>
+#include <Widgets/ArtGen/Gpu/ArtGenGpuLogin.h>
+#include <Widgets/ArtGen/Gpu/ArtGenGpuReplyRules.h>
 #include <Widgets/ArtGen/Inbox/ArtInboxServer.h>
 #include <Widgets/ArtGen/Sources/ArtGenSources.h>
 #include <gtest/gtest.h>
@@ -195,6 +198,29 @@ namespace BECore::Tests {
         EXPECT_EQ(offline.state, "offline");
         EXPECT_EQ(offline.answers, Optional<bool>(false));
         EXPECT_FALSE(offline.queue.has_value());
+    }
+
+    TEST_F(ArtGenSourcesTest, AServerThatTakesNoOrdersStillAnswers) {
+        _server->Answer(ArtGenGpuMethod::Get, kArtGenGpuStatusPath, 404, "{}");
+        SignIn();
+
+        const ArtGenSourceAnswer gpu = Asked("gpu");
+
+        EXPECT_EQ(gpu.state, "no_orders");
+        EXPECT_EQ(gpu.answers, Optional<bool>(true));
+        EXPECT_EQ(gpu.reason, Optional<String>(String(kArtGenGpuNoOrdersText)));
+    }
+
+    TEST_F(ArtGenSourcesTest, ASignInThatDoesNotReadSaysWhyAndWhereToSignIn) {
+        ASSERT_TRUE(CreateDirectories(User().View()).has_value());
+        WriteFile(User() / kArtGenGpuLoginFile, "not json");
+        Start(true);
+
+        const ArtGenSourceAnswer gpu = Asked("gpu");
+
+        EXPECT_EQ(gpu.state, "signed_out");
+        const String reason = gpu.reason.value_or(String());
+        EXPECT_NE(reason.find(": sign in to My GPU machine in the Generate panel"), String::npos) << reason.c_str();
     }
 
     TEST_F(ArtGenSourcesTest, ARefusedTokenIsSignedOut) {

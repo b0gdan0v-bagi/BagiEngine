@@ -253,7 +253,7 @@ def sheet(_side):
 
 
 def authored(_side):
-    """The horseshoe with one collision part somebody made: a cube, dense enough that a decimate would show."""
+    """The horseshoe with one collision part somebody made: a sphere, dense enough that a decimate would show."""
     horseshoe(_side)
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4, radius=0.5, location=(0.5, 0.0, 0.5))
     bpy.context.active_object.name = "UCX_Mine"

@@ -96,6 +96,18 @@ namespace BECore::Tests {
         EXPECT_EQ(Require(Require(accepted.Find("vertices")).AsDouble()), 6);
     }
 
+    TEST_F(ArtGenModelAcceptTest, TheTrianglesOfAModelWithLevelsAreLevelZeros) {
+        WriteFile(source, MakeLevelsModelBytes());
+
+        const auto written = WriteModelIntoAssets(source, provenance, folder / "assets", "rook");
+
+        ASSERT_TRUE(written.has_value()) << written.error().c_str();
+        EXPECT_EQ(written->counts.triangles, 3u);
+        EXPECT_EQ(written->levelZeroTriangles, 2u);
+        const JsonDoc record(ReadFile(folder / "assets" / "artgen" / "rook.glb.artgen.json"));
+        EXPECT_EQ(Require(Require(Require(record.Root().Find("accepted")).Find("triangles")).AsDouble()), 2);
+    }
+
     TEST_F(ArtGenModelAcceptTest, ARefusedFileNameOrSourceWritesNothing) {
         const Vector<uint8_t> broken = GlbBuilder().Build(R"("extensionsRequired":["KHR_draco_mesh_compression"])");
         const Path refused = folder / "out" / "refused.glb";
@@ -264,6 +276,15 @@ namespace BECore::Tests {
         IntrusivePtr<SceneManager> _manager;
         Vector<Path> _assetLayers;
     };
+
+    TEST_F(ArtGenModelEditorTest, TheAcceptAnswerSaysTheTrianglesOfLevelZero) {
+        WriteFile(source, MakeLevelsModelBytes());
+
+        const auto answer = AcceptModelForControl(variant, "rook", nullptr);
+
+        ASSERT_TRUE(answer.has_value()) << answer.error().message.c_str();
+        EXPECT_EQ(Require(answer->triangles), 2u);
+    }
 
     TEST_F(ArtGenModelEditorTest, UseOnTheNodeIsOneUndoStepAndANewAcceptShowsTheNewFile) {
         ModelRendererComponent& renderer = Require(hero->GetComponent<ModelRendererComponent>().Get());

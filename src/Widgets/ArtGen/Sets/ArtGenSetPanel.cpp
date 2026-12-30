@@ -362,7 +362,8 @@ namespace BECore {
             if (ImGui::InputTextWithHint("##name", "Name", row.name, sizeof(row.name))) {
                 ArtGenRowNameEdited(row);
             }
-            ItemTooltip("The file and sprite name of the job: 1 to 64 of A-Z a-z 0-9 _ -. Follows the subject until you type here; empty it to follow again");
+            static const String kJobNameTip = Format("The file and sprite name of the job: {}. Follows the subject until you type here; empty it to follow again", kSpriteNameRule);
+            ItemTooltip(kJobNameTip.c_str());
             ImGui::SameLine();
             if (IconButton(onlyRow ? ICON_LC_ERASER : ICON_LC_TRASH_2, onlyRow ? "Clear the row" : "Remove the row", "##remove")) {
                 if (onlyRow) {
@@ -393,10 +394,11 @@ namespace BECore {
         ImGui::PopTextWrapPos();
         ImGui::SetNextItemWidth(LabelledFieldWidth(kSetNameWidthInEm, "Set name"));
         ImGui::InputTextWithHint("Set name", "<preset>-<date> when empty", _setName, sizeof(_setName));
-        ItemTooltip("The folder under artgen/out/ that keeps the set; 1 to 64 of A-Z a-z 0-9 _ -");
+        static const String kSetNameTip = Format("The folder under artgen/out/ that keeps the set; {}", kSpriteNameRule);
+        ItemTooltip(kSetNameTip.c_str());
         const bool nameValid = _setName[0] == '\0' || IsValidSpriteName(StringView(_setName));
         if (!nameValid) {
-            ImGui::TextColored(palette.warning, "1 to 64 of A-Z a-z 0-9 _ -");
+            ImGui::TextColored(palette.warning, "%s", kSpriteNameRule);
         }
         {
             ScopedMonoFont mono;

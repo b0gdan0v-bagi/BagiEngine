@@ -189,12 +189,12 @@ namespace BECore::Tests {
         EXPECT_EQ(Row("comfyui").name, "This computer");
         EXPECT_EQ(Row("comfyui").state, "unavailable");
         EXPECT_EQ(Row("comfyui").queue, "0");
-        EXPECT_EQ(Row("gpu").state, "signed out");
+        EXPECT_EQ(Row("gpu").state, "not signed in");
         EXPECT_EQ(Row("gpu").queue, "-");
         EXPECT_EQ(Row("ci").kinds, "pictures, sounds, models");
         EXPECT_EQ(Row("gpu").mark, "default");
         EXPECT_FALSE(Row("gpu").canUse);
-        EXPECT_NE(View().warning.find("signed out"), String::npos) << View().warning.c_str();
+        EXPECT_NE(View().warning.find("not signed in"), String::npos) << View().warning.c_str();
     }
 
     TEST_F(ArtSourcesPanelTest, UseKeepsTheDefaultAndOffersTheOther) {

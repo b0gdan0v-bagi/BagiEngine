@@ -71,6 +71,15 @@ def test_a_dry_run_lists_the_file_and_writes_nothing(game, model, capsys):
     assert everything_under(game) == before
 
 
+@pytest.mark.parametrize("metrics", [{"triangles": 900},
+                                     {"triangles": 1300, "levels": [{"triangles": 900}, {"triangles": 400}]}],
+                         ids=["no levels", "levels"])
+def test_the_line_of_a_file_says_the_triangles_of_level_0(game, model, monkeypatch, capsys, metrics):
+    monkeypatch.setattr(artgen.artgen_model, "check_model", lambda program, path: {"passed": True, "failed": [], "metrics": metrics})
+    assert artgen.main(arguments(model, game, "--dry-run", "--exe", "editor")) == artgen.EXIT_OK, capsys.readouterr().err
+    assert "(900 triangles)" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("change", [{"licence": "CC-BY-NC-4.0"}, {"title": "a | b"}, {"author": "a`b"}, {"source": "a\nb"},
                                     {"title": " "}, {"name": "../rook"}])
 def test_a_field_that_cannot_stand_in_the_notices_is_refused(game, model, capsys, change):

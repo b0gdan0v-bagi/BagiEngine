@@ -17,18 +17,6 @@ namespace BECore {
             if (state == "not_connected") {
                 return "not connected";
             }
-            if (state == "not_running") {
-                return "not running";
-            }
-            if (state == "not_installed") {
-                return "not installed";
-            }
-            if (state == "signed_out") {
-                return "signed out";
-            }
-            if (state == "no_orders") {
-                return "takes no orders";
-            }
             if (state == "web") {
                 return "on its page";
             }

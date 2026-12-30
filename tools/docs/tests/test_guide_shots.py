@@ -8,6 +8,7 @@ from pathlib import Path
 
 import guide_shots
 import pytest
+from bagi_session import EDITOR_DIR_VARIABLE
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -53,7 +54,7 @@ def test_the_editor_of_a_row_is_told_to_open_the_whole_editor(tmp_path, fake_bin
     launch = guide_shots.AppSession.launch
 
     def recording_launch(self, *args, **kwargs):
-        folder = Path(os.environ[guide_shots.EDITOR_DIRECTORY_VARIABLE])
+        folder = Path(os.environ[EDITOR_DIR_VARIABLE])
         seen.update(json.loads((folder / "preferences.json").read_text()))
         return launch(self, *args, **kwargs)
 

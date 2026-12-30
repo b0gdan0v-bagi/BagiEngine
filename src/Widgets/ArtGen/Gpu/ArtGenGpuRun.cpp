@@ -6,6 +6,7 @@
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
 #include <Widgets/ArtGen/ArtGenSessionControl.h>
+#include <Widgets/ArtGen/Gpu/ArtGenGpuFiles.h>
 #include <Widgets/ArtGen/Gpu/ArtGenOrderWriter.h>
 #include <Widgets/ArtGen/Sets/ArtGenSetStore.h>
 
@@ -18,7 +19,6 @@ namespace BECore {
         constexpr StringView kTitle = "My GPU machine";
         constexpr StringView kSignIn = "sign in to My GPU machine";
         constexpr StringView kWaitsForSignIn = "sign in to My GPU machine to go on with the order, or cancel it";
-        constexpr StringView kRecordSuffix = ".artgen.json";
         constexpr StringView kSketches = "artgen/sketches";
 
         bool IsOpen(ArtGenGpuPhase phase) {
@@ -106,7 +106,7 @@ namespace BECore {
             const String stem = Format("{}_{}", job, variant.seed);
             ArtGenVariant copy = variant;
             copy.path = String((folder / Format("{}{}", stem, PathExtension(variant.path))).View());
-            copy.provenancePath = String((folder / Format("{}{}", stem, kRecordSuffix)).View());
+            copy.provenancePath = String((folder / Format("{}{}", stem, kArtGenGpuRecordSuffix)).View());
             if (auto copied = CopyFileTo(variant.path, copy.path, CopyMode::Overwrite); !copied) {
                 return std::unexpected(copied.error());
             }

@@ -107,6 +107,13 @@ namespace BECore::Tests {
         EXPECT_EQ(Require(rejected.order).chosen, Optional<int64_t>());
         EXPECT_TRUE(At(Require(rejected.variants), 1).rejected);
 
+        // `seen` is of the variants there were: a later one makes the order new
+        ASSERT_TRUE(_session.GetInbox().MarkSeen(StringView(id)).has_value());
+        EXPECT_TRUE(Require(Inbox(StringView(Format(R"({{"order":"{}"}})", id))).order).seen);
+        Put("x/c.png", R"({"seed":3,"subject":"pawn","preset":"wood"})");
+        _session.GetInbox().Rescan();
+        EXPECT_FALSE(Require(Inbox(StringView(Format(R"({{"order":"{}"}})", id))).order).seen);
+
         EXPECT_EQ(InboxError(R"({"order":"nobody#0"})"), kArtInboxNoOrderCode);
         EXPECT_EQ(InboxError(StringView(Format(R"({{"order":"{}","seed":9,"choice":"chosen"}})", id))), "artgen_no_variant");
         EXPECT_EQ(InboxError(R"({"seed":1})"), "invalid_params");

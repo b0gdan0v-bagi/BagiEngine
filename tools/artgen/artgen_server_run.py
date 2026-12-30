@@ -162,7 +162,8 @@ class Runner:
             raise
 
     def _command(self, record, folder):
-        command = [_python(), str(self._script), "--app-root", str(folder / "app"), "--any-app", "--preset", record["preset"],
+        command = [_python(), str(self._script), "--app-root", str(folder / "app"), "--any-app",
+                   f"--preset={record['preset']}",  # one word: a name may start with a dash
                    "--count", str(record["count"]), "--subject-file", str(folder / orders.ORDER_FILE),
                    "--max-order-bytes", str(orders.MAX_ORDER_BYTES), "--out", str(folder / orders.OUT_DIR),
                    "--generator", self._generator, "--cancel-file", str(folder / CANCEL_FILE)]

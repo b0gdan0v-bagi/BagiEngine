@@ -55,6 +55,12 @@ OUT_DIR = "out"
 SERVED_SUFFIXES = (".png", ".flac", ".glb")
 # The names the client takes (IsArtGenGpuFileName), beside the Windows devices
 SERVED_NAME = re.compile(r"[A-Za-z0-9_()+-](?:[A-Za-z0-9 _.()+-]{0,126}[A-Za-z0-9_()+-])?")
+# What the service reads of a record besides its id and state, with the types it takes
+RECORD_TYPES = {
+    "seq": (int,), "owner": (str,), "key": (str,), "app": (str,), "preset": (str,), "subject": (str,), "count": (int,),
+    "created": (str,), "finished": (str, type(None)), "cancel": (bool,), "restarts": (int,), "runs": (int,),
+    "percent": (int, type(None)), "note": (str,), "files": (list,),
+}
 
 
 class Refused(Exception):
@@ -158,6 +164,18 @@ def _stamp(moment):
     return moment.isoformat(timespec="seconds")
 
 
+def _check_record(record):
+    """Raises for a record that would stop the service at a later read of it."""
+    for name, types in RECORD_TYPES.items():
+        if type(record[name]) not in types:  # not isinstance: a bool is no number here
+            raise ValueError(f"\"{name}\" is of the wrong type")
+    if not all(type(row["n"]) is int and type(row["path"]) is str for row in record["files"]):
+        raise ValueError("a row of \"files\" has no number or no path")
+    # `purge` compares it with the clock, which has a zone
+    if record["state"] not in OPEN_STATES and datetime.fromisoformat(record["finished"]).tzinfo is None:
+        raise ValueError("\"finished\" has no time zone")
+
+
 class OrderStore:
     """The orders kept under `<data>/orders/<id>/`. A record is written whole and renamed over the old one, so a kill leaves one of
     the two. A change the disk refuses raises and is not made, except the end of an order (`finish`). `changed` is notified at every
@@ -188,6 +206,7 @@ class OrderStore:
                 record = json.loads(path.read_text(encoding="utf-8"))
                 if record["id"] != folder.name or record["state"] not in STATES:
                     raise ValueError("it is the record of no order of this folder")
+                _check_record(record)
                 self._records[record["id"]] = record
             except (OSError, ValueError, KeyError, TypeError) as error:
                 print(f"warning: the order of {folder} is left out: {error}", file=sys.stderr)

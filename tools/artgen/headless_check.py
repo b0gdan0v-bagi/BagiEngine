@@ -28,13 +28,12 @@ CONTROL_DIR = ARTGEN_DIR.parent / "control"
 sys.path.insert(0, str(CONTROL_DIR))
 
 import artgen_stock  # noqa: E402
-from bagi_session import AppSession, SessionError  # noqa: E402
+from bagi_session import AppSession, SessionError, editor_directory  # noqa: E402
 from bagi_control_client import ControlError  # noqa: E402
 
 EXIT_PASSED = 0
 EXIT_FAILED = 1
 EXIT_SKIPPED = 77
-EDITOR_DIR_VARIABLE = "BAGI_EDITOR_DIR"  # where the editor keeps its per-user files (widgets-module.md): a temp folder, never the real one
 RUN_MODE_EDITOR = "Editor"
 BRIDGE_SCRIPT = ARTGEN_DIR / "artgen_bridge.py"
 # Kept from the bridge: the fake generator asks no cloud, and a mistake here must not be able to spend the developer's money
@@ -89,21 +88,6 @@ def wait_until(probe: Callable[[], Any], timeout: float, what: str) -> Any:
             return value
         check(time.monotonic() < deadline, f"timed out after {timeout:.0f} s waiting for {what}")
         time.sleep(POLL_INTERVAL_S)
-
-
-@contextlib.contextmanager
-def temporary_editor_directory() -> Iterator[None]:
-    """The editor writes its layout and preferences under $BAGI_EDITOR_DIR on exit; the app started inside inherits the variable."""
-    previous = os.environ.get(EDITOR_DIR_VARIABLE)
-    with tempfile.TemporaryDirectory() as folder:
-        os.environ[EDITOR_DIR_VARIABLE] = folder
-        try:
-            yield
-        finally:
-            if previous is None:
-                del os.environ[EDITOR_DIR_VARIABLE]
-            else:
-                os.environ[EDITOR_DIR_VARIABLE] = previous
 
 
 def start_editor(session: AppSession, exe: Path) -> dict[str, Any]:
@@ -368,7 +352,7 @@ def main(argv: list[str] | None = None) -> int:
     accepting = args.accept or args.accept_sound or args.accept_model
     model_preset = f"headless_model_{os.getpid()}"
     given_back = accepting_into(args.app_root) if accepting else contextlib.nullcontext()
-    with temporary_editor_directory(), tempfile.TemporaryDirectory() as scratch, given_back, model_preset_in(args.app_root, model_preset):
+    with editor_directory(), tempfile.TemporaryDirectory() as scratch, given_back, model_preset_in(args.app_root, model_preset):
         bridge_log = Path(scratch) / "bridge.log"
         try:
             description = start_editor(session, exe)

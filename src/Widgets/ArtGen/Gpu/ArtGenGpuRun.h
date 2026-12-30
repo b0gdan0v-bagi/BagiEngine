@@ -10,7 +10,8 @@
 #include <cstdint>
 #include <expected>
 
-/// What ArtGenSession holds of "My GPU machine", private to the session's sources (Gpu/CLAUDE.md, "In the session")
+/// What ArtGenSession holds of "My GPU machine" (Gpu/CLAUDE.md, "In the session"): the session owns and changes it, others read it through
+/// ArtGenSession::GetGpuRun()
 namespace BECore {
 
     // The states of the row `gpu` beside `ready`, and what it says of a machine that is off

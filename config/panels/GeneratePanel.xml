@@ -77,7 +77,7 @@
           <elements>
             <element type="PanelInput" id="saveAsName" bind="art.preset.saveAsName" hint="preset_name" fill="false"/>
             <element type="PanelButton" id="saveAs" icon="save" text="Save" command="artgen.preset" argument="saveAs" enableWhen="art.preset.saveAsValid" closePopup="true" tooltip="Write artgen/presets/&lt;name&gt;.json of the app (tracked in git)"/>
-            <element type="PanelText" id="saveAsInvalid" text="1 to 64 of A-Z a-z 0-9 _ -" style="Warning" visible="!art.preset.saveAsValid"/>
+            <element type="PanelText" id="saveAsInvalid" text="1 to 64 of A-Z a-z 0-9 _ -, no Windows device name" style="Warning" visible="!art.preset.saveAsValid"/>
           </elements>
         </element>
         <element type="PanelButton" id="revertPreset" icon="undo-2" command="artgen.preset" argument="revert" enableWhen="art.preset.canRevert" tooltip="Revert to the saved preset"/>
@@ -89,7 +89,7 @@
     <element type="PanelText" id="presetFailed" bind="art.preset.message" style="Error" wrap="true" visible="art.preset.message and art.preset.messageStyle == Error"/>
     <element type="PanelText" id="presetBroken" icon="circle-alert" bind="art.preset.baseError" style="Error" wrap="true" visible="art.preset.baseError"/>
     <element type="PanelText" id="noList" text="The service has not said which presets and workflows there are yet" style="Disabled" visible="art.preset.noList and !art.gpu.chosen"/>
-    <element type="PanelInput" id="presetName" bind="art.preset.name" text="Name" visible="art.preset.hasForm" tooltip="The file name: artgen/presets/&lt;name&gt;.json of the app; 1 to 64 of A-Z a-z 0-9 _ -"/>
+    <element type="PanelInput" id="presetName" bind="art.preset.name" text="Name" visible="art.preset.hasForm" tooltip="The file name: artgen/presets/&lt;name&gt;.json of the app; 1 to 64 of A-Z a-z 0-9 _ -, no Windows device name"/>
     <element type="PanelInput" id="presetTitle" bind="art.preset.title" text="Title" visible="art.preset.hasForm"/>
     <element type="PanelCombo" id="provider" bind="art.preset.providerIndex" items="art.preset.providers" itemField="label" tooltipField="tooltip" previewBind="art.preset.providerPreview" text="Provider" visible="art.preset.hasForm and art.preset.choosesProvider" tooltip="What makes the preset's files. Another one drops what it cannot take (Revert brings the saved preset back)"/>
     <element type="PanelCombo" id="workflow" bind="art.preset.workflowIndex" items="art.preset.workflows" itemField="label" enableField="enabled" tooltipField="tooltip" previewBind="art.preset.workflowPreview" text="Workflow" visible="art.preset.hasForm and art.preset.usesWorkflows" tooltip="The graph: the app's artgen/workflows/ first, then the engine's tools/artgen/workflows/"/>
@@ -153,7 +153,7 @@
             <element type="PanelInput" id="referenceFile" bind="art.ref.typedPath" hint="sketch.png" text="File" visible="art.run.takesReference" tooltip="A picture or a sketch of any size: a path inside the app folder is kept relative to it, a pasted path may carry quotes"/>
             <element type="PanelRow" id="useFileRow" visible="art.run.takesReference">
               <elements>
-                <element type="PanelButton" id="useFile" icon="file-image" text="Use file" command="artgen.reference" argument="useFile" tooltip="Put this file into the slot: with the slot's mode, or as the shape (structure) when the slot is empty. It must exist"/>
+                <element type="PanelButton" id="useFile" icon="file-image" text="Use file" command="artgen.reference" argument="useFile" tooltip="Put this file into the slot: with the slot's mode, or as the shape (structure) when the slot is empty. A model preset makes its model from the picture, whatever the mode. It must exist"/>
                 <element type="PanelText" id="fileMissing" text="No such file." style="Warning" visible="art.ref.fileMissing"/>
               </elements>
             </element>
@@ -198,7 +198,8 @@
             <element type="PanelText" id="draftNote" text="The variants are drafts in artgen/out/ (git ignores that folder). Accept below copies one into the app." style="Disabled" wrap="true"/>
 
             <element type="PanelText" id="setJob" bind="art.run.setJobText" style="Disabled" visible="art.run.isSetJob"/>
-            <element type="PanelEmptyState" id="idle" icon="image" text="Pick a preset, write a subject and press Generate" visible="!art.run.isSetJob and art.run.state == Idle"/>
+            <element type="PanelEmptyState" id="idle" icon="image" text="Pick a preset, write a subject and press Generate" visible="!art.run.isSetJob and art.run.state == Idle and !art.run.modelFromPicture"/>
+            <element type="PanelEmptyState" id="idleModel" icon="image" text="Press Generate to make the model from the picture" visible="!art.run.isSetJob and art.run.state == Idle and art.run.modelFromPicture"/>
             <element type="PanelText" id="queued" bind="art.run.queuedText" style="Disabled" visible="!art.run.isSetJob and art.run.state == Queued"/>
             <element type="PanelProgress" id="runProgress" bind="art.run.progress" textBind="art.run.progressText" visible="!art.run.isSetJob and art.run.state == Running"/>
             <element type="PanelText" id="cancelling" text="Cancelling..." style="Disabled" visible="art.run.singleRunInWork and art.run.cancelRequested"/>
@@ -228,7 +229,7 @@
             <element type="PanelRow" id="acceptImageRow" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasImages and art.accept.hasPick">
               <elements>
                 <element type="PanelButton" id="acceptImage" icon="check" text="Accept" command="artgen.accept" argument="image" enableWhen="art.accept.spriteValid" tooltipBind="art.accept.note"/>
-                <element type="PanelText" id="spriteInvalid" text="1 to 64 of A-Z a-z 0-9 _ -" style="Warning" visible="art.accept.nameWarning"/>
+                <element type="PanelText" id="spriteInvalid" text="1 to 64 of A-Z a-z 0-9 _ -, no Windows device name" style="Warning" visible="art.accept.nameWarning"/>
               </elements>
             </element>
             <element type="PanelText" id="acceptNote" bind="art.accept.note" style="Disabled" wrap="true" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasImages and art.accept.hasPick"/>
@@ -247,7 +248,7 @@
             <element type="PanelSeparator" id="modelAcceptLine" title="Accept" visible="!art.run.isSetJob and art.run.hasModels and art.accept.hasPick"/>
             <element type="PanelText" id="modelSeed" bind="art.accept.seedText" style="Disabled" mono="true" visible="!art.run.isSetJob and art.run.hasModels and art.accept.hasPick"/>
             <element type="PanelInput" id="modelName" bind="art.accept.sprite" hint="wooden_crate" text="Name" visible="!art.run.isSetJob and art.run.hasModels and art.accept.hasPick" tooltip="The file goes to assets/artgen/&lt;name&gt;.glb with its .artgen.json"/>
-            <element type="PanelText" id="modelNameInvalid" text="1 to 64 of A-Z a-z 0-9 _ -" style="Warning" visible="!art.run.isSetJob and art.run.hasModels and art.accept.hasPick and art.accept.nameWarning"/>
+            <element type="PanelText" id="modelNameInvalid" text="1 to 64 of A-Z a-z 0-9 _ -, no Windows device name" style="Warning" visible="!art.run.isSetJob and art.run.hasModels and art.accept.hasPick and art.accept.nameWarning"/>
             <element type="PanelCheckbox" id="modelUseOnSelected" bind="art.accept.useOnSelected" text="Use on the selected node" enableWhen="art.accept.haveNode" tooltipBind="art.accept.useOnSelectedTip" visible="!art.run.isSetJob and art.run.hasModels and art.accept.hasPick"/>
             <element type="PanelButton" id="acceptModel" icon="check" text="Accept" command="artgen.accept" argument="model" enableWhen="art.accept.spriteValid" tooltip="Write the file into the app and reload what shows it. The engine reads it first and refuses one it cannot load. Both files are in git." visible="!art.run.isSetJob and art.run.hasModels and art.accept.hasPick"/>
             <element type="PanelText" id="modelReplaces" bind="art.accept.replacesText" style="Warning" wrap="true" visible="!art.run.isSetJob and art.run.hasModels and art.accept.hasPick and art.accept.replaces"/>
@@ -287,7 +288,7 @@
             <element type="PanelInput" id="clip" bind="art.soundAccept.clipPath" hint="assets/&lt;folders&gt;/&lt;name&gt;.wav" text="Clip" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasSounds and art.soundAccept.hasPick and art.soundAccept.replaceClip"/>
             <element type="PanelText" id="clipInvalid" text="assets/&lt;folders&gt;/&lt;name&gt;.wav" style="Warning" visible="!art.run.isSetJob and art.run.hasSounds and art.soundAccept.hasPick and art.soundAccept.replaceClip and !art.soundAccept.clipValid"/>
             <element type="PanelInput" id="soundName" bind="art.accept.sprite" hint="knight_move" text="Name" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasSounds and art.soundAccept.hasPick and !art.soundAccept.replaceClip" tooltip="The file goes to assets/artgen/&lt;name&gt;.wav with its .artgen.json"/>
-            <element type="PanelText" id="soundNameInvalid" text="1 to 64 of A-Z a-z 0-9 _ -" style="Warning" visible="!art.run.isSetJob and art.run.hasSounds and art.soundAccept.hasPick and !art.soundAccept.replaceClip and art.accept.nameWarning"/>
+            <element type="PanelText" id="soundNameInvalid" text="1 to 64 of A-Z a-z 0-9 _ -, no Windows device name" style="Warning" visible="!art.run.isSetJob and art.run.hasSounds and art.soundAccept.hasPick and !art.soundAccept.replaceClip and art.accept.nameWarning"/>
             <element type="PanelCheckbox" id="soundUseOnSelected" bind="art.accept.useOnSelected" text="Use on the selected node" enableWhen="art.accept.haveNode" tooltipBind="art.soundAccept.useOnSelectedTip" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasSounds and art.soundAccept.hasPick"/>
             <element type="PanelButton" id="acceptSound" icon="check" text="Accept" command="artgen.accept" argument="sound" enableWhen="art.soundAccept.canAccept" tooltipBind="art.soundAccept.acceptTip" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasSounds and art.soundAccept.hasPick"/>
             <element type="PanelText" id="soundReplaces" bind="art.accept.replacesText" style="Warning" wrap="true" visible="!art.run.isSetJob and art.run.state != Idle and art.run.hasSounds and art.soundAccept.hasPick and !art.soundAccept.replaceClip and art.accept.replaces"/>

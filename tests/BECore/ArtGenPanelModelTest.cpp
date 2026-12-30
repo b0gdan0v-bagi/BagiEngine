@@ -2,12 +2,16 @@
 #include <BECore/Audio/AudioDecode.h>
 #include <BECore/Control/ControlJobs.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNode.h>
 #include <Common/AllocCheck.h>
 #include <Common/ArtGenTestSupport.h>
 #include <Common/ControlTestSupport.h>
@@ -15,6 +19,7 @@
 #include <Common/EvictProbe.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Widgets/ArtGen/ArtGenDrag.h>
@@ -22,6 +27,7 @@
 #include <Widgets/ArtGen/ArtGenSession.h>
 #include <Widgets/AssetInspector/ModelPreview.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/PageLeaveGuard.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -1497,6 +1503,23 @@ namespace BECore::Tests {
         EXPECT_EQ(model.GetModelSlot().GetPreview(), nullptr);
     }
 
+    TEST_F(ArtGenPanelModelTest, TheRowOfAModelWithLevelsSaysTheTrianglesOfLevelZero) {
+        const TempGame game;
+        Call("artgen_poll", kModelPoll);
+        const Path crate = game.Root() / "crate.glb";
+        WriteFile(crate, MakeLevelsModelBytes());
+        const uint32_t id = Require(session.Request("crate", "Old Crate", 1, Optional<int64_t>(1)));
+        Call("artgen_poll", kModelPoll);
+        Call("artgen_image", Report(id, Format(R"("kind":"model","path":"{}","seed":1)", crate.View())));
+        Call("artgen_done", Report(id, R"("status":"ok")"));
+        model.Update();
+
+        const auto& rows = model.GetModelSlot().GetRows();
+        ASSERT_EQ(rows.size(), 1u);
+        EXPECT_NE(rows[0].label.find("  2 triangles,"), String::npos) << rows[0].label.c_str();
+        EXPECT_EQ(rows[0].counts.triangles, 3u);
+    }
+
     TEST_F(ArtGenPanelModelTest, ADroppedVariantIsAnsweredWhileThePanelIsClosed) {
         const TempGame game;
         session.SetAcceptor(&FakeAcceptor);
@@ -2052,6 +2075,113 @@ namespace BECore::Tests {
         EXPECT_FALSE(other.Jobs().GetOperation("artgen.run").has_value()) << "the kind went with the model";
         other.Jobs().Poll();
         EXPECT_EQ(Require(other.Jobs().Find(id)).GetState(), ControlJobState::Cancelled);
+    }
+
+    TEST_F(ArtGenPanelModelTest, AnEditedPresetIsAnUnsavedDocumentThatASaveOfEverythingWrites) {
+        EditorDocuments& documents = CoreManager::GetEditorDocuments();
+        Catalog();
+        EXPECT_FALSE(HasUnsavedEdits(documents, false));
+        Edit().prompt = "burnt {subject}";
+        Preset();
+
+        const Vector<EditorDocumentState> rows = documents.Collect();
+        const auto row = std::find_if(rows.begin(), rows.end(), [](const EditorDocumentState& state) { return state.id == "config:artgen/presets/wood"; });
+        ASSERT_NE(row, rows.end());
+        EXPECT_EQ(row->path, "artgen/presets/wood.json");
+        EXPECT_NE(row->file.find("artgen/presets/wood.json"), String::npos) << row->file.c_str();
+        EXPECT_TRUE(HasUnsavedEdits(documents, false));
+
+        // The catalog's `wood` is the app's own, so no second Save is asked for
+        documents.SaveAll();
+        EXPECT_NE(ReadFile(appRoot.Root() / "artgen" / "presets" / "wood.json").find("burnt"), String::npos);
+        EXPECT_FALSE(HasUnsavedEdits(documents, false));
+    }
+
+    TEST_F(ArtGenPanelModelTest, APresetWithNoEditOfThePersonIsNoUnsavedDocument) {
+        const EditorDocuments& documents = CoreManager::GetEditorDocuments();
+        Call("artgen_poll", R"({"generator":"fake","presets":[],"state":"ready","workflows":[{"inputs":{},"name":"sdxl_basic","source":"engine"}]})");
+        EXPECT_TRUE(Preset().dirty) << "the panel made a preset that no file holds";
+        EXPECT_FALSE(HasUnsavedEdits(documents, false));
+
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kNew);
+        Preset();
+        EXPECT_FALSE(HasUnsavedEdits(documents, false));
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kDuplicate);
+        Preset();
+        EXPECT_FALSE(HasUnsavedEdits(documents, false));
+
+        Edit().prompt = "burnt {subject}";
+        Preset();
+        EXPECT_TRUE(HasUnsavedEdits(documents, false));
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kDuplicate);
+        Preset();
+        EXPECT_TRUE(HasUnsavedEdits(documents, false)) << "a copy of unsaved edits still holds them";
+
+        Call("artgen_poll", kCatalogPoll);
+        Edit().index = 1;
+        EXPECT_TRUE(Preset().engineStarter);
+        EXPECT_FALSE(HasUnsavedEdits(documents, false));
+    }
+
+    TEST_F(ArtGenPanelModelTest, ASaveOfEverythingNeverReplacesAnotherPreset) {
+        EditorDocuments& documents = CoreManager::GetEditorDocuments();
+        const Path wood = appRoot.Root() / "artgen" / "presets" / "wood.json";
+        MakeDirectory(wood.Parent());
+        WriteFile(wood, "old");
+        Catalog();
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kNew);
+        Preset();
+        Edit().name = "wood";
+        Preset();
+
+        documents.SaveAll();
+        documents.SaveAll();
+        EXPECT_EQ(ReadFile(wood), "old");
+        EXPECT_TRUE(HasUnsavedEdits(documents, false));
+        EXPECT_EQ(Preset().messageStyle, PanelTextStyle::Error);
+
+        Run(EditorCommandIds::kArtGenPreset, ArtGenPanelArgs::kSave);
+        EXPECT_EQ(ReadFile(wood), "old") << "the person's first Save still asks";
+    }
+
+    TEST_F(ArtGenPanelModelTest, UseOnSelectedIsOffForANodeAnAcceptRefuses) {
+        const IntrusivePtr<SceneManager> scenes = LoadTestScenes(StringView(SceneConfigText(R"(<node name="Hero"/>)")));
+        scenes->Initialize();
+        EngineEnvironment::UseSceneManager(scenes);
+        SceneNode& root = Require(scenes->GetActiveScene()).GetRootNode();
+        session.SetSelectedNode(IntrusivePtr<SceneNode>(&root));
+
+        Accept();
+        Edit();
+        model.GetMutableView().accept.useOnSelected = true;
+        EXPECT_TRUE(Accept().haveNode) << "outside an edit of the scenes the root keeps a component";
+
+        // Nothing but the play state moved
+        CoreManager::GetPlaySession().BeginEditing();
+        EXPECT_FALSE(Accept().haveNode);
+        EXPECT_FALSE(Accept().useOnSelected);
+        const String refusal = Accept().useOnSelectedTip;
+        EXPECT_NE(refusal.find("root"), String::npos) << refusal.c_str();
+        EXPECT_EQ(SoundAccept().useOnSelectedTip, refusal);
+
+        CoreManager::GetPlaySession().Reset();
+        EXPECT_TRUE(Accept().haveNode);
+
+        session.SetSelectedNode({});
+        EngineEnvironment::UseSceneManager({});
+    }
+
+    TEST_F(ArtGenPanelModelTest, AModelPresetWithAPictureNeedsNoSubject) {
+        Call("artgen_poll", R"({"generator":"fake","state":"ready","presets":[{"name":"statue","preset":{"preset":1,"prompt":"{subject}","workflow":"shape"},"source":"app","title":"Statue"}],)"
+                            R"("workflows":[{"inputs":{},"kind":"model","name":"shape","source":"engine"}]})");
+        EXPECT_TRUE(Preset().isModel);
+        EXPECT_FALSE(RunView().modelFromPicture);
+
+        session.SetReferenceSlot(ArtGenReference{.mode = "structure", .image = "knight.png"});
+        EXPECT_TRUE(RunView().modelFromPicture);
+
+        session.ClearReferenceSlot();
+        EXPECT_FALSE(RunView().modelFromPicture);
     }
 
 }  // namespace BECore::Tests
