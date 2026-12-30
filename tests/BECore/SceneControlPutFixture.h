@@ -23,6 +23,7 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <Events/SceneEvents.h>
 #include <gtest/gtest.h>
 
@@ -50,13 +51,7 @@ namespace BECore::Tests {
 
     /// @p text with the first @p from made @p to, which has to be there
     inline String With(StringView text, StringView from, StringView to) {
-        String edited(text.data(), text.size());
-        const size_t at = edited.find(String(from.data(), from.size()));
-        EXPECT_NE(at, String::npos) << "no '" << String(from).c_str() << "' in " << edited.c_str();
-        if (at != String::npos) {
-            edited.replace(at, from.size(), to.data(), to.size());
-        }
-        return edited;
+        return Replaced(text, from, to);
     }
 
     /// @p snapshot with every `id` member of a node entry taken out

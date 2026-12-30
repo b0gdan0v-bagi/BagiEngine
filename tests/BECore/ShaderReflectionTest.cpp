@@ -8,6 +8,7 @@
 #include <BECore/ShaderTestSupport.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
+#include <Common/TestText.h>
 
 namespace BECore::Tests {
 
@@ -79,16 +80,6 @@ namespace BECore::Tests {
                 text += field;
             }
             return text;
-        }
-
-        String Replaced(StringView text, StringView from, StringView to) {
-            String result(text);
-            const size_t at = result.find(from.data(), 0, from.size());
-            EXPECT_NE(at, String::npos) << String(from).c_str();
-            if (at != String::npos) {
-                result.replace(at, from.size(), String(to));
-            }
-            return result;
         }
 
         /// The refusal message, or an empty text when the documents were accepted

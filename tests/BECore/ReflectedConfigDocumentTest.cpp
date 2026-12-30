@@ -13,6 +13,7 @@
 #include <Common/ShippedConfig.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <Widgets/ConfigEditor/ReflectedConfigDocument.h>
 #include <Widgets/ConfigEditor/ReflectedConfigDrawer.h>
 #include <imgui.h>
@@ -41,16 +42,6 @@ namespace BECore::Tests {
         String Shipped(StringView stem) {
             const String text = ReadShippedConfig(Format("{}.xml", stem));
             EXPECT_FALSE(text.empty()) << String(stem).c_str();
-            return text;
-        }
-
-        /// @p text with the first occurrence of @p from replaced by @p to
-        String With(String text, const char* from, const char* to) {
-            const size_t at = text.find(from);
-            EXPECT_NE(at, String::npos) << from;
-            if (at != String::npos) {
-                text.replace(at, String(from).size(), to);
-            }
             return text;
         }
 
@@ -142,7 +133,7 @@ namespace BECore::Tests {
         document.Apply();
 
         EXPECT_FALSE(document.IsDirty());
-        EXPECT_EQ(dom.Text(), With(before, R"(type="ConsoleSink" enabled="false" priority="0")", R"(type="ConsoleSink" enabled="false" priority="3")"));
+        EXPECT_EQ(dom.Text(), Replaced(before, R"(type="ConsoleSink" enabled="false" priority="0")", R"(type="ConsoleSink" enabled="false" priority="3")"));
     }
 
     TEST(ReflectedConfigDocumentTest, AFieldTheFileLeavesToItsDefaultAppearsOnlyWhenEdited) {
@@ -160,8 +151,8 @@ namespace BECore::Tests {
         document.NoteChange();
         document.Apply();
 
-        String expected = With(before, R"(mode="Editor")", R"(mode="Editor" manualClock="true")");
-        expected = With(expected, R"(<clearColor r="30")", R"(<clearColor r="1")");
+        String expected = Replaced(before, R"(mode="Editor")", R"(mode="Editor" manualClock="true")");
+        expected = Replaced(expected, R"(<clearColor r="30")", R"(<clearColor r="1")");
         EXPECT_EQ(dom.Text(), expected);
     }
 
@@ -181,7 +172,7 @@ namespace BECore::Tests {
         EXPECT_EQ(dom.Text(), before);
         document.Apply();
 
-        EXPECT_EQ(dom.Text(), With(before, R"(type="ConsoleSink" enabled="false")", R"(type="ConsoleSink" enabled="true")"));
+        EXPECT_EQ(dom.Text(), Replaced(before, R"(type="ConsoleSink" enabled="false")", R"(type="ConsoleSink" enabled="true")"));
     }
 
     TEST(ReflectedConfigDocumentTest, AReflectedEnabledFieldIsTheOneControlOfTheAttribute) {
@@ -199,7 +190,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(document.IsDirty());
         document.Apply();
 
-        EXPECT_EQ(dom.Text(), With(before, R"(enabled="true")", R"(enabled="false")"));
+        EXPECT_EQ(dom.Text(), Replaced(before, R"(enabled="true")", R"(enabled="false")"));
         const auto reopened = ReflectedConfigDocument::Open("ProbeDocument", dom.Root(), registry);
         ASSERT_TRUE(reopened.has_value()) << reopened.error().c_str();
         EXPECT_FALSE(ObjectAt<ProbeDocumentSwitch>(*reopened, 0).enabled);
@@ -226,7 +217,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(document.IsDirty());
         document.Apply();
 
-        EXPECT_EQ(dom.Text(), With(before, R"(type="FileSink")", R"(type="ConsoleSink")"));
+        EXPECT_EQ(dom.Text(), Replaced(before, R"(type="FileSink")", R"(type="ConsoleSink")"));
     }
 
     TEST(ReflectedConfigDocumentTest, ATypeThatCannotReadTheElementIsRefusedAndTheElementStays) {
@@ -331,7 +322,7 @@ namespace BECore::Tests {
         document.NoteChange();
         document.Apply();
 
-        EXPECT_EQ(dom.Text(), With(With(before, R"(limit="5")", R"(limit="6")"), R"(weight="2")", R"(weight="4")"));
+        EXPECT_EQ(dom.Text(), Replaced(Replaced(before, R"(limit="5")", R"(limit="6")"), R"(weight="2")", R"(weight="4")"));
         // An element that has a factory list of its own would be initialized by the reflected load of that list
         EXPECT_FALSE(Offers(At(document.GetLists(), 0), "ProbeDocumentNest"));
         EXPECT_FALSE(Refusal("ProbeDocument", R"(<root><items><item type="ProbeDocumentNest"/></items></root>)", registry).empty());

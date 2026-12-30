@@ -11,6 +11,7 @@
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/ConfigReloadSupport.h>
+#include <Common/TestText.h>
 // Its editor header is what keeps every file that includes this one out of a build without the editor (tests/CMakeLists.txt)
 #include <Common/ToastRecorder.h>
 #include <cstddef>
@@ -21,17 +22,6 @@ namespace BECore::Tests {
 
     /// What somebody else does to the file of an open document
     CORE_ENUM(OutsideWrite, uint8_t, ValidChange, BrokenText, FileGone, EngineStamp)
-
-    /// @p text with its one @p from replaced by @p to
-    inline String Replaced(String text, StringView from, StringView to) {
-        const size_t found = text.find(from.data(), 0, from.size());
-        if (found == String::npos) {
-            ADD_FAILURE() << "no '" << String(from).c_str() << "' in the text";
-            return text;
-        }
-        text.replace(found, from.size(), to.data(), to.size());
-        return text;
-    }
 
     /// A config manager that watches its files over a fake backend, so that a case says when the program notices a change
     class WatchedConfigs {

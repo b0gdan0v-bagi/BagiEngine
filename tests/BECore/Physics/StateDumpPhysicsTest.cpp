@@ -5,6 +5,7 @@
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Physics/PhysicsSceneTestSupport3D.h>
+#include <Common/TextEdit.h>
 #include <Physics/Components/CharacterControllerComponent.h>
 #include <Physics/Components/PhysicsWorld2DComponent.h>
 #include <Physics/Components/PhysicsWorld3DComponent.h>
@@ -38,11 +39,7 @@ namespace BECore::Tests {
 
         /// @p dump with the first @p from after its first run state replaced by @p to
         String EditedRunState(String dump, StringView from, StringView to) {
-            const size_t at = dump.find(from.data(), dump.find("<runState>"), from.size());
-            EXPECT_NE(at, String::npos) << from.data() << " is in no run state of " << dump.c_str();
-            if (at != String::npos) {
-                dump.replace(at, from.size(), to.data(), to.size());
-            }
+            EXPECT_TRUE(ReplaceFirst(dump, from, to, dump.find("<runState>"))) << from.data() << " is in no run state of " << dump.c_str();
             return dump;
         }
 

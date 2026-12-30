@@ -20,6 +20,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/TestText.h>
 #include <cmath>
 #include <gtest/gtest.h>
 #include <type_traits>
@@ -71,9 +72,7 @@ namespace BECore::Tests {
 
     /// Replaces every @p what in @p text (a placeholder of a template)
     inline void ReplaceAll(String& text, StringView what, StringView with) {
-        for (size_t at = text.find(what.data(), 0, what.size()); at != String::npos; at = text.find(what.data(), at + with.size(), what.size())) {
-            text.replace(at, what.size(), with.data(), with.size());
-        }
+        text = ReplacedAll(text, what, with);
     }
 
     /// Replaces the first @p what in @p text and fails the test when it is not there: a broken copy that changed nothing would prove nothing. Call it through

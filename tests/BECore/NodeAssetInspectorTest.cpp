@@ -30,6 +30,7 @@
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <Widgets/AssetInspector/AssetInspectorRegistry.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
 #include <Widgets/AssetInspector/NodeAssetInspector.h>
@@ -93,16 +94,6 @@ namespace BECore::Tests {
             T* const component = node.GetComponent<T>().Get();
             EXPECT_NE(component, nullptr);
             return *component;
-        }
-
-        String Replaced(String text, StringView from, StringView to) {
-            const size_t found = text.find(from.data(), 0, from.size());
-            if (found == String::npos) {
-                ADD_FAILURE() << "no '" << String(from).c_str() << "' in the text";
-                return text;
-            }
-            text.replace(found, from.size(), to.data(), to.size());
-            return text;
         }
 
         /// The paths of the writes, in order

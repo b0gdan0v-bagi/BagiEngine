@@ -5,21 +5,12 @@
 #include <BECore/Dump/StateDumpFile.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Utils/EngineVersion.h>
+#include <Common/TextEdit.h>
 #include <Fuzz/FuzzTargets.h>
 
 namespace BECore::Fuzz {
 
     namespace {
-
-        /// The first @p token of @p text replaced by @p value; false when there is none
-        bool ReplaceFirst(String& text, StringView token, StringView value) {
-            const size_t at = text.find(token.data(), 0, token.size());
-            if (at == String::npos) {
-                return false;
-            }
-            text.replace(at, token.size(), value.data(), value.size());
-            return true;
-        }
 
         /// A refusal says why and never blames the disk: there is no file
         void CheckRefusal(const StateDumpError& error) {
@@ -60,8 +51,8 @@ namespace BECore::Fuzz {
 
     Vector<uint8_t> WithBuildDumpStamps(const uint8_t* data, size_t size) {
         String text(reinterpret_cast<const char*>(data), size);
-        const bool engine = ReplaceFirst(text, kDumpEngineToken, kEngineVersion);
-        const bool content = ReplaceFirst(text, kDumpContentToken, Format("{}", kContentVersion));
+        const bool engine = Tests::ReplaceFirst(text, kDumpEngineToken, kEngineVersion);
+        const bool content = Tests::ReplaceFirst(text, kDumpContentToken, Format("{}", kContentVersion));
         if (!engine && !content) {
             return {};
         }

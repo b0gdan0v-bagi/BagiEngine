@@ -9,6 +9,7 @@
 #include <Common/ScopedShippedConfig.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/TestText.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -961,17 +962,6 @@ namespace BECore::Tests {
             String bytes = ReadFile(path);
             RemoveFileIfPresent(path);
             return bytes;
-        }
-
-        /// @p text with the first @p from replaced by @p to
-        String Replaced(StringView text, StringView from, StringView to) {
-            String result(text);
-            const size_t at = result.find(String(from));
-            EXPECT_NE(at, String::npos) << from.data();
-            if (at != String::npos) {
-                result.replace(at, from.size(), String(to));
-            }
-            return result;
         }
 
     }  // namespace

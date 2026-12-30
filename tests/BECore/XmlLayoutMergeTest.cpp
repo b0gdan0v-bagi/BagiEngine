@@ -1,5 +1,6 @@
 #include <BECore/Config/XmlLayoutMerge.h>
 #include <Common/Printers.h>
+#include <Common/TestText.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -26,16 +27,6 @@ namespace BECore::Tests {
   </sprites>
 </root>
 )";
-
-        String Replaced(StringView text, StringView from, StringView to) {
-            String result(text.data(), text.size());
-            const size_t at = result.find(from.data(), 0, from.size());
-            EXPECT_NE(at, String::npos) << "no '" << String(from.data(), from.size()).c_str() << "' in the text";
-            if (at != String::npos) {
-                result.replace(at, from.size(), String(to.data(), to.size()));
-            }
-            return result;
-        }
 
         /// The lines of @p text that are not blank, trimmed, joined by a line break
         String NonBlankTrimmed(StringView text) {
