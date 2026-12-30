@@ -1,14 +1,12 @@
 #include <BECore/AppControlTest.h>
-#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ImGuiHarness.h>
 #include <Common/Printers.h>
 #include <Common/TestFiles.h>
 #include <Widgets/AppPanel/AppPanelAssetModel.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/ImGuiFonts.h>
-#include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelInterpreter.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -20,8 +18,6 @@ namespace BECore::Tests {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
         constexpr ImVec2 kWindowSize{420.0f, 560.0f};
-        constexpr float kFrameSeconds = 1.0f / 60.0f;
-        constexpr int kSettleFrames = 3;
         constexpr float kSameRowTolerance = 2.0f;
 
         Path AppPanelFile() {
@@ -40,22 +36,14 @@ namespace BECore::Tests {
 
     /// The shipped `AppPanel.xml` drawn over the two models of the App panel in an ImGui context with no backend, found and driven the way a control
     /// client does it: by the labels of `ImGuiItemIndex`, with the mouse and the keyboard of ImGui
-    class AppPanelAssetTest : public ::testing::Test {
+    class AppPanelAssetTest : public ::testing::Test, public ImGuiHarness {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
         }
 
         void SetUp() override {
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.DisplaySize = kDisplaySize;
-            io.IniFilename = nullptr;
-            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-            _fonts = LoadImGuiFonts(io, _buffers);
-            SetActiveImGuiFonts(_fonts);
-            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _index.Arm(*ImGui::GetCurrentContext());
+            StartImGui({.displaySize = kDisplaySize});
 
             const FunctionRef<bool(StringView)> knownCommand(IsKnownCommand);
             const FunctionRef<bool(StringView)> knownModel(IsKnownPanelModel);
@@ -78,9 +66,7 @@ namespace BECore::Tests {
             _panelHandle.Reset();
             _gameHandle.Reset();
             _interpreter.Prepare(IntrusivePtr<PanelAsset>{});
-            _index.Disarm();
-            ImGui::DestroyContext();
-            SetActiveImGuiFonts({});
+            StopImGui();
         }
 
         void SetApp(IApp* game) {
@@ -89,10 +75,8 @@ namespace BECore::Tests {
             Settle();
         }
 
-        /// The frame of the widget: the models update, the window is drawn, and a click is run as a command after it
-        void Frame() {
-            ImGui::GetIO().DeltaTime = kFrameSeconds;
-            ImGui::NewFrame();
+        /// The frame of the widget: the models update, the window is drawn, and a click is run as a command after that
+        void OnDraw() override {
             _panel.Update();
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
             ImGui::SetNextWindowSize(kWindowSize);
@@ -100,54 +84,11 @@ namespace BECore::Tests {
                 _interpreter.Draw(_sources, _result, nullptr);
             }
             ImGui::End();
-            ImGui::Render();
             if (_result.clicked) {
                 EXPECT_TRUE(_panel.RunCommand(_result.command, _result.argument)) << _result.command.c_str();
             }
         }
 
-        void Settle() {
-            for (int i = 0; i < kSettleFrames; ++i) {
-                Frame();
-            }
-        }
-
-        /// The first visible item whose label holds @p part
-        const ImGuiItemRecord* Find(StringView part) {
-            for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && Contains(item.label, part)) {
-                    return &item;
-                }
-            }
-            return nullptr;
-        }
-
-        void ClickAt(ImVec2 point) {
-            ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(point.x, point.y);
-            Frame();
-            io.AddMouseButtonEvent(0, true);
-            Frame();
-            io.AddMouseButtonEvent(0, false);
-            Frame();
-            Settle();
-        }
-
-        /// A click on the centre of the item, which must be there
-        void Click(StringView part) {
-            const ImGuiItemRecord* item = Find(part);
-            ASSERT_NE(item, nullptr) << String(part).c_str();
-            ClickAt(ImVec2(item->CenterX(), item->CenterY()));
-        }
-
-        void Type(const char* text) {
-            ImGui::GetIO().AddInputCharactersUTF8(text);
-            Settle();
-        }
-
-        ImGuiFontBuffers _buffers;
-        ImGuiFonts _fonts;
-        ImGuiItemIndex _index;
         IntrusivePtr<PanelAsset> _asset;
         String _windowName;
         PanelDataSources _sources;
@@ -169,19 +110,19 @@ namespace BECore::Tests {
     }
 
     TEST_F(AppPanelAssetTest, TheControlsHaveTheLabelsAClientFindsThemBy) {
-        ASSERT_NE(Find("##appActionFilter"), nullptr);
-        ASSERT_NE(Find("inc"), nullptr);
-        ASSERT_NE(Find("Reset"), nullptr);
-        EXPECT_NE(Find("AddToCounter(amount)##call"), nullptr);
-        EXPECT_NE(Find("Fields"), nullptr);
-        EXPECT_NE(Find("State"), nullptr);
+        ASSERT_TRUE(Shows("##appActionFilter"));
+        ASSERT_TRUE(Shows("inc"));
+        ASSERT_TRUE(Shows("Reset"));
+        EXPECT_TRUE(Shows("AddToCounter(amount)##call"));
+        EXPECT_TRUE(Shows("Fields"));
+        EXPECT_TRUE(Shows("State"));
     }
 
     TEST_F(AppPanelAssetTest, ATextTypedIntoTheFilterNarrowsTheActions) {
         ASSERT_NO_FATAL_FAILURE(Click("##appActionFilter"));
         Type("zzz");
 
-        EXPECT_EQ(Find("inc##perform"), nullptr);
+        EXPECT_FALSE(Shows("inc##perform"));
         EXPECT_TRUE(_panel.GetView().noActionMatches);
         EXPECT_EQ(_panel.GetView().filter, "zzz");
     }
@@ -224,7 +165,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(AppPanelAssetTest, TheStateStartsCollapsedAndCopyPutsItOnTheClipboard) {
-        EXPECT_EQ(Find("Copy"), nullptr);
+        EXPECT_FALSE(Shows("Copy"));
 
         ASSERT_NO_FATAL_FAILURE(Click("State"));
         ASSERT_NO_FATAL_FAILURE(Click("Copy"));
@@ -236,18 +177,18 @@ namespace BECore::Tests {
         FakePlainGame plain;
         SetApp(&plain);
 
-        EXPECT_EQ(Find("##appActionFilter"), nullptr);
-        EXPECT_EQ(Find("State"), nullptr);
-        EXPECT_NE(Find("Reset"), nullptr);
+        EXPECT_FALSE(Shows("##appActionFilter"));
+        EXPECT_FALSE(Shows("State"));
+        EXPECT_TRUE(Shows("Reset"));
     }
 
     TEST_F(AppPanelAssetTest, WithNoGameTheWindowHoldsTheEmptyStateOnly) {
         SetApp(nullptr);
 
         EXPECT_NE(ImGui::FindWindowByName(_windowName.c_str()), nullptr);
-        EXPECT_EQ(Find("Reset"), nullptr);
-        EXPECT_EQ(Find("##appActionFilter"), nullptr);
-        EXPECT_EQ(Find("Fields"), nullptr);
+        EXPECT_FALSE(Shows("Reset"));
+        EXPECT_FALSE(Shows("##appActionFilter"));
+        EXPECT_FALSE(Shows("Fields"));
     }
 
 }  // namespace BECore::Tests
