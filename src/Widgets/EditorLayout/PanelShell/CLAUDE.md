@@ -60,8 +60,19 @@ The editor's panels as a person finds them: which panels there are, where each o
 
 ## Workspaces of an app
 
-The file is `src/Widgets/EditorLayout/CLAUDE.md`, "Workspaces of an app".
+An app adds workspaces in `config/EditorWorkspaces.xml`; the engine ships none. The file is read when the editor starts and at a mode switch; there is no hot reload. The rows and buttons they get: `src/Widgets/EditorLayout/CLAUDE.md`, "Workspaces of an app".
 
+```xml
+<root><workspaces>
+    <item name="Lab" chat="false" leftWidth="0.2" centerBottomHeight="0.3">
+        <panels><item panel="Experiment" slot="Left"/><item panel="Console" slot="CenterBottom" front="true"/><item panel="Viewport" slot="Center"/></panels>
+        <pins><item panel="Console"/></pins>
+    </item>
+</workspaces></root>
+```
+
+- **Shape.** `name`: a letter, then letters, digits and `_`, taken by no other workspace in any case. A panel may say `open` and `front`; the workspace `chat`, `rightWidth`, `leftWidth`, `centerBottomHeight`, `rightBottomHeight` (shares of the dock) and `<pins>`, the whole set in order. What is not said stays as the person has it.
+- **Slot words.** `Left`, `Right`, `CenterBottom`, `Window`, `Center` for the Viewport. `LeftBottom`, or `Center` on another panel, is read as `CenterBottom` and `RightBottom` as `Right`, with a warning.
 - **Slots:** all `Left` panels stand in the left column and all `Right` ones in the right, and one of each is open there; a press on the tab of another swaps them. The shares a workspace says are applied when it is taken; a share it does not say, and every one of an engine's workspace, stays the person's.
 - **What can be placed:** a panel of `PanelCatalog`, by its id: a panel asset needs a `command`, a document's panel none. Dialog hosts, bars, an app's debug panels and chat windows are none.
 - **Closing.** A panel of the app that some declared workspace names is closed by every workspace that does not name it, the engine's too; a document's panel only by the declared ones, and an engine's workspace taken after such a one opens it again, in a column only one and only where no panel stands.

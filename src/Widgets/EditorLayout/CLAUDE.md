@@ -1,13 +1,13 @@
 # Editor layout
 
-The editor's commands, hotkeys, settings and bars: `.claude/rules/widgets-module.md`, "Editor commands, hotkeys and settings" and "Bars". The processor and GPU readings of the status bar: `Hardware/CLAUDE.md`. The top bar's search: `Find/CLAUDE.md`.
+The editor's commands, hotkeys, settings and bars: `.claude/rules/widgets-module.md`, "Editor commands, hotkeys and settings" and "Bars". The processor and GPU readings of the status bar: `Hardware/CLAUDE.md`. The top bar's search: `Find/CLAUDE.md`. The check for a newer release: `AppUpdate/CLAUDE.md`.
 
 ## Undo targets
 
 `edit.undo` and `edit.redo` step one document, the target of `EditorUndoRegistry` (`EditorUndo.h`): whoever answers them asks it first, so one chord never steps two histories.
 
 - **Who claims** is the panel that was in focus last. Focus arriving (`FocusArrival`) at the Scene Editor or the Viewport, or a content file dropped onto the viewport, gives it to the scene; at the sprites under a chosen file of Files, to the sprite editor's model, which a drag claims too (`src/Widgets/TextureEditor/CLAUDE.md`, "The detail"). An asset window or detail that takes edits claims it on focus and gives it back when hidden or closed (`src/Widgets/AssetInspector/CLAUDE.md`).
-- **Who keeps.** A window without a document history, a menu and the command palette leave the target, so a command picked there acts on the panel the user worked in.
+- **Who keeps.** A window without a document history, a menu and the search leave the target, so a command picked there acts on the panel the user worked in.
 - **The fallback** is the scene's target: another one gives it back when its panel closes (`Release`) and when it dies (`~IUndoTarget`).
 - **A new document with a history** implements `IUndoTarget`, claims on focus, releases when its panel closes and runs the two commands only while `IsTarget`; the `Edit` menu and the History panel then show it.
 - **An app's document** (`src/Widgets/AppDocuments/CLAUDE.md`) is one: it claims when it opens. While it is the target, the chord of `scene.save` runs `document.save` (`DispatchEditorHotkeys`): a person presses it on what they edit. The menu's Save Scene stays the scene's.
@@ -41,7 +41,7 @@ The preset `web-editor` builds the same editor for the web. `EditorHost.h` holds
 - **Shortcuts.** SDL's key handler lets a Cmd chord through to the browser while a text field has the keyboard (Cmd+S would open the browser's save dialog), so a capture-phase `keydown` listener calls `preventDefault` for Ctrl or Cmd with the keys of `EditorBrowserKeys` (the default hotkeys, not a rebound one). C, V and X are never taken: the clipboard's handler needs the browser's gesture.
 - **Mac.** ImGui is compiled without `__APPLE__`, so on a Mac page `ConfigMacOSXBehaviors` is set and Cmd works as the editor's `Ctrl`. A browser there reports no release of a key let go under Cmd, so releasing Cmd releases every other key in ImGui (else the next press of the same chord is lost). Ctrl+Shift+E and Ctrl+Shift+P are read from SDL and stay the physical Ctrl.
 - **Clipboard.** ImGui's callbacks go to `CoreManager::GetClipboard()` through `BrowserClipboardBridge`. A browser read answers later, so the bridge presses the paste chord again when the text is there.
-- **Limits.** Ctrl+W, T, N and Q (with or without Shift) and some Cmd chords of a Mac belong to the browser and are refused as hotkeys (`IsBrowserKeptChord`). `Auto` gives Desktop in a browser, so on a phone browser the person picks Phone. File > Quit leaves the page stopped until a reload.
+- **Limits.** Ctrl+W, T, N and Q (with or without Shift) and some Cmd chords of a Mac belong to the browser and are refused as hotkeys (`IsBrowserKeptChord`). File > Quit leaves the page stopped until a reload.
 
 ## The editor in an APK
 
@@ -93,27 +93,9 @@ A new command is a marker and a row; a new panel with a toggle is a row `view.<n
 
 An app adds workspaces in `config/EditorWorkspaces.xml`; the engine ships none. `WorkspaceCatalog` (no ImGui) holds both.
 
-```xml
-<root><workspaces>
-    <item name="Lab" chat="false" leftWidth="0.2" centerBottomHeight="0.3">
-        <panels><item panel="Experiment" slot="Left"/><item panel="Console" slot="CenterBottom" front="true"/></panels>
-        <pins><item panel="Console"/></pins>
-    </item>
-</workspaces></root>
-```
+The file, its slot words, where its panels stand and what it closes: `PanelShell/CLAUDE.md`, "Workspaces of an app".
 
-- **Shape.** `name`: a letter, then letters, digits and `_`, taken by no other workspace in any case. A panel may say `open` and `front`; the workspace `chat`, `rightWidth`, `leftWidth`, `centerBottomHeight`, `rightBottomHeight` (shares of the dock) and `<pins>`, the whole set in order. What is not said stays as the person has it.
-- **Slot words.** `Left`, `Right`, `CenterBottom`, `Window`, `Center` for the Viewport. `LeftBottom`, or `Center` on another panel, is read as `CenterBottom` and `RightBottom` as `Right`, with a warning.
 - **On screen** each has a row `Workspace: <name>` with the id `workspace.app.<name>` (palette, `editor_command`; no chord) and a toolbar button, drawn through the slot `appWorkspaces` of `MainToolbarPanel.xml` because their number is data: an app with its own copy of that asset adds the slot.
-- **Where its panels stand,** what it closes and which problems are one log line: `PanelShell/CLAUDE.md`, "Workspaces of an app".
-- The file is read when the editor starts and at a mode switch; there is no hot reload.
-
-## The check for a newer release
-
-- `config/ReleaseConfig.xml` (`<root url="..." build="..."/>`, `url` `https://` or `file://`), which only a package made for releases has, turns it on; `build`, optional, is the package's own build number, written by `tools/export`. A project's file is ignored. The address is asked once a run, when the main menu's model first updates, by `curl` as a child process.
-- The answer is `{"version": "MAJOR.MINOR.PATCH", "url": "https://...", "build": <n>}`, `build` optional. When the answer and the package both name a build, only a higher one offers the link (`help.openRelease`), whatever the versions: the published builds of one engine version differ. Else a version above `kEngineVersion` does, so a hand-hosted file of two texts works. A failure is only a log line.
-- `ReleaseCheck` belongs to the process, not to a model: two bars hold a model each and a mode switch makes them again.
-- The macOS app can put that release in its own place (`help.updateApp`, `help.cancelUpdate`): `AppUpdate/CLAUDE.md`.
 
 ## Whose folder
 

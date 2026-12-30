@@ -69,7 +69,7 @@ APPLICATION_CONFIG_NAME = "ApplicationConfig.xml"
 # What an app's macOS app takes of PLATFORM_CONFIG's application config: the rest is the app's own
 RENDERER_ATTRIBUTES = ("renderer", "fallbackRenderer")
 PLAY_MODE = "Play"
-# The editor reads it and asks its address for a newer release (src/Widgets/EditorLayout/CLAUDE.md)
+# The editor reads it and asks its address for a newer release (src/Widgets/EditorLayout/AppUpdate/CLAUDE.md)
 RELEASE_CONFIG_NAME = "ReleaseConfig.xml"
 RELEASE_SCHEMES = ("https://", "file://")
 # The product's switch of the editor's layout and first workspace (src/Widgets/EditorLayout/CLAUDE.md); the platform layer replaces

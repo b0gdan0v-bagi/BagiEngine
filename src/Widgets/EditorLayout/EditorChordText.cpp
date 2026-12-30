@@ -12,7 +12,7 @@ namespace BECore {
     }
 
     EditorChordText::~EditorChordText() {
-        // The registry may be gone already (a test destroys it)
+        // Without the guard a destructor at shutdown could create the registry anew
         if (PanelChordTextRegistry::IsInstanceCreated()) {
             PanelChordTextRegistry::GetInstance().Uninstall(this);
         }
