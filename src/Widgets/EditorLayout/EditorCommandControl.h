@@ -24,6 +24,8 @@ namespace BECore {
         inline constexpr StringView kUnsavedChanges = "unsaved_changes";
         /// `editor_command`: the row is a button of a panel that is closed, which would not hear it; the message names the command that opens it
         inline constexpr StringView kPanelClosed = "panel_closed";
+        /// `editor_command`: `document.open` opened nothing; the message is the sentence of the refusal and the kinds there are
+        inline constexpr StringView kOpenFailed = "open_failed";
     }  // namespace EditorCommandControlErrors
 
     /// The most rows a listing of `editor_commands` carries; a longer one says `truncated`
@@ -31,6 +33,9 @@ namespace BECore {
     /// The most controls of a panel an `editor_commands {id}` answer names, and the most bytes of the tooltip of each
     inline constexpr size_t kMaxCommandInputs = 8;
     inline constexpr size_t kMaxInputHelpBytes = 160;
+    /// The most bytes of the sentence and the most document kinds an `open_failed` message carries
+    inline constexpr size_t kMaxOpenSentenceBytes = 200;
+    inline constexpr size_t kMaxOpenKinds = 16;
 
     // The answers of `editor_commands` and `editor_command`. Their texts are views into the table, the pool and the locals of the handler while the answer is written
 

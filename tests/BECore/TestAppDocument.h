@@ -106,7 +106,7 @@ namespace BECore::Tests {
 
         AppDocumentResult Open(StringView name) override {
             const auto found = files.find(String(name));
-            if (found == files.end()) {
+            if (found == files.end() || failOpen) {
                 return std::unexpected(String("There is no such document"));
             }
             Take(name, found->second);
@@ -172,6 +172,7 @@ namespace BECore::Tests {
         /// None by default: its documents are no files of the disk
         Vector<String> documentFiles;
         bool failSave = false;
+        bool failOpen = false;
         int closes = 0;
 
     private:

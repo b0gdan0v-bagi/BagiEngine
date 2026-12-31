@@ -152,7 +152,7 @@ namespace BECore {
         const size_t slash = id.find('/');
         IAppDocument* const document = slash != StringView::npos ? Find(id.substr(0, slash)) : nullptr;
         if (document == nullptr) {
-            return std::unexpected(Format("'{}' names no document: kind/name.", id));
+            return FailOpen(Format("'{}' names no document: kind/name.", id));
         }
         return RequestOpen(*document, id.substr(slash + 1));
     }
@@ -255,6 +255,13 @@ namespace BECore {
     }
 
     AppDocumentResult AppDocuments::Request(AppDocumentRequest request, IAppDocument* document, StringView name) {
+        // Before the question: nobody should be asked to save or drop edits for a document that is not there
+        if (request == AppDocumentRequest::Open && _active != nullptr && _active->IsDirty()) {
+            const Vector<String> names = document->ListNames();
+            if (eastl::none_of(names.begin(), names.end(), [name](const String& one) { return StringView(one) == name; })) {
+                return FailOpen(Format("There is no {} '{}'.", document->GetTitle(), name));
+            }
+        }
         _pending = {};
         if (request == AppDocumentRequest::Close && _active == nullptr) {
             return {};
@@ -281,7 +288,7 @@ namespace BECore {
         IAppDocument& document = *pending.document;
         AppDocumentResult result = pending.request == AppDocumentRequest::New ? document.New(pending.name) : document.Open(pending.name);
         if (!result) {
-            return result;
+            return pending.request == AppDocumentRequest::Open ? FailOpen(std::move(result.error())) : result;
         }
         // Only now, so that a failure leaves the other document open
         if (_active != &document) {
@@ -292,6 +299,12 @@ namespace BECore {
         NoteFiles();
         EditorUndoRegistry::GetInstance().Focus(document);
         return result;
+    }
+
+    AppDocumentResult AppDocuments::FailOpen(String sentence) {
+        ++_openFailures;
+        _openFailure = std::move(sentence);
+        return std::unexpected(_openFailure);
     }
 
     void AppDocuments::CloseActive() {

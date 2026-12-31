@@ -34,6 +34,7 @@ HINTS: dict[str, str] = {
     "command_denied": "This row is the person's to run, not the agent's, and the message says why: leave it, and do not look for another way to the same effect.",
     "command_unavailable": f"This editor does not offer the row: pick another one, editor_commands with an id says whether a row is available and why not ({NATIVE_ONLY}).",
     "panel_closed": "The panel of this button or field is closed: run the row the message names to open the panel, then repeat the call.",
+    "open_failed": "Nothing was opened, and the message says why: the argument is kind/name of a document that exists, so take both from what the message names and repeat the call.",
     # The panels of the editor
     "unknown_panel": f"No panel has that id: editor_panels with no argument lists them ({NATIVE_ONLY}).",
     "panel_denied": "This panel or field is the person's to use, not the agent's, and the message says why: leave it, and do not look for another way to the same effect.",
@@ -167,7 +168,7 @@ HINT_GROUPS: dict[str, tuple[str, ...]] = {
     "the program and its mode": ("no_active_app", "not_controllable", "not_editor", "no_imgui", "not_headless", "no_object", "unknown_method"),
     "a dump of the app": ("not_playing", "dump_version", "dump_invalid", "dump_failed"),
     "the picture of the app": ("not_screen_view", "viewport_not_shown", "capture_failed"),
-    "the command table": ("unknown_command", "command_denied", "command_unavailable", "panel_closed", "unknown_job"),
+    "the command table": ("unknown_command", "command_denied", "command_unavailable", "panel_closed", "open_failed", "unknown_job"),
     "the panels of the editor": ("unknown_panel", "panel_denied", "unknown_binding", "control_disabled", "control_hidden", "bad_value"),
     "playtest scenarios": ("unknown_scenario", "bad_scenario"),
     "walking a character": ("not_walker", "no_path", "walk_stuck", "walk_timeout"),

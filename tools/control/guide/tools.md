@@ -476,7 +476,7 @@ The command rows of the editor, the ones the menus, the toolbar and the palette 
 ## editor_command
 <!-- keywords: editor_command, run command, press button, command id, open panel -->
 
-Runs a command row as a click does and answers after the frame it ran in: `{command, ran, panel?, closing?, reconnect?}`.
+Runs a command row like a click, answering after its frame: `{command, ran, panel?, closing?, reconnect?}`.
 
 - `ran` means emitted, not changed: read the effect with `editor_state`, `scene_tree` or `status`.
 - `file.saveAll` says `ran` even when files stay unsaved (a Play, an attached program, a scene that is not open, one file in two editors, a refused write): read `editor_state` and the `Save All:` warning of `log_since`. In an edit group it is `edit_open`.
@@ -485,7 +485,7 @@ Runs a command row as a click does and answers after the frame it ran in: `{comm
 - A long row (export, generate) adds `started`, `watch` (the panel's progress fields after the frame) and, when the panel took the command, `job`: follow it with `job_status`. See "Long rows" of `commands`.
 - A row that ends the editor (`file.quit`, `file.restart`, `mode.toggle`, `project.open`, `project.new.create` with `here`) is `unsaved_changes` over unsaved edits, unless `discard` is true, and adds `closing` (what ends: also the editor's chats and a running export) and `reconnect` (after a restart the same URL and token work: wait a few seconds, then call `status`; after a quit, the command line that starts the editor again). Save first (`scene_save`, `doc_save`), or pass `discard` when the person said the edits may go. A project folder that does not open ends nothing: no `closing`, and the `NewAppPanel` says why (topic `format`, "Make or open a project").
 - `mode.toggle` switches to the Play run mode: the server stays, the panels and their commands are gone, and only `editor_command("mode.toggle")` runs (another id is `not_editor`), which returns to the editor.
-- Errors: `unknown_command`, `command_denied`, `command_unavailable`, `panel_closed`, `unsaved_changes`, `invalid_params`, `not_editor`.
+- Errors: `unknown_command`, `command_denied`, `command_unavailable`, `panel_closed`, `unsaved_changes`, `invalid_params`, `not_editor`, `open_failed` (`document.open` takes `kind/name`).
 
 ## editor_panels
 <!-- keywords: editor_panels, panels, read panel, panel fields, controls -->

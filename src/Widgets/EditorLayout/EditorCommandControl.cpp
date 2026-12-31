@@ -9,6 +9,7 @@
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/SceneControlGroup.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <BECore/Widgets/WidgetManager.h>
 #include <Events/ApplicationEvents.h>
@@ -437,6 +438,22 @@ namespace BECore {
             return Format("'{}' would lose the unsaved edits of {}: save them, or pass discard: true", id, ids);
         }
 
+        /// The sentence quotes the client's argument and the document's own words, so it is cut and cleaned
+        String MakeOpenFailure(const AppDocuments& documents) {
+            String kinds;
+            size_t listed = 0;
+            for (const IntrusivePtr<IAppDocument>& document : documents.GetDocuments()) {
+                if (listed == kMaxOpenKinds) {
+                    kinds += ", ...";
+                    break;
+                }
+                kinds += Format("{}{}", listed == 0 ? "" : ", ", document->GetKind().ToStringView());
+                ++listed;
+            }
+            return Format("{} The argument of document.open is kind/name; the kinds: {}.", Utf8::QuotableText(StringView(documents.GetOpenFailure()), kMaxOpenSentenceBytes),
+                          kinds.empty() ? StringView("none") : StringView(kinds));
+        }
+
         /// The answer of a long row: the members of `EditorCommandRanAnswer` in its (alphabetical) order, `job` when the command started a job, then `started` and the
         /// watched values after the frame the command ran in. @p panel is null when it went with the command, which leaves `panel` out and `watch` empty
         void AnswerLongRan(ControlCall& done, StringView command, const Optional<String>& argument, const Optional<String>& job, const IPanelControl* panel, const EditorLongRow& longRow) {
@@ -540,6 +557,11 @@ namespace BECore {
             if (longRow != nullptr && !longRow->jobKind.empty()) {
                 operationBefore = service.Jobs().GetOperation(longRow->jobKind);
             }
+            // The command is only emitted, so a failed open is told apart by the count the registry keeps
+            Optional<uint64_t> openFailuresBefore;
+            if (rowId == EditorCommandIds::kDocumentOpen.View()) {
+                openFailuresBefore = AppDocuments::GetInstance().GetOpenFailureCount();
+            }
             bool closing = false;
             {
                 const EndRequestListener listener;
@@ -547,6 +569,10 @@ namespace BECore {
                 EditorCommandEvent::Emit(row->id, text.value_or(String()));
                 // A switch of the run mode is no request to the application: it waits in the widget manager for the end of the frame
                 closing = listener.Heard() || (ending != nullptr && ending->ending == EditorEnding::Play && CoreManager::GetWidgetManager().HasPendingMode());
+            }
+            if (openFailuresBefore && AppDocuments::GetInstance().GetOpenFailureCount() != *openFailuresBefore) {
+                call.Fail(EditorCommandControlErrors::kOpenFailed, MakeOpenFailure(AppDocuments::GetInstance()));
+                return;
             }
             const bool failed = ending != nullptr && !closing && !ending->failurePanel.empty();
             call.DeferFrames(1, [&service, client = IntrusivePtr<ControlClient>(call.GetClient()), command = row->id, argument = text, panelId = failed ? String(ending->failurePanel) : panelId,

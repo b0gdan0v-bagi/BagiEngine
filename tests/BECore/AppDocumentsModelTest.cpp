@@ -90,6 +90,17 @@ namespace BECore::Tests {
         EXPECT_EQ(AppDocuments::GetInstance().GetActive(), nullptr);
     }
 
+    TEST_F(AppDocumentsModelTest, AnUnknownNameOverUnsavedEditsIsAToastAndNoQuestion) {
+        const ToastRecorder toasts;
+        Command(EditorCommandIds::kDocumentOpen, "number/first");
+        _document->Set(5);
+
+        Command(EditorCommandIds::kDocumentOpen, "number/missing");
+
+        EXPECT_FALSE(View().confirmOpen);
+        EXPECT_EQ(toasts.Count(ToastLevel::Warning), 1u);
+    }
+
     TEST_F(AppDocumentsModelTest, AnUnsavedDocumentAsksAndAFailedSaveKeepsTheQuestion) {
         Command(EditorCommandIds::kDocumentOpen, "number/first");
         _document->Set(5);
