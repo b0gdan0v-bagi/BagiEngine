@@ -28,16 +28,12 @@ namespace BECore {
             const Optional<int64_t> id = GetParamInt(item, kIdKey);
             const Optional<String> kindKey = GetParamString(item, kKindKey);
             const Optional<String> title = GetParamString(item, kTitleKey);
-            if (!id || !kindKey || !title || *id <= 0 || *id >= std::numeric_limits<TerminalChatId>::max()) {
-                return std::nullopt;
-            }
-            const Optional<TerminalLauncherKind> kind = FindTerminalLauncherByKey(*kindKey);
-            if (!kind) {
+            if (!id || !kindKey || kindKey->empty() || !title || *id <= 0 || *id >= std::numeric_limits<TerminalChatId>::max()) {
                 return std::nullopt;
             }
             const int64_t slot = GetParamInt(item, kSlotKey).value_or(1);
             const bool knownSlot = slot >= 1 && slot <= kMaxTerminalChatSlots;
-            return TerminalRestoredChat{static_cast<TerminalChatId>(*id), *kind, CleanTerminalChatTitle(*title), knownSlot ? static_cast<uint32_t>(slot) : 1};
+            return TerminalRestoredChat{static_cast<TerminalChatId>(*id), PoolString::Intern(StringView(*kindKey)), CleanTerminalChatTitle(*title), knownSlot ? static_cast<uint32_t>(slot) : 1};
         }
 
         std::expected<EditorFileLock, String> LockSettings(const Path& file, uint32_t waitMs = kEditorFileLockWaitMs) {
@@ -78,10 +74,8 @@ namespace BECore {
             if (const Optional<int64_t> next = GetParamInt(root, kNextChatIdKey); next && *next > 0 && *next < std::numeric_limits<TerminalChatId>::max()) {
                 settings.nextChatId = static_cast<TerminalChatId>(*next);
             }
-            if (const Optional<String> key = GetParamString(root, kLauncherKey)) {
-                if (const Optional<TerminalLauncherKind> kind = FindTerminalLauncherByKey(*key)) {
-                    settings.launcher = *kind;
-                }
+            if (const Optional<String> key = GetParamString(root, kLauncherKey); key && !key->empty()) {
+                settings.launcher = PoolString::Intern(StringView(*key));
             }
         }
 
@@ -121,14 +115,14 @@ namespace BECore {
             return std::unexpected(String("There is no folder for the editor settings"));
         }
         JsonMemberMap content = settings.extra;
-        content.SetWith(kLauncherKey, [&settings](JsonWriter& writer) { writer.Value(GetTerminalLauncherKey(settings.launcher)); });
+        content.SetWith(kLauncherKey, [&settings](JsonWriter& writer) { writer.Value(settings.launcher.ToStringView()); });
         content.SetWith(kNextChatIdKey, [&settings](JsonWriter& writer) { writer.Value(static_cast<int64_t>(settings.nextChatId)); });
         content.SetWith(kChatsKey, [&settings](JsonWriter& writer) {
             writer.BeginArray();
             for (const TerminalRestoredChat& chat : settings.chats) {
                 writer.BeginObject();
                 writer.Member(kIdKey, static_cast<int64_t>(chat.id));
-                writer.Member(kKindKey, GetTerminalLauncherKey(chat.kind));
+                writer.Member(kKindKey, chat.kind.ToStringView());
                 writer.Member(kTitleKey, StringView(chat.title.data(), chat.title.size()));
                 writer.Member(kSlotKey, static_cast<int64_t>(chat.slot));
                 writer.EndObject();
@@ -180,7 +174,7 @@ namespace BECore {
         return settings;
     }
 
-    std::expected<void, String> TerminalChatStore::Write(const TerminalChatsSnapshot& snapshot, Optional<TerminalLauncherKind> picked, uint32_t lockWaitMs) {
+    std::expected<void, String> TerminalChatStore::Write(const TerminalChatsSnapshot& snapshot, Optional<PoolString> picked, uint32_t lockWaitMs) {
         if (_file.Empty()) {
             return {};
         }

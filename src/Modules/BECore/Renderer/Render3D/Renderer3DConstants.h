@@ -550,7 +550,7 @@ namespace BECore {
         Vec4 wind{};       ///< WindConstants::wind, all zero without wind
         Vec4 windPhase{};  ///< WindConstants::windPhase
         /// xy: one texel of the picture the lit pass draws, in UV; z: 1 when `ambientOcclusionMap` holds the frame's ambient occlusion, else 0;
-        /// w is not read
+        /// w: not of the occlusion, 1 for the cheaper form of the detiling of the `Terrain` family (Scene3D::fullTerrainDetiling false)
         Vec4 ambientOcclusion{};
     };
     /// The size of LitFrameConstants before `cameraPosition`, which the front of the block still has

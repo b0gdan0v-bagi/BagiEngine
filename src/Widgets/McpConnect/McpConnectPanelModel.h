@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/File/Path.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
@@ -10,6 +11,8 @@
 #include <cstdint>
 
 namespace BECore {
+
+    struct EditorAgent;
 
     /// One token holder of the clients table; a table colours a cell only through a field of its row
     struct McpConnectClientRow {
@@ -47,7 +50,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool autostart = false;
         /// A failed save of the preference
         BE_REFLECT_FIELD String error;
-        /// The combo's row, an index of `McpConnectAgent`; `agentItems` are the names
+        /// The combo's row; `agentItems` are the agents of the list that have a setup, then the other client
         BE_REFLECT_FIELD int32_t agent = 0;
         BE_REFLECT_FIELD Vector<String> agentItems;
         BE_REFLECT_FIELD String setupPreview;
@@ -93,6 +96,8 @@ namespace BECore {
         MoveOnlyFunction<bool(StringView text)> copyText;
         /// Monotonic seconds; the steady clock
         MoveOnlyFunction<double()> clock;
+        /// The person's agent list, in EditorUserDirectory(); an empty path is none
+        MoveOnlyFunction<Path()> agentsFile;
     };
 
     /**
@@ -135,6 +140,11 @@ namespace BECore {
         [[nodiscard]] double Now();
         void SyncStatus(const McpConnectStatus& status);
         void SyncAutostart();
+        void RefreshAgents();
+        /// Rebuilds the combo when the catalog's list has moved, keeping the chosen agent by its key
+        void SyncAgents();
+        /// Null for the other client
+        [[nodiscard]] const EditorAgent* ChosenAgent() const;
         void SyncPreview();
         void SyncRows();
         void PollRows();
@@ -151,6 +161,9 @@ namespace BECore {
         double _nextPoll = 0.0;
         bool _autostartLoaded = false;
         bool _appliedAutostart = false;
+        /// The keys of the combo's rows but the last one
+        Vector<PoolString> _agentKeys;
+        uint32_t _agentsVersion = 0;  ///< the catalog's version the rows are of
         /// What the preview was made from, so a steady frame formats nothing
         Optional<int32_t> _previewAgent;
         uint16_t _previewPort = 0;

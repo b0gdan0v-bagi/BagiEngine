@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<!-- The layers of the scene terrain of BagiStress, as they are (tools/stress/assets/make_stress_terrain.py) -->
+<Material shader="Terrain">
+  <parameters>
+    <item name="repeats" x="8" y="8" z="8" w="8"/>
+  </parameters>
+  <textures>
+    <item name="weightMap" texturePath="assets/terrain/stress_weights.png"/>
+    <item name="layer0" texturePath="assets/terrain/stress_layer0.png" wrapU="Repeat" wrapV="Repeat"/>
+    <item name="layer1" texturePath="assets/terrain/stress_layer1.png" wrapU="Repeat" wrapV="Repeat"/>
+    <item name="layer2" texturePath="assets/terrain/stress_layer2.png" wrapU="Repeat" wrapV="Repeat"/>
+    <item name="layer3" texturePath="assets/terrain/stress_layer3.png" wrapU="Repeat" wrapV="Repeat"/>
+  </textures>
+</Material>

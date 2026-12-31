@@ -280,7 +280,7 @@ namespace BECore::Tests {
         bool _clientless = false;
         uint32_t _generation = 1;
         /// What `AddChat` makes; the program is the test's whatever the kind
-        TerminalLauncherKind _kind = TerminalLauncherKind::Shell;
+        PoolString _kind = EditorAgentKeys::shell;
         /// Where the programs run: before the chats, so it goes after them
         TestTempFolder _folder{"terminal_panel"};
         TerminalChats _chats;
@@ -390,7 +390,7 @@ namespace BECore::Tests {
     TEST_F(TerminalChatPanelAssetTest, ARestoredChatIsNotBegunEvenWithTheServerOnAndBeginStartsIt) {
         _listening = true;
         _chats.SetProgram(TestShellArguments("exec cat"));
-        const TerminalRestoredChat restored{7, TerminalLauncherKind::Shell, "Shell 3"};
+        const TerminalRestoredChat restored{7, EditorAgentKeys::shell, "Shell 3"};
         _chats.Restore(Span<const TerminalRestoredChat>(&restored, 1), 8);
         _id = 7;
         _model->SetChat(_chats, _id);
@@ -844,7 +844,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(TerminalChatPanelAssetTest, AnAgentChatShowsTheChosenNodeOrFileUntilItIsDetached) {
-        _kind = TerminalLauncherKind::Claude;
+        _kind = "claude"_intern;
         _chats.SetProgramFinder([](StringView) -> Optional<String> { return String("/bin/sh"); });
         SelectNode("Canvas/Button");
         ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));

@@ -351,13 +351,6 @@ namespace BECore {
         return response;
     }
 
-    String MakeMcpSetupText(uint16_t port, StringView token) {
-        return Format("export BAGI_MCP_URL=http://127.0.0.1:{}/mcp\n"
-                      "export BAGI_MCP_TOKEN={}\n"
-                      "claude mcp add --transport http bagi-editor \"$BAGI_MCP_URL\" --header \"Authorization: Bearer $BAGI_MCP_TOKEN\"",
-                      port, token);
-    }
-
     String LoadOrCreateMcpToken(StringView file, StringView fallback) {
         if (!file.empty()) {
             if (const auto text = ReadTextFile(file)) {

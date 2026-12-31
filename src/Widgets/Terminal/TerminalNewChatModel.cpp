@@ -45,17 +45,22 @@ namespace BECore {
         return true;
     }
 
-    void TerminalNewChatModel::Open() {
+    void TerminalNewChatModel::RefreshAgents() {
         if (!_settingsFileSet) {
             const Path folder = EditorUserDirectory();
             _settingsFile = folder.Empty() ? Path() : folder / kTerminalSettingsFile;
         }
-        const TerminalLauncherKind last = LoadTerminalSettings(_settingsFile).launcher;
+        EditorAgentCatalog::GetInstance().Refresh(_settingsFile.Empty() ? Path() : _settingsFile.Parent() / kEditorAgentsFileName);
+    }
+
+    void TerminalNewChatModel::Open() {
+        RefreshAgents();
+        const PoolString last = LoadTerminalSettings(_settingsFile).launcher;
         const auto find = [this](StringView program) { return _finder ? _finder(program) : FindTerminalProgram(program); };
         _view.launchers.clear();
-        for (const TerminalLauncherInfo& info : DescribeTerminalLaunchers(FunctionRef<Optional<String>(StringView)>(find))) {
+        for (const TerminalLauncherInfo& info : DescribeTerminalLaunchers(EditorAgentCatalog::GetInstance().GetAgents(), FunctionRef<Optional<String>(StringView)>(find))) {
             TerminalNewChatRow row;
-            row.key = String(GetTerminalLauncherKey(info.kind));
+            row.key = String(info.kind.ToStringView());
             row.label = String(GetTerminalLauncherLabel(info.kind));
             row.available = info.available;
             row.whyNot = info.whyNot;
@@ -68,13 +73,20 @@ namespace BECore {
     }
 
     void TerminalNewChatModel::StartChat(StringView key) {
-        const Optional<TerminalLauncherKind> kind = FindTerminalLauncherByKey(key);
         _view.open = false;
-        if (!kind) {
+        // A client may start a chat without the dialog having opened
+        RefreshAgents();
+        if (key == EditorAgentKeys::shell.View()) {
+            TerminalChatRequestEvent::Emit(EditorAgentKeys::shell);
+            return;
+        }
+        // The list's own key, so that a text of the caller is never interned
+        const EditorAgent* const agent = EditorAgentCatalog::GetInstance().Find(key);
+        if (agent == nullptr) {
             EditorToastEvent::Emit(ToastLevel::Warning, kUnknownProgramText);
             return;
         }
-        TerminalChatRequestEvent::Emit(*kind);
+        TerminalChatRequestEvent::Emit(agent->key);
     }
 
 }  // namespace BECore

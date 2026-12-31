@@ -115,7 +115,7 @@ ENGINE_CONFIG_BINDINGS = {
     "AudioConfig": Binding("AudioSettings"),
     "RenderQualityConfig": Binding("RenderQualitySettings"),
 }
-ENGINE_CONFIG_BY_HAND = {"ParticlePresets", "TextConfig", "UIConfig"}  # read by hand: no reflected type named like the file, so no XSD
+ENGINE_CONFIG_BY_HAND = {"EditorAgents", "ParticlePresets", "TextConfig", "UIConfig"}  # read by hand: no reflected type named like the file, so no XSD
 EDITOR_WIDGETS_CONFIG = "WidgetsConfig"  # the widgets of the Editor run mode
 EDITOR_ONLY_CONFIGS = {"EditorConfig"}  # reflected by the editor's code alone, so a build without it makes no XSD for them
 EDITOR_WIDGET_TYPE = "EditorLayoutWidget"  # in the live schema only when the build has the editor

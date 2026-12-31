@@ -51,6 +51,7 @@ FOLLOWED = (
     ("scripts", "mouse-look"),
     ("scene3d", "ground-from-nothing-height-map-and-weight-map"),
     ("scene3d", "ground-from-nothing-material-node-walker"),
+    ("scene3d", "ground-from-nothing-hide-the-repeat"),
     ("scripts", "3d-rays-sweeps-and-overlaps-from-a-script"),
     ("commands", "long-rows"),
     ("content", "check-and-save"),
@@ -375,6 +376,7 @@ def add_ground(server: Server, recipes: dict[str, Recipe], made: Made) -> dict[s
     shape, scene = recipes["ground-from-nothing-height-map-and-weight-map"], recipes["ground-from-nothing-material-node-walker"]
     shape.follow_all(fill)
     scene.follow_all(fill)
+    recipes["ground-from-nothing-hide-the-repeat"].follow_all(fill)
 
     source = PROBE.format(block=recipes["3d-rays-sweeps-and-overlaps-from-a-script"].block("lua"), hero=HERO_NODE, jump=made.touch_action)
     server.ask("script_write", {"path": PROBE_SCRIPT, "text": source})

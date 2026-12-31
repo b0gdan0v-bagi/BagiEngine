@@ -1,0 +1,121 @@
+// `LatticeHash()` is `pcg2d` of Mark Jarzynski and Marc Olano, "Hash Functions for GPU Rendering", JCGT 2020
+// (https://github.com/markjarzynski/PCG3D), under the MIT licence:
+//
+// Copyright 2020 Mark Jarzynski & Marc Olano
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+#pragma once
+
+// What hides the repeat of the tiled layers of the ground. A layer is read through a triangle lattice over the world: each corner of it shows the
+// texture mirrored and shifted in its own way, and a triangle blends the reads of its three corners. A slow noise over the world varies the
+// brightness besides. The lattice and the noise take world positions, so two tiles agree at their border, where a mirrored and shifted read
+// lines up too if the layer repeats a whole number of times over each. A cheaper form for weaker devices reads a layer twice instead: a noise
+// picks two shifts, without a mirror.
+
+// The power of the barycentric weights of the corners: the higher it is, the narrower the blend between two reads
+static const float kDetileSharpness = 4.0;
+// The side of a cell of the brightness noise: many layer repeats wide, so that it shows from far away, where the repeat does
+static const float kVariationMetres = 32.0;
+// How many shifts the noise of the cheaper form runs through from its lowest value to its highest: the more, the smaller the patch that shows one
+static const float kShiftsAcrossNoise = 8.0;
+static const float kInverseRootOfThree = 0.57735027;
+
+// Two random words of a point of a lattice, made of integers alone: a hash of floats gives another picture on another GPU
+uint2 LatticeHash(int2 lattice) {
+    uint2 hash = uint2(lattice) * 1664525u + 1013904223u;
+    hash.x += hash.y * 1664525u;
+    hash.y += hash.x * 1664525u;
+    hash ^= hash >> 16u;
+    hash.x += hash.y * 1664525u;
+    hash.y += hash.x * 1664525u;
+    hash ^= hash >> 16u;
+    return hash;
+}
+
+// 0 up to 1, of the bits of the hash that the mirrors do not take
+float2 HashShares(uint2 hash) {
+    return float2(hash >> 8u) * (1.0 / 16777216.0);
+}
+
+// The read of a corner. The gradients turn with the picture, or the mips and the anisotropy would follow another surface than the one drawn
+float3 ReadCorner(Sampler2D layer, int2 corner, float2 uv, float2 dx, float2 dy) {
+    const uint2 hash = LatticeHash(corner);
+    const float2 mirror = float2((hash.x & 1u) != 0u ? -1.0 : 1.0, (hash.y & 1u) != 0u ? -1.0 : 1.0);
+    return layer.SampleGrad(mirror * uv + HashShares(hash), mirror * dx, mirror * dy).rgb;
+}
+
+// @p uv is that of the layer with its repeats, @p dx and @p dy its derivatives, @p cell the side of a triangle of the lattice in metres
+float3 SampleDetiled(Sampler2D layer, float2 world, float cell, float2 uv, float2 dx, float2 dy) {
+    // The square grid that the triangle lattice is when sheared: a square of it is two triangles
+    const float2 position = world / cell;
+    const float2 skewed = float2(position.x - position.y * kInverseRootOfThree, position.y * (2.0 * kInverseRootOfThree));
+    const float2 base = floor(skewed);
+    const float2 inside = skewed - base;
+    const float rest = 1.0 - inside.x - inside.y;
+    const bool upper = rest < 0.0;
+    const int2 square = int2(base);
+    const int2 first = square + (upper ? int2(1, 1) : int2(0, 0));
+    const float3 barycentric = upper ? float3(-rest, 1.0 - inside.y, 1.0 - inside.x) : float3(rest, inside.x, inside.y);
+
+    float3 blend = pow(max(barycentric, float3(0.0, 0.0, 0.0)), float3(kDetileSharpness, kDetileSharpness, kDetileSharpness));
+    blend /= dot(blend, float3(1.0, 1.0, 1.0));
+    return ReadCorner(layer, first, uv, dx, dy) * blend.x + ReadCorner(layer, square + int2(1, 0), uv, dx, dy) * blend.y +
+           ReadCorner(layer, square + int2(0, 1), uv, dx, dy) * blend.z;
+}
+
+// Smooth noise over a square lattice, 0 to 1
+float ValueNoise(float2 position) {
+    const float2 base = floor(position);
+    const float2 inside = position - base;
+    const float2 blend = inside * inside * (3.0 - 2.0 * inside);
+    const int2 square = int2(base);
+    const float near = lerp(HashShares(LatticeHash(square)).x, HashShares(LatticeHash(square + int2(1, 0))).x, blend.x);
+    const float far = lerp(HashShares(LatticeHash(square + int2(0, 1))).x, HashShares(LatticeHash(square + int2(1, 1))).x, blend.x);
+    return lerp(near, far, blend.y);
+}
+
+// The cheaper form of SampleDetiled(): a noise over the world, its cells @p cell metres, runs through a list of shifts, and a pixel blends the reads
+// of the two it lies between
+float3 SampleShifted(Sampler2D layer, float2 world, float cell, float2 uv, float2 dx, float2 dy) {
+    const float index = ValueNoise(world / cell) * kShiftsAcrossNoise;
+    const float first = floor(index);
+    const float2 firstShift = HashShares(LatticeHash(int2(int(first), 0)));
+    const float2 nextShift = HashShares(LatticeHash(int2(int(first) + 1, 0)));
+    return lerp(layer.SampleGrad(uv + firstShift, dx, dy).rgb, layer.SampleGrad(uv + nextShift, dx, dy).rgb, smoothstep(0.0, 1.0, index - first));
+}
+
+// The colour of a layer of the ground. @p cell is 0 for a layer that is read as it is, @p weight its share of the pixel. WGSL takes a sample with
+// derivatives of its own only where the control flow is uniform: @p cell comes from a constant block, @p weight does not
+float3 SampleGroundLayer(Sampler2D layer, float2 world, float cell, bool cheap, float weight, float2 uv, float2 dx, float2 dy) {
+    float3 color = float3(0.0, 0.0, 0.0);
+    if (cell > 0.0) {
+        if (weight > 0.0) {
+            color = cheap ? SampleShifted(layer, world, cell, uv, dx, dy) : SampleDetiled(layer, world, cell, uv, dx, dy);
+        }
+    } else {
+        color = layer.Sample(uv).rgb;
+    }
+    return color;
+}
+
+// The noise of the brightness of the ground, -1 to 1
+float GroundNoise(float2 world) {
+    return ValueNoise(world / kVariationMetres) * 2.0 - 1.0;
+}

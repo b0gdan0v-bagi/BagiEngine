@@ -327,8 +327,9 @@ namespace BECore {
         }
 
         FillLightsAndSurroundings(renderer);
-        // No component names a scale, and the scene is reused: without this a raised level would keep the small picture
+        // No component names a scale or a detiling form, and the scene is reused: without this a raised level would keep the lower ones
         _scene3D.renderScale = 1.0f;
+        _scene3D.fullTerrainDetiling = true;
         // Last, on the filled picture alone: the components keep what they ask for, so a higher level shows it again at the next fill
         ApplyRenderQuality(CoreManager::GetRenderQuality().GetLimits(), _scene3D);
         return true;

@@ -12,6 +12,7 @@
 #include <SDL3/SDL_platform_defines.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorHost.h>
+#include <Widgets/McpConnect/EditorAgents.h>
 
 namespace BECore {
 
@@ -70,6 +71,10 @@ namespace BECore {
             return number;
         }
 
+        String NoAgentText(PoolString key) {
+            return Format("No agent \"{}\" in the list", key.ToStringView());
+        }
+
     }  // namespace
 
     String CleanTerminalChatTitle(StringView text) {
@@ -110,6 +115,10 @@ namespace BECore {
         _serverState = std::move(source);
     }
 
+    void TerminalChats::SetAgentsFile(Path userFile) {
+        _agentsFile = std::move(userFile);
+    }
+
     void TerminalChats::SetProgram(Vector<String> arguments) {
         _program = std::move(arguments);
     }
@@ -122,10 +131,6 @@ namespace BECore {
         _killGraceMs = milliseconds;
     }
 
-    Vector<TerminalLauncherInfo> TerminalChats::DescribeLaunchers() {
-        return DescribeTerminalLaunchers([this](StringView name) { return LookUpProgram(name); });
-    }
-
     Optional<String> TerminalChats::LookUpProgram(StringView name) {
         return _programFinder ? _programFinder(name) : FindTerminalProgram(name);
     }
@@ -134,14 +139,22 @@ namespace BECore {
         return _serverState ? _serverState() : GetMcpServerState();
     }
 
-    std::expected<TerminalChatId, String> TerminalChats::Add(TerminalLauncherKind kind) {
+    std::expected<TerminalChatId, String> TerminalChats::Add(PoolString kind) {
         if (IsFull()) {
             return std::unexpected(Format("At most {} chats", kMaxTerminalChats));
         }
-        for (const TerminalLauncherInfo& info : DescribeLaunchers()) {
-            if (info.kind == kind && !info.available) {
-                return std::unexpected(info.whyNot);
+        EditorAgentCatalog& catalog = EditorAgentCatalog::GetInstance();
+        catalog.Refresh(_agentsFile);
+        const EditorAgent* agent = nullptr;
+        if (kind != EditorAgentKeys::shell) {
+            agent = catalog.Find(kind.ToStringView());
+            if (agent == nullptr) {
+                return std::unexpected(NoAgentText(kind));
             }
+        }
+        const TerminalLauncherInfo info = DescribeTerminalLauncher(agent, [this](StringView name) { return LookUpProgram(name); });
+        if (!info.available) {
+            return std::unexpected(info.whyNot);
         }
         const uint32_t number = NextTitleNumber(kind);
         Chat& chat = Emplace(_nextId++, kind, Format("{} {}", GetTerminalLauncherLabel(kind), number));
@@ -151,17 +164,24 @@ namespace BECore {
     }
 
     void TerminalChats::Restore(Span<const TerminalRestoredChat> chats, TerminalChatId nextChatId) {
+        EditorAgentCatalog& catalog = EditorAgentCatalog::GetInstance();
+        // Not for an empty list: the editor's start then reads no file of agents
+        if (!chats.empty()) {
+            catalog.Refresh(_agentsFile);
+        }
         for (const TerminalRestoredChat& restored : chats) {
             if (IsFull()) {
                 break;
             }
-            const bool badKind = EnumUtils<TerminalLauncherKind>::ToString(restored.kind).empty();
             const bool badId = restored.id == 0 || restored.id == std::numeric_limits<TerminalChatId>::max();
-            if (badKind || badId || Find(restored.id) != nullptr) {
+            if (restored.kind.Empty() || badId || Find(restored.id) != nullptr) {
                 continue;
             }
             String title = CleanTerminalChatTitle(restored.title);
-            uint32_t number = ParseTitleNumber(title, GetTerminalLauncherLabel(restored.kind));
+            // The label of a key the list lacks is not known, so its number is read after whatever label the title has
+            const bool known = restored.kind == EditorAgentKeys::shell || catalog.Find(restored.kind.ToStringView()) != nullptr;
+            const StringView label = known ? GetTerminalLauncherLabel(restored.kind) : StringView(title).substr(0, title.find_last_of(' '));
+            uint32_t number = ParseTitleNumber(title, label);
             if (title.empty()) {
                 number = NextTitleNumber(restored.kind);
                 title = Format("{} {}", GetTerminalLauncherLabel(restored.kind), number);
@@ -184,13 +204,22 @@ namespace BECore {
         if (!GetServerState().listening) {
             return TerminalBeginResult::NeedsMcp;
         }
-        const TerminalLauncherInfo info = DescribeTerminalLauncher(chat.view.kind, [this](StringView name) { return LookUpProgram(name); });
-        if (!info.available) {
-            chat.view.message = info.whyNot;
-            return TerminalBeginResult::Unavailable;
+        EditorAgentCatalog& catalog = EditorAgentCatalog::GetInstance();
+        catalog.Refresh(_agentsFile);
+        const EditorAgent* agent = nullptr;
+        if (chat.view.kind != EditorAgentKeys::shell) {
+            agent = catalog.Find(chat.view.kind.ToStringView());
+            if (agent == nullptr) {
+                chat.view.message = NoAgentText(chat.view.kind);
+                return TerminalBeginResult::Unavailable;
+            }
+            if (!LookUpProgram(agent->program)) {
+                chat.view.message = Format("{} was not found on PATH", agent->program);
+                return TerminalBeginResult::Unavailable;
+            }
         }
         // Made before a token is issued and the old program loses its own: a line that cannot be made changes nothing
-        std::expected<TerminalStartLine, String> line = MakeStartLine(chat.view.kind);
+        std::expected<TerminalStartLine, String> line = MakeStartLine(agent);
         if (!line) {
             chat.view.message = std::move(line.error());
             return TerminalBeginResult::Unavailable;
@@ -299,7 +328,7 @@ namespace BECore {
         return _chats.size();
     }
 
-    uint32_t TerminalChats::NextTitleNumber(TerminalLauncherKind kind) const {
+    uint32_t TerminalChats::NextTitleNumber(PoolString kind) const {
         uint32_t highest = 0;
         for (const UniquePtr<Chat>& chat : _chats) {
             if (chat->view.kind == kind) {
@@ -309,7 +338,7 @@ namespace BECore {
         return highest + 1;
     }
 
-    TerminalChats::Chat& TerminalChats::Emplace(TerminalChatId id, TerminalLauncherKind kind, String title) {
+    TerminalChats::Chat& TerminalChats::Emplace(TerminalChatId id, PoolString kind, String title) {
         UniquePtr<Chat> chat = MakeUnique<Chat>();
         chat->view.id = id;
         chat->view.kind = kind;
@@ -319,26 +348,27 @@ namespace BECore {
         return *_chats.back();
     }
 
-    std::expected<TerminalStartLine, String> TerminalChats::MakeStartLine(TerminalLauncherKind kind) {
+    std::expected<TerminalStartLine, String> TerminalChats::MakeStartLine(const EditorAgent* agent) {
         if (!_program.empty()) {
             return TerminalStartLine{_program};
         }
         const IApp* const game = AppManager::GetInstance().GetSelected();
         const bool offersProjects = IsEditorCommandAvailable(PoolString(EditorCommandIds::kProjectNew).ToStringView());
         const TerminalAgentHint hint = ChooseTerminalAgentHint(CoreManager::GetFileSystem().GetProjectFolder(), IsEditorSealedPackage(), game != nullptr && game->AgentsEditContent(), offersProjects);
+        const String url = MakeMcpServerUrl(GetServerState().port);
 #if defined(SDL_PLATFORM_WINDOWS)
         const String commandProcessor = CommandProcessorPath();
         String program;
-        if (kind == TerminalLauncherKind::Shell) {
+        if (agent == nullptr) {
             program = ChooseWindowsShell([this](StringView name) { return LookUpProgram(name); }, commandProcessor);
-        } else if (Optional<String> found = LookUpProgram(GetTerminalLauncherProgram(kind))) {
+        } else if (Optional<String> found = LookUpProgram(agent->program)) {
             program = std::move(*found);
         } else {
-            return std::unexpected(Format("{} was not found on PATH", GetTerminalLauncherProgram(kind)));
+            return std::unexpected(Format("{} was not found on PATH", agent->program));
         }
-        return MakeWindowsLauncherArguments(kind, program, commandProcessor, hint);
+        return MakeWindowsLauncherArguments(agent, program, commandProcessor, url, hint);
 #else
-        return TerminalStartLine{MakeLauncherArguments(kind, ShellPath(), hint)};
+        return TerminalStartLine{MakeLauncherArguments(agent, url, ShellPath(), hint)};
 #endif
     }
 

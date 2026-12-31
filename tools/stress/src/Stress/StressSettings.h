@@ -26,6 +26,8 @@ namespace BECore::Stress {
     CORE_ENUM(StressPhysicsShape, uint8_t, Sphere, Box, Capsule, Hull, Mixed)
     /// What the box of the scene `physics3d` has for a floor: a box shape, or the mesh of a model on the same kinematic body
     CORE_ENUM(StressPhysicsFloor, uint8_t, Box, Mesh)
+    /// What the tiles of the scene `terrain` are drawn with: a plain tint, the four layers of the stock `Terrain` family, or those with `detile` and `variation`
+    CORE_ENUM(StressTerrainLayers, uint8_t, Off, Plain, Detiled)
 
     /// The largest object count the app builds (`--stress-count`, `set_count`)
     inline constexpr uint32_t kMaxCount = 4000000;
@@ -79,9 +81,10 @@ namespace BECore::Stress {
         inline constexpr StringView kPhysicsShape = "--stress-physics-shape";
         inline constexpr StringView kPhysicsFloor = "--stress-physics-floor";
         inline constexpr StringView kDecals = "--stress-decals";
+        inline constexpr StringView kTerrainLayers = "--stress-terrain-layers";
     }  // namespace StressFlags
 
-    /// What loads the `sprites`, `cubes`, `physics` and `physics3d` scenes beyond their plain field; the loads combine, the defaults are the plain field, and the line of a run carries each
+    /// What loads the `sprites`, `cubes`, `physics`, `physics3d` and `terrain` scenes beyond their plain field; the loads combine, the defaults are the plain field, and the line of a run carries each
     struct StressLoad {
         uint32_t spriteSize = 0;  // the side of every sprite (1..kMaxSpriteSize); 0: each has its own, from the spread of SpriteField
         uint32_t world = 1;       // the field is this many views wide and tall (1..kMaxWorld); above 1 `sprites` moves an emulated camera over it, `cubes` widens field and floor
@@ -92,6 +95,7 @@ namespace BECore::Stress {
         StressPhysicsShape physicsShape = StressPhysicsShape::Sphere;  // `physics3d` only
         StressPhysicsFloor physicsFloor = StressPhysicsFloor::Box;     // `physics3d` only
         uint32_t decals = 0;                                           // `cubes` only: decals in a grid on the floor (up to kMaxDecals), wider than the view when many
+        StressTerrainLayers terrainLayers = StressTerrainLayers::Off;  // `terrain` only
     };
 
     /// The steps of the 3D post chain a run asks for (`--stress-post`), each with fixed settings (StressPost.h). A step other than the tonemap runs only
@@ -169,6 +173,7 @@ namespace BECore::Stress {
      * | --stress-physics-shape= | sphere, box, capsule, hull, mixed (the scene `physics3d`) |
      * | --stress-physics-floor= | box, mesh (the scene `physics3d`) |
      * | --stress-decals= | 1..kMaxDecals (the scene `cubes`) |
+     * | --stress-terrain-layers= | off, plain, detiled (the scene `terrain`) |
      *
      * A flag that is wrong (a bad or empty value, a value on a bare flag, no value on a valued one) is an error that names the flag;
      * the caller decides what to do with it, nothing is defaulted silently. Flags of other parts of the program are ignored.
@@ -182,6 +187,7 @@ namespace BECore::Stress {
     StringView ToFlagValue(StressPhysicsMode mode);
     StringView ToFlagValue(StressPhysicsShape shape);
     StringView ToFlagValue(StressPhysicsFloor floor);
+    StringView ToFlagValue(StressTerrainLayers layers);
     /// The steps in the order `tonemap,bloom,fxaa,lut,vignette,dof,taa,motionblur,ssr` and then the view, joined by commas, as the flag takes them; `none` for no step
     String ToFlagValue(const StressPost& post);
     /// `none` without a quality

@@ -33,12 +33,12 @@ namespace BECore {
         }
 
         /// The launcher the person picked last
-        [[nodiscard]] TerminalLauncherKind GetLauncher() const {
+        [[nodiscard]] PoolString GetLauncher() const {
             return _launcher;
         }
 
         /// Written with the list by the next `Persist`
-        void SetLauncher(TerminalLauncherKind kind) {
+        void SetLauncher(PoolString kind) {
             _launcher = kind;
             _pickedLauncher = kind;
         }
@@ -62,9 +62,9 @@ namespace BECore {
         bool _shown = false;
         /// Before `_chats`: its slots are given up after the programs are hung up
         TerminalChatStore _store;
-        TerminalLauncherKind _launcher = TerminalLauncherKind::Shell;
+        PoolString _launcher = EditorAgentKeys::shell;
         /// Chosen since the last write
-        Optional<TerminalLauncherKind> _pickedLauncher;
+        Optional<PoolString> _pickedLauncher;
         uint32_t _savedVersion = 0;
         UserFileRetry _retry;
         TerminalChats _chats;

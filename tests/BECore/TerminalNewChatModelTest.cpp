@@ -6,6 +6,7 @@
 #include <Common/TestFiles.h>
 #include <Common/ToastRecorder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/McpConnect/EditorAgents.h>
 #include <Widgets/Terminal/TerminalChatEvents.h>
 #include <Widgets/Terminal/TerminalNewChatModel.h>
 #include <Widgets/Terminal/TerminalSettings.h>
@@ -25,7 +26,7 @@ namespace BECore::Tests {
                 kinds.push_back(event.kind);
             }
 
-            Vector<TerminalLauncherKind> kinds;
+            Vector<PoolString> kinds;
             ToastRecorder toasts;
         };
 
@@ -82,7 +83,7 @@ namespace BECore::Tests {
 
     TEST_F(TerminalNewChatModelTest, TheLastPickIsMarked) {
         TerminalSettings saved;
-        saved.launcher = TerminalLauncherKind::OpenCode;
+        saved.launcher = "opencode"_intern;
         ASSERT_TRUE(WriteTerminalSettings(_file, saved));
 
         ASSERT_TRUE(_model->RunCommand("terminal.newChat", ""));
@@ -99,7 +100,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(_model->RunCommand("terminal.startChat", "opencode"));
 
         ASSERT_EQ(recorder.kinds.size(), 1u);
-        EXPECT_EQ(recorder.kinds[0], TerminalLauncherKind::OpenCode);
+        EXPECT_EQ(recorder.kinds[0], "opencode"_intern);
         EXPECT_FALSE(_model->GetView().open);
     }
 
@@ -123,6 +124,26 @@ namespace BECore::Tests {
         EXPECT_EQ(recorder.toasts.recorded.size(), 1u);
         EXPECT_EQ(recorder.toasts.Count(ToastLevel::Warning), 1u);
         EXPECT_FALSE(_model->GetView().open);
+    }
+
+    TEST_F(TerminalNewChatModelTest, TheAgentsOfTheUserFileBesideTheSettingsAreListedAndStarted) {
+        _folder->Write(kEditorAgentsFileName.data(), R"(<root>
+            <agent key="claude" label="My Claude" program="claude"/>
+            <agent key="mine" label="Mine" program="opencode"/>
+        </root>)");
+        ASSERT_TRUE(_model->RunCommand("terminal.newChat", ""));
+
+        ASSERT_EQ(_model->GetView().launchers.size(), 5u);
+        EXPECT_EQ(_model->GetView().launchers.back().key, "mine");
+        EXPECT_TRUE(_model->GetView().launchers.back().available);
+        ASSERT_NE(FindRow(*_model, "claude"), nullptr);
+        EXPECT_EQ(FindRow(*_model, "claude")->label, "My Claude");
+        EXPECT_FALSE(FindRow(*_model, "claude")->available);
+
+        Recorder recorder;
+        EXPECT_TRUE(_model->RunCommand("terminal.startChat", "mine"));
+        ASSERT_EQ(recorder.kinds.size(), 1u);
+        EXPECT_EQ(recorder.kinds[0], "mine"_intern);
     }
 
     TEST_F(TerminalNewChatModelTest, ACommandOfAnotherModelIsNotAnswered) {

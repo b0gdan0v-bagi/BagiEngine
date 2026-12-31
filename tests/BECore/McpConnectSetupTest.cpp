@@ -1,9 +1,10 @@
 // The text a person pastes to connect an agent to the editor's MCP server, and the age shown beside a client's last call.
 
 #include <BECore/FileSystem/ProjectAgentConfig.h>
+#include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/TestText.h>
-#include <RemoteControl/McpServer.h>
+#include <Widgets/McpConnect/EditorAgents.h>
 #include <Widgets/McpConnect/McpConnectSetup.h>
 #include <gtest/gtest.h>
 
@@ -28,36 +29,68 @@ namespace BECore::Tests {
             return result;
         }
 
+        constexpr StringView kClaudeKey = "claude";
+        constexpr StringView kOpenCodeKey = "opencode";
+        constexpr StringView kGeminiKey = "gemini";
+
     }  // namespace
 
-    TEST(McpConnectSetupTest, EveryAgentTextHoldsThePortAndTheToken) {
-        for (const McpConnectAgent agent : EnumUtils<McpConnectAgent>::Values()) {
-            const String text = MakeMcpConnectSetup(agent, kPort, kToken);
-            EXPECT_TRUE(Contains(text, "127.0.0.1:8123/mcp")) << String(GetMcpConnectAgentLabel(agent));
-            EXPECT_TRUE(Contains(text, kToken)) << String(GetMcpConnectAgentLabel(agent));
+    /// Over the shipped list; a null agent is the other client
+    class McpConnectSetupTest : public ::testing::Test {
+    protected:
+        static void SetUpTestSuite() {
+            EngineEnvironment::EnsureCoreServices();
+        }
+
+        void SetUp() override {
+            EditorAgentCatalog::DestroyInstance();
+            EditorAgentCatalog::GetInstance().Refresh(Path());
+        }
+
+        void TearDown() override {
+            EditorAgentCatalog::DestroyInstance();
+        }
+
+        static String Setup(StringView key, StringView token = kToken) {
+            const EditorAgent* const agent = EditorAgentCatalog::GetInstance().Find(key);
+            EXPECT_NE(agent, nullptr) << String(key);
+            return MakeMcpConnectSetup(agent, kPort, token);
+        }
+
+        /// Every text the panel can copy
+        static Vector<String> EveryText(StringView token = kToken) {
+            Vector<String> texts;
+            for (const EditorAgent& agent : EditorAgentCatalog::GetInstance().GetAgents()) {
+                if (agent.setup) {
+                    texts.push_back(MakeMcpConnectSetup(&agent, kPort, token));
+                }
+            }
+            EXPECT_EQ(texts.size(), 3u);
+            texts.push_back(MakeMcpConnectSetup(nullptr, kPort, token));
+            return texts;
+        }
+    };
+
+    TEST_F(McpConnectSetupTest, EveryAgentTextHoldsThePortAndTheToken) {
+        for (const String& text : EveryText()) {
+            EXPECT_TRUE(Contains(text, "127.0.0.1:8123/mcp")) << text;
+            EXPECT_TRUE(Contains(text, kToken)) << text;
         }
     }
 
-    TEST(McpConnectSetupTest, ClaudeCodeIsTheThreeLinesOfTheServer) {
-        EXPECT_EQ(MakeMcpConnectSetup(McpConnectAgent::ClaudeCode, kPort, kToken), MakeMcpSetupText(kPort, kToken));
+    TEST_F(McpConnectSetupTest, TheShippedTextsAreTheseWhole) {
+        const String exports = "export BAGI_MCP_URL=http://127.0.0.1:8123/mcp\nexport BAGI_MCP_TOKEN=abc123secret\n";
+        EXPECT_EQ(Setup(kClaudeKey), exports + "claude mcp add --transport http bagi-editor \"$BAGI_MCP_URL\" --header \"Authorization: Bearer $BAGI_MCP_TOKEN\"");
+        EXPECT_EQ(Setup(kOpenCodeKey), exports +
+                                           "\n# OpenCode 2: start it as opencode --standalone, the shared background service does not see these variables.\n"
+                                           "\n# opencode.json of the project folder, without the marks (a project made by the editor has it):\n" +
+                                           Commented(kOpenCodeJson));
+        EXPECT_EQ(Setup(kGeminiKey), exports + "\n# .gemini/settings.json of the project folder, without the marks (a project made by the editor has it):\n" + Commented(kGeminiSettingsJson));
     }
 
-    TEST(McpConnectSetupTest, OpenCodeAndGeminiNameTheirFileAndCarryItsBlock) {
-        const String openCode = MakeMcpConnectSetup(McpConnectAgent::OpenCode, kPort, kToken);
-        EXPECT_TRUE(Contains(openCode, "opencode.json"));
-        EXPECT_TRUE(Contains(openCode, Commented(kOpenCodeJson)));
-        EXPECT_TRUE(Contains(openCode, "export BAGI_MCP_TOKEN=abc123secret\n"));
-        EXPECT_TRUE(Contains(openCode, "\n# OpenCode 2: start it as opencode --standalone,"));
-
-        const String gemini = MakeMcpConnectSetup(McpConnectAgent::GeminiCli, kPort, kToken);
-        EXPECT_TRUE(Contains(gemini, ".gemini/settings.json"));
-        EXPECT_TRUE(Contains(gemini, Commented(kGeminiSettingsJson)));
-        EXPECT_FALSE(Contains(gemini, "opencode"));
-    }
-
-    TEST(McpConnectSetupTest, ThePastedTextRunsOnlyExportsAndComments) {
-        for (const McpConnectAgent agent : {McpConnectAgent::OpenCode, McpConnectAgent::GeminiCli, McpConnectAgent::Other}) {
-            const String text = MakeMcpConnectSetup(agent, kPort, kToken);
+    TEST_F(McpConnectSetupTest, ThePastedTextRunsOnlyExportsCommentsAndClaudesOneCommand) {
+        size_t commands = 0;
+        for (const String& text : EveryText()) {
             size_t begin = 0;
             while (begin < text.size()) {
                 size_t end = text.find('\n', begin);
@@ -65,35 +98,54 @@ namespace BECore::Tests {
                     end = text.size();
                 }
                 const StringView line(text.data() + begin, end - begin);
-                const bool ok = line.empty() || line.front() == '#' || line.substr(0, 7) == "export ";
-                EXPECT_TRUE(ok) << String(GetMcpConnectAgentLabel(agent)) << ": " << String(line.data(), line.size());
+                if (line.starts_with("claude mcp add ")) {
+                    ++commands;
+                } else {
+                    const bool inert = line.empty() || line.front() == '#' || line.starts_with("export ");
+                    EXPECT_TRUE(inert) << String(line.data(), line.size());
+                }
                 begin = end + 1;
             }
         }
+        EXPECT_EQ(commands, 1u);
     }
 
-    TEST(McpConnectSetupTest, OtherClientGetsTheUrlTheHeaderAndTheExports) {
-        const String text = MakeMcpConnectSetup(McpConnectAgent::Other, kPort, kToken);
+    TEST_F(McpConnectSetupTest, ASetupOfThePersonsListGetsTheAddressAndNeverTheToken) {
+        Vector<String> problems;
+        const Vector<EditorAgent> agents = ParseEditorAgents(R"(<root><agent key="mine" label="Mine" program="mine"><setup>)"
+                                                             R"(<command>mine add ${url} "${token}"</command><comment>url: ${url}, ${BAGI_MCP_TOKEN}</comment>)"
+                                                             R"(<command>mine check</command></setup></agent></root>)",
+                                                             "list.xml", problems);
+        ASSERT_TRUE(problems.empty() && agents.size() == 1u);
+
+        EXPECT_EQ(MakeMcpConnectSetup(&agents[0], kPort, kToken), "export BAGI_MCP_URL=http://127.0.0.1:8123/mcp\n"
+                                                                  "export BAGI_MCP_TOKEN=abc123secret\n"
+                                                                  "mine add http://127.0.0.1:8123/mcp \"${token}\"\n"
+                                                                  "\n# url: http://127.0.0.1:8123/mcp, ${BAGI_MCP_TOKEN}\n"
+                                                                  "mine check");
+    }
+
+    TEST_F(McpConnectSetupTest, OtherClientGetsTheUrlTheHeaderAndTheExports) {
+        const String text = MakeMcpConnectSetup(nullptr, kPort, kToken);
         EXPECT_TRUE(Contains(text, "URL: http://127.0.0.1:8123/mcp"));
         EXPECT_TRUE(Contains(text, "Authorization: Bearer abc123secret"));
         EXPECT_TRUE(Contains(text, "export BAGI_MCP_URL=http://127.0.0.1:8123/mcp\n"));
     }
 
-    TEST(McpConnectSetupTest, ThePreviewHoldsThePlaceholderAndNeverAToken) {
-        for (const McpConnectAgent agent : EnumUtils<McpConnectAgent>::Values()) {
-            const String preview = MakeMcpConnectSetup(agent, kPort, kMcpConnectTokenPlaceholder);
-            EXPECT_TRUE(Contains(preview, kMcpConnectTokenPlaceholder)) << String(GetMcpConnectAgentLabel(agent));
-            EXPECT_FALSE(Contains(preview, kToken)) << String(GetMcpConnectAgentLabel(agent));
+    TEST_F(McpConnectSetupTest, ThePreviewHoldsThePlaceholderAndNeverAToken) {
+        for (const String& preview : EveryText(kMcpConnectTokenPlaceholder)) {
+            EXPECT_TRUE(Contains(preview, kMcpConnectTokenPlaceholder)) << preview;
+            EXPECT_FALSE(Contains(preview, kToken)) << preview;
         }
     }
 
-    TEST(McpConnectSetupTest, TheProjectNoteNamesEveryFile) {
+    TEST_F(McpConnectSetupTest, TheProjectNoteNamesEveryFile) {
         for (const ProjectAgentFile& file : kProjectAgentFiles) {
             EXPECT_TRUE(Contains(kMcpConnectProjectNote, file.path)) << String(file.path);
         }
     }
 
-    TEST(McpConnectSetupTest, CallAgeUsesTheLargestWholeUnit) {
+    TEST_F(McpConnectSetupTest, CallAgeUsesTheLargestWholeUnit) {
         EXPECT_EQ(FormatMcpCallAge(std::nullopt), "never");
         EXPECT_EQ(FormatMcpCallAge(0), "0 s ago");
         EXPECT_EQ(FormatMcpCallAge(59), "59 s ago");

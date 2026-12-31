@@ -5,7 +5,7 @@
 
 namespace BECore {
 
-    /// The variables a chat's program reads the server's address and its token from; the agent files of a project and claude's `--mcp-config` name them
+    /// The variables a chat's program reads the server's address and its token from; the agent files of a project and the agent list name them
     inline constexpr StringView kMcpUrlVariable = "BAGI_MCP_URL";
     inline constexpr StringView kMcpTokenVariable = "BAGI_MCP_TOKEN";
 
@@ -25,7 +25,11 @@ namespace BECore {
     struct McpServerState {
         bool listening = false;
         uint32_t generation = 0;
+        uint16_t port = 0;  ///< where it listens; a port and not the address, since the state is asked every frame
     };
+
+    /// The address of the editor's MCP server that listens on @p port
+    [[nodiscard]] String MakeMcpServerUrl(uint16_t port);
 
     /// The state of the server of `McpConnectHost`: `listening` is false while there is none, it does not listen, or the build has no remote control
     [[nodiscard]] McpServerState GetMcpServerState();

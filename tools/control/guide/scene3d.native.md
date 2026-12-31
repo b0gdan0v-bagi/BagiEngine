@@ -24,6 +24,17 @@ After the height map and weight map:
 
 `scene_save` keeps the scene; a script places things with `GetHeightAt(x, z)` of the `TerrainComponent`.
 
+## Ground from nothing: hide the repeat
+<!-- keywords: terrain repeats, tiling, texture repeat, detile, variation -->
+
+For a ground whose pictures show as a grid, after its material:
+
+1. `doc_open(path="assets/terrain/<name>.material.xml")`; its `id` is the `document` below.
+2. `doc_put(document=..., path="parameters.repeats", value={"x": 16, "y": 16, "z": 16, "w": 16})`: whole numbers, for tiles that meet.
+3. `doc_put(document=..., path="parameters.detile", value={"x": 6, "y": 6, "z": 6, "w": 6})`: for each layer the side in metres of a cell, one to two repeats of it (tile size / repeats); 0 is off.
+4. `doc_put(document=..., path="parameters.variation", value={"x": 0.3, "y": 0.3, "z": 0.3, "w": 0.3})`: lighter and darker ground, 0 to 1.
+5. `doc_save(document=...)`.
+
 ## Finding what makes a 3D scene heavy
 <!-- keywords: heavy scene, slow 3d, frame_costs, too many triangles, draw calls, shadow cost, optimize -->
 

@@ -49,7 +49,8 @@ namespace BECore {
     struct TerminalChatView {
         TerminalChatId id = 0;
         String title;
-        TerminalLauncherKind kind = TerminalLauncherKind::Shell;
+        /// An agent's key in the list, or `EditorAgentKeys::shell`
+        PoolString kind = EditorAgentKeys::shell;
         /// `NotStarted` until `Begin`: a chat that has not begun has no program, no client and no token
         TerminalSessionPhase phase = TerminalSessionPhase::NotStarted;
         int exitCode = 0;
@@ -64,7 +65,7 @@ namespace BECore {
     /// What `terminal.json` keeps of a chat
     struct TerminalRestoredChat {
         TerminalChatId id = 0;
-        TerminalLauncherKind kind = TerminalLauncherKind::Shell;
+        PoolString kind = EditorAgentKeys::shell;
         String title;
         /// In the file only: the editor that has the chat (`TerminalChatStore`)
         uint32_t slot = 1;
@@ -109,34 +110,34 @@ namespace BECore {
         /// Called with the name of a client whose token ends; the default is `RevokeMcpTerminalClient`, which revokes only on the server that
         /// issued the client
         void SetRevokeSink(RevokeSink sink);
-        /// Looks a program up for the launchers list and the start; the default is `FindTerminalProgram`
+        /// Looks a program up for `Add` and the start; the default is `FindTerminalProgram`
         void SetProgramFinder(ProgramFinder finder);
         /// Whether the server listens, and which one it is; the default is `GetMcpServerState`
         void SetServerState(ServerStateSource source);
+        /// The person's file of the agent list (`EditorAgentCatalog`), read at each `Add`, `Restore` and `Begin`; empty, the default, for the engine's list alone
+        void SetAgentsFile(Path userFile);
         /// Starts this program in every chat instead of the launcher's (a test); empty goes back to the launcher's
         void SetProgram(Vector<String> arguments);
         /// The folder a chat starts in instead of the project's (a test); empty goes back to the project's, else the user's home
         void SetWorkingDirectory(String directory);
         void SetKillGraceMs(uint32_t milliseconds);
 
-        /// Whether each launcher can start now: the Shell always, an agent when the finder has its program
-        [[nodiscard]] Vector<TerminalLauncherInfo> DescribeLaunchers();
-
         /// The server as the source of `SetServerState` sees it now
         [[nodiscard]] McpServerState GetServerState();
 
         /// Makes a chat of @p kind that has not begun, titled `<Label> <n>` with n one above the highest of that kind in the list. The error is a
-        /// sentence: at the cap, or the launcher's `whyNot`. No program starts and no client is issued
-        std::expected<TerminalChatId, String> Add(TerminalLauncherKind kind);
+        /// sentence: at the cap, a key the list has no agent for, or the launcher's `whyNot`. No program starts and no client is issued
+        std::expected<TerminalChatId, String> Add(PoolString kind);
 
-        /// Puts the chats of the last run back, all not begun (a restored window starts no program unasked). A kind that is none, a zero or repeated
-        /// id and whatever passes the cap are dropped; a title is cleaned and an empty one is made as `Add` does. The next id stays above every id
-        /// seen and above @p nextChatId. A program that is missing now is not checked: `Begin` says it
+        /// Puts the chats of the last run back, all not begun (a restored window starts no program unasked). A chat of a key the list lacks comes back
+        /// too: `Begin` says it. An empty key, a zero or repeated id and whatever passes the cap are dropped; a title is cleaned and an empty one is
+        /// made as `Add` does. The next id stays above every id seen and above @p nextChatId. A program that is missing now is not checked: `Begin`
+        /// says it
         void Restore(Span<const TerminalRestoredChat> chats, TerminalChatId nextChatId);
 
         /// Starts the chat's program with a new client, or starts it again: the old program is hung up and its token revoked, but only after the new
         /// environment is in hand. `NeedsMcp` when the server does not listen (nothing changes, a running program keeps running), `Unavailable` when
-        /// the launcher's program is missing (the sentence is the view's `message`), `Started` otherwise; a program that does not start is `Failed`
+        /// the agent list has no agent for the launcher or its program is missing (the sentence is the view's `message`), `Started` otherwise; a program that does not start is `Failed`
         /// in the view and its token is already revoked
         TerminalBeginResult Begin(TerminalChatId id);
 
@@ -197,10 +198,10 @@ namespace BECore {
 
         [[nodiscard]] Optional<String> LookUpProgram(StringView name);
         [[nodiscard]] size_t IndexOf(TerminalChatId id) const;
-        [[nodiscard]] uint32_t NextTitleNumber(TerminalLauncherKind kind) const;
-        [[nodiscard]] Chat& Emplace(TerminalChatId id, TerminalLauncherKind kind, String title);
-        /// The launcher's line for @p kind on this platform, or the program of `SetProgram`
-        [[nodiscard]] std::expected<TerminalStartLine, String> MakeStartLine(TerminalLauncherKind kind);
+        [[nodiscard]] uint32_t NextTitleNumber(PoolString kind) const;
+        [[nodiscard]] Chat& Emplace(TerminalChatId id, PoolString kind, String title);
+        /// The line of @p agent, null for the Shell, on this platform, or the program of `SetProgram`
+        [[nodiscard]] std::expected<TerminalStartLine, String> MakeStartLine(const EditorAgent* agent);
         /// Starts the session of @p chat with @p environment's variables. The caller has hung up a program the chat had before
         void Start(Chat& chat, TerminalStartLine line, McpTerminalEnvironment environment);
         void Revoke(Chat& chat);
@@ -221,6 +222,7 @@ namespace BECore {
         ProgramFinder _programFinder;
         ServerStateSource _serverState;
         Vector<String> _program;
+        Path _agentsFile;
         String _workingDirectory;
         uint32_t _killGraceMs = kDefaultPtyKillGraceMs;
     };

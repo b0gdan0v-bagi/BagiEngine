@@ -41,7 +41,7 @@ namespace BECore::Tests {
             }
 
             TerminalChatId AddShell() {
-                const std::expected<TerminalChatId, String> added = _chats.Add(TerminalLauncherKind::Shell);
+                const std::expected<TerminalChatId, String> added = _chats.Add(EditorAgentKeys::shell);
                 EXPECT_TRUE(added);
                 return added ? *added : 0;
             }
@@ -263,8 +263,8 @@ namespace BECore::Tests {
                 });
                 chats.SetServerState([] { return McpServerState{true, 1}; });
                 chats.SetRevokeSink([this](StringView name) { _revoked.emplace_back(name); });
-                const std::expected<TerminalChatId, String> closed = chats.Add(TerminalLauncherKind::Shell);
-                const std::expected<TerminalChatId, String> kept = chats.Add(TerminalLauncherKind::Shell);
+                const std::expected<TerminalChatId, String> closed = chats.Add(EditorAgentKeys::shell);
+                const std::expected<TerminalChatId, String> kept = chats.Add(EditorAgentKeys::shell);
                 ASSERT_TRUE(closed);
                 ASSERT_TRUE(kept);
                 ASSERT_EQ(chats.Begin(*closed), TerminalBeginResult::Started);
@@ -279,7 +279,7 @@ namespace BECore::Tests {
             for (size_t i = 0; i < kMaxTerminalChats; ++i) {
                 AddBegunShell();
             }
-            const std::expected<TerminalChatId, String> ninth = _chats.Add(TerminalLauncherKind::Shell);
+            const std::expected<TerminalChatId, String> ninth = _chats.Add(EditorAgentKeys::shell);
 
             EXPECT_FALSE(ninth);
             EXPECT_EQ(_chats.GetCount(), kMaxTerminalChats);
@@ -287,7 +287,7 @@ namespace BECore::Tests {
         }
 
         TEST_F(TerminalChatsTest, ALauncherWhoseProgramIsMissingIsRefusedWithTheReasonAndIssuesNothing) {
-            const std::expected<TerminalChatId, String> refused = _chats.Add(TerminalLauncherKind::Claude);
+            const std::expected<TerminalChatId, String> refused = _chats.Add("claude"_intern);
 
             ASSERT_FALSE(refused);
             EXPECT_EQ(refused.error(), "claude was not found on PATH");
@@ -295,15 +295,15 @@ namespace BECore::Tests {
             EXPECT_EQ(_issued, 0);
 
             _hasAgents = true;
-            const std::expected<TerminalChatId, String> allowed = _chats.Add(TerminalLauncherKind::Claude);
+            const std::expected<TerminalChatId, String> allowed = _chats.Add("claude"_intern);
             ASSERT_TRUE(allowed);
-            EXPECT_EQ(_chats.Find(*allowed)->kind, TerminalLauncherKind::Claude);
+            EXPECT_EQ(_chats.Find(*allowed)->kind, "claude"_intern);
             EXPECT_EQ(_chats.Find(*allowed)->title, "Claude 1");
         }
 
         TEST_F(TerminalChatsTest, BeginSaysUnavailableWhenTheProgramWentMissingAndStartsNothing) {
             _hasAgents = true;
-            const std::expected<TerminalChatId, String> added = _chats.Add(TerminalLauncherKind::Claude);
+            const std::expected<TerminalChatId, String> added = _chats.Add("claude"_intern);
             ASSERT_TRUE(added);
             _hasAgents = false;
 
@@ -317,10 +317,10 @@ namespace BECore::Tests {
         TEST_F(TerminalChatsTest, TitlesCountPerKindOneAboveTheHighestInTheList) {
             _hasAgents = true;
             const TerminalChatId shell1 = AddShell();
-            const std::expected<TerminalChatId, String> claude1 = _chats.Add(TerminalLauncherKind::Claude);
+            const std::expected<TerminalChatId, String> claude1 = _chats.Add("claude"_intern);
             const TerminalChatId shell2 = AddShell();
             ASSERT_TRUE(claude1);
-            const std::expected<TerminalChatId, String> claude2 = _chats.Add(TerminalLauncherKind::Claude);
+            const std::expected<TerminalChatId, String> claude2 = _chats.Add("claude"_intern);
             ASSERT_TRUE(claude2);
 
             EXPECT_EQ(_chats.Find(shell1)->title, "Shell 1");
@@ -329,7 +329,7 @@ namespace BECore::Tests {
             EXPECT_EQ(_chats.Find(*claude2)->title, "Claude 2");
 
             ASSERT_TRUE(_chats.Close(shell1));
-            EXPECT_EQ(_chats.Find(*_chats.Add(TerminalLauncherKind::Shell))->title, "Shell 3") << "the highest stays, a gap below it is not refilled";
+            EXPECT_EQ(_chats.Find(*_chats.Add(EditorAgentKeys::shell))->title, "Shell 3") << "the highest stays, a gap below it is not refilled";
         }
 
         TEST_F(TerminalChatsTest, TheIdsOfClosedChatsAreNeverReused) {
@@ -412,7 +412,7 @@ namespace BECore::Tests {
 
         TEST_F(TerminalChatsTest, RestoreBringsTheChatsBackNotBegunAndStartsNothing) {
             _hasAgents = true;
-            const Vector<TerminalRestoredChat> saved = {{3, TerminalLauncherKind::Claude, "Claude 2"}, {5, TerminalLauncherKind::Shell, "Shell 1"}};
+            const Vector<TerminalRestoredChat> saved = {{3, "claude"_intern, "Claude 2"}, {5, EditorAgentKeys::shell, "Shell 1"}};
 
             _chats.Restore(saved, 9);
 
@@ -426,13 +426,12 @@ namespace BECore::Tests {
             EXPECT_EQ(_chats.Snapshot().nextChatId, 9u);
             EXPECT_EQ(_chats.Snapshot().chats.size(), 2u);
             EXPECT_EQ(_chats.Snapshot().chats[0].title, "Claude 2");
-            EXPECT_EQ(_chats.Find(*_chats.Add(TerminalLauncherKind::Claude))->title, "Claude 3") << "a restored title counts for the next one";
+            EXPECT_EQ(_chats.Find(*_chats.Add("claude"_intern))->title, "Claude 3") << "a restored title counts for the next one";
         }
 
         TEST_F(TerminalChatsTest, RestoreDropsABadKindAZeroAndARepeatedIdAndCleansTheTitle) {
             const Vector<TerminalRestoredChat> saved = {
-                {1, static_cast<TerminalLauncherKind>(99), "Bad"}, {0, TerminalLauncherKind::Shell, "Zero"}, {2, TerminalLauncherKind::Shell, "My\x1b[31m shell\n"},
-                {2, TerminalLauncherKind::Shell, "Again"},         {4, TerminalLauncherKind::Shell, ""},
+                {1, PoolString(), "Bad"}, {0, EditorAgentKeys::shell, "Zero"}, {2, EditorAgentKeys::shell, "My\x1b[31m shell\n"}, {2, EditorAgentKeys::shell, "Again"}, {4, EditorAgentKeys::shell, ""},
             };
 
             _chats.Restore(saved, 0);
@@ -446,26 +445,58 @@ namespace BECore::Tests {
         TEST_F(TerminalChatsTest, RestoreStopsAtTheCapAndNeverReusesAnIdItSaw) {
             Vector<TerminalRestoredChat> saved;
             for (uint32_t id = 1; id <= kMaxTerminalChats + 3; ++id) {
-                saved.push_back({id * 10, TerminalLauncherKind::Shell, Format("Shell {}", id)});
+                saved.push_back({id * 10, EditorAgentKeys::shell, Format("Shell {}", id)});
             }
 
             _chats.Restore(saved, 2);
 
             EXPECT_EQ(_chats.GetCount(), kMaxTerminalChats);
-            EXPECT_FALSE(_chats.Add(TerminalLauncherKind::Shell));
+            EXPECT_FALSE(_chats.Add(EditorAgentKeys::shell));
             ASSERT_TRUE(_chats.Close(10));
             const TerminalChatId next = AddShell();
             EXPECT_GT(next, kMaxTerminalChats * 10u) << "above every id restored, a lower stored counter does not matter";
         }
 
         TEST_F(TerminalChatsTest, ARestoredChatWhoseProgramIsMissingIsKeptAndBeginSaysWhy) {
-            const Vector<TerminalRestoredChat> saved = {{1, TerminalLauncherKind::Gemini, "Gemini 1"}};
+            const Vector<TerminalRestoredChat> saved = {{1, "gemini"_intern, "Gemini 1"}};
 
             _chats.Restore(saved, 0);
 
             ASSERT_EQ(_chats.GetCount(), 1u);
             EXPECT_EQ(_chats.Begin(1), TerminalBeginResult::Unavailable);
             EXPECT_EQ(_chats.Find(1)->message, "gemini was not found on PATH");
+        }
+
+        TEST_F(TerminalChatsTest, AKeyWithNoAgentIsRefusedByAdd) {
+            _hasAgents = true;
+
+            const std::expected<TerminalChatId, String> refused = _chats.Add("my-agent"_intern);
+
+            ASSERT_FALSE(refused);
+            EXPECT_EQ(refused.error(), "No agent \"my-agent\" in the list");
+            EXPECT_EQ(_chats.GetCount(), 0u);
+        }
+
+        TEST_F(TerminalChatsTest, ARestoredChatOfAKeyTheListLacksSaysSoAndBeginsOnceTheUserFileNamesIt) {
+            _hasAgents = true;
+            const Path userFile(_folder.PathOf(kEditorAgentsFileName.data()));
+            _chats.SetAgentsFile(userFile);
+            const Vector<TerminalRestoredChat> saved = {{1, "my-agent"_intern, "Mine 2"}};
+
+            _chats.Restore(saved, 0);
+
+            ASSERT_EQ(_chats.GetCount(), 1u);
+            EXPECT_EQ(_chats.GetView(0).title, "Mine 2");
+            EXPECT_EQ(_chats.Begin(1), TerminalBeginResult::Unavailable);
+            EXPECT_EQ(_chats.Find(1)->message, "No agent \"my-agent\" in the list");
+            EXPECT_EQ(_issued, 0);
+
+            _folder.Write(kEditorAgentsFileName.data(), R"(<root><agent key="my-agent" label="Mine" program="mine"/></root>)");
+
+            EXPECT_EQ(_chats.Begin(1), TerminalBeginResult::Started);
+            const std::expected<TerminalChatId, String> next = _chats.Add("my-agent"_intern);
+            ASSERT_TRUE(next);
+            EXPECT_EQ(_chats.Find(*next)->title, "Mine 3") << "the title read while the key was gone counts";
         }
 
         TEST_F(TerminalChatsTest, AChatsClientRemembersTheGenerationOfTheServerThatIssuedIt) {
