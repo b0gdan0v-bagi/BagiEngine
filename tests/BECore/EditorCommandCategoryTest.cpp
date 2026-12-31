@@ -22,7 +22,7 @@ namespace BECore::Tests {
                 {EditorCommandCategory::Assets,
                  {"config.save",      "texture.save",  "view.configEditor", "configEditor.*", "view.spriteLibrary", "spriteLibrary.*", "view.assetBrowser", "assetBrowser.*",
                   "view.fileChanges", "fileChanges.*", "view.shaders",      "shaders.*",      "view.stringTable",   "stringTable.*",   "view.themeEditor",  "themeEditor.*",
-                  "view.generate",    "artgen.*",      "view.artInbox",     "artInbox.*",     "view.artSources",    "artSources.*"}},
+                  "view.sheet",       "sheet.*",       "view.generate",     "artgen.*",       "view.artInbox",      "artInbox.*",      "view.artSources",   "artSources.*"}},
                 {EditorCommandCategory::App, {"play.*", "view.app", "appPanel.*", "view.attach", "remote.*", "view.physics", "physics.*", "view.scenarios", "scenario.*"}},
                 {EditorCommandCategory::Agents, {"view.agent", "terminal.*", "view.mcpConnect", "mcpConnect.*", "view.todo", "todo.*", "view.activity", "activity.*"}},
                 {EditorCommandCategory::Build, {"view.export", "export.*"}},
@@ -63,7 +63,7 @@ namespace BECore::Tests {
             "scene.save",       "view.scenes",      "view.viewport",   "view.sceneEditor", "view.particleEditor", "view.assetBrowser", "view.fileChanges", "view.shaders",
             "view.stringTable", "view.themeEditor", "view.generate",   "view.artInbox",    "view.artSources",     "view.app",          "view.physics",     "view.attach",
             "terminal.newChat", "view.todo",        "view.mcpConnect", "view.activity",    "view.export",         "view.console",      "view.profiler",    "view.poolStrings",
-            "view.fieldHelp",   "play.saveState",   "play.loadState",  "view.agent",       "view.allPanels",      "view.scenarios",
+            "view.sheet",       "view.fieldHelp",   "play.saveState",  "play.loadState",   "view.agent",          "view.allPanels",    "view.scenarios",
         };
 
     }  // namespace

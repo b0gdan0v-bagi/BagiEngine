@@ -120,6 +120,7 @@ namespace BECore {
             {"settings", ICON_LC_SETTINGS},
             {"shapes", ICON_LC_SHAPES},
             {"shield-check", ICON_LC_SHIELD_CHECK},
+            {"sigma", ICON_LC_SIGMA},
             {"sliders-horizontal", ICON_LC_SLIDERS_HORIZONTAL},
             {"smartphone", ICON_LC_SMARTPHONE},
             {"sparkles", ICON_LC_SPARKLES},

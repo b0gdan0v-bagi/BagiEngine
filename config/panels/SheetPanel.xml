@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<PanelAsset id="Sheet" title="Sheet" command="view.sheet" description="The calculation sheets of the project: values, limits, LaTeX and reports" category="Assets" icon="sigma" open="false" window="Floating" width="640" height="520">
+  <sources>
+    <item name="sheet" model="SheetPanelModel"/>
+  </sources>
+  <elements>
+    <element type="PanelEmptyState" id="none" icon="sigma" text="The project has no calculation sheet" visible="!sheet.sheets"/>
+    <element type="PanelTable" id="sheets" source="sheet.sheets" visible="sheet.sheets">
+      <columns>
+        <item type="Selectable" id="name" title="Sheet" field="name" command="sheet.select" argument="name" selectedField="selected"/>
+        <item type="Text" id="state" title="State" field="state" styleField="stateStyle"/>
+      </columns>
+    </element>
+    <element type="PanelRow" id="actions" visible="sheet.sheets">
+      <elements>
+        <element type="PanelButton" id="edit" icon="pencil" text="Edit" command="sheet.edit" enableWhen="sheet.hasSheet" tooltip="Open the sheet's config in the config editor"/>
+        <element type="PanelButton" id="copyLatex" icon="copy" text="Copy LaTeX" command="sheet.copyLatex" enableWhen="sheet.canExport" tooltip="Put the sheet on the clipboard as a LaTeX document"/>
+        <element type="PanelButton" id="exportLatex" icon="download" text="Export LaTeX" command="sheet.exportLatex" enableWhen="sheet.canExport" tooltip="Write the sheet into assets/reports/ under its name"/>
+      </elements>
+    </element>
+    <element type="PanelText" id="sheetError" bind="sheet.sheetError" style="Error" wrap="true" visible="sheet.sheetError"/>
+    <element type="PanelTable" id="rows" source="sheet.rows" visible="sheet.rows">
+      <columns>
+        <item type="Text" id="title" title="Row" field="title"/>
+        <item type="Text" id="value" title="Value" field="value"/>
+        <item type="Text" id="limit" title="Limit" field="limit" styleField="limitStyle"/>
+        <item type="Text" id="error" title="Error" field="error" styleField="errorStyle"/>
+      </columns>
+    </element>
+    <element type="PanelSeparator" id="reports" title="Report templates" visible="sheet.templates"/>
+    <element type="PanelTable" id="templates" source="sheet.templates" header="false" visible="sheet.templates">
+      <columns>
+        <item type="Text" id="template" field="name" tooltipField="path"/>
+        <item type="Button" id="fill" field="action" command="sheet.fill" argument="path" tooltip="Write the filled report into assets/reports/out/"/>
+      </columns>
+    </element>
+    <element type="PanelText" id="answer" bind="sheet.answer" wrap="true" visible="sheet.answer"/>
+    <element type="PanelText" id="refusal" bind="sheet.refusal" style="Error" wrap="true" visible="sheet.refusal"/>
+  </elements>
+</PanelAsset>

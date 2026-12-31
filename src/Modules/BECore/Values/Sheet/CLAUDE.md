@@ -72,10 +72,14 @@ The library mirrors every row into the variable `sheet.<Sheet>.<name>` (`FormatS
 
 `SheetConfig.cpp` registers the document by its root element (`Cook/CLAUDE.md`, "Editable configs") with `EvaluateSheet` as its `ConfigCheck`: `doc_save` refuses a sheet with any error, `content_validate` lists them, and `doc_open {create: "sheet"}` makes an empty one.
 
+## The Sheet panel
+
+`view.sheet` (`SheetPanelModel`, `src/Widgets/SheetPanel/`; the commands: `widgets-module.md`): the sheets with their state, the chosen one's rows with errors at their row, Edit (the config editor), Copy and Export LaTeX (`assets/reports/<Sheet>.tex`) and a Fill per template, which writes `assets/reports/out/` under the template's own path. A sheet's export path is no template, since the next export writes over it.
+
 ## Over the control API
 
 `sheet_read {sheet?}` (`SheetControl.h`, also the MCP tool) is quiet. Without `sheet`: `{sheets: [{brokenLimits, errors, name, ok, rows}]}`, `ok` false for a sheet with errors, which has no rows. With it: `{name, ok, rows | errors}`, a row being `{name, value, symbol?, unit?, title?, expr?, min?, max?}` and a limit `{bound, margin, ok, factor?}`. An unknown name is `unknown_sheet`.
 
 `sheet_export {sheet | template, text?, out?}` answers `{text, path?}`: the LaTeX of a sheet, or a filled template, `text` saving the template first. Without `out` it writes nothing but that template. A written file is reported as touched, also when the fill then fails (`report_failed`, its message listing the problems; `write_failed`). It writes files, so it is not quiet, but it is no scene write; the remote gateway does not serve it.
 
-Tests: `tests/BECore/SheetTest.cpp`, `tests/BECore/SheetEquationsTest.cpp`, `tests/BECore/SheetReportTest.cpp`, `tests/BECore/SheetExportTest.cpp`, `tests/BECore/SheetLibraryTest.cpp`, `tests/BECore/SheetControlTest.cpp`, `tests/BECore/LuauSheetTest.cpp`, `tests/BECore/SheetLinkComponentTest.cpp`.
+Tests: `tests/BECore/SheetTest.cpp`, `tests/BECore/SheetEquationsTest.cpp`, `tests/BECore/SheetReportTest.cpp`, `tests/BECore/SheetExportTest.cpp`, `tests/BECore/SheetLibraryTest.cpp`, `tests/BECore/SheetControlTest.cpp`, `tests/BECore/SheetPanelModelTest.cpp`, `tests/BECore/LuauSheetTest.cpp`, `tests/BECore/SheetLinkComponentTest.cpp`.

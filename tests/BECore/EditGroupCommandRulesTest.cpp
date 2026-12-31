@@ -193,9 +193,9 @@ namespace BECore::Tests {
         /// named here or its rows one by one. `terminal.revertTab` does take scene steps back: `editor_command` is denied it, and the revert itself refuses
         /// under a group
         constexpr StringView kQuietPrefixes[] = {
-            "activity.",   "appPanel.", "artSources.",    "console.",  "document.", "editLayer.",   "export.",      "fieldHelp.", "help.",     "layouts.",
-            "mcpConnect.", "mode.",     "phone.",         "physics.",  "play.",     "poolStrings.", "preferences.", "profiler.",  "project.",  "remote.",
-            "scenario.",   "shaders.",  "spriteLibrary.", "terminal.", "texture.",  "themeEditor.", "todo.",        "view.",      "viewport.", "workspace.",
+            "activity.", "appPanel.",      "artSources.", "console.", "document.",    "editLayer.",   "export.",   "fieldHelp.", "help.",      "layouts.",  "mcpConnect.",
+            "mode.",     "phone.",         "physics.",    "play.",    "poolStrings.", "preferences.", "profiler.", "project.",   "remote.",    "scenario.", "shaders.",
+            "sheet.",    "spriteLibrary.", "terminal.",   "texture.", "themeEditor.", "todo.",        "view.",     "viewport.",  "workspace.",
         };
 
         template <size_t N>
