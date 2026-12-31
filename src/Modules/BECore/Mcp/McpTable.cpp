@@ -8,6 +8,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Mcp/McpAppCard.h>
+#include <BECore/Mcp/McpAppGuide.h>
 #include <BECore/Utils/AsciiText.h>
 
 namespace BECore {
@@ -283,11 +284,7 @@ namespace BECore {
             if (StringView(topic.key) == kMcpAppTopic) {
                 return wrong(Keys::kGuide);
             }
-            if (!table->_topicNames.empty()) {
-                table->_topicNames.append(", ");
-            }
-            table->_topicNames.append(topic.key);
-            table->_topics.push_back(topic.key);
+            table->AddTopicName(topic.key);
         }
         if (!readTexts(Keys::kHints, table->_hints)) {
             return wrong(Keys::kHints);
@@ -334,11 +331,40 @@ namespace BECore {
             return std::unexpected(text.error());
         }
         auto table = Parse(*text);
-        if (table) {
-            AddProgramLine((*table)->_instructions, identity.name);
-            (*table)->_appIdentity = identity;
+        if (!table) {
+            return table;
+        }
+        AddProgramLine((*table)->_instructions, identity.name);
+        (*table)->_appIdentity = identity;
+        if (const Path file = FindMcpAppGuide(fileSystem); !file.Empty()) {
+            if (auto guide = ReadMcpAppGuide(file, **table)) {
+                (*table)->AddAppGuide(std::move(*guide));
+            } else {
+                // A mistake of the app's file does not take the editor's tools away
+                LOG_ERROR("[MCP] the app's guide {} is left out: {}", file.View(), guide.error());
+                (*table)->_appGuideError = Format("{}: {}", kMcpAppGuideFile, guide.error());
+            }
         }
         return table;
+    }
+
+    void McpTable::AddTopicName(const String& topic) {
+        if (!_topicNames.empty()) {
+            _topicNames.append(", ");
+        }
+        _topicNames.append(topic);
+        _topics.push_back(topic);
+    }
+
+    void McpTable::AddAppGuide(McpAppGuide&& guide) {
+        _appTopics = std::move(guide.topics);
+        for (const McpAppTopic& topic : _appTopics) {
+            AddTopicName(topic.topic);
+        }
+        // Behind the engine's, so that the engine's win a tie of `howto`
+        for (McpRecipe& recipe : guide.recipes) {
+            _recipes.push_back(std::move(recipe));
+        }
     }
 
     const McpTool* McpTable::FindTool(StringView name) const {
@@ -354,6 +380,11 @@ namespace BECore {
         for (const Text& entry : _guide) {
             if (StringView(entry.key) == topic) {
                 return &entry.value;
+            }
+        }
+        for (const McpAppTopic& entry : _appTopics) {
+            if (StringView(entry.topic) == topic) {
+                return &entry.text;
             }
         }
         return nullptr;

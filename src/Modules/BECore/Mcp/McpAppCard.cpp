@@ -41,6 +41,23 @@ namespace BECore {
             writer.EndObject();
         }
 
+        void WriteGuide(JsonWriter& writer, const Vector<McpAppTopic>& guide, StringView guideError) {
+            if (!guide.empty()) {
+                writer.Key("guide");
+                writer.BeginArray();
+                for (const McpAppTopic& topic : guide) {
+                    writer.BeginObject();
+                    writer.Member("topic", StringView(topic.topic));
+                    writer.Member("summary", StringView(topic.summary));
+                    writer.EndObject();
+                }
+                writer.EndArray();
+            }
+            if (!guideError.empty()) {
+                writer.Member("guideError", guideError);
+            }
+        }
+
         /// False, and nothing written, when @p reply is no successful answer with both lists
         bool WriteLive(JsonWriter& writer, StringView reply) {
             JsonTape tape;
@@ -86,12 +103,13 @@ namespace BECore {
         return text;
     }
 
-    String MakeAppCardText(const McpAppIdentity& identity, StringView reply) {
+    String MakeAppCardText(const McpAppIdentity& identity, StringView reply, const Vector<McpAppTopic>& guide, StringView guideError) {
         String text(kDataLine);
         String card;
         JsonWriter writer(card);
         writer.BeginObject();
         WriteIdentity(writer, identity);
+        WriteGuide(writer, guide, guideError);
         if (!WriteLive(writer, reply)) {
             writer.Member("note", kNoLiveNote);
         }

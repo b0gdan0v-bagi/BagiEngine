@@ -11,6 +11,7 @@
 namespace BECore {
 
     class FileSystem;
+    struct McpAppGuide;
 
     /// How a tool of the table is served
     CORE_ENUM(McpToolRun, uint8_t,
@@ -63,6 +64,14 @@ namespace BECore {
         String text;
     };
 
+    /// A topic of the program's own guide (McpAppGuide.h)
+    struct McpAppTopic {
+        String topic;
+        /// What the card of kMcpAppTopic says the topic is about
+        String summary;
+        String text;
+    };
+
     /// A recipe of the table that a prompt carries into its message
     struct McpPromptRead {
         String topic;
@@ -86,7 +95,8 @@ namespace BECore {
      * @brief What the editor's MCP server serves: `assets/mcp/editor.json`, generated from the Python tool definitions
      * (tools/control/CLAUDE.md, "The editor's own MCP server").
      *
-     * It is the allowlist too: a method that is not a tool of the table is not reachable over MCP. Immutable once made, so any thread may read it.
+     * It is the allowlist too: a method that is not a tool of the table is not reachable over MCP. The program's own guide may join the topics and the
+     * recipes, never the rest. Immutable once made, so any thread may read it.
      */
     class McpTable : public RefCountedAtomic {
     public:
@@ -98,6 +108,9 @@ namespace BECore {
          *
          * A game, a project or a content overlay replaces any other content file, but not this one: a project somebody else made would then add
          * tools or rewrite the guide the person's agent reads. What a project may say is @p identity: the instructions name it in a line of their own.
+         *
+         * The program's own guide (FindMcpAppGuide) joins the table, its topics and recipes after the engine's. One that does not read is left
+         * out whole, with an error line in the log and in GetAppGuideError().
          */
         [[nodiscard]] static std::expected<IntrusivePtr<McpTable>, String> LoadEngine(const FileSystem& fileSystem, const McpAppIdentity& identity = {});
 
@@ -126,6 +139,16 @@ namespace BECore {
         /// The identity LoadEngine() was given, what `guide("app")` says of the program; empty for a parsed table
         [[nodiscard]] const McpAppIdentity& GetAppIdentity() const {
             return _appIdentity;
+        }
+
+        /// The topics of the program's own guide, in the order of its file
+        [[nodiscard]] const Vector<McpAppTopic>& GetAppTopics() const {
+            return _appTopics;
+        }
+
+        /// Why the program's guide file is left out; empty when it is in or there is none
+        [[nodiscard]] const String& GetAppGuideError() const {
+            return _appGuideError;
         }
 
         /// The text of a guide topic, null for a topic that is none
@@ -176,6 +199,9 @@ namespace BECore {
             String value;
         };
 
+        void AddTopicName(const String& topic);
+        void AddAppGuide(McpAppGuide&& guide);
+
         Vector<McpTool> _tools;
         Vector<Text> _guide;
         Vector<Text> _hints;
@@ -189,6 +215,8 @@ namespace BECore {
         String _instructions;
         String _scriptGuide;
         McpAppIdentity _appIdentity;
+        Vector<McpAppTopic> _appTopics;
+        String _appGuideError;
     };
 
 }  // namespace BECore

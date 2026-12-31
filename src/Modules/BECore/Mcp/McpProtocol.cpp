@@ -494,8 +494,9 @@ namespace BECore {
                 done(MakeTextResult(id, Format("invalid_params: the topic '{}' has no recipes; leave 'recipe' out", kMcpAppTopic), true));
                 return;
             }
-            PostLivePart(tool, MakeAppCardRequest(), service, client, guard,
-                         [table, id = String(id), done = std::move(done)](StringView reply) mutable { done(MakeTextResult(id, MakeAppCardText(table->GetAppIdentity(), reply), false)); });
+            PostLivePart(tool, MakeAppCardRequest(), service, client, guard, [table, id = String(id), done = std::move(done)](StringView reply) mutable {
+                done(MakeTextResult(id, MakeAppCardText(table->GetAppIdentity(), reply, table->GetAppTopics(), table->GetAppGuideError()), false));
+            });
         }
 
         /// The refusal of the first member of @p arguments that the schema of @p tool lacks; empty when every member is known. It names what the tool takes, so the model can mend the call
