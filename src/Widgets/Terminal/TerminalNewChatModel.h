@@ -9,11 +9,11 @@
 
 namespace BECore {
 
-    /// A program of the "New chat" dialog's table
+    /// A program of the "New chat" dialog's table: the Shell or an agent of the list
     struct TerminalNewChatRow {
         BE_CLASS(TerminalNewChatRow)
 
-        /// The argument of `terminal.startChat`: `GetTerminalLauncherKey`
+        /// The argument of `terminal.startChat`: the agent's key, or `EditorAgentKeys::shell`
         BE_REFLECT_FIELD String key;
         BE_REFLECT_FIELD String label;
         BE_REFLECT_FIELD bool available = true;
@@ -34,9 +34,9 @@ namespace BECore {
     /**
      * @brief The model of the "New chat" dialog (`config/panels/NewChatPanel.xml`, a `Dialogs` host): the programs a chat can run, no ImGui
      *
-     * `terminal.newChat` opens it and looks the programs up once (`FindTerminalProgram`: a missing one is greyed with its reason as the tooltip) and reads the last
-     * pick from `terminal.json`; `terminal.startChat` (argument: a launcher key) closes it and emits `TerminalChatRequestEvent`, `terminal.newChatCancel`
-     * (also the popup's `closeCommand`) closes it. The dialog makes no chat and writes nothing: `TerminalChatsWidget` answers the event and remembers the pick.
+     * `terminal.newChat` opens it, reads the agent list (`EditorAgentCatalog`, the person's file beside `terminal.json`) and looks the programs up once (`FindTerminalProgram`: a missing one is greyed
+     * with its reason as the tooltip) and reads the last pick from `terminal.json`; `terminal.startChat` (argument: a launcher key) closes it and emits `TerminalChatRequestEvent`,
+     * `terminal.newChatCancel` (also the popup's `closeCommand`) closes it. The dialog makes no chat and writes nothing: `TerminalChatsWidget` answers the event and remembers the pick.
      */
     class TerminalNewChatModel : public IPanelModel {
         BE_CLASS(TerminalNewChatModel)
@@ -48,7 +48,7 @@ namespace BECore {
 
         /// Looks programs up through @p finder instead of `FindTerminalProgram` (a test)
         void SetProgramFinder(ProgramFinder finder);
-        /// Reads the last pick from @p file instead of the editor's `terminal.json` (a test); an empty path reads none
+        /// Reads the last pick from @p file instead of the editor's `terminal.json`, and the person's agents from beside it (a test); an empty path reads neither
         void SetSettingsFile(Path file);
 
         [[nodiscard]] const TerminalNewChatView& GetView() const {
@@ -58,6 +58,8 @@ namespace BECore {
     private:
         void Open();
         void StartChat(StringView key);
+        /// Settles which `terminal.json` this is and reads the agent list with the person's file beside it
+        void RefreshAgents();
 
         TerminalNewChatView _view;
         ProgramFinder _finder;

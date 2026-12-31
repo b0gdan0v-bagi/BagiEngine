@@ -2,6 +2,7 @@
 
 #include <BECore/File/Path.h>
 #include <BECore/PoolString/PoolString.h>
+#include <BECore/PoolString/StaticPoolString.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/Singleton.h>
@@ -15,8 +16,10 @@ namespace BECore {
     /// The name of both files of the list: the one in the engine's `config/` and the person's in the editor's user folder
     inline constexpr StringView kEditorAgentsFileName = "EditorAgents.xml";
 
-    /// The key of the chat that runs the person's shell: no agent of the list may take it
-    inline constexpr StringView kEditorAgentShellKey = "shell";
+    struct EditorAgentKeys {
+        /// The key of the chat that runs the person's shell: no agent of the list may take it
+        static constexpr auto shell = "shell"_intern;
+    };
 
     inline constexpr size_t kMaxEditorAgentKeyBytes = 32;
     inline constexpr size_t kMaxEditorAgentLabelBytes = 32;

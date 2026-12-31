@@ -1,4 +1,4 @@
-// What a chat window can run: the keys of `terminal.json`, which programs are there and the arguments of each.
+// What a chat window can run: which programs are there and the arguments of each.
 
 #include <BECore/FileSystem/ProjectAgentConfig.h>
 #include <BECore/Utils/AsciiText.h>
@@ -13,60 +13,6 @@
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
-
-    namespace {
-
-        Optional<String> FindNothing(StringView) {
-            return std::nullopt;
-        }
-
-        const TerminalLauncherInfo& InfoOf(const Vector<TerminalLauncherInfo>& infos, TerminalLauncherKind kind) {
-            for (const TerminalLauncherInfo& info : infos) {
-                if (info.kind == kind) {
-                    return info;
-                }
-            }
-            ADD_FAILURE() << "no entry for the kind";
-            return infos.front();
-        }
-
-    }  // namespace
-
-    TEST(TerminalLaunchersTest, EachKindHasAStableKeyThatReadsBack) {
-        EXPECT_EQ(GetTerminalLauncherKey(TerminalLauncherKind::Shell), "shell");
-        EXPECT_EQ(GetTerminalLauncherKey(TerminalLauncherKind::Claude), "claude");
-        EXPECT_EQ(GetTerminalLauncherKey(TerminalLauncherKind::OpenCode), "opencode");
-        EXPECT_EQ(GetTerminalLauncherKey(TerminalLauncherKind::Gemini), "gemini");
-        for (const TerminalLauncherKind kind : EnumUtils<TerminalLauncherKind>::Values()) {
-            const Optional<TerminalLauncherKind> back = FindTerminalLauncherByKey(GetTerminalLauncherKey(kind));
-            ASSERT_TRUE(back);
-            EXPECT_EQ(*back, kind);
-        }
-        EXPECT_FALSE(FindTerminalLauncherByKey("Claude"));
-        EXPECT_FALSE(FindTerminalLauncherByKey(""));
-    }
-
-    TEST(TerminalLaunchersTest, TheShellIsAlwaysAvailableAndAnAgentNamesItsProgramWhenMissing) {
-        const Vector<TerminalLauncherInfo> infos = DescribeTerminalLaunchers(FindNothing);
-        ASSERT_EQ(infos.size(), EnumUtils<TerminalLauncherKind>::Count());
-        EXPECT_TRUE(InfoOf(infos, TerminalLauncherKind::Shell).available);
-        EXPECT_TRUE(InfoOf(infos, TerminalLauncherKind::Shell).whyNot.empty());
-        EXPECT_FALSE(InfoOf(infos, TerminalLauncherKind::Claude).available);
-        EXPECT_EQ(InfoOf(infos, TerminalLauncherKind::Claude).whyNot, "claude was not found on PATH");
-        EXPECT_EQ(InfoOf(infos, TerminalLauncherKind::OpenCode).whyNot, "opencode was not found on PATH");
-        EXPECT_EQ(InfoOf(infos, TerminalLauncherKind::Gemini).whyNot, "gemini was not found on PATH");
-    }
-
-    TEST(TerminalLaunchersTest, TheFinderIsAskedForTheProgramOfEachAgent) {
-        Vector<String> asked;
-        const Vector<TerminalLauncherInfo> infos = DescribeTerminalLaunchers([&asked](StringView name) -> Optional<String> {
-            asked.emplace_back(name);
-            return name == "claude" ? Optional<String>(String("/usr/bin/claude")) : std::nullopt;
-        });
-        EXPECT_EQ(asked, (Vector<String>{String("claude"), String("opencode"), String("gemini")}));
-        EXPECT_TRUE(InfoOf(infos, TerminalLauncherKind::Claude).available);
-        EXPECT_FALSE(InfoOf(infos, TerminalLauncherKind::OpenCode).available);
-    }
 
     namespace {
 
@@ -87,7 +33,7 @@ namespace BECore::Tests {
                     return &agent;
                 }
             }
-            EXPECT_EQ(key, kEditorAgentShellKey) << "no such agent in the shipped list";
+            EXPECT_EQ(key, EditorAgentKeys::shell.View()) << "no such agent in the shipped list";
             return nullptr;
         }
 
@@ -111,6 +57,50 @@ namespace BECore::Tests {
         }
 
     }  // namespace
+
+    namespace {
+
+        Optional<String> FindNothing(StringView) {
+            return std::nullopt;
+        }
+
+        const TerminalLauncherInfo& InfoOf(const Vector<TerminalLauncherInfo>& infos, StringView key) {
+            for (const TerminalLauncherInfo& info : infos) {
+                if (info.kind.ToStringView() == key) {
+                    return info;
+                }
+            }
+            ADD_FAILURE() << "no entry for the key";
+            return infos.front();
+        }
+
+        Vector<EditorAgent> ShippedAgents() {
+            return {*Shipped("claude"), *Shipped("opencode"), *Shipped("gemini")};
+        }
+
+    }  // namespace
+
+    TEST(TerminalLaunchersTest, TheShellIsAlwaysAvailableAndAnAgentNamesItsProgramWhenMissing) {
+        const Vector<TerminalLauncherInfo> infos = DescribeTerminalLaunchers(ShippedAgents(), FindNothing);
+        ASSERT_EQ(infos.size(), 4u);
+        EXPECT_TRUE(InfoOf(infos, "shell").available);
+        EXPECT_TRUE(InfoOf(infos, "shell").whyNot.empty());
+        EXPECT_FALSE(InfoOf(infos, "claude").available);
+        EXPECT_EQ(InfoOf(infos, "claude").whyNot, "claude was not found on PATH");
+        EXPECT_EQ(InfoOf(infos, "opencode").whyNot, "opencode was not found on PATH");
+        EXPECT_EQ(InfoOf(infos, "gemini").whyNot, "gemini was not found on PATH");
+    }
+
+    TEST(TerminalLaunchersTest, TheFinderIsAskedForTheProgramOfEachAgent) {
+        Vector<String> asked;
+        const Vector<TerminalLauncherInfo> infos = DescribeTerminalLaunchers(ShippedAgents(), [&asked](StringView name) -> Optional<String> {
+            asked.emplace_back(name);
+            return name == "claude" ? Optional<String>(String("/usr/bin/claude")) : std::nullopt;
+        });
+        EXPECT_EQ(asked, (Vector<String>{String("claude"), String("opencode"), String("gemini")}));
+        EXPECT_TRUE(InfoOf(infos, "claude").available);
+        EXPECT_FALSE(InfoOf(infos, "opencode").available);
+    }
 
     TEST(TerminalLaunchersTest, ShellIsALoginShell) {
         for (const TerminalAgentHint hint : kHints) {

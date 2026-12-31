@@ -6,16 +6,16 @@
 namespace BECore {
 
     /**
-     * @brief The "New chat" dialog's pick: a chat of this kind is wanted
+     * @brief The "New chat" dialog's pick: a chat of this key is wanted
      *
      * Emitted, not enqueued, by `TerminalNewChatModel` and answered by `TerminalChatsWidget`, which makes the chat and its window and remembers the kind as
      * the last choice.
      */
     struct TerminalChatRequestEvent : public EventBase<TerminalChatRequestEvent> {
-        TerminalLauncherKind kind = TerminalLauncherKind::Shell;
+        PoolString kind = EditorAgentKeys::shell;
 
         TerminalChatRequestEvent() = default;
-        explicit TerminalChatRequestEvent(TerminalLauncherKind launcher) : kind(launcher) {}
+        explicit TerminalChatRequestEvent(PoolString launcher) : kind(launcher) {}
     };
 
 }  // namespace BECore

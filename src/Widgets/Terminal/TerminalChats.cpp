@@ -71,6 +71,10 @@ namespace BECore {
             return number;
         }
 
+        String NoAgentText(PoolString key) {
+            return Format("No agent \"{}\" in the list", key.ToStringView());
+        }
+
     }  // namespace
 
     String CleanTerminalChatTitle(StringView text) {
@@ -127,10 +131,6 @@ namespace BECore {
         _killGraceMs = milliseconds;
     }
 
-    Vector<TerminalLauncherInfo> TerminalChats::DescribeLaunchers() {
-        return DescribeTerminalLaunchers([this](StringView name) { return LookUpProgram(name); });
-    }
-
     Optional<String> TerminalChats::LookUpProgram(StringView name) {
         return _programFinder ? _programFinder(name) : FindTerminalProgram(name);
     }
@@ -139,14 +139,22 @@ namespace BECore {
         return _serverState ? _serverState() : GetMcpServerState();
     }
 
-    std::expected<TerminalChatId, String> TerminalChats::Add(TerminalLauncherKind kind) {
+    std::expected<TerminalChatId, String> TerminalChats::Add(PoolString kind) {
         if (IsFull()) {
             return std::unexpected(Format("At most {} chats", kMaxTerminalChats));
         }
-        for (const TerminalLauncherInfo& info : DescribeLaunchers()) {
-            if (info.kind == kind && !info.available) {
-                return std::unexpected(info.whyNot);
+        EditorAgentCatalog& catalog = EditorAgentCatalog::GetInstance();
+        catalog.Refresh(_agentsFile);
+        const EditorAgent* agent = nullptr;
+        if (kind != EditorAgentKeys::shell) {
+            agent = catalog.Find(kind.ToStringView());
+            if (agent == nullptr) {
+                return std::unexpected(NoAgentText(kind));
             }
+        }
+        const TerminalLauncherInfo info = DescribeTerminalLauncher(agent, [this](StringView name) { return LookUpProgram(name); });
+        if (!info.available) {
+            return std::unexpected(info.whyNot);
         }
         const uint32_t number = NextTitleNumber(kind);
         Chat& chat = Emplace(_nextId++, kind, Format("{} {}", GetTerminalLauncherLabel(kind), number));
@@ -156,17 +164,24 @@ namespace BECore {
     }
 
     void TerminalChats::Restore(Span<const TerminalRestoredChat> chats, TerminalChatId nextChatId) {
+        EditorAgentCatalog& catalog = EditorAgentCatalog::GetInstance();
+        // Not for an empty list: the editor's start then reads no file of agents
+        if (!chats.empty()) {
+            catalog.Refresh(_agentsFile);
+        }
         for (const TerminalRestoredChat& restored : chats) {
             if (IsFull()) {
                 break;
             }
-            const bool badKind = EnumUtils<TerminalLauncherKind>::ToString(restored.kind).empty();
             const bool badId = restored.id == 0 || restored.id == std::numeric_limits<TerminalChatId>::max();
-            if (badKind || badId || Find(restored.id) != nullptr) {
+            if (restored.kind.Empty() || badId || Find(restored.id) != nullptr) {
                 continue;
             }
             String title = CleanTerminalChatTitle(restored.title);
-            uint32_t number = ParseTitleNumber(title, GetTerminalLauncherLabel(restored.kind));
+            // The label of a key the list lacks is not known, so its number is read after whatever label the title has
+            const bool known = restored.kind == EditorAgentKeys::shell || catalog.Find(restored.kind.ToStringView()) != nullptr;
+            const StringView label = known ? GetTerminalLauncherLabel(restored.kind) : StringView(title).substr(0, title.find_last_of(' '));
+            uint32_t number = ParseTitleNumber(title, label);
             if (title.empty()) {
                 number = NextTitleNumber(restored.kind);
                 title = Format("{} {}", GetTerminalLauncherLabel(restored.kind), number);
@@ -192,11 +207,10 @@ namespace BECore {
         EditorAgentCatalog& catalog = EditorAgentCatalog::GetInstance();
         catalog.Refresh(_agentsFile);
         const EditorAgent* agent = nullptr;
-        if (chat.view.kind != TerminalLauncherKind::Shell) {
-            const StringView key = GetTerminalLauncherKey(chat.view.kind);
-            agent = catalog.Find(key);
+        if (chat.view.kind != EditorAgentKeys::shell) {
+            agent = catalog.Find(chat.view.kind.ToStringView());
             if (agent == nullptr) {
-                chat.view.message = Format("No agent \"{}\" in the list", key);
+                chat.view.message = NoAgentText(chat.view.kind);
                 return TerminalBeginResult::Unavailable;
             }
             if (!LookUpProgram(agent->program)) {
@@ -314,7 +328,7 @@ namespace BECore {
         return _chats.size();
     }
 
-    uint32_t TerminalChats::NextTitleNumber(TerminalLauncherKind kind) const {
+    uint32_t TerminalChats::NextTitleNumber(PoolString kind) const {
         uint32_t highest = 0;
         for (const UniquePtr<Chat>& chat : _chats) {
             if (chat->view.kind == kind) {
@@ -324,7 +338,7 @@ namespace BECore {
         return highest + 1;
     }
 
-    TerminalChats::Chat& TerminalChats::Emplace(TerminalChatId id, TerminalLauncherKind kind, String title) {
+    TerminalChats::Chat& TerminalChats::Emplace(TerminalChatId id, PoolString kind, String title) {
         UniquePtr<Chat> chat = MakeUnique<Chat>();
         chat->view.id = id;
         chat->view.kind = kind;

@@ -3,16 +3,12 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/FunctionRef.h>
+#include <Widgets/McpConnect/EditorAgents.h>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 
 namespace BECore {
-
-    struct EditorAgent;
-
-    /// What a new chat can run
-    CORE_ENUM(TerminalLauncherKind, uint8_t, Shell, Claude, OpenCode, Gemini)
 
     /// What an agent is told when it starts: where it runs and what to use. ASCII and no single quote, so a CLI shows it as written;
     /// `QuoteForShell` still quotes it for the start line. This is the neutral one: a developer's chat in a checkout, where the task may be code
@@ -53,30 +49,22 @@ namespace BECore {
     /// The longest command line `cmd.exe` takes
     inline constexpr size_t kMaxCommandProcessorLineBytes = 8191;
 
-    /// The stable key of @p kind, the one `terminal.json` holds (`shell`, `claude`, `opencode`, `gemini`)
-    [[nodiscard]] StringView GetTerminalLauncherKey(TerminalLauncherKind kind);
-
-    /// The kind a key of `terminal.json` names; none for any other text
-    [[nodiscard]] Optional<TerminalLauncherKind> FindTerminalLauncherByKey(StringView key);
-
-    /// The name in the New chat dialog and the first words of a chat's title; the Shell's is only the fallback, the window says the shell's own name
-    [[nodiscard]] StringView GetTerminalLauncherLabel(TerminalLauncherKind kind);
-
-    /// The program an agent kind runs (`claude`, `opencode`, `gemini`); empty for the Shell
-    [[nodiscard]] StringView GetTerminalLauncherProgram(TerminalLauncherKind kind);
+    /// The name in the New chat dialog and the first words of a chat's title: the agent's label in the list as it was last read
+    /// (`EditorAgentCatalog`), else the key itself. The Shell's is only the fallback, the window says the shell's own name
+    [[nodiscard]] StringView GetTerminalLauncherLabel(PoolString key);
 
     /// Whether a launcher can start now, and when it cannot, a sentence that names the program
     struct TerminalLauncherInfo {
-        TerminalLauncherKind kind = TerminalLauncherKind::Shell;
+        PoolString kind = EditorAgentKeys::shell;
         bool available = true;
         String whyNot;
     };
 
-    /// The same for one kind: looks up its program only
-    [[nodiscard]] TerminalLauncherInfo DescribeTerminalLauncher(TerminalLauncherKind kind, FunctionRef<Optional<String>(StringView)> finder);
+    /// Looks up the program of @p agent through @p finder (`FindTerminalProgram` in the editor); null is the Shell, which is always available
+    [[nodiscard]] TerminalLauncherInfo DescribeTerminalLauncher(const EditorAgent* agent, FunctionRef<Optional<String>(StringView)> finder);
 
-    /// Looks up the program of each agent through @p finder (`FindTerminalProgram` in the editor); the Shell is always available. One entry per kind, in the order of the enum
-    [[nodiscard]] Vector<TerminalLauncherInfo> DescribeTerminalLaunchers(FunctionRef<Optional<String>(StringView)> finder);
+    /// The Shell and then each agent of @p agents, in its order
+    [[nodiscard]] Vector<TerminalLauncherInfo> DescribeTerminalLaunchers(const Vector<EditorAgent>& agents, FunctionRef<Optional<String>(StringView)> finder);
 
     /// @p text as one word of `sh -c`: in single quotes, an embedded `'` as `'\''`, so nothing in it is expanded, split or run
     [[nodiscard]] String QuoteForShell(StringView text);

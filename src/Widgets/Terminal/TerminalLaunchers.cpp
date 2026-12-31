@@ -5,27 +5,12 @@
 #include <BECore/Utils/ChildProcess.h>
 #include <BECore/Utils/WindowsProcessText.h>
 #include <SDL3/SDL_platform_defines.h>
-#include <Widgets/McpConnect/EditorAgents.h>
 
 namespace BECore {
 
     namespace {
 
-        struct LauncherRow {
-            TerminalLauncherKind kind;
-            StringView key;
-            StringView label;
-            StringView program;
-        };
-
-        constexpr LauncherRow kLaunchers[] = {
-            {TerminalLauncherKind::Shell, "shell", "Shell", ""},
-            {TerminalLauncherKind::Claude, "claude", "Claude", "claude"},
-            {TerminalLauncherKind::OpenCode, "opencode", "OpenCode", "opencode"},
-            {TerminalLauncherKind::Gemini, "gemini", "Gemini", "gemini"},
-        };
-
-        static_assert(sizeof(kLaunchers) / sizeof(kLaunchers[0]) == EnumUtils<TerminalLauncherKind>::Count(), "a launcher kind needs its row");
+        constexpr StringView kShellLabel = "Shell";
 
         constexpr StringView kLoginFlag = "-l";
         constexpr StringView kInteractiveFlag = "-i";
@@ -95,15 +80,6 @@ namespace BECore {
             }
             const String script = Format(R"sh(case "$({} --help </dev/null 2>&1)" in *{}*) {} ;; *) {} ;; esac)sh", agent.program, probed, withProbed, without);
             return Format("exec /bin/sh -c {} sh{}", QuoteForShell(script), words);
-        }
-
-        const LauncherRow& RowOf(TerminalLauncherKind kind) {
-            for (const LauncherRow& row : kLaunchers) {
-                if (row.kind == kind) {
-                    return row;
-                }
-            }
-            return kLaunchers[0];
         }
 
         constexpr Array<StringView, 2> kPowerShells = {"pwsh", "powershell"};
@@ -177,43 +153,33 @@ namespace BECore {
 
     }  // namespace
 
-    StringView GetTerminalLauncherKey(TerminalLauncherKind kind) {
-        return RowOf(kind).key;
-    }
-
-    Optional<TerminalLauncherKind> FindTerminalLauncherByKey(StringView key) {
-        for (const LauncherRow& row : kLaunchers) {
-            if (row.key == key) {
-                return row.kind;
-            }
+    StringView GetTerminalLauncherLabel(PoolString key) {
+        if (key == EditorAgentKeys::shell) {
+            return kShellLabel;
         }
-        return std::nullopt;
+        const EditorAgent* const agent = EditorAgentCatalog::GetInstance().Find(key.ToStringView());
+        return agent != nullptr ? StringView(agent->label) : key.ToStringView();
     }
 
-    StringView GetTerminalLauncherLabel(TerminalLauncherKind kind) {
-        return RowOf(kind).label;
-    }
-
-    StringView GetTerminalLauncherProgram(TerminalLauncherKind kind) {
-        return RowOf(kind).program;
-    }
-
-    TerminalLauncherInfo DescribeTerminalLauncher(TerminalLauncherKind kind, FunctionRef<Optional<String>(StringView)> finder) {
-        const LauncherRow& row = RowOf(kind);
+    TerminalLauncherInfo DescribeTerminalLauncher(const EditorAgent* agent, FunctionRef<Optional<String>(StringView)> finder) {
         TerminalLauncherInfo info;
-        info.kind = kind;
-        if (!row.program.empty() && !finder(row.program)) {
+        if (agent == nullptr) {
+            return info;
+        }
+        info.kind = agent->key;
+        if (!finder(agent->program)) {
             info.available = false;
-            info.whyNot = Format("{} was not found on PATH", row.program);
+            info.whyNot = Format("{} was not found on PATH", agent->program);
         }
         return info;
     }
 
-    Vector<TerminalLauncherInfo> DescribeTerminalLaunchers(FunctionRef<Optional<String>(StringView)> finder) {
+    Vector<TerminalLauncherInfo> DescribeTerminalLaunchers(const Vector<EditorAgent>& agents, FunctionRef<Optional<String>(StringView)> finder) {
         Vector<TerminalLauncherInfo> infos;
-        infos.reserve(EnumUtils<TerminalLauncherKind>::Count());
-        for (const LauncherRow& row : kLaunchers) {
-            infos.push_back(DescribeTerminalLauncher(row.kind, finder));
+        infos.reserve(agents.size() + 1);
+        infos.push_back(DescribeTerminalLauncher(nullptr, finder));
+        for (const EditorAgent& agent : agents) {
+            infos.push_back(DescribeTerminalLauncher(&agent, finder));
         }
         return infos;
     }

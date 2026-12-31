@@ -452,7 +452,7 @@ namespace BECore::Tests {
             chats.SetEnvironmentSource([]() -> Optional<McpTerminalEnvironment> { return McpTerminalEnvironment{"http://127.0.0.1:1/mcp", "token", "terminal-1", 1}; });
             chats.SetServerState([] { return McpServerState{true, 1}; });
             chats.SetRevokeSink([](StringView) {});
-            const std::expected<TerminalChatId, String> id = chats.Add(TerminalLauncherKind::Gemini);
+            const std::expected<TerminalChatId, String> id = chats.Add("gemini"_intern);
             ASSERT_TRUE(id.has_value()) << id.error().c_str();
             ASSERT_EQ(chats.Begin(*id), TerminalBeginResult::Started);
             EXPECT_TRUE(WaitUntil([&] {

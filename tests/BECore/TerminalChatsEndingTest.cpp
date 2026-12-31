@@ -49,7 +49,7 @@ namespace BECore::Tests {
             }
 
             TerminalChatId BeginStubborn() {
-                const std::expected<TerminalChatId, String> added = _chats->Add(TerminalLauncherKind::Shell);
+                const std::expected<TerminalChatId, String> added = _chats->Add(EditorAgentKeys::shell);
                 EXPECT_TRUE(added);
                 const TerminalChatId id = added ? *added : 0;
                 EXPECT_EQ(_chats->Begin(id), TerminalBeginResult::Started);

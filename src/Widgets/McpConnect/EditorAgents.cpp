@@ -262,7 +262,7 @@ namespace BECore {
             const auto refuse = [&](StringView reason) { problems.push_back(Format("{}: agent '{}': {}", fileName, Quoted(key), reason)); };
             if (key.size() > kMaxEditorAgentKeyBytes || !IsAll(key, &IsKeyCharacter)) {
                 refuse(Format("a key is 1 to {} of a-z, 0-9, '_' and '-'", kMaxEditorAgentKeyBytes));
-            } else if (key == kEditorAgentShellKey) {
+            } else if (key == EditorAgentKeys::shell.View()) {
                 refuse("this key is the Shell's");
             } else if (FindAgent(agents, key) != nullptr) {
                 refuse("the key is in the file already");

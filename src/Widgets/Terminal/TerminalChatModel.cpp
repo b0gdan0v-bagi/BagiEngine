@@ -334,7 +334,7 @@ namespace BECore {
     }
 
     void TerminalChatModel::SyncAttachment(const TerminalChatView& chat) {
-        const bool agent = chat.kind != TerminalLauncherKind::Shell;
+        const bool agent = chat.kind != EditorAgentKeys::shell;
         if (agent) {
             // Also before the program runs, so a file chosen then is not overtaken by an older selection
             SyncAttachedNode();
