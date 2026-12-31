@@ -274,7 +274,7 @@ Two words are filled in for you. In an `arg`, `${url}` is the address of the edi
 
 There is no word for the token, so that the secret is never in the file or on a command line. A chat sets `BAGI_MCP_URL` and `BAGI_MCP_TOKEN` for the program. Tell your program to read them, the way its documentation says to name a server.
 
-To change one of the editor's agents, say when its program renames a flag, copy its whole entry from `config/EditorAgents.xml` of the engine into your file and edit it. An entry with the same `key` replaces the whole entry of the engine, so keep its `setup` too. You cannot remove an agent. An `arg` with `ifHelp` is given only to a program whose `--help` prints that text, which covers two versions of one program:
+To change one of the editor's agents, say when its program renames a flag, copy its whole entry from `config/EditorAgents.xml` of the engine into your file and edit it. In a downloaded editor that file is `content\engine\config\EditorAgents.xml` next to `BagiEngine.exe` on Windows. On a Mac it is inside the app: right-click `BagiEngine.app`, pick **Show Package Contents** and open `Contents/Resources/content/engine/config/EditorAgents.xml`. Copy from it and leave it as it is. An entry with the same `key` replaces the whole entry of the engine, so keep its `setup` too. You cannot remove an agent. An `arg` with `ifHelp` is given only to a program whose `--help` prints that text, which covers two versions of one program:
 
 <!-- source: config/EditorAgents.xml -->
 ```xml
