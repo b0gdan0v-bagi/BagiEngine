@@ -4,6 +4,7 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
+#include <Widgets/Artifacts/ArtifactList.h>
 #include <Widgets/EditorLayout/UserFile.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <Widgets/Projects/ProjectFetch.h>
@@ -107,7 +108,7 @@ namespace BECore {
 
         /// Runs `bagi-ci` through @p list and @p fetch instead of the real program; before the first use
         void SetRunners(UniquePtr<IBagiCiRunner> list, UniquePtr<IBagiCiRunner> fetch) {
-            _listRunner = std::move(list);
+            _list = ArtifactList(std::move(list));
             _fetchRunner = std::move(fetch);
         }
 
@@ -192,7 +193,7 @@ namespace BECore {
         /// The open project, to record it again while `_retry` is pending
         Path _openProject;
         UserFileRetry _retry;
-        UniquePtr<IBagiCiRunner> _listRunner;
+        ArtifactList _list;
         /// Until the first fetch, which hands it to `_fetch`
         UniquePtr<IBagiCiRunner> _fetchRunner;
         UniquePtr<ProjectFetch> _fetch;
@@ -209,8 +210,6 @@ namespace BECore {
         int _shownPercent = -1;
         FingerprintThread _fingerprintThread = FingerprintThread::Background;
         bool _waitingOpens = false;
-        /// The running list was cancelled, so its end says nothing about the builds
-        bool _listDropped = false;
         bool _opens = false;
         Optional<bool> _unattended;
         const CommandLine* _commandLine = nullptr;

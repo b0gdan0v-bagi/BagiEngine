@@ -12,7 +12,6 @@ namespace BECore {
         /// For a project whose name gives no folder name
         constexpr StringView kFallbackFolderName = "project";
         constexpr uint32_t kMaxSameNames = 1000;
-        constexpr StringView kCancelled = "The download was cancelled";
 
     }  // namespace
 
@@ -43,7 +42,7 @@ namespace BECore {
         if (!folder) {
             return std::unexpected(std::move(folder.error()));
         }
-        if (auto started = _runner->Start(BuildBagiCiGet(*program, BagiCiKinds::project, folder->View(), build.id, build.project)); !started) {
+        if (auto started = _get.Start(program, {.kind = BagiCiKinds::project, .project = build.project, .into = *folder, .build = build.id}); !started) {
             return std::unexpected(std::move(started.error()));
         }
         _build = build;
@@ -56,13 +55,12 @@ namespace BECore {
         if (_reading.IsRunning()) {
             return PollReading();
         }
-        const Optional<BagiCiAnswer> answer = _runner->Poll();
-        if (!answer) {
+        const auto fetched = _get.Poll();
+        if (!fetched) {
             return std::nullopt;
         }
-        const auto fetched = ReadBagiCiFetched(*answer);
-        if (!fetched) {
-            return Answered(std::unexpected(fetched.error()));
+        if (!*fetched) {
+            return Answered(std::unexpected(fetched->error()));
         }
         if (!GetFileInfo((_folder / kProjectManifestFile).View())) {
             return Answered(std::unexpected(Format("{} left no project in '{}'", kBagiCiProgram, _folder.View())));
@@ -93,7 +91,7 @@ namespace BECore {
     std::expected<Path, String> ProjectFetch::Answered(std::expected<Path, String> result) const {
         // Also over a success that came too late for the cancel: the person does not expect it to open
         if (_cancelled) {
-            return std::unexpected(String(kCancelled));
+            return std::unexpected(String(ArtifactGet::kCancelled));
         }
         return result;
     }
@@ -103,9 +101,7 @@ namespace BECore {
             _cancelled = true;
         }
         // The reading goes on: a downloaded folder gets its record
-        if (_runner->IsRunning()) {
-            _runner->Cancel();
-        }
+        _get.Cancel();
     }
 
     std::expected<Path, String> ProjectFetch::NewFolder(StringView project) const {

@@ -13,3 +13,12 @@ The editor's side of `bagi-ci`, the program that keeps a person's artifacts, the
 - **An older program** knows the kinds `app` and `project` only: it ends a list of another kind, a `get --kind` and a `put --run` or `--experiment` with exit 2, and its `get` prints `folder` without `path`. Projects and the export's upload work with it.
 - **Progress:** lines `[k/n] <name> <percent>%` on standard error. A `put` counts twice: with the name `packing`, then with the zip's. Beyond that word only the numbers are read, since a name may be garbled by a Windows code page.
 - **Running** (`BagiCiRunner.h`): one command per runner, polled, never blocking. Only its end wakes a sleeping loop, so whoever shows the progress keeps drawing while the command runs. A cancel on POSIX lets the program clean up; on Windows it is killed and may leave a `.bagi-get-*` folder beside the target.
+
+## The jobs: what an app's module uses
+
+`ArtifactList`, `ArtifactPut` and `ArtifactGet` (one `ArtifactJob` each) need no project folder and no panel. The folder is in editor builds alone, so an app includes `<Widgets/Artifacts/...>` under `#if BE_WITH_EDITOR`. A test gives each job its own `IBagiCiRunner`.
+
+- `Start(GetBagiCi(), request)`, on the main thread; a refusal is a sentence and nothing runs. A put sends one item; the paths of a put and of a get are absolute.
+- **Poll every frame and keep frames coming** (`FrameDemand::WakeAt`) while `IsRunning()`: a line of progress wakes no sleeping loop. Destroying a running job ends the command and waits for it.
+- **Cancel** only asks. A put the server took, or a get that left something at `into`, is still a success, with `IsCancelAsked()` for a caller that must not act on it; every other end of a put or a get says cancelled.
+- **The name** of a put is the project it is filed under. Left out, the program reads it from `project.xml` or takes one of its own for the kind, so give it for data that has no `project.xml`.

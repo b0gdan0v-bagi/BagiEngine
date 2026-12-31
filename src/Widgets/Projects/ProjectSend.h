@@ -3,6 +3,7 @@
 #include <BECore/File/Path.h>
 #include <BECore/FileSystem/SentProject.h>
 #include <BECore/Types/Types.h>
+#include <Widgets/Artifacts/ArtifactPut.h>
 #include <Widgets/Artifacts/BagiCi.h>
 #include <Widgets/Artifacts/BagiCiRunner.h>
 #include <Widgets/Projects/ProjectFingerprintJob.h>
@@ -19,7 +20,7 @@ namespace BECore {
     class ProjectSend {
     public:
         ProjectSend(UniquePtr<IBagiCiRunner> runner, ProjectLibrary library, FingerprintThread thread = FingerprintThread::Background)
-            : _runner(std::move(runner)), _library(std::move(library)), _reading(thread) {}
+            : _put(std::move(runner)), _library(std::move(library)), _reading(thread) {}
 
         /// Starts the send of @p folder with the person's @p note. The error says why nothing started: no @p program, no project, a send
         /// that still runs
@@ -30,7 +31,7 @@ namespace BECore {
 
         /// Packing while the files are read here or packed by the program
         [[nodiscard]] BagiCiProgress GetProgress() const {
-            return _reading.IsRunning() ? BagiCiProgress() : _runner->GetProgress();
+            return _reading.IsRunning() ? BagiCiProgress() : _put.GetProgress();
         }
 
         /// Poll then answers that it was cancelled, unless the program had sent the project already
@@ -45,7 +46,7 @@ namespace BECore {
         [[nodiscard]] Optional<std::expected<BagiCiSent, String>> PollReading();
         void Record(const BagiCiBuild& build);
 
-        UniquePtr<IBagiCiRunner> _runner;
+        ArtifactPut _put;
         ProjectLibrary _library;
         ProjectFingerprintJob _reading;
         ProjectFiles _files;

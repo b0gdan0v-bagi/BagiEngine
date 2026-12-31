@@ -4,6 +4,7 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
+#include <Widgets/Artifacts/ArtifactList.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <Widgets/Projects/ProjectFetch.h>
 #include <Widgets/Projects/ProjectSend.h>
@@ -58,7 +59,7 @@ namespace BECore {
 
         /// Runs `bagi-ci` through @p list and @p send instead of the real program; before the first use
         void SetRunners(UniquePtr<IBagiCiRunner> list, UniquePtr<IBagiCiRunner> send) {
-            _listRunner = std::move(list);
+            _list = ArtifactList(std::move(list));
             _sendRunner = std::move(send);
         }
 
@@ -102,7 +103,7 @@ namespace BECore {
         SendProjectPanelView _view;
         /// Made at the first use: the user folder of the editor is asked for only then
         Optional<ProjectLibrary> _library;
-        UniquePtr<IBagiCiRunner> _listRunner;
+        ArtifactList _list;
         /// Until the first send, which hands it to `_send`
         UniquePtr<IBagiCiRunner> _sendRunner;
         UniquePtr<ProjectSend> _send;

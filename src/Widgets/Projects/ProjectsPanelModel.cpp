@@ -62,7 +62,7 @@ namespace BECore {
 
     }  // namespace
 
-    ProjectsPanelModel::ProjectsPanelModel() : _launcher(&StartDetachedProgram), _listRunner(MakeBagiCiRunner()) {}
+    ProjectsPanelModel::ProjectsPanelModel() : _launcher(&StartDetachedProgram) {}
 
     ProjectsPanelModel::~ProjectsPanelModel() {
         if (_retry.IsPending()) {
@@ -87,7 +87,7 @@ namespace BECore {
         PollBuilds();
         PollFetch();
         PollCheck();
-        if (_listRunner->IsRunning() || (_fetch && _fetch->IsRunning()) || (_check && _check->IsRunning())) {
+        if (_list.IsRunning() || (_fetch && _fetch->IsRunning()) || (_check && _check->IsRunning())) {
             CoreManager::GetFrameDemand().WakeAt(std::chrono::steady_clock::now() + kPollPeriod);
         }
     }
@@ -299,13 +299,13 @@ namespace BECore {
     }
 
     void ProjectsPanelModel::ReadBuilds() {
-        if (_listRunner->IsRunning()) {
+        if (_list.IsRunning()) {
             return;
         }
         const Optional<String>& program = GetBagiCi();
         if (!program) {
             _view.buildsLine = String(kNoProgramLine);
-        } else if (const auto started = _listRunner->Start(BuildBagiCiList(*program, BagiCiKinds::project)); !started) {
+        } else if (const auto started = _list.Start(program, {.kind = BagiCiKinds::project}); !started) {
             _view.buildsLine = Format("The builds cannot be listed: {}", started.error());
         } else {
             _view.buildsLine = String(kReadingLine);
@@ -313,18 +313,18 @@ namespace BECore {
     }
 
     void ProjectsPanelModel::PollBuilds() {
-        const Optional<BagiCiAnswer> answer = _listRunner->Poll();
-        if (!answer) {
+        const auto list = _list.Poll();
+        if (!list) {
             return;
         }
-        if (_listDropped) {
-            _listDropped = false;
+        // Cancelled by DropBuilds, so the end says nothing about the builds
+        if (_list.IsCancelAsked()) {
             _view.buildsLine.clear();
             // Asked for again while the cancel was on its way
             if (_view.open || _waiting) {
                 ReadBuilds();
             }
-            if (_waiting && !_listRunner->IsRunning()) {
+            if (_waiting && !_list.IsRunning()) {
                 _waiting.reset();
                 _view.busy = false;
                 _view.status = _view.buildsLine;
@@ -333,18 +333,17 @@ namespace BECore {
         }
         const Optional<String> waiting = std::move(_waiting);
         _waiting.reset();
-        const auto list = ReadBagiCiList(*answer);
-        if (!list) {
+        if (!*list) {
             _builds.clear();
             ShowBuilds();
-            _view.buildsLine = Format("The builds cannot be listed: {}", list.error());
+            _view.buildsLine = Format("The builds cannot be listed: {}", list->error());
             if (waiting) {
                 _view.busy = false;
                 _view.status = _view.buildsLine;
             }
             return;
         }
-        _builds = LatestBuilds(list->builds);
+        _builds = LatestBuilds((*list)->builds);
         ShowBuilds();
         _view.buildsLine = String(_builds.empty() ? kNoBuildsLine : StringView());
         if (waiting) {
@@ -355,10 +354,7 @@ namespace BECore {
     }
 
     void ProjectsPanelModel::DropBuilds() {
-        if (_listRunner->IsRunning()) {
-            _listDropped = true;
-            _listRunner->Cancel();
-        }
+        _list.Cancel();
     }
 
     void ProjectsPanelModel::ShowBuilds() {
@@ -438,7 +434,7 @@ namespace BECore {
             ReadBuilds();
         }
         // While a list is read, the kept one may name a version that a newer one replaced
-        if (_listRunner->IsRunning()) {
+        if (_list.IsRunning()) {
             _waiting = String(project);
             _waitingOpens = opens;
             _view.busy = true;

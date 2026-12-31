@@ -5,12 +5,6 @@
 
 namespace BECore {
 
-    namespace {
-
-        constexpr StringView kCancelled = "The send was cancelled";
-
-    }  // namespace
-
     std::expected<void, String> ProjectSend::Start(const Optional<String>& program, const Path& folder, StringView note) {
         if (_running) {
             return std::unexpected(String("Another project is being sent"));
@@ -37,20 +31,17 @@ namespace BECore {
         if (!_running) {
             return std::nullopt;
         }
-        if (!_runner->IsRunning()) {
+        if (!_put.IsRunning()) {
             return PollReading();
         }
-        const Optional<BagiCiAnswer> answer = _runner->Poll();
-        if (!answer) {
+        auto sent = _put.Poll();
+        if (!sent) {
             return std::nullopt;
         }
         _running = false;
-        auto sent = ReadBagiCiPut(*answer);
-        if (sent) {
+        if (*sent) {
             // Also after a cancel that came too late: the builds hold it
-            Record(sent->build);
-        } else if (_cancelled) {
-            return std::unexpected(String(kCancelled));
+            Record((*sent)->build);
         }
         return sent;
     }
@@ -58,7 +49,7 @@ namespace BECore {
     Optional<std::expected<BagiCiSent, String>> ProjectSend::PollReading() {
         if (_cancelled) {
             _running = false;
-            return std::unexpected(String(kCancelled));
+            return std::unexpected(String(ArtifactPut::kCancelled));
         }
         Optional<Vector<ProjectFingerprint>> read = _reading.Poll();
         if (!read) {
@@ -70,7 +61,7 @@ namespace BECore {
             LOG_WARNING("Projects: what '{}' holds cannot be told: {}", _folder.View(), files.error);
         }
         _files = std::move(files.files);
-        if (auto started = _runner->Start(BuildBagiCiPut(_program, {.kind = BagiCiKinds::project, .paths = {String(_folder.View())}, .note = _note})); !started) {
+        if (auto started = _put.Start(_program, {.kind = BagiCiKinds::project, .paths = {String(_folder.View())}, .note = _note}); !started) {
             _running = false;
             return std::unexpected(std::move(started.error()));
         }
@@ -90,8 +81,8 @@ namespace BECore {
             return;
         }
         _cancelled = true;
-        if (_runner->IsRunning()) {
-            _runner->Cancel();
+        if (_put.IsRunning()) {
+            _put.Cancel();
         } else {
             _reading.Cancel();
         }

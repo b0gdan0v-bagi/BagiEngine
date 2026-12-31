@@ -31,7 +31,7 @@ namespace BECore {
 
     }  // namespace
 
-    SendProjectPanelModel::SendProjectPanelModel() : _listRunner(MakeBagiCiRunner()), _unsaved(&EditorUnsavedIds) {}
+    SendProjectPanelModel::SendProjectPanelModel() : _unsaved(&EditorUnsavedIds) {}
 
     TypedRef SendProjectPanelModel::GetObject() {
         return TypedRef::Of(_view);
@@ -40,7 +40,7 @@ namespace BECore {
     void SendProjectPanelModel::Update() {
         PollBuilds();
         PollSend();
-        if (_listRunner->IsRunning() || (_send && _send->IsRunning())) {
+        if (_list.IsRunning() || (_send && _send->IsRunning())) {
             CoreManager::GetFrameDemand().WakeAt(std::chrono::steady_clock::now() + kPollPeriod);
         }
     }
@@ -76,9 +76,9 @@ namespace BECore {
         }
         _unseen = false;
         Show(target);
-        if (const Optional<String>& program = GetBagiCi(); program && _view.hasProject && !_listRunner->IsRunning()) {
+        if (const Optional<String>& program = GetBagiCi(); program && _view.hasProject && !_list.IsRunning()) {
             // A list that does not start or fails only leaves the dialog without its warning
-            if (const auto started = _listRunner->Start(BuildBagiCiList(*program, BagiCiKinds::project)); !started) {
+            if (const auto started = _list.Start(program, {.kind = BagiCiKinds::project}); !started) {
                 LOG_WARNING("Projects: the builds cannot be listed: {}", started.error());
             }
         }
@@ -153,16 +153,15 @@ namespace BECore {
     }
 
     void SendProjectPanelModel::PollBuilds() {
-        const Optional<BagiCiAnswer> answer = _listRunner->Poll();
-        if (!answer) {
-            return;
-        }
-        const auto list = ReadBagiCiList(*answer);
+        const auto list = _list.Poll();
         if (!list) {
-            LOG_WARNING("Projects: the builds cannot be listed: {}", list.error());
             return;
         }
-        _builds = LatestBuilds(list->builds);
+        if (!*list) {
+            LOG_WARNING("Projects: the builds cannot be listed: {}", list->error());
+            return;
+        }
+        _builds = LatestBuilds((*list)->builds);
         ShowWarning();
     }
 
