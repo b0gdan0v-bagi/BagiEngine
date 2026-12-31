@@ -58,7 +58,14 @@ namespace BECore {
      * the saver says so by ReportLost(), and GetLost() is how a caller learns of that. Main thread only.
      */
     class EditorDocuments {
+    private:
+        // Declared first: Registration names it
+        void Remove(uint64_t token);
+
     public:
+        /// The base of EditorDocumentsHandle. Named in here, as cl refuses a private member in the base clause of a friend
+        using Registration = RegistrationToken<EditorDocuments, &EditorDocuments::Remove>;
+
         /// Appends the documents of one panel to the vector
         using Source = MoveOnlyFunction<void(Vector<EditorDocumentState>&)>;
         /// Writes the unsaved document @p id that the source of the same Add() reported
@@ -99,8 +106,6 @@ namespace BECore {
         [[nodiscard]] EditorUnsavedDocuments CollectUnsaved() const;
 
     private:
-        friend class EditorDocumentsHandle;
-
         struct Entry {
             uint64_t token = 0;
             Source source;
@@ -109,7 +114,6 @@ namespace BECore {
 
         /// The rows of each source, in the order of the sources
         [[nodiscard]] Vector<Vector<EditorDocumentState>> ReadRows() const;
-        void Remove(uint64_t token);
 
         Vector<Entry> _sources;
         Vector<String> _lost;
@@ -121,7 +125,7 @@ namespace BECore {
      *
      * It must not outlive the EditorDocuments (CoreManager's one outlives every widget). Main thread only.
      */
-    class EditorDocumentsHandle : public RegistrationToken<EditorDocuments, &EditorDocuments::Remove> {
+    class EditorDocumentsHandle : public EditorDocuments::Registration {
     public:
         using RegistrationToken::RegistrationToken;
     };
