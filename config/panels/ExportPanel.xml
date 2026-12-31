@@ -12,7 +12,7 @@
         <element type="PanelCheckbox" id="android" bind="export.android" text="Android" enableWhen="!export.running" tooltip="An APK for an Android phone. An editor run from a build compiles it with the Android SDK, NDK, a JDK and the Vulkan SDK" visible="export.offersAndroid"/>
       </elements>
     </element>
-    <element type="PanelCheckbox" id="upload" bind="export.upload" text="Upload to builds" enableWhen="!export.running" tooltip="After the export, send the packages that succeeded to your builds page with bagi-ci. The choice is kept on this computer" visible="export.offersUpload"/>
+    <element type="PanelCheckbox" id="upload" bind="export.upload" text="Upload to artifacts" enableWhen="!export.running" tooltip="After the export, send the packages that succeeded to your artifacts page with bagi-ci. The choice is kept on this computer" visible="export.offersUpload"/>
     <element type="PanelRow" id="configuration" visible="export.offersConfig">
       <elements>
         <element type="PanelText" id="configurationLabel" text="Configuration"/>
@@ -66,7 +66,7 @@
         <element type="PanelButton" id="cancel" icon="x" text="Cancel" command="export.cancel" enableWhen="export.canCancel" tooltip="Stop the export; an earlier package stays as it was"/>
         <element type="PanelButton" id="openFolder" icon="folder-open" text="Open folder" command="export.openFolder" visible="export.offersOpenFolder" tooltip="Show the package in the file manager"/>
         <element type="PanelButton" id="run" icon="play" text="Run" command="export.run" visible="export.offersSingleRun" enableWhen="export.canRun" tooltip="Start the exported app. A web page is served on this computer and opened in the browser"/>
-        <element type="PanelButton" id="send" icon="upload" text="Upload to builds" command="export.upload" visible="export.offersSend" tooltip="Send every package of the last export to your builds page with bagi-ci"/>
+        <element type="PanelButton" id="send" icon="upload" text="Upload to artifacts" command="export.upload" visible="export.offersSend" tooltip="Send every package of the last export to your artifacts page with bagi-ci"/>
         <element type="PanelButton" id="stop" icon="square" text="Stop" command="export.stop" visible="export.serving" enableWhen="export.canStop" tooltip="Stop serving the web page"/>
       </elements>
     </element>
@@ -88,14 +88,14 @@
         <item type="Text" id="target" title="Package" field="label"/>
         <item type="Text" id="result" title="Result" field="status" styleField="style"/>
         <item type="Button" id="openResult" icon="folder-open" command="export.openFolder" argument="platform" enableField="canOpen" tooltip="Show this package in the file manager"/>
-        <item type="Button" id="sendResult" icon="upload" command="export.upload" argument="platform" enableField="canUpload" tooltip="Send this package to your builds page with bagi-ci"/>
+        <item type="Button" id="sendResult" icon="upload" command="export.upload" argument="platform" enableField="canUpload" tooltip="Send this package to your artifacts page with bagi-ci"/>
         <item type="Button" id="runResult" icon="play" command="export.run" argument="platform" enableField="canRun" tooltip="Start this package. A web page is served on this computer and opened in the browser"/>
       </columns>
     </element>
     <element type="PanelText" id="resultFolder" bind="export.resultFolder" mono="true" wrap="true" visible="export.hasResult"/>
     <element type="PanelRow" id="page" visible="export.offersPage">
       <elements>
-        <element type="PanelButton" id="openPage" icon="globe" text="Open builds page" command="export.openPage" tooltip="Open the page that lists your builds in the browser"/>
+        <element type="PanelButton" id="openPage" icon="globe" text="Open artifacts page" command="export.openPage" tooltip="Open the page that lists your artifacts in the browser"/>
         <element type="PanelText" id="pageUrl" bind="export.pageUrl" mono="true"/>
       </elements>
     </element>

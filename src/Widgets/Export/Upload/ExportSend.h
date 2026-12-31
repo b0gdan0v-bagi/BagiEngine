@@ -13,9 +13,9 @@ namespace BECore {
     struct ExportSendOutcome {
         /// One for each folder sent, in their order
         Vector<ExportUploadBuild> builds;
-        /// Why something is not on the builds page; empty when all of it is
+        /// Why something is not on the artifacts page; empty when all of it is
         String error;
-        /// The page that lists the builds; empty without one
+        /// The page that lists the artifacts; empty without one
         String page;
     };
 

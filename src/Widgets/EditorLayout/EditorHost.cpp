@@ -47,7 +47,7 @@ namespace BECore {
 
         /// What runs a Python tool of the engine, matched like kNotInBrowser
         constexpr StringView kNeedsExportScript[] = {"view.export", "export."};
-        /// What sends a package to the builds, which only `bagi-ci` does
+        /// What sends a package to the artifacts, which only `bagi-ci` does
         constexpr StringView kNeedsUploadTool[] = {"export.openPage", "export.upload", "export.uploadAnyway"};
         /// What runs `adb` (`Export/Device`)
         constexpr StringView kNeedsAdb[] = {"export.listDevices", "export.runOnDevice"};

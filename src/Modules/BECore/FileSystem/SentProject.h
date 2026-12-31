@@ -15,7 +15,7 @@ namespace BECore {
     struct ProjectBuildRecord {
         String project;
         int64_t build = 0;
-        /// Of the sent zip, as the builds name it
+        /// Of the sent zip, as the artifacts name it
         String sha256;
         String machine;
         String madeAt;

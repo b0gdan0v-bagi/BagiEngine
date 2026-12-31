@@ -38,7 +38,7 @@ Only where `editor_commands(id="export.start")` says `available` (else tell the 
 
 1. `editor_panels()`: if `ExportPanel` is not `open`, `editor_command(id="view.export")` (on an open one it closes it).
 2. Tick the box of Android alone: `editor_panel_set(id="ExportPanel", bind="export.android", value=true)` and `editor_panel_set(id="ExportPanel", bind="export.desktop", value=false)`; where the panel shows the box of the web page, `editor_panel_set(id="ExportPanel", bind="export.web", value=false)`.
-3. The person's tick **Upload to builds** is remembered, and a run with it on sends the APK. Read `export.upload` in `editor_panels(id="ExportPanel")`: where it is shown and `true` and they did not ask to upload, `editor_panel_set(id="ExportPanel", bind="export.upload", value=false)`, and set it to `true` again once the job of the next step ended, or when there was no `job`.
+3. The person's tick **Upload to artifacts** is remembered, and a run with it on sends the APK. Read `export.upload` in `editor_panels(id="ExportPanel")`: where it is shown and `true` and they did not ask to upload, `editor_panel_set(id="ExportPanel", bind="export.upload", value=false)`, and set it to `true` again once the job of the next step ended, or when there was no `job`.
 4. `editor_command(id="export.start")`, then `job_status(id, wait=30)` with its `job` until it ends; `<Name>.apk` is in `result.folder`. No `job`: `editor_panels(id="ExportPanel")` says why in `export.status`.
 
 To try it on a phone or an emulator that is connected to this computer, follow "Run an APK on a phone or an emulator". Else tell the person to copy the APK to the phone and open it there, and to keep a copy of the signing key's folder `BagiEngine/android-signing` (on a Mac in `~/Library/Application Support/`): without it no update of their apps installs.
@@ -54,13 +54,13 @@ Only where `editor_commands(id="export.runOnDevice")` says `available` (else tel
 4. `job_status(id, wait=30)` until it ends; `result.device` has the frame times, draw calls, triangles and the log's errors and warnings. An emulator's numbers carry a `note`: they say nothing of a phone.
 5. `device_screenshot()` shows the screen.
 
-## Export several packages and upload them to builds
-<!-- keywords: upload, builds, bagi-ci, export.upload, share, send, several targets, stale -->
+## Export several packages and upload them to artifacts
+<!-- keywords: upload, artifacts, builds, bagi-ci, export.upload, share, send, several targets -->
 
 Sending needs a project open and `editor_commands(id="export.upload")` `available` (else say what `unavailable` says). You can send, not share. Upload only when the person asked. Their tick `export.upload` is remembered and a run with it sends: read it in `editor_panels(id="ExportPanel")` before `export.start`.
 
 1. Open the panel and save, as above. Set `export.desktop`, `export.web`, `export.android` (the targets) and `export.upload` with `editor_panel_set`.
-2. `editor_command(id="export.start")`, then `job_status(id, wait=30)` until it ends. `result.targets` has each `folder` and `upload` (`sent`, `already`, `failed`); `result.page` lists the builds. Then, or when there was no `job`, set `export.upload` back with `editor_panel_set` to what it was before step 1, or the person's next export does what they did not choose.
+2. `editor_command(id="export.start")`, then `job_status(id, wait=30)` until it ends. `result.targets` has each `folder` and `upload` (`sent`, `already`, `failed`); `result.page` lists the artifacts. Then, or when there was no `job`, set `export.upload` back with `editor_panel_set` to what it was before step 1, or the person's next export does what they did not choose.
 3. To send a package already made: `editor_command(id="export.upload")`, `argument` `Desktop`, `Web` or `Android` for one; it answers its own `job`.
 
 No `job` and `export.staleUpload` not empty: the project was saved after the package was made. Export again; only if the person wants the old package, `editor_command(id="export.uploadAnyway")`.

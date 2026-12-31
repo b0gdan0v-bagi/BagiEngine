@@ -19,7 +19,7 @@ The editor's side of the export: desktop, web and Android. The work (build, pack
 | `ExportApkFile.{h,cpp}` | an APK written, aligned and signed (Signature Scheme v2) as `apk_file.py` does (`tools/export/android/CLAUDE.md`, "An APK written by the export's own code"); no ImGui |
 | `ExportTouch.{h,cpp}` | the actions and axes of a project a touch screen cannot give (`touch_controls.py`); no ImGui |
 | `ExportSigningKey.{h,cpp}` | the person's key for APKs, found, made and signed with in the files of `android_signing.py` and `rsa_key.py` (`tools/export/android/CLAUDE.md`, "The signing key"); no ImGui |
-| `Upload/` | a send of export folders to the person's builds by `bagi-ci` (`Upload/CLAUDE.md`); no ImGui |
+| `Upload/` | a send of export folders to the person's artifacts by `bagi-ci` (`Upload/CLAUDE.md`); no ImGui |
 | `Device/` | a run of an APK on a device or an emulator by `adb` (`Device/CLAUDE.md`); no ImGui |
 | `ExportJobKind.{h,cpp}` | the job kind `export`: an agent's view of the run (below) |
 | `ExportPanelModel.{h,cpp}`, `ExportPanel{Upload,Device}.cpp` | the model of the Export window and its reflected view; no ImGui |
@@ -89,7 +89,7 @@ A package makes a project folder into its macOS app (`ExportApp`), its web page 
 ## Model
 
 - One run at a time: `export.start` does nothing while one runs. A run makes the ticked and offered targets one after another (`kTargets`: a new platform is one row, one view field and one check box). A target that fails or is refused does not stop the rest; a cancel stops the one that runs and drops the rest. The exit code decides the state of a target; a cancelled script that was killed has none of its own and counts as cancelled. The run succeeds only when every target did, and a result stays usable beside a failure or a cancel.
-- With "Upload to builds" ticked, a last phase of the run sends what succeeded (`Upload/CLAUDE.md`).
+- With "Upload to artifacts" ticked, a last phase of the run sends what succeeded (`Upload/CLAUDE.md`).
 - With several targets and a named output folder each goes into `<folder>/desktop`, `web` or `android`, since an export replaces its folder whole.
 - **Lifetime.** The model owns the process. Closing the window keeps the export running: the progress source of the status bar (`PollProgress`; `src/Widgets/Feedback/CLAUDE.md`), else the next `Update`, takes its end and the rest of the log; destroying the model, which a switch to Play mode does, cancels it.
 - **The log** is `export.log` in the editor's user folder, removed and made again for each target (it holds the last one only; the window keeps the lines of the whole run), so a cancelled export that is still ending writes on into its own file. Two editors share the name.

@@ -40,7 +40,7 @@ namespace BECore {
         String folder;
         /// Why it failed
         String error;
-        /// What became of its package on the way to the builds; nothing while it was not sent there
+        /// What became of its package on the way to the artifacts; nothing while it was not sent there
         Optional<ExportUploadStatus> upload;
         /// Why it was not sent
         String uploadError;
@@ -126,11 +126,11 @@ namespace BECore {
         BE_REFLECT_FIELD bool offersAndroid = false;
         /// The export takes a choice of the scenes: a project is exported with all of them
         BE_REFLECT_FIELD bool offersScenes = true;
-        /// "Upload to builds" can be chosen: this computer has the tool and a project is open
+        /// "Upload to artifacts" can be chosen: this computer has the tool and a project is open
         BE_REFLECT_FIELD bool offersUpload = false;
-        /// The packages that succeed are sent to the person's builds; kept per computer
+        /// The packages that succeed are sent to the person's artifacts; kept per computer
         BE_REFLECT_FIELD bool upload = false;
-        /// The page that lists the builds, as the last send named it
+        /// The page that lists the artifacts, as the last send named it
         BE_REFLECT_FIELD String pageUrl;
         /// There is a page to open and nothing runs
         BE_REFLECT_FIELD bool offersPage = false;
@@ -365,7 +365,7 @@ namespace BECore {
         void SyncStatus();
         void SyncResultRows();
         void SyncServerView();
-        /// The box of "Upload to builds" and its file, also while the window is closed: a file that was held is tried again
+        /// The box of "Upload to artifacts" and its file, also while the window is closed: a file that was held is tried again
         void SyncUploadChoice();
         /// The file the export writes its output to; an error when there is no folder for it
         [[nodiscard]] std::expected<String, String> ExportLogPath() const;

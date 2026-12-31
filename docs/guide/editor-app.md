@@ -238,17 +238,17 @@ The Windows editor has no **Export**, so it cannot make an app of your project.
 
 To make several packages in one go, tick each of them at **Targets** and press **Export** once. They are made one after another: one that fails does not stop the others, and the window lists the result of each, with its own **Open folder** and **Run**. With an output folder of your own each package goes into a folder of its own inside it (`desktop`, `web`, `android`).
 
-### Send the packages to your builds
+### Send the packages to your artifacts
 
-On a computer where the program `bagi-ci` is installed and signed in, the window also has the box **Upload to builds**. It is off until you tick it, and your choice is kept on this computer.
+On a computer where the program `bagi-ci` is installed and signed in, the window also has the box **Upload to artifacts**. It is off until you tick it, and your choice is kept on this computer.
 
-1. Tick **Upload to builds** and press **Export**.
-2. After the packages are made, the editor sends those that succeeded. The status says **Uploading to builds...**, and **Cancel** stops the send.
-3. Press **Open builds page** to see your builds in the browser.
+1. Tick **Upload to artifacts** and press **Export**.
+2. After the packages are made, the editor sends those that succeeded. The status says **Uploading to artifacts...**, and **Cancel** stops the send.
+3. Press **Open artifacts page** to see your artifacts in the browser.
 
 A package that could not be sent stays in its folder, and the window says why it was not sent.
 
-To send a package you made before, press the button **Upload to builds** next to **Export**: it sends every package of the last export. In the list of several results each row has a button that sends that one alone.
+To send a package you made before, press the button **Upload to artifacts** next to **Export**: it sends every package of the last export. In the list of several results each row has a button that sends that one alone.
 
 When you saved your project after the package was made, the editor does not send it and says so. Press **Export** again, or press **Upload anyway** to send the package as it is.
 
