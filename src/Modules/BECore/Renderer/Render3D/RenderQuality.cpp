@@ -193,6 +193,9 @@ namespace BECore {
         if (!limits._screenReflections) {
             scene.screenReflections.strength = 0.0f;
         }
+        if (!limits._fullTerrainDetiling) {
+            scene.fullTerrainDetiling = false;
+        }
         for (InstanceSet& set : scene.instanceSets) {
             LimitInstanceSet(limits, set);
         }

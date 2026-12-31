@@ -311,10 +311,11 @@ float3 MixLayers(float2 uv, float2 world, out float roughness) {
         shares *= 1.0 + saturate(draw.variation) * GroundNoise(world);
     }
     const float4 repeats = draw.repeats;
-    return SampleGroundLayer(layer0, world, draw.detile.x, weights.x, uv * repeats.x, dx * repeats.x, dy * repeats.x) * draw.tint0.rgb * shares.x +
-           SampleGroundLayer(layer1, world, draw.detile.y, weights.y, uv * repeats.y, dx * repeats.y, dy * repeats.y) * draw.tint1.rgb * shares.y +
-           SampleGroundLayer(layer2, world, draw.detile.z, weights.z, uv * repeats.z, dx * repeats.z, dy * repeats.z) * draw.tint2.rgb * shares.z +
-           SampleGroundLayer(layer3, world, draw.detile.w, weights.w, uv * repeats.w, dx * repeats.w, dy * repeats.w) * draw.tint3.rgb * shares.w;
+    const bool cheap = frame.ambientOcclusion.w > 0.0;
+    return SampleGroundLayer(layer0, world, draw.detile.x, cheap, weights.x, uv * repeats.x, dx * repeats.x, dy * repeats.x) * draw.tint0.rgb * shares.x +
+           SampleGroundLayer(layer1, world, draw.detile.y, cheap, weights.y, uv * repeats.y, dx * repeats.y, dy * repeats.y) * draw.tint1.rgb * shares.y +
+           SampleGroundLayer(layer2, world, draw.detile.z, cheap, weights.z, uv * repeats.z, dx * repeats.z, dy * repeats.z) * draw.tint2.rgb * shares.z +
+           SampleGroundLayer(layer3, world, draw.detile.w, cheap, weights.w, uv * repeats.w, dx * repeats.w, dy * repeats.w) * draw.tint3.rgb * shares.w;
 }
 #endif
 

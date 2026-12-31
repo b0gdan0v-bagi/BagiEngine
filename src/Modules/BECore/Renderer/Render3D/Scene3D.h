@@ -135,6 +135,8 @@ namespace BECore {
         /// The most samples along the squeezed axis that the textures of meshes are read with (TextureSampling::anisotropy): 1 is off. The
         /// renderer lowers it to what the device can
         uint32_t anisotropy = 1;
+        /// A detiled layer of the stock `Terrain` family is read three times a pixel; false reads it twice, in a cheaper form
+        bool fullTerrainDetiling = true;
         TemporalFrame temporal;
         /// Boxes that lay a material over what takes decals (MeshInstance::receiveDecals, InstanceSet::receiveDecals) inside them, in the order of
         /// Decal::order; they cast and take no shadow of their own

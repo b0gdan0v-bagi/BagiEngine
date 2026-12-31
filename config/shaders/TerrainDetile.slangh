@@ -3,12 +3,15 @@
 // What hides the repeat of the tiled layers of the ground. A layer is read through a triangle lattice over the world: each corner of it shows the
 // texture mirrored and shifted in its own way, and a triangle blends the reads of its three corners. A slow noise over the world varies the
 // brightness besides. The lattice and the noise take world positions, so two tiles agree at their border, where a mirrored and shifted read
-// lines up too if the layer repeats a whole number of times over each.
+// lines up too if the layer repeats a whole number of times over each. A cheaper form for weaker devices reads a layer twice instead: a noise
+// picks two shifts, without a mirror.
 
 // The power of the barycentric weights of the corners: the higher it is, the narrower the blend between two reads
 static const float kDetileSharpness = 4.0;
 // The side of a cell of the brightness noise: many layer repeats wide, so that it shows from far away, where the repeat does
 static const float kVariationMetres = 32.0;
+// How many shifts the noise of the cheaper form runs through from its lowest value to its highest: the more, the smaller the patch that shows one
+static const float kShiftsAcrossNoise = 8.0;
 static const float kInverseRootOfThree = 0.57735027;
 
 // Two random words of a point of a lattice, made of integers alone: a hash of floats gives another picture on another GPU
@@ -54,13 +57,34 @@ float3 SampleDetiled(Sampler2D layer, float2 world, float cell, float2 uv, float
            ReadCorner(layer, square + int2(0, 1), uv, dx, dy) * blend.z;
 }
 
+// Smooth noise over a square lattice, 0 to 1
+float ValueNoise(float2 position) {
+    const float2 base = floor(position);
+    const float2 inside = position - base;
+    const float2 blend = inside * inside * (3.0 - 2.0 * inside);
+    const int2 square = int2(base);
+    const float near = lerp(HashShares(LatticeHash(square)).x, HashShares(LatticeHash(square + int2(1, 0))).x, blend.x);
+    const float far = lerp(HashShares(LatticeHash(square + int2(0, 1))).x, HashShares(LatticeHash(square + int2(1, 1))).x, blend.x);
+    return lerp(near, far, blend.y);
+}
+
+// The cheaper form of SampleDetiled(): a noise over the world, its cells @p cell metres, runs through a list of shifts, and a pixel blends the reads
+// of the two it lies between
+float3 SampleShifted(Sampler2D layer, float2 world, float cell, float2 uv, float2 dx, float2 dy) {
+    const float index = ValueNoise(world / cell) * kShiftsAcrossNoise;
+    const float first = floor(index);
+    const float2 firstShift = HashShares(LatticeHash(int2(int(first), 0)));
+    const float2 nextShift = HashShares(LatticeHash(int2(int(first) + 1, 0)));
+    return lerp(layer.SampleGrad(uv + firstShift, dx, dy).rgb, layer.SampleGrad(uv + nextShift, dx, dy).rgb, smoothstep(0.0, 1.0, index - first));
+}
+
 // The colour of a layer of the ground. @p cell is 0 for a layer that is read as it is, @p weight its share of the pixel. WGSL takes a sample with
 // derivatives of its own only where the control flow is uniform: @p cell comes from a constant block, @p weight does not
-float3 SampleGroundLayer(Sampler2D layer, float2 world, float cell, float weight, float2 uv, float2 dx, float2 dy) {
+float3 SampleGroundLayer(Sampler2D layer, float2 world, float cell, bool cheap, float weight, float2 uv, float2 dx, float2 dy) {
     float3 color = float3(0.0, 0.0, 0.0);
     if (cell > 0.0) {
         if (weight > 0.0) {
-            color = SampleDetiled(layer, world, cell, uv, dx, dy);
+            color = cheap ? SampleShifted(layer, world, cell, uv, dx, dy) : SampleDetiled(layer, world, cell, uv, dx, dy);
         }
     } else {
         color = layer.Sample(uv).rgb;
@@ -68,14 +92,7 @@ float3 SampleGroundLayer(Sampler2D layer, float2 world, float cell, float weight
     return color;
 }
 
-// Smooth noise over the world, -1 to 1
+// The noise of the brightness of the ground, -1 to 1
 float GroundNoise(float2 world) {
-    const float2 position = world / kVariationMetres;
-    const float2 base = floor(position);
-    const float2 inside = position - base;
-    const float2 blend = inside * inside * (3.0 - 2.0 * inside);
-    const int2 square = int2(base);
-    const float near = lerp(HashShares(LatticeHash(square)).x, HashShares(LatticeHash(square + int2(1, 0))).x, blend.x);
-    const float far = lerp(HashShares(LatticeHash(square + int2(0, 1))).x, HashShares(LatticeHash(square + int2(1, 1))).x, blend.x);
-    return lerp(near, far, blend.y) * 2.0 - 1.0;
+    return ValueNoise(world / kVariationMetres) * 2.0 - 1.0;
 }

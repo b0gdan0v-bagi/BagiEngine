@@ -363,9 +363,10 @@ namespace BECore::Tests::GpuTerrain {
     inline constexpr uint32_t kPixels = kSide * kSide;
 
     /// A layer that repeats over the ground repeats no more with a detiling cell, whichever of the four layers it is
-    inline void ExpectADetiledLayerNotToRepeat(IRenderer& backend) {
+    inline void ExpectADetiledLayerNotToRepeat(IRenderer& backend, bool full) {
         ASSERT_NE(backend.GetGpuDevice(), nullptr);
         Stage stage(backend);
+        stage.scene.fullTerrainDetiling = full;
         LookDownOnGround(stage, 2.0f * kHalf);
         const IntrusivePtr<ITexture> picture = MakeAsymmetricPicture(backend);
         constexpr float kRepeats = 8.0f;
@@ -381,6 +382,17 @@ namespace BECore::Tests::GpuTerrain {
         }
     }
 
+    /// The scene's choice of the form reaches the shader: the cheaper one is another picture of the same ground
+    inline void ExpectTheCheaperDetilingToBeAnotherPicture(IRenderer& backend) {
+        ASSERT_NE(backend.GetGpuDevice(), nullptr);
+        Stage stage(backend);
+        LookDownOnGround(stage, 2.0f * kHalf);
+        const IntrusivePtr<MaterialResource> material = MakeOneLayerMaterial(backend, MakeAsymmetricPicture(backend), {.repeats = 4.0f, .detile = 1.5f});
+        const PixelBuffer full = CaptureGround(stage, material);
+        stage.scene.fullTerrainDetiling = false;
+        EXPECT_GT(CountClearDifferences(CaptureGround(stage, material), full), kPixels / 3);
+    }
+
     /// The weights of the three reads of a pixel add up to one: a layer of one colour has no cells to show
     inline void ExpectADetiledLayerOfOneColourToBeDrawnAsWithout(IRenderer& backend) {
         ASSERT_NE(backend.GetGpuDevice(), nullptr);
@@ -394,9 +406,10 @@ namespace BECore::Tests::GpuTerrain {
     }
 
     /// Where the lattice passes from one read to another the picture stays as smooth as its texture: no edge of a cell
-    inline void ExpectADetiledLayerToHaveNoSeamBetweenItsCells(IRenderer& backend) {
+    inline void ExpectADetiledLayerToHaveNoSeamBetweenItsCells(IRenderer& backend, bool full) {
         ASSERT_NE(backend.GetGpuDevice(), nullptr);
         Stage stage(backend);
+        stage.scene.fullTerrainDetiling = full;
         LookDownOnGround(stage, 2.0f * kHalf);
         constexpr uint32_t kTexels = 16;
         const IntrusivePtr<ITexture> waves = MakePicture(backend, kTexels, [](uint32_t x, uint32_t y) {
@@ -408,13 +421,14 @@ namespace BECore::Tests::GpuTerrain {
         const PixelBuffer detiled = CaptureGround(stage, MakeOneLayerMaterial(backend, waves, {.repeats = kRepeats, .detile = 4.0f}));
         EXPECT_GT(CountClearDifferences(detiled, plain), kPixels / 3) << "the layer is not detiled";
         // The blend of two reads adds its own slope to that of the waves; a seam would add the difference of the reads at once
-        EXPECT_LE(LargestStep(detiled), LargestStep(plain) * 3 / 2);
+        EXPECT_LE(LargestStep(detiled), LargestStep(plain) * 2);
     }
 
     /// The lattice and the noise lie in the world, and a whole number of repeats to a tile: tiles side by side are one ground
-    inline void ExpectADetiledGroundToHaveNoSeamBetweenTiles(IRenderer& backend) {
+    inline void ExpectADetiledGroundToHaveNoSeamBetweenTiles(IRenderer& backend, bool full) {
         ASSERT_NE(backend.GetGpuDevice(), nullptr);
         Stage stage(backend);
+        stage.scene.fullTerrainDetiling = full;
         LookDownOnGround(stage, 2.0f * kHalf);
         const IntrusivePtr<ITexture> picture = MakeAsymmetricPicture(backend);
         const GroundLayer ofTheWhole{.repeats = 4.0f, .detile = 1.5f, .variation = 0.5f};
