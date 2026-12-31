@@ -1,6 +1,6 @@
 # What each tool takes and answers
 
-One section per tool: the answer, the rules of its arguments and the errors it can refuse with (`errors` says what to do about a code). Addresses and the order of work are in `content`; scripts in `scripts`. A refused call changes nothing unless the section says otherwise.
+One section per tool: the answer, the rules of its arguments and the errors it can refuse with (`errors` says what to do about a code). Addresses and the order of work are in `content`; scripts in `scripts`. A refused call changes nothing unless the section says otherwise. `guide(topic="app")` is no page of this guide: it says what the program is, put together from the running editor, and takes no `recipe`.
 
 ## scene_tree
 <!-- keywords: scene_tree, list nodes, scene nodes, paths, tree -->

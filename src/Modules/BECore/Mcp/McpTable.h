@@ -15,7 +15,7 @@ namespace BECore {
     /// How a tool of the table is served
     CORE_ENUM(McpToolRun, uint8_t,
               Call,         ///< the control method of the tool's name
-              Guide,        ///< the guide topics of the table, with no editor
+              Guide,        ///< the guide topics of the table, with no editor, or the card of kMcpAppTopic
               Howto,        ///< a search over the recipes of the table, with no editor
               Image,        ///< the control method, whose `png_base64` is answered as an image
               ScriptGuide)  ///< the control method, whose `text` is answered as it is, after the table's script guide when the call names no `type`
@@ -123,6 +123,11 @@ namespace BECore {
             return _instructions;
         }
 
+        /// The identity LoadEngine() was given, what `guide("app")` says of the program; empty for a parsed table
+        [[nodiscard]] const McpAppIdentity& GetAppIdentity() const {
+            return _appIdentity;
+        }
+
         /// The text of a guide topic, null for a topic that is none
         [[nodiscard]] const String* FindTopic(StringView topic) const;
 
@@ -183,6 +188,7 @@ namespace BECore {
         String _serverName;
         String _instructions;
         String _scriptGuide;
+        McpAppIdentity _appIdentity;
     };
 
 }  // namespace BECore

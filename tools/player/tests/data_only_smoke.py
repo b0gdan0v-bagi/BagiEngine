@@ -39,6 +39,7 @@ from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  #
 
 # (topic, recipe) of the guide: what this check follows. A feature of the runtime or the editor that needs new calls adds its recipe here
 FOLLOWED = (
+    ("start", "what-this-app-is"),
     ("format", "make-or-open-a-project"),
     ("format", "open-a-project-sent-from-another-computer"),
     ("format", "send-a-project-to-builds"),
@@ -297,6 +298,14 @@ def editor(package: app_smoke.Package, work: Path, flags: list[str]) -> Iterator
     ports: list[int] = []
     with app_smoke.running(package, work, app_smoke.mcp_flags(ports, ["--headless", *flags])) as (_client, _process):
         yield Server(ports[-1], work / "editor" / "mcp-token")
+
+
+def check_card(server: Server, recipe: Recipe) -> None:
+    """The card of an opened project names it, and was not cut down to the identity alone."""
+    text = server.text("guide", recipe.arguments("guide", topic="app"), recipe.name)
+    card = json.loads(text.split("\n", 1)[1])
+    check(card.get("project", {}).get("name") == PROJECT_NAME and card["name"] == PROJECT_NAME and "panels" in card,
+          f"{recipe.name}: the card does not name the project {PROJECT_NAME!r}: {text}")
 
 
 def make_project(server: Server, folder: Path) -> None:
@@ -852,6 +861,7 @@ def check_data_only(package: app_smoke.Package, work: Path) -> None:
         sign_in(work / "editor", art.url)
         with editor(package, work, [f"--project={project}"]) as server:
             recipes = follow(server)
+            check_card(server, recipes["what-this-app-is"])
             made = add_content(recipes)
             ground = add_ground(server, recipes, made)
             check_frame_costs(server, recipes["finding-what-makes-a-3d-scene-heavy"])

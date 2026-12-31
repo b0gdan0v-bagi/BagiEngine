@@ -7,6 +7,7 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/Mcp/McpAppCard.h>
 #include <BECore/Utils/AsciiText.h>
 
 namespace BECore {
@@ -278,6 +279,10 @@ namespace BECore {
             return wrong(Keys::kGuide);
         }
         for (const Text& topic : table->_guide) {
+            // The protocol answers this one itself
+            if (StringView(topic.key) == kMcpAppTopic) {
+                return wrong(Keys::kGuide);
+            }
             if (!table->_topicNames.empty()) {
                 table->_topicNames.append(", ");
             }
@@ -331,6 +336,7 @@ namespace BECore {
         auto table = Parse(*text);
         if (table) {
             AddProgramLine((*table)->_instructions, identity.name);
+            (*table)->_appIdentity = identity;
         }
         return table;
     }

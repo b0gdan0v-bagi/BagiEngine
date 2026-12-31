@@ -244,6 +244,7 @@ The editor has to run when the agent works. The Activity panel shows what the ag
 
 Once it is connected to the editor, your agent can use the editor much as you do. It does not click through the editor's windows: it works with the same commands and panels you see.
 
+- **What the program is.** It asks what it works in: the name of your app or project, the version, the description of the project, the kinds of documents with the names it can open, and the panels the app adds. You write nothing for this.
 - **Commands.** It finds the rows of the menus, the toolbar and the editor's search, and runs them. It can open a panel, add a sprite or a string key, or set the speed of the app.
 - **Panel fields.** It reads and sets the fields of the panels that are open, such as a text box or a check box, then presses the button that uses them. A panel that is closed stays closed until the agent runs the command that opens it. It never changes the layout on its own.
 - **Playing.** It starts the app, steps it, stops it and reads the log. It looks at the picture of the Viewport, at the window, and at what you have selected.

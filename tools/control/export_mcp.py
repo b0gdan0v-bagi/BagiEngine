@@ -27,7 +27,7 @@ OUTPUT = ENGINE_ROOT / "assets" / "mcp" / "editor.json"
 
 # `run` of a tool: the C++ server calls the control method of the tool's name, except for these four kinds
 RUN_CALL = "call"
-RUN_GUIDE = "guide"  # answered from the file's guide topics, with no editor
+RUN_GUIDE = "guide"  # answered from the file's guide topics with no editor, but for the card of the topic `app`
 RUN_HOWTO = "howto"  # answered from the file's recipes, with no editor
 RUN_IMAGE = "image"  # the method's `png_base64` is answered as an image content
 RUN_SCRIPT_GUIDE = "scriptGuide"  # the method's `text` as plain text, after the file's `scriptGuide` when the call named no type

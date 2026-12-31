@@ -298,6 +298,35 @@ namespace BECore::Tests {
         EXPECT_EQ(linesOf(""), R"(guide("app") says what program this editor runs.)");
     }
 
+    TEST_F(McpProtocolTest, TheGuideTopicAppAsksTheEditorForTheCardOfTheProgram) {
+        McpAppIdentity identity;
+        identity.name = "Maps";
+        auto table = McpTable::LoadEngine(CoreManager::GetFileSystem(), identity);
+        ASSERT_TRUE(table.has_value()) << table.error().c_str();
+        _table = std::move(*table);
+        const auto cardOf = [this] {
+            const ControlReply reply = CallTool("guide", R"({"topic":"app","recipe":""})");
+            EXPECT_FALSE(IsToolError(reply)) << ContentOf(reply, "text").c_str();
+            const String text = ContentOf(reply, "text");
+            return ControlReply(text.substr(text.find('\n') + 1));
+        };
+
+        // The Play run mode: no `app_card`
+        const ControlReply alone = cardOf();
+        EXPECT_EQ(StringOf(alone.View(), "name"), "Maps");
+        EXPECT_TRUE(alone.View().Find("note"));
+
+        Answers("app_card", R"({"documents":[{"kind":"map","names":["a"]}],"panels":[]})");
+        const ControlReply card = cardOf();
+        EXPECT_EQ(MemberOf(card.View(), "documents").Size(), 1u);
+        EXPECT_FALSE(card.View().Find("note"));
+
+        const ControlReply withRecipe = CallTool("guide", R"({"topic":"app","recipe":"undo"})");
+        EXPECT_TRUE(IsToolError(withRecipe));
+        EXPECT_NE(ContentOf(withRecipe, "text").find("invalid_params"), String::npos);
+        EXPECT_NE(ContentOf(CallTool("guide", R"({"topic":"nothing"})"), "text").find(", app"), String::npos);
+    }
+
     TEST_F(McpProtocolTest, WhatIsNoRequestOfTheProtocolGetsTheErrorOfJsonRpc) {
         struct Case {
             StringView message;
