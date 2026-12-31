@@ -1,10 +1,11 @@
 {
   "presets": {
     "macos-debug": {
-      "allocations are counted only with BE_PROFILER_ALLOC (a profile preset)": 501,
+      "allocations are counted only with BE_PROFILER_ALLOC (a profile preset)": 548,
       "the allocation counters are off in this preset (ENGINE_PROFILER_ALLOC)": 20,
       "reading pipelines.toml needs Python 3.11 (tomllib)": 16,
-      "the real OS watch backend runs only in the ctest entry BagiNativeFileWatch (label native-watch), or with BAGI_NATIVE_FILEWATCH_TESTS=1": 13,
+      "No shader compiler in this executable: the case writes a shader at run time": 16,
+      "the real OS watch backend runs only in the ctest entry BagiNativeFileWatch (label native-watch), or with BAGI_NATIVE_FILEWATCH_TESTS=1": 20,
       "no local TLS servers: run it through tls_local_check.py (ctest BagiTlsLocalEndpoint)": 9,
       "playwright is not installed": 8,
       "the export needs the profiler": 4,
@@ -12,6 +13,7 @@
       "the overlay has no zones without the profiler": 2,
       "the ring has no zones without the profiler": 2,
       "Playwright is not installed": 1,
+      "SwiftShader moves the edge of a silhouette by the last bits of its vertices": 1,
       "allocations are counted with ENGINE_PROFILER_ALLOC only": 1,
       "needs ENGINE_PROFILER_ALLOC and the profiler views": 1,
       "profiler zones are tracked with ENGINE_PROFILER_ALLOC only": 1,
