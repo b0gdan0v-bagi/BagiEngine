@@ -71,4 +71,17 @@
 ]]></comment>
     </setup>
   </agent>
+  <agent key="codex" label="Codex" program="codex">
+    <arg value="--no-daemon" ifHelp="--no-daemon"/>
+    <arg value="-c"/>
+    <arg value="mcp_servers.bagi-editor.url=${url}"/>
+    <arg value="-c"/>
+    <arg value="mcp_servers.bagi-editor.bearer_token_env_var=BAGI_MCP_TOKEN"/>
+    <arg value="-c"/>
+    <arg value="developer_instructions=${hint}"/>
+    <setup label="Codex CLI">
+      <comment><![CDATA[Codex has no project file for this. In the shell where you ran the two export lines, also in a project folder, start it as:
+codex -c mcp_servers.bagi-editor.url=${url} -c mcp_servers.bagi-editor.bearer_token_env_var=BAGI_MCP_TOKEN]]></comment>
+    </setup>
+  </agent>
 </root>

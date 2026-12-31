@@ -61,14 +61,14 @@ namespace BECore::Tests {
         TestTempFolder _folder{"EditorAgents"};
     };
 
-    TEST_F(EditorAgentsTest, TheShippedListHasTheThreeAgentsInOrderAndNoProblem) {
+    TEST_F(EditorAgentsTest, TheShippedListHasTheFourAgentsInOrderAndNoProblem) {
         LogRecorder log;
         ToastRecorder toasts;
         EditorAgentCatalog& catalog = EditorAgentCatalog::GetInstance();
         catalog.Refresh(Path());
         LogEvent::Flush();
 
-        EXPECT_EQ(Listed(catalog.GetAgents()), "claude=Claude opencode=OpenCode gemini=Gemini ");
+        EXPECT_EQ(Listed(catalog.GetAgents()), "claude=Claude opencode=OpenCode gemini=Gemini codex=Codex ");
         EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorAgents"}), 0u);
         EXPECT_TRUE(toasts.recorded.empty());
 
@@ -137,7 +137,7 @@ namespace BECore::Tests {
         Vector<EditorAgent> user = ParseEditorAgents(ReadFile(example), kFileName, problems);
         Vector<EditorAgent> shipped = ParseEditorAgents(ReadFile(ShippedEditorAgentsFile(CoreManager::GetFileSystem())), kFileName, problems);
         EXPECT_TRUE(problems.empty()) << (problems.empty() ? "" : problems.front().c_str());
-        EXPECT_EQ(Listed(MergeEditorAgents(std::move(shipped), std::move(user))), "claude=Claude opencode=OpenCode gemini=Gemini my-agent=My agent ");
+        EXPECT_EQ(Listed(MergeEditorAgents(std::move(shipped), std::move(user))), "claude=Claude opencode=OpenCode gemini=Gemini codex=Codex my-agent=My agent ");
     }
 
     TEST_F(EditorAgentsTest, ATextThatIsNoListIsOneMessage) {
@@ -158,7 +158,7 @@ namespace BECore::Tests {
         EditorAgentCatalog& catalog = EditorAgentCatalog::GetInstance();
         catalog.Refresh(user);
 
-        EXPECT_EQ(Listed(catalog.GetAgents()), "claude=Claude opencode=Other gemini=Gemini mine=Mine ");
+        EXPECT_EQ(Listed(catalog.GetAgents()), "claude=Claude opencode=Other gemini=Gemini codex=Codex mine=Mine ");
         const EditorAgent* replaced = catalog.Find("opencode");
         ASSERT_NE(replaced, nullptr);
         EXPECT_TRUE(replaced->arguments.empty());
@@ -176,7 +176,7 @@ namespace BECore::Tests {
         EditorAgentCatalog& catalog = EditorAgentCatalog::GetInstance();
         catalog.Refresh(user);
 
-        EXPECT_EQ(Listed(catalog.GetAgents()), "claude=Claude opencode=OpenCode gemini=Gemini ");
+        EXPECT_EQ(Listed(catalog.GetAgents()), "claude=Claude opencode=OpenCode gemini=Gemini codex=Codex ");
         EXPECT_EQ(toasts.Count(ToastLevel::Warning), 1u);
     }
 
@@ -239,7 +239,7 @@ namespace BECore::Tests {
         for (const Path& layer : layers) {
             CoreManager::GetFileSystem().Mount(MountPoints::config, layer);
         }
-        EXPECT_EQ(Listed(catalog.GetAgents()), "claude=Claude opencode=OpenCode gemini=Gemini ");
+        EXPECT_EQ(Listed(catalog.GetAgents()), "claude=Claude opencode=OpenCode gemini=Gemini codex=Codex ");
     }
 
 }  // namespace BECore::Tests

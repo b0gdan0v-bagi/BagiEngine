@@ -8,7 +8,7 @@ An engine for apps and games in C++23, built on a scene graph of nodes and compo
 
 - **Zero allocations in a steady frame.** A frame in which nothing changed makes nothing new, and the profiler counts allocations to prove it.
 - **Everything is reachable from outside.** Reflected fields and methods are read, written and called over the control API with no glue code, and the UI is driven by real clicks. A test, a Python script and a coding agent all use the same door.
-- **Agents work inside the editor.** A chat window of the editor runs Claude Code, OpenCode or Gemini CLI connected to the editor's MCP server. Its changes are steps of the undo history, and one button reverts them.
+- **Agents work inside the editor.** A chat window of the editor runs Claude Code, OpenCode, Gemini CLI or Codex CLI connected to the editor's MCP server. Its changes are steps of the undo history, and one button reverts them.
 - **Headless and deterministic.** The app and the editor run with no window, on a clock that moves only when told to, at any window size, density and safe area.
 - **The engine knows no app.** An app is a repository of its own that carries the engine as the submodule `engine/`.
 - **Data apart from code.** Scenes, UI, text and settings are XML; an app's file of the same name wins, and a release build reads cooked binary files.

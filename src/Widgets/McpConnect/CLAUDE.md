@@ -28,7 +28,7 @@ The agents the editor starts and writes setup texts for, as data. The format is 
 
 ## McpConnectSetup
 
-- **Every line is shell-safe.** The text is pasted into a terminal: the code writes the two `export` lines and marks every line of a `<comment>` with `# `, so a whole paste runs only the exports and the `<command>` lines. The texts come from the agent list ("Agent list"): the shipped file blocks equal those of `ProjectAgentConfig.h` (the person strips the marks when saving one), not a CLI command invented for an agent whose documentation was not run here; Claude Code's command is the one line proved on a machine.
+- **Every line is shell-safe.** The text is pasted into a terminal: the code writes the two `export` lines and marks every line of a `<comment>` with `# `, so a whole paste runs only the exports and the `<command>` lines. The texts come from the agent list ("Agent list"): the shipped file blocks equal those of `ProjectAgentConfig.h` (the person strips the marks when saving one). A line that was not run on a machine is never a `<command>`: Codex has no file block, and its start line, taken from its documentation and never run, is a `<comment>`. Claude Code's command is the one line proved on a machine.
 - **The combo** is the agents that have a setup and then the other client, which stays in code (no program, no arguments). The model reads the list when it starts and when the panel opens, and keeps the choice by the agent's key.
 - **Call age** is whole units of the largest size (`s`, `min`, `h`, `d`); none is "never".
 

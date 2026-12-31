@@ -32,6 +32,7 @@ namespace BECore::Tests {
         constexpr StringView kClaudeKey = "claude";
         constexpr StringView kOpenCodeKey = "opencode";
         constexpr StringView kGeminiKey = "gemini";
+        constexpr StringView kCodexKey = "codex";
 
     }  // namespace
 
@@ -65,7 +66,7 @@ namespace BECore::Tests {
                     texts.push_back(MakeMcpConnectSetup(&agent, kPort, token));
                 }
             }
-            EXPECT_EQ(texts.size(), 3u);
+            EXPECT_EQ(texts.size(), 4u);
             texts.push_back(MakeMcpConnectSetup(nullptr, kPort, token));
             return texts;
         }
@@ -86,6 +87,8 @@ namespace BECore::Tests {
                                            "\n# opencode.json of the project folder, without the marks (a project made by the editor has it):\n" +
                                            Commented(kOpenCodeJson));
         EXPECT_EQ(Setup(kGeminiKey), exports + "\n# .gemini/settings.json of the project folder, without the marks (a project made by the editor has it):\n" + Commented(kGeminiSettingsJson));
+        EXPECT_EQ(Setup(kCodexKey), exports + "\n# Codex has no project file for this. In the shell where you ran the two export lines, also in a project folder, start it as:"
+                                              "\n# codex -c mcp_servers.bagi-editor.url=http://127.0.0.1:8123/mcp -c mcp_servers.bagi-editor.bearer_token_env_var=BAGI_MCP_TOKEN\n");
     }
 
     TEST_F(McpConnectSetupTest, ThePastedTextRunsOnlyExportsCommentsAndClaudesOneCommand) {
