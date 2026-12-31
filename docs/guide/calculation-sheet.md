@@ -105,6 +105,20 @@ A `SheetLinkComponent` writes values into fields of the components of its node, 
 
 The field may be one of the component, such as `x`, or one that a script declares, such as `values.torquePerForce`. It is written again after a change of the sheet. A link that writes nothing shows in the component's `warning` and in the check of the content.
 
+## Look at it in the editor
+
+The Sheet panel shows the sheets of a project. Open it from the Assets menu, or search for `Sheet`.
+
+- The list at the top shows each sheet and its state. Click a name to choose it.
+- Each row is drawn as an equation, then with the numbers put in, then as its value. A limit has its margin. A broken limit is red.
+- A sheet with a mistake has no values. Each error stands under its row.
+- The panel follows the file, so a saved change shows at once.
+- **Edit** opens the file in the config editor.
+- **Copy LaTeX** and **Export LaTeX** give the whole sheet as a LaTeX document. The export is written to `assets/reports/<Name>.tex`.
+- Each report template of the folder assets/reports has a **Fill** button. It writes the filled report into its subfolder out.
+
+A template is a `.md` or `.tex` file. A placeholder such as `{{Screw.torque}}` in it becomes the value.
+
 ## A sheet of your own
 
 Make `config/<Name>.xml` in your app or project with the shape above. In the editor's MCP server, the recipe "Make a calculation sheet" lets an agent create it, fill it and check it: ask it to make a sheet and give it your formulas.

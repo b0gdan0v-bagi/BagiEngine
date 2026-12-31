@@ -12,6 +12,7 @@
 #include <Generated/SheetPanelTestModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
+#include <Widgets/SheetPanel/SheetPanelSlots.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 
@@ -231,16 +232,103 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST_F(SheetPanelAssetTest, ItShowsTheSheetAndItsButtonsWriteTheFiles) {
+        ASSERT_NO_FATAL_FAILURE(Click("Export LaTeX"));
+        EXPECT_TRUE(PathExists(Report("Press.tex")));
+        ASSERT_NO_FATAL_FAILURE(Click("Fill"));
+        EXPECT_EQ(ReadFile(Report("out/press.md")), "force 6\n");
+
+        ASSERT_NO_FATAL_FAILURE(Click("Values"));
         String shown;
         Frame(&shown);
         for (const char* const part : {"Press", "1 limit broken", "12 N*m", "max 20 N*m, margin 8", "press.md"}) {
             EXPECT_TRUE(Contains(shown, part)) << part << " in: " << shown.c_str();
         }
+    }
 
-        ASSERT_NO_FATAL_FAILURE(Click("Export LaTeX"));
-        EXPECT_TRUE(PathExists(Report("Press.tex")));
-        ASSERT_NO_FATAL_FAILURE(Click("Fill"));
-        EXPECT_EQ(ReadFile(Report("out/press.md")), "force 6\n");
+    namespace {
+
+        /// The equations' drawer over a model, in a window of its own
+        class SheetPanelSlotsTest : public SheetPanelFixture, public ImGuiHarness {
+        protected:
+            void SetUp() override {
+                SheetPanelFixture::SetUp();
+                _model = New<SheetPanelModel>();
+                _model->SetSources(_sheets, _files);
+                _model->Update();
+                _slots = MakeUnique<SheetPanelSlots>(*_model);
+                StartImGui({.displaySize = kDisplaySize});
+                Settle();
+            }
+
+            void TearDown() override {
+                StopImGui();
+                _slots.reset();
+                _model.Reset();
+                SheetPanelFixture::TearDown();
+            }
+
+            void OnDraw() override {
+                _model->Update();
+                ImGui::SetNextWindowSize(ImVec2(700.0f, 800.0f));
+                if (ImGui::Begin("equations")) {
+                    _slots->Draw();
+                }
+                ImGui::End();
+            }
+
+            /// Saves the sheet `Press` as @p text and draws it
+            String Show(StringView text) {
+                const Path file = _dir / "Press.xml";
+                WriteFile(file, text);
+                PostAndSettle(file);
+                Settle();
+                String shown;
+                Frame(&shown);
+                return shown;
+            }
+
+            IntrusivePtr<SheetPanelModel> _model;
+            UniquePtr<SheetPanelSlots> _slots;
+        };
+
+    }  // namespace
+
+    TEST_F(SheetPanelSlotsTest, TheRowsOfTheScrewSheetAreTypesetAndALongSheetSubmitsOnlyThoseInView) {
+        StartOnFake();
+        const String shown = Show(R"(<Sheet>
+  <inputs>
+    <input name="force" symbol="F" value="1" unit="kN" title="Force on the screw"/>
+    <input name="d" value="10.5" unit="mm"/>
+  </inputs>
+  <formulas><formula name="torque" symbol="M" unit="N*m" expr="force * d / 2" max="11" title="Torque on the screw"/></formulas>
+</Sheet>)");
+        EXPECT_EQ(_slots->GetDrawnRows(), 3u);
+        EXPECT_GT(_slots->GetDrawnTexts(), 10u);
+        EXPECT_EQ(_slots->GetDrawnErrors(), 0u);
+        EXPECT_TRUE(Contains(shown, "Torque on the screw")) << shown.c_str();
+
+        String many = "<Sheet><inputs>";
+        constexpr int kRows = 100;
+        for (int i = 0; i < kRows; ++i) {
+            many += Format("<input name=\"a{}\" value=\"1\"/>", i);
+        }
+        many += "</inputs></Sheet>";
+        static_cast<void>(Show(many));
+        EXPECT_GT(_slots->GetDrawnRows(), 0u);
+        EXPECT_LT(_slots->GetDrawnRows(), static_cast<size_t>(kRows));
+    }
+
+    TEST_F(SheetPanelSlotsTest, ABrokenSheetDrawsItsErrorsUnderTheirRow) {
+        StartOnFake();
+        const String shown = Show(kBad);
+        EXPECT_EQ(_slots->GetDrawnRows(), 2u);
+        EXPECT_EQ(_slots->GetDrawnErrors(), 1u);
+        EXPECT_TRUE(Contains(shown, "missing")) << shown.c_str();
+    }
+
+    TEST_F(SheetPanelSlotsTest, AFrameWithNothingNewAllocatesNothing) {
+        Settle();
+        ExpectNoAllocations([&] { Frame(); });
     }
 
 }  // namespace BECore::Tests

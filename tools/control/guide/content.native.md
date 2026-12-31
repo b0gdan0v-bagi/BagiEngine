@@ -19,3 +19,4 @@ For a sheet of the recipe "Make a calculation sheet". A report is a Markdown (ex
 2. The whole sheet as LaTeX: `sheet_export(sheet="<Name>", out="assets/reports/<Name>.tex")`
 3. A report in your own words; `text` saves the template and fills it: `sheet_export(template="assets/reports/report.tex", text="Torque {{<Name>.torque}} {{<Name>.torque:unit}}, at most {{<Name>.torque:max}}.\n\n{{<Name>.torque:equation}}\n", out="assets/reports/report_filled.tex")`
 4. A report is a snapshot. After a change, `doc_set(document="config:<Name>", path="inputs[0].value", value=2)`, `doc_save(document="config:<Name>")` and fill it again: `sheet_export(template="assets/reports/report.tex", out="assets/reports/report_filled.tex")`.
+5. For the person at the editor, the Sheet panel shows every row as an equation, with Export and Fill buttons: `editor_command(id="view.sheet")`.

@@ -83,8 +83,12 @@ namespace BECore {
         return _files != nullptr ? *_files : CoreManager::GetFileSystem();
     }
 
-    const LoadedSheet* SheetPanelModel::Chosen() const {
+    const LoadedSheet* SheetPanelModel::GetChosenSheet() const {
         return Sheets().Find(_chosen);
+    }
+
+    void SheetPanelModel::Initialize() {
+        _slots.Register();
     }
 
     void SheetPanelModel::Update() {
@@ -106,8 +110,9 @@ namespace BECore {
     void SheetPanelModel::Rebuild() {
         const SheetLibrary& sheets = Sheets();
         _builtVersion = sheets.GetVersion();
+        ++_revision;
         const Span<const LoadedSheet> all = sheets.All();
-        if (Chosen() == nullptr) {
+        if (GetChosenSheet() == nullptr) {
             _chosen = all.empty() ? String{} : String(all.front().name.ToStringView());
         }
 
@@ -128,7 +133,7 @@ namespace BECore {
             }
         }
 
-        const LoadedSheet* chosen = Chosen();
+        const LoadedSheet* chosen = GetChosenSheet();
         _view.hasSheet = chosen != nullptr;
         _view.canExport = chosen != nullptr && chosen->errors.empty();
         _view.rows.clear();
@@ -205,7 +210,7 @@ namespace BECore {
         if (is(EditorCommandIds::kSheetSelect)) {
             Select(argument);
         } else if (is(EditorCommandIds::kSheetEdit)) {
-            if (const LoadedSheet* chosen = Chosen()) {
+            if (const LoadedSheet* chosen = GetChosenSheet()) {
                 EditorCommandEvent::Emit(EditorCommandIds::kConfigEditorSelect, String(chosen->name.ToStringView()));
             }
         } else if (is(EditorCommandIds::kSheetCopyLatex)) {
@@ -247,7 +252,7 @@ namespace BECore {
     }
 
     void SheetPanelModel::ExportLatex() {
-        const LoadedSheet* chosen = Chosen();
+        const LoadedSheet* chosen = GetChosenSheet();
         const String out = chosen != nullptr ? ExportPath(chosen->name) : String{};
         Vector<String> written;
         const auto text = ExportSheetLatex(Files(), Sheets(), _chosen, chosen != nullptr ? Optional<StringView>(out) : std::nullopt, written);

@@ -18,15 +18,6 @@
         <element type="PanelButton" id="exportLatex" icon="download" text="Export LaTeX" command="sheet.exportLatex" enableWhen="sheet.canExport" tooltip="Write the sheet into assets/reports/ under its name"/>
       </elements>
     </element>
-    <element type="PanelText" id="sheetError" bind="sheet.sheetError" style="Error" wrap="true" visible="sheet.sheetError"/>
-    <element type="PanelTable" id="rows" source="sheet.rows" visible="sheet.rows">
-      <columns>
-        <item type="Text" id="title" title="Row" field="title"/>
-        <item type="Text" id="value" title="Value" field="value"/>
-        <item type="Text" id="limit" title="Limit" field="limit" styleField="limitStyle"/>
-        <item type="Text" id="error" title="Error" field="error" styleField="errorStyle"/>
-      </columns>
-    </element>
     <element type="PanelSeparator" id="reports" title="Report templates" visible="sheet.templates"/>
     <element type="PanelTable" id="templates" source="sheet.templates" header="false" visible="sheet.templates">
       <columns>
@@ -36,5 +27,19 @@
     </element>
     <element type="PanelText" id="answer" bind="sheet.answer" wrap="true" visible="sheet.answer"/>
     <element type="PanelText" id="refusal" bind="sheet.refusal" style="Error" wrap="true" visible="sheet.refusal"/>
+    <element type="PanelText" id="sheetError" bind="sheet.sheetError" style="Error" wrap="true" visible="sheet.sheetError"/>
+    <element type="PanelSlot" id="equations" name="sheetEquations" visible="sheet.rows"/>
+    <element type="PanelSection" id="values" title="Values" defaultOpen="false" visible="sheet.rows">
+      <elements>
+        <element type="PanelTable" id="rows" source="sheet.rows">
+          <columns>
+            <item type="Text" id="title" title="Row" field="title"/>
+            <item type="Text" id="value" title="Value" field="value"/>
+            <item type="Text" id="limit" title="Limit" field="limit" styleField="limitStyle"/>
+            <item type="Text" id="error" title="Error" field="error" styleField="errorStyle"/>
+          </columns>
+        </element>
+      </elements>
+    </element>
   </elements>
 </PanelAsset>

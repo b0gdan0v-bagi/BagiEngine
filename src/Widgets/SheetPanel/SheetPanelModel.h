@@ -5,6 +5,7 @@
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
+#include <Widgets/SheetPanel/SheetPanelSlots.h>
 #include <cstdint>
 
 namespace BECore {
@@ -79,6 +80,7 @@ namespace BECore {
         SheetPanelModel() = default;
 
         [[nodiscard]] TypedRef GetObject() override;
+        void Initialize() override;
         void Update() override;
         void OnOpenChanged(bool open) override;
         void OnFocusGained() override;
@@ -94,12 +96,17 @@ namespace BECore {
             return _view;
         }
 
+        /// The chosen sheet, or null. Valid until the next change of a sheet
+        [[nodiscard]] const LoadedSheet* GetChosenSheet() const;
+
+        /// Grows each time the view is made again: what the drawer of the equations compares to know that its copy is old
+        [[nodiscard]] uint64_t GetRevision() const {
+            return _revision;
+        }
+
     private:
         [[nodiscard]] const SheetLibrary& Sheets() const;
         [[nodiscard]] const FileSystem& Files() const;
-        /// The chosen sheet, or null
-        [[nodiscard]] const LoadedSheet* Chosen() const;
-
         void Rebuild();
         void RebuildRows(const LoadedSheet& sheet);
         void ListTemplates();
@@ -120,6 +127,8 @@ namespace BECore {
         Vector<String> _templatePaths;
         String _chosen;
         Optional<uint64_t> _builtVersion;
+        uint64_t _revision = 0;
+        SheetPanelSlots _slots{*this};
     };
 
 }  // namespace BECore
