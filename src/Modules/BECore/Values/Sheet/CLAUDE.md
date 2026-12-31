@@ -43,6 +43,14 @@ A project's sheet is a config, `config/<Name>.xml` with the document element `Sh
 
 The library mirrors every row into the variable `sheet.<Sheet>.<name>` (`FormatSheetValue`: rounded to `digits`), so a text shows it with no code. The variables are **published** (`UIVars::Publish`): the end of a Play keeps them and a state dump leaves them out, as they are the project's content and not the run's. A sheet with errors has none. A script reads the number itself (`bagi.sheet`, `LuauHost/CLAUDE.md`).
 
+## A scene reads a sheet
+
+`SheetLinkComponent` (`SheetLinkComponent.h`) lists links `{value, component, field}` and writes each value into that field of a component on its node: the number for a number field (a whole one for an integer), `FormatSheetValue` for a text field. The field is a path of the control API, so a script's declared field (`values.torquePerForce`) is one, which is how a script's constant follows the sheet.
+
+- It writes by a main-thread task, since the scene update does not run while the scenes are edited: after it is attached or woken, after a sheet or its own `links` change and after the Stop of a Play, which restores the older values. It costs nothing in a steady frame, so a component added after it is found at the next of those.
+- The write is a client's reflected write (range, `readonly`; a name field takes only a pooled text), told by `OnPropertyWritten`. It is no step of the edit history and marks nothing unsaved.
+- A link that writes nothing leaves the field and is named in `warning` (never saved); `content_validate` reports it.
+
 ## Editing
 
 `SheetConfig.cpp` registers the document by its root element (`Cook/CLAUDE.md`, "Editable configs") with `EvaluateSheet` as its `ConfigCheck`: `doc_save` refuses a sheet with any error, `content_validate` lists them, and `doc_open {create: "sheet"}` makes an empty one.
@@ -51,4 +59,4 @@ The library mirrors every row into the variable `sheet.<Sheet>.<name>` (`FormatS
 
 `sheet_read {sheet?}` (`SheetControl.h`, also the MCP tool) is quiet. Without `sheet`: `{sheets: [{brokenLimits, errors, name, ok, rows}]}`, `ok` false for a sheet with errors, which has no rows. With it: `{name, ok, rows | errors}`, a row being `{name, value, unit?, title?, expr?, min?, max?}` and a limit `{bound, margin, ok, factor?}`. An unknown name is `unknown_sheet`.
 
-Tests: `tests/BECore/SheetTest.cpp`, `tests/BECore/SheetLibraryTest.cpp`, `tests/BECore/SheetControlTest.cpp`, `tests/BECore/LuauSheetTest.cpp`.
+Tests: `tests/BECore/SheetTest.cpp`, `tests/BECore/SheetLibraryTest.cpp`, `tests/BECore/SheetControlTest.cpp`, `tests/BECore/LuauSheetTest.cpp`, `tests/BECore/SheetLinkComponentTest.cpp`.

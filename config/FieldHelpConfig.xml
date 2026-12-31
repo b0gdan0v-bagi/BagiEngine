@@ -173,6 +173,8 @@
     <item component="RmlUiDocumentComponent" field="space" text="What the document fills: the whole output (Screen), the fitted view of the scene (SceneView) or the node's box (World)." />
     <item component="RmlUiDocumentComponent" field="useSafeArea" text="Lays the content out inside the safe area of the display (Screen and SceneView only)." />
     <item component="RmlUiDocumentComponent" field="visible" text="Whether the document is drawn and, with input enabled, takes input." />
+    <item component="SheetLinkComponent" field="links" text="Values of calculation sheets written into fields of components of this node: the value as Sheet.name, the component type and the field path, such as x or values.torquePerForce." />
+    <item component="SheetLinkComponent" field="warning" text="The links that wrote nothing and why; read only, and not saved." />
     <item component="SkeletonComponent" field="clip" text="The clip of the skeleton the base track plays; empty plays nothing. A change cross-fades to it." />
     <item component="SkeletonComponent" field="fade" text="How long a change of clip cross-fades, in seconds, when the call names no time; 0 cuts." />
     <item component="SkeletonComponent" field="frameClass" text="How much the frame loop has to be awake for the animation: Interactive runs at the full rate, DecorativeLoop is capped and held while the app is idle." />

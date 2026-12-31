@@ -90,6 +90,21 @@ A wrong name, or a sheet with an error, raises an error with the reason. It is n
 
 A text on the screen shows a value with no script: write `{sheet.Screw.torque}` in it. The value is rounded to the row's `digits` significant digits, 4 when the row has none. It follows a change of the file.
 
+## Put a value into a scene
+
+A `SheetLinkComponent` writes values into fields of the components of its node, so a number of the design is in the scene with no script. Each link names the value, the component and the field:
+
+<!-- illustration: a node of a scene file, the example folder has no scene of its own -->
+```xml
+<component type="SheetLinkComponent">
+  <links>
+    <item value="Screw.torque" component="ScriptComponent" field="values.torquePerForce"/>
+  </links>
+</component>
+```
+
+The field may be one of the component, such as `x`, or one that a script declares, such as `values.torquePerForce`. It is written again after a change of the sheet. A link that writes nothing shows in the component's `warning` and in the check of the content.
+
 ## A sheet of your own
 
 Make `config/<Name>.xml` in your app or project with the shape above. In the editor's MCP server, the recipe "Make a calculation sheet" lets an agent create it, fill it and check it: ask it to make a sheet and give it your formulas.

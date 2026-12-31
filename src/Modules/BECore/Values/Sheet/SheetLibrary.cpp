@@ -5,7 +5,6 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/UI/UIVars.h>
-#include <BECore/Utils/StringUtils.h>
 #include <Events/ConfigEvents.h>
 
 namespace BECore {

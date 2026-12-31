@@ -197,7 +197,9 @@ A sheet is `config/<Name>.xml`: inputs and formulas with units and limits, compu
 5. `doc_set(document="config:<Name>", path="formulas[0].unit", value="N*m")`, then `doc_save(document="config:<Name>")`.
 6. `sheet_read(sheet="<Name>")`: each row's value, and whether it is within its limits. A saved change is computed at once.
 
-A text on the screen shows a value as `{sheet.<Name>.torque}`; a script reads it with `bagi.sheet` (topic `scripts`, "Values of a calculation sheet").
+7. A `SheetLinkComponent` puts a value into a field of the scene, or of a script (`values.<name>`): `scene_add_node(name="Linked", components=[{"type": "TransformComponent"}, {"type": "SheetLinkComponent", "links": [{"value": "<Name>.torque", "component": "TransformComponent", "field": "x"}]}])`, then `scene_get(node="Linked", component="TransformComponent", path="x")`.
+
+A UI text shows `{sheet.<Name>.torque}`; a script reads `bagi.sheet` (topic `scripts`, "Values of a calculation sheet").
 
 ## Check and save
 <!-- keywords: validate, content_validate, save, scene_save, edit group -->

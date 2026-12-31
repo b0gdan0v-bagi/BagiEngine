@@ -18,6 +18,7 @@ import argparse
 import ast
 import contextlib
 import json
+import math
 import os
 import re
 import sys
@@ -684,8 +685,10 @@ def replace_model(server: Server, recipe: Recipe, project: Path) -> None:
 
 
 def make_sheet(server: Server, recipe: Recipe, project: Path) -> None:
-    """The recipe's sheet: its first save meets the unit error it writes on purpose, the next one passes and the values are read."""
+    """The recipe's sheet: its first save meets the unit error it writes on purpose, the next one passes, the values are read and one
+    is in the field a component links it to. The linked node goes again."""
     refused = False
+    answers = {}
     for call in recipe.calls:
         arguments = recipe._read(call, {"<Name>": SHEET})
         if call.tool == "doc_save" and not refused:
@@ -693,11 +696,15 @@ def make_sheet(server: Server, recipe: Recipe, project: Path) -> None:
             check("torque" in message, f"{recipe.name}: the refusal does not name the row: {message}")
             refused = True
         else:
-            answer = server.ask(call.tool, arguments, recipe.name)
+            answers[call.tool] = server.ask(call.tool, arguments, recipe.name)
     written = project / "config" / f"{SHEET}.xml"
     check(refused and written.is_file(), f"{recipe.name}: no refused save or no {written.name}")
-    rows = {row["name"]: row for row in answer["rows"]}
-    check(answer["ok"] and rows["torque"]["unit"] == "N*m" and rows["torque"]["max"]["ok"], f"{recipe.name}: the sheet reads {answer}")
+    read = answers["sheet_read"]
+    rows = {row["name"]: row for row in read["rows"]}
+    check(read["ok"] and rows["torque"]["unit"] == "N*m" and rows["torque"]["max"]["ok"], f"{recipe.name}: the sheet reads {read}")
+    linked = answers["scene_get"]["value"]
+    check(math.isclose(linked, rows["torque"]["value"], rel_tol=1e-6), f"{recipe.name}: the linked field holds {linked}")
+    server.ask("scene_remove_node", {"node": recipe.arguments("scene_add_node", {"<Name>": SHEET})["name"]})
 
 
 def read_sheet_in_script(server: Server, recipe: Recipe) -> None:

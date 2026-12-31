@@ -171,6 +171,7 @@ NO_RUN_STATE = {
     "RmlUiDocumentComponent": "the document is read from its file again: what code changed in it is not held",
     "RopeComponent": "the rope is built again between its ends: the swing it had is not held",
     "RowZoneComponent": FIELDS,
+    "SheetLinkComponent": DERIVED,
     "SortingGroupComponent": FIELDS,
     "SphereColliderComponent": FIELDS,
     "SpotLightComponent": DERIVED,
