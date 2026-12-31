@@ -184,7 +184,7 @@ namespace BECore::Tests {
     TEST_F(SheetLinkComponentTest, AWriteTheFieldRefusesIsAWarningToo) {
         // A range and a readonly field refuse as they refuse a client
         Start(Linked("Actor", Format(R"({}<component type="AnimationPlayerComponent" speed="2" playOnStart="false"/><component type="ScriptComponent"/>)", kTransform),
-                    Link("Press.force", "AnimationPlayerComponent", "speed") + Link("Press.force", "ScriptComponent", "error")));
+                     Link("Press.force", "AnimationPlayerComponent", "speed") + Link("Press.force", "ScriptComponent", "error")));
         ChangeSheet(Press("500"));
         Frame();
 

@@ -426,6 +426,8 @@ namespace BECore {
                 entry.filePath = target;
                 // The bytes written and not a read-back: a write of somebody else in between must not pass for this one
                 entry.fileHash = HashFileText(written);
+                // A failure left standing would make the echo of this save pass for a return of the old text
+                entry.reloadFailed = false;
                 LOG_INFO("[ConfigManager] Saved config '{}' to {}", name.ToStringView(), entry.filePath.View());
                 NoteProjectFileWritten(GetFileSystem(), target);
             } else {
@@ -462,6 +464,7 @@ namespace BECore {
             entry.filePath = target;
             entry.fileHash = HashFileText(text);
             entry.lastSaveFailed = false;
+            entry.reloadFailed = false;
             LOG_INFO("[ConfigManager] Saved config '{}' to {}", name.ToStringView(), entry.filePath.View());
             NoteProjectFileWritten(GetFileSystem(), target);
         }

@@ -219,6 +219,32 @@ namespace BECore::Tests {
         EXPECT_EQ(changes.names.size(), 1u);
     }
 
+    TEST_F(ConfigHotReloadTest, TheEchoOfASaveOverAFileThatDidNotParseEmitsNothing) {
+        StartOnFake();
+        ChangeRecorder changes;
+        WriteFile(HotPath(), "<HotConfig value=\"broken\"");
+        PostAndSettle(HotPath());
+
+        ASSERT_TRUE(_manager.SaveConfigOverDisk(kHot));
+        PostAndSettle(HotPath());
+
+        ASSERT_EQ(changes.causes.size(), 1u);
+        EXPECT_EQ(changes.causes[0], ConfigEvents::ConfigChangeCause::Saved);
+    }
+
+    TEST_F(ConfigHotReloadTest, TheEchoOfASaveConfigTextOverAFileThatDidNotParseEmitsNothing) {
+        StartOnFake();
+        ChangeRecorder changes;
+        WriteFile(HotPath(), "<HotConfig value=\"broken\"");
+        PostAndSettle(HotPath());
+
+        ASSERT_TRUE(_manager.SaveConfigText(kHot, "<HotConfig value=\"saved\"/>\n"));
+        PostAndSettle(HotPath());
+
+        ASSERT_EQ(changes.causes.size(), 1u);
+        EXPECT_EQ(changes.causes[0], ConfigEvents::ConfigChangeCause::Saved);
+    }
+
     TEST_F(ConfigHotReloadTest, AFileThatIsGoneEmitsTheFailure) {
         StartOnFake();
         FailureRecorder failures;

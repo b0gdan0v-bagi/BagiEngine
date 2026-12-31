@@ -77,7 +77,7 @@ A component writes it in `SaveRunState()`; the file has it as `<runState><compon
 ## Clock, variables and windows
 
 - **Clock** (`Time::State`): total time, frame count, the fixed-step remainder and step, the time scale. It is set **before** the scenes are applied, so a component that reads the time when attached reads that of the dump, and the frame in progress reads no delta and no fixed step. The frame count goes back with the rest: its readers (the control API's clock, the gaps of a recording) only report it or take differences, and nothing needs it to only grow. The reader bounds the step, so an edited file cannot make a frame run without end.
-- **`UIVars` and `UIWindows`** are cleared and set **after** the restart, so what was written on the way (a component that is attached, a `ScenesRestoredEvent` handler) does not stay. No window events: the layers read the model.
+- **`UIVars` and `UIWindows`** are cleared and set **after** the restart, so what was written on the way (a component that is attached, a `ScenesRestoredEvent` handler) does not stay. Variables set by `UIVars::Publish` are content (`sheet.*`), not the run's: they are not in the dump and survive the load. No window events: the layers read the model.
 - **The pause** is not in the dump: a load leaves it, pending steps included, as it was.
 
 ## The app's own state
