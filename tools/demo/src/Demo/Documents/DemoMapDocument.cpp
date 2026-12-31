@@ -2,9 +2,12 @@
 
 #if BE_WITH_EDITOR
 
+#include <BECore/Control/ControlJobs.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Time/FrameDemand.h>
+#include <Events/RenderEvents.h>
 #include <Generated/DemoMapDocument.gen.hpp>
 #include <cmath>
 
@@ -31,6 +34,9 @@ namespace BECore::Demo {
         constexpr float kHoverThickness = 2.0f;
         /// How finely the way between two pointer events is walked: often enough that a fast stroke leaves no hole
         constexpr float kSamplesPerTile = 2.0f;
+        /// A scatter takes every such tile of a row, and each row starts that many tiles further, so that the picked ones do not line up
+        constexpr size_t kScatterStep = 5;
+        constexpr size_t kScatterRowShift = 2;
 
         Color TileColor(char tile) {
             if (tile == DemoMap::kWall) {
@@ -56,9 +62,116 @@ namespace BECore::Demo {
         String after;
     };
 
+    /**
+     * @brief The operation of `demomap.scatter`: picks tiles a row a frame and, after the last row, paints them with the brush it started with, as one step
+     *
+     * The map and its history are not touched before that, so a cancel has nothing to take back.
+     */
+    class DemoMapDocument::Scatter : public IControlJobKind, public SubscriptionHolder {
+    public:
+        explicit Scatter(DemoMapDocument& document) : _document(document) {
+            Subscribe<RenderEvents::NewFrameEvent, &Scatter::OnNewFrame>(this);
+        }
+
+        AppDocumentResult Start() {
+            if (!_document.TakesSteps()) {
+                return std::unexpected(String("The map takes no edit now"));
+            }
+            if (IsRunning()) {
+                return std::unexpected(String("A scatter is under way"));
+            }
+            ++_operation;
+            _state = ControlJobState::Running;
+            _tile = _document._brush;
+            _row = 0;
+            _rows = _document._map.GetHeight();
+            _picked.clear();
+            _frames = CoreManager::GetFrameDemand().Hold(AnimationFrameClass::FiniteEffect);
+            return {};
+        }
+
+        [[nodiscard]] uint64_t GetOperation() const override {
+            return _operation;
+        }
+
+        [[nodiscard]] bool IsRunning() const override {
+            return _state == ControlJobState::Running;
+        }
+
+        void Read(ControlJobReading& reading) override {
+            reading.state = _state;
+            if (_rows > 0) {
+                reading.fraction = static_cast<float>(_row) / static_cast<float>(_rows);
+            }
+            reading.text = "{} of {} row(s)"_format(_row, _rows);
+            if (_state == ControlJobState::Failed) {
+                reading.error = "the map took no edit at the end";
+            }
+        }
+
+        ControlJobLineWindow ReadLines(uint64_t /*from*/, size_t /*max*/, Vector<ControlJobLine>& /*out*/) override {
+            return {};
+        }
+
+        void Cancel() override {
+            if (IsRunning()) {
+                End(ControlJobState::Cancelled);
+            }
+        }
+
+    private:
+        void OnNewFrame(const RenderEvents::NewFrameEvent& /*event*/) {
+            if (!IsRunning()) {
+                return;
+            }
+            const size_t width = _document._map.width;
+            for (size_t column = 0; column < width; ++column) {
+                if ((column + _row * kScatterRowShift) % kScatterStep == 0) {
+                    _picked.push_back(_row * width + column);
+                }
+            }
+            if (++_row == _rows) {
+                Apply();
+            }
+        }
+
+        void Apply() {
+            if (!_document.TakesSteps()) {
+                End(ControlJobState::Failed);
+                return;
+            }
+            _document.EndStroke();
+            String before = _document._map.tiles;
+            for (const size_t index : _picked) {
+                _document._map.tiles[index] = _tile;
+            }
+            if (_document._map.tiles != before) {
+                _document.PushStep("Scatter", std::move(before));
+                ++_document._revision;
+            }
+            End(ControlJobState::Succeeded);
+        }
+
+        void End(ControlJobState state) {
+            _state = state;
+            _frames.Release();
+        }
+
+        DemoMapDocument& _document;
+        FrameToken _frames;  // held while it runs, so an editor that sleeps between inputs goes on
+        ControlJobState _state = ControlJobState::Succeeded;
+        uint64_t _operation = 0;
+        Vector<size_t> _picked;
+        size_t _row = 0;
+        size_t _rows = 0;
+        char _tile = DemoMap::kEmpty;
+    };
+
     DemoMapDocument::DemoMapDocument() : DemoMapDocument(CoreManager::GetFileSystem()) {}
 
-    DemoMapDocument::DemoMapDocument(const FileSystem& files) : _files(files) {}
+    DemoMapDocument::DemoMapDocument(const FileSystem& files) : _files(files), _scatter(MakeUnique<Scatter>(*this)) {}
+
+    DemoMapDocument::~DemoMapDocument() = default;
 
     PoolString DemoMapDocument::GetKind() const {
         return "demomap"_intern;
@@ -88,6 +201,12 @@ namespace BECore::Demo {
         clear.name = "clear";
         clear.title = "Clear Map";
         clear.run = [this](StringView) { return Fill("Clear", DemoMap::kEmpty); };
+
+        AppDocumentCommand& scatter = commands.emplace_back();
+        scatter.name = "scatter";
+        scatter.title = "Scatter Brush";
+        scatter.run = [this](StringView) { return _scatter->Start(); };
+        scatter.job = _scatter.get();
     }
 
     Span<const StringView> DemoMapDocument::GetPanelAssets() const {
@@ -271,6 +390,7 @@ namespace BECore::Demo {
     }
 
     void DemoMapDocument::Take(StringView name, DemoMap map) {
+        _scatter->Cancel();  // it picked tiles of the map that goes
         _name = String(name);
         _path = name.empty() ? String() : DemoMapPath(name);
         _map = std::move(map);

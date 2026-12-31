@@ -8,10 +8,12 @@
 #include <gtest/gtest.h>
 
 #if BE_WITH_EDITOR
+#include <BECore/Control/ControlJobs.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <Common/RecordingRenderer.h>
 #include <Demo/Documents/DemoMapDocument.h>
 #include <Demo/Documents/DemoMapPanelModel.h>
+#include <Events/RenderEvents.h>
 #include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/AppDocuments/IAppDocumentTool.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -89,6 +91,7 @@ namespace BECore::Demo::Tests {
         constexpr StringView kSmall = "..\n..\n";
         constexpr StringView kSmallWater = "~~\n~~\n";
         constexpr StringView kStrip = "....\n";
+        constexpr StringView kField = ".....\n.....\n.....\n";
         constexpr Vec2 kTarget{640.0f, 480.0f};
 
         class DemoMapDocumentTest : public ::testing::Test {
@@ -102,6 +105,7 @@ namespace BECore::Demo::Tests {
                 BECore::Tests::MakeDirectory(_maps);
                 BECore::Tests::WriteFile(_maps / "small.txt", String(kSmall));
                 BECore::Tests::WriteFile(_maps / "strip.txt", String(kStrip));
+                BECore::Tests::WriteFile(_maps / "field.txt", String(kField));
                 ASSERT_TRUE(_files.Mount(MountPoints::assets, _folder / "assets"));
                 IntrusivePtr<DemoMapDocument> document = New<DemoMapDocument>(_files);
                 _document = document.Get();
@@ -118,6 +122,21 @@ namespace BECore::Demo::Tests {
                 AppDocuments& documents = AppDocuments::GetInstance();
                 AppDocumentCommandEntry* const command = documents.FindCommand(id);
                 return command != nullptr ? documents.Run(*command, argument) : std::unexpected(String("no such command"));
+            }
+
+            /// What `editor_command` follows as the job of `demomap.scatter`
+            static IControlJobKind& Scatter() {
+                return *AppDocuments::GetInstance().FindCommand("demomap.scatter")->job;
+            }
+
+            static void Frame() {
+                RenderEvents::NewFrameEvent::Emit();
+            }
+
+            static ControlJobReading Read(IControlJobKind& operation) {
+                ControlJobReading reading;
+                operation.Read(reading);
+                return reading;
             }
 
             String Rows() const {
@@ -262,6 +281,65 @@ namespace BECore::Demo::Tests {
         EXPECT_EQ(documents.Step(false), EditResult::Applied);
 
         EXPECT_EQ(Rows(), "#...\n");
+    }
+
+    TEST_F(DemoMapDocumentTest, AScatterWorksARowAFrameAndPaintsAsOneStepAtTheEnd) {
+        AppDocuments& documents = AppDocuments::GetInstance();
+        ASSERT_TRUE(documents.RequestOpen(*_document, "field"));
+        IControlJobKind& scatter = Scatter();
+
+        ASSERT_TRUE(Run("demomap.scatter"));
+        const uint64_t operation = scatter.GetOperation();
+        Frame();
+        Frame();
+
+        ASSERT_TRUE(scatter.IsRunning());
+        EXPECT_FLOAT_EQ(Read(scatter).fraction.value_or(0.0f), 2.0f / 3.0f);
+        EXPECT_EQ(Rows(), kField) << "the map waits for the last row";
+        EXPECT_FALSE(Run("demomap.scatter")) << "one at a time";
+        EXPECT_EQ(scatter.GetOperation(), operation);
+
+        Frame();
+
+        EXPECT_FALSE(scatter.IsRunning());
+        EXPECT_EQ(Read(scatter).state, ControlJobState::Succeeded);
+        EXPECT_EQ(Rows(), "#....\n...#.\n.#...\n");
+        ASSERT_EQ(_document->GetHistory().GetStepCount(), 1u);
+        EXPECT_EQ(documents.Step(false), EditResult::Applied);
+        EXPECT_EQ(Rows(), kField);
+    }
+
+    TEST_F(DemoMapDocumentTest, AScatterThatIsCancelledOrWhoseMapIsReplacedChangesNothing) {
+        AppDocuments& documents = AppDocuments::GetInstance();
+        IControlJobKind& scatter = Scatter();
+        const auto cancel = [&scatter] { scatter.Cancel(); };
+        const auto close = [&documents] { ASSERT_TRUE(documents.RequestClose()); };
+        const auto make = [this, &documents] { ASSERT_TRUE(documents.RequestNew(*_document, "island")); };
+        const auto open = [this, &documents] { ASSERT_TRUE(documents.RequestOpen(*_document, "strip")); };
+        const FunctionRef<void()> ends[] = {cancel, close, make, open};
+
+        for (const FunctionRef<void()>& end : ends) {
+            ASSERT_TRUE(documents.RequestOpen(*_document, "field"));
+            ASSERT_TRUE(Run("demomap.scatter"));
+            Frame();
+
+            end();
+            const String left = Rows();
+            Frame();
+            Frame();
+            Frame();
+
+            EXPECT_EQ(Read(scatter).state, ControlJobState::Cancelled);
+            EXPECT_EQ(Rows(), left) << "nothing paints after the end";
+            EXPECT_EQ(left.find('#'), String::npos) << "nothing was painted";
+            EXPECT_EQ(_document->GetHistory().GetStepCount(), 0u);
+            if (documents.GetActive() != nullptr) {
+                ASSERT_TRUE(documents.RequestClose());
+                if (documents.HasQuestion()) {
+                    ASSERT_TRUE(documents.AnswerDiscard());
+                }
+            }
+        }
     }
 
     TEST_F(DemoMapDocumentTest, TheToolDrawsARectPerTileInsideTheGrid) {
