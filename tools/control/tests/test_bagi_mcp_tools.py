@@ -136,7 +136,7 @@ def test_the_editors_own_server_adds_the_scripts_the_commands_and_the_play_and_n
     changes = ("editor_changes", "editor_change_settle")
     history = ("project_history", "project_restore")
     notes = ("project_notes", "project_note_write")
-    assert APP_TOOLS == tuple(name for name in CONTENT_TOOLS if name != "schema") + ("script_guide",) + ("scenario_list", "scenario_write", "scenario_run") + assets + changes + history + notes + EDITOR_CONTEXT_TOOLS + commands + jobs + art + run + GUIDE_TOOLS + ("howto",)
+    assert APP_TOOLS == tuple(name for name in CONTENT_TOOLS if name != "schema") + ("script_guide",) + ("scenario_list", "scenario_write", "scenario_run") + assets + changes + history + notes + ("sheet_export",) + EDITOR_CONTEXT_TOOLS + commands + jobs + art + run + GUIDE_TOOLS + ("howto",)
     # The editor's own server plays and looks at the game itself (`run`); everything else of FORBIDDEN stays out of it
     assert not set(APP_TOOLS) & {"edit_begin", "edit_commit", "edit_rollback", *set(FORBIDDEN) - set(run)}
     assert not set(notes) & set(REMOTE_TOOLS), "the gateway serves no text of a project's folder as notes"

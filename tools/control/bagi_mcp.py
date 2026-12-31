@@ -878,6 +878,19 @@ def sheet_read(sheet: str | None = None) -> dict[str, Any]:
 
 @server.tool()
 @reports_errors
+def sheet_export(sheet: str | None = None, template: str | None = None, text: str | None = None, out: str | None = None) -> dict[str, Any]:
+    """Writes a calculation sheet as a LaTeX document (sheet), or fills a report template (template) with sheet values. Answers {text, path?}.
+
+    Exactly one of sheet or template. A template is a Markdown (extension md) or LaTeX (tex) file under assets/reports/, with {{Sheet.name}} or
+    {{Sheet.name:form}} (unit, equation, max, min, max.margin, max.factor, min.margin, min.factor); text, when given, is saved as the template first.
+    out: a file under assets/reports/ that takes the result.
+    Errors: unknown_sheet, report_failed (lists the problems; nothing written to out), write_failed, invalid_params.
+    """
+    return session.call("sheet_export", given(sheet=sheet, template=template, text=text, out=out))
+
+
+@server.tool()
+@reports_errors
 def doc_list(kind: str | None = None, scope: str | None = None, creatable: bool | None = None) -> dict[str, Any]:
     """Lists the content documents the editor can edit: {documents: [{dirty, file, id, kind, name, open, path, scope}]} sorted by id.
 

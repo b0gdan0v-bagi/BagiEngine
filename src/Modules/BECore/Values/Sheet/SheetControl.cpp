@@ -5,6 +5,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Values/Sheet/SheetExport.h>
 #include <BECore/Values/Sheet/SheetLibrary.h>
 
 namespace BECore {
@@ -110,13 +111,76 @@ namespace BECore {
             call.Reply([&](JsonWriter& writer) { WriteSheet(writer, *sheet); });
         }
 
+        StringView CodeOf(SheetExportFailure failure) {
+            switch (failure) {
+                case SheetExportFailure::InvalidParams:
+                    return ControlErrors::kInvalidParams;
+                case SheetExportFailure::UnknownSheet:
+                    return SheetControlErrors::kUnknownSheet;
+                case SheetExportFailure::Report:
+                    return SheetControlErrors::kReportFailed;
+                case SheetExportFailure::Write:
+                    return SheetControlErrors::kWriteFailed;
+            }
+            return ControlErrors::kInvalidParams;
+        }
+
+        void HandleSheetExport(ControlCall& call, ControlService& service, const SheetLibrary& sheets, const FileSystem& files) {
+            const auto sheet = ReadOptionalParam<String>(call.Params(), "sheet");
+            const auto templatePath = ReadOptionalParam<String>(call.Params(), "template");
+            const auto text = ReadOptionalParam<String>(call.Params(), "text");
+            const auto out = ReadOptionalParam<String>(call.Params(), "out");
+            for (const auto* param : {&sheet, &templatePath, &text, &out}) {
+                if (!*param) {
+                    call.Fail(param->error());
+                    return;
+                }
+            }
+            if (sheet->has_value() == templatePath->has_value()) {
+                call.Fail(ControlErrors::kInvalidParams, "pass exactly one of 'sheet' and 'template'");
+                return;
+            }
+            if (sheet->has_value() && text->has_value()) {
+                call.Fail(ControlErrors::kInvalidParams, "'text' is the text of a template: pass it with 'template'");
+                return;
+            }
+            const auto view = [](const Optional<String>& value) { return value ? Optional<StringView>(StringView(*value)) : std::nullopt; };
+            Vector<String> written;
+            const auto result = sheet->has_value() ? ExportSheetLatex(files, sheets, StringView(**sheet), view(*out), written)
+                                                   : FillSheetReportFile(files, sheets, StringView(**templatePath), view(*text), view(*out), written);
+            // A template is saved before the fill, so a failed call may have written
+            for (const String& path : written) {
+                service.ReportFileTouch(path, ControlFileChange::PastUndo);
+            }
+            if (!result) {
+                call.Fail(CodeOf(result.error().failure), result.error().message);
+                return;
+            }
+            call.Reply([&](JsonWriter& writer) {
+                writer.BeginObject();
+                if (out->has_value()) {
+                    writer.Member("path", StringView(**out));
+                }
+                writer.Member("text", StringView(*result));
+                writer.EndObject();
+            });
+        }
+
     }  // namespace
 
-    void RegisterSheetControl(ControlService& service, const SheetLibrary* sheets) {
+    void RegisterSheetControl(ControlService& service, const SheetLibrary* sheets, const FileSystem* files) {
         service.RegisterHandler("sheet_read", [sheets](ControlCall& call) { HandleSheetRead(call, sheets != nullptr ? *sheets : CoreManager::GetSheets()); });
         service.DescribeMethod("sheet_read", {"The calculation sheets of the project: without `sheet` each with its state, with it every row (value, unit, formula, limits) or the errors",
                                               {{"sheet", "string", false, "A sheet's name, its config's file stem; default lists the sheets"}},
                                               /*quiet=*/true});
+        service.RegisterHandler("sheet_export", [&service, sheets, files](ControlCall& call) {
+            HandleSheetExport(call, service, sheets != nullptr ? *sheets : CoreManager::GetSheets(), files != nullptr ? *files : CoreManager::GetFileSystem());
+        });
+        service.DescribeMethod("sheet_export", {"A sheet as a LaTeX document, or a report template filled with the values of the sheets, answered as `text` and written to `out`",
+                                                {{"sheet", "string", false, "A sheet to write as LaTeX; exactly one of `sheet` and `template`"},
+                                                 {"template", "string", false, "A .md or .tex template under assets/reports/"},
+                                                 {"text", "string", false, "Saved as the template before it is filled"},
+                                                 {"out", "string", false, "A file under assets/reports/ that takes the result"}}});
     }
 
 }  // namespace BECore

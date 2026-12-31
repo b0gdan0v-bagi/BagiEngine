@@ -30,6 +30,7 @@ from bagi_control_client import BagiControlClient, ConnectionClosed, ControlErro
 from bagi_mcp_tools import (  # noqa: E402
     APP_TOOLS,
     CONTENT_TOOLS,
+    EXPORT_TOOLS,
     GUIDE_TOOLS,
     HOWTO_TOOLS,
     REMOTE_TOOLS,
@@ -900,6 +901,6 @@ def build_server(profile: Profile, current_link: Callable[[], EditorLink]) -> MC
         if name in GUIDE_TOOLS or name in HOWTO_TOOLS:
             server.add_tool(guide if name in GUIDE_TOOLS else howto, name=name)  # not `served`: they read no editor
             continue
-        tool = getattr(bagi_mcp, name) if name in CONTENT_TOOLS and name not in profile.replaces else own_tools[name]
+        tool = getattr(bagi_mcp, name) if name in CONTENT_TOOLS + EXPORT_TOOLS and name not in profile.replaces else own_tools[name]
         server.add_tool(served(current_link, tool), name=name)
     return server

@@ -37,14 +37,24 @@ namespace BECore::Tests {
         void SetUp() override {
             ConfigReloadFixture::SetUp();
             _sheets.Initialize();
-            RegisterSheetControl(_service, &_sheets);
+            MakeDirectory(_dir / "root" / "assets");
+            _files.AddContentRoot(_dir / "root");
+            _files.Initialize();
+            RegisterSheetControl(_service, &_sheets, &_files);
+            _client = _service.OpenLocalClient("agent");
         }
 
         ControlReply Read(StringView params = {}) {
             return CallControlText(_service, ++_nextId, "sheet_read", params);
         }
 
+        ControlReply Export(StringView params) {
+            return CallControlText(_service, ++_nextId, "sheet_export", params, _client);
+        }
+
         UIVars _variables;
+        FileSystem _files;
+        IntrusivePtr<ControlClient> _client;
         SheetLibrary _sheets{_manager, &_variables};
         ControlService _service;
         int64_t _nextId = 0;
@@ -110,6 +120,30 @@ namespace BECore::Tests {
 
         EXPECT_EQ(reply.ErrorCode(), SheetControlErrors::kUnknownSheet);
         EXPECT_NE(reply.ErrorMessage().find("sheet_read {}"), String::npos) << reply.ErrorMessage().c_str();
+    }
+
+    TEST_F(SheetControlTest, AnExportAnswersTheTextAndReportsTheFilesItWroteAsTouched) {
+        const ControlReply latex = Export(R"({"sheet":"Press"})");
+        ASSERT_TRUE(latex.IsOk()) << latex.Text().data();
+        EXPECT_NE(StringOf(latex.Result(), "text").find("\\begin{document}"), String::npos);
+        EXPECT_FALSE(MemberOf(latex.Result(), "path").IsValid());
+        EXPECT_EQ(_service.FileTouches().Size(), 0U);
+
+        const ControlReply filled = Export(R"({"template":"assets/reports/a.md","text":"{{Press.torque}}","out":"assets/reports/b.md"})");
+        ASSERT_TRUE(filled.IsOk()) << filled.Text().data();
+        EXPECT_EQ(StringOf(filled.Result(), "text"), "10");
+        EXPECT_EQ(StringOf(filled.Result(), "path"), "assets/reports/b.md");
+        EXPECT_EQ(ReadFile(_dir / "root" / "assets" / "reports" / "b.md"), "10");
+        EXPECT_EQ(_service.FileTouches().Size(), 2U);
+    }
+
+    TEST_F(SheetControlTest, AnExportThatCannotBeDoneNamesWhy) {
+        EXPECT_EQ(Export("{}").ErrorCode(), ControlErrors::kInvalidParams);
+        EXPECT_EQ(Export(R"({"sheet":"Press","template":"assets/reports/a.md"})").ErrorCode(), ControlErrors::kInvalidParams);
+        EXPECT_EQ(Export(R"({"sheet":"Press","text":"x"})").ErrorCode(), ControlErrors::kInvalidParams);
+        EXPECT_EQ(Export(R"({"sheet":"Pres"})").ErrorCode(), SheetControlErrors::kUnknownSheet);
+        EXPECT_EQ(Export(R"({"sheet":"Broken"})").ErrorCode(), SheetControlErrors::kReportFailed);
+        EXPECT_EQ(Export(R"({"template":"assets/reports/a.md","text":"{{Press.none}}"})").ErrorCode(), SheetControlErrors::kReportFailed);
     }
 
 }  // namespace BECore::Tests

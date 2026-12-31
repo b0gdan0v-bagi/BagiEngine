@@ -113,6 +113,7 @@ TEXTS: dict[str, Text] = {
         next_when="notesStale",
     ),
     "sheet_read": Text("Reads calculation sheets: values and limits."),
+    "sheet_export": Text("Writes a sheet as LaTeX or a report.", {"out": "assets/reports/"}),
     "content_validate": Text(
         "Checks the scene, a document or the project; read only.",
         {"cook": "also cook, before a save", "project": "not with document"},

@@ -51,6 +51,7 @@ FOLLOWED = (
     ("content", "a-key-on-a-button"),
     ("content", "touch-controls"),
     ("content", "make-a-calculation-sheet"),
+    ("content", "write-a-report-from-a-calculation-sheet"),
     ("scripts", "values-of-a-calculation-sheet"),
     ("scripts", "mouse-look"),
     ("scene3d", "ground-from-nothing-height-map-and-weight-map"),
@@ -707,6 +708,26 @@ def make_sheet(server: Server, recipe: Recipe, project: Path) -> None:
     server.ask("scene_remove_node", {"node": recipe.arguments("scene_add_node", {"<Name>": SHEET})["name"]})
 
 
+def make_report(server: Server, recipe: Recipe, project: Path) -> None:
+    """The reports of the sheet make_sheet() made: the LaTeX and the template are saved, a changed input changes the refill and a name the
+    sheet lacks is refused."""
+    answers = []
+    for call in recipe.calls:
+        answer = server.ask(call.tool, recipe._read(call, {"<Name>": SHEET}), recipe.name)
+        if call.tool == "sheet_export":
+            answers.append(answer)
+            # A later fill writes over the same file
+            written = project / answer["path"]
+            check(written.is_file() and written.read_text(encoding="utf-8") == answer["text"], f"{recipe.name}: {answer['path']} does not hold the answer")
+    latex, first, again = (answer["text"] for answer in answers)
+    check("\\begin{document}" in latex and "F" in latex, f"{recipe.name}: no LaTeX document: {latex}")
+    check((project / "assets" / "reports" / "report.tex").is_file(), f"{recipe.name}: the template was not saved")
+    check(first.startswith("Torque ") and "\\[" in first and "{{%s." % SHEET not in first, f"{recipe.name}: the template is not filled: {first}")
+    check(first != again, f"{recipe.name}: a changed input did not change the report: {again}")
+    message = server.refusal("sheet_export", {"template": "assets/reports/report.tex", "text": "{{%s.nothing}}" % SHEET}, recipe.name)
+    check("report_failed" in message and "nothing" in message, f"{recipe.name}: an unknown name is not refused by its name: {message}")
+
+
 def read_sheet_in_script(server: Server, recipe: Recipe) -> None:
     """The script of the recipe reads the sheet make_sheet() made. Its node goes again, so that no later play runs it."""
     recipe.run("script_write", {"text": recipe.block("lua")})
@@ -923,6 +944,7 @@ def check_data_only(package: app_smoke.Package, work: Path) -> None:
             keep_notes(server, recipes["keep-notes-on-the-project"], recipes["what-this-app-is"], project)
             make_sheet(server, recipes["make-a-calculation-sheet"], project)
             read_sheet_in_script(server, recipes["values-of-a-calculation-sheet"])
+            make_report(server, recipes["write-a-report-from-a-calculation-sheet"], project)
             made = add_content(recipes)
             ground = add_ground(server, recipes, made)
             check_frame_costs(server, recipes["finding-what-makes-a-3d-scene-heavy"])
