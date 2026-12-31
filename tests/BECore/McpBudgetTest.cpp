@@ -29,7 +29,10 @@ namespace BECore::Tests {
     };
 
     TEST_F(McpBudgetTest, ToolsListAndInstructionsStayWithinTheirBudget) {
-        auto table = McpTable::LoadEngine(CoreManager::GetFileSystem());
+        // The line that names the program is part of the instructions, so they are measured with the longest name there can be
+        McpAppIdentity identity;
+        identity.name = String(kMaxMcpAppNameBytes, 'n');
+        auto table = McpTable::LoadEngine(CoreManager::GetFileSystem(), identity);
         ASSERT_TRUE(table.has_value()) << table.error().c_str();
 
         const size_t toolsList = (*table)->GetToolsListResult().size();

@@ -187,6 +187,17 @@ namespace BECore {
             return true;
         }
 
+        /// Puts the line that names the program after the first line of @p instructions
+        void AddProgramLine(String& instructions, StringView name) {
+            const String line = name.empty() ? String("guide(\"app\") says what program this editor runs.\n") : Format("This editor runs \"{}\"; guide(\"app\") says what it is.\n", name);
+            size_t firstEnd = instructions.find('\n');
+            if (firstEnd == String::npos) {
+                firstEnd = instructions.size();
+                instructions.push_back('\n');
+            }
+            instructions.insert(firstEnd + 1, line);
+        }
+
         /// The `result` of `prompts/list`
         void WritePromptsList(const Vector<McpPrompt>& prompts, String& out) {
             JsonWriter list(out);
@@ -307,7 +318,7 @@ namespace BECore {
         return table;
     }
 
-    std::expected<IntrusivePtr<McpTable>, String> McpTable::LoadEngine(const FileSystem& fileSystem) {
+    std::expected<IntrusivePtr<McpTable>, String> McpTable::LoadEngine(const FileSystem& fileSystem, const McpAppIdentity& identity) {
         const Vector<Path> layers = fileSystem.GetMountLayers(MountPoints::assets);
         if (layers.empty()) {
             return std::unexpected(String("no assets folder is mounted, so there is no MCP table"));
@@ -317,7 +328,11 @@ namespace BECore {
         if (!text) {
             return std::unexpected(text.error());
         }
-        return Parse(*text);
+        auto table = Parse(*text);
+        if (table) {
+            AddProgramLine((*table)->_instructions, identity.name);
+        }
+        return table;
     }
 
     const McpTool* McpTable::FindTool(StringView name) const {

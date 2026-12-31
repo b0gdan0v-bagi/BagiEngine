@@ -5,6 +5,7 @@ What an agent's MCP client says, answered over the control service, with no sock
 | File | Purpose |
 |------|---------|
 | `McpTable` | `assets/mcp/editor.json` read once: tools, guide topics, recipes (the sections of the topics), prompts, hints, instructions and the script prose (`scriptGuide`, a required member). Immutable, ref-counted, any thread |
+| `McpAppIdentity` | what the program says of itself: name, version, the project's name and description, read from the content roots |
 | `McpProtocol` | `HandleMcpMessage()`: one JSON-RPC message to one answer, or none |
 | `McpHowtoLive` | the editor's part of `howto`: the one `batch` request and the reader of its reply, pure over text |
 
@@ -13,6 +14,8 @@ What an agent's MCP client says, answered over the control service, with no sock
 `tools/list` and `tools/call` know the tools of the table and nothing else, so the control methods it does not name (`quit`, `call_method`, `set_property`, `batch`, `doc_*` beyond those listed, an app's own) cannot be reached over MCP. The file is generated from the Python definitions and the short texts of `bagi_native_texts.py`, not from the tools' docstrings (`tools/control/CLAUDE.md`, "The editor's own MCP server"), and `McpBudgetTest` holds its size.
 
 `McpTable::LoadEngine()` reads it from the **engine's** layer of `assets` only, never an app's, a project's or a content overlay's: a downloaded project must not add tools or rewrite the guide an agent follows.
+
+What a project may say reaches a model as `McpAppIdentity` only, and `LoadEngine` puts the program's name into `instructions`, a line after the first. That name is somebody else's text inside instructions a model obeys, so it is quoted, one bounded line and holds no quote of its own.
 
 ## The protocol
 

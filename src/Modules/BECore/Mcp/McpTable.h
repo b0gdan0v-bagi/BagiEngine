@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Mcp/McpAppIdentity.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/RefCounted/RefCounted.h>
 #include <BECore/Types/Types.h>
@@ -96,9 +97,9 @@ namespace BECore {
          * @brief The table of the engine's own `assets`, the lowest layer of the mount point, whatever lies above it
          *
          * A game, a project or a content overlay replaces any other content file, but not this one: a project somebody else made would then add
-         * tools or rewrite the guide the person's agent reads.
+         * tools or rewrite the guide the person's agent reads. What a project may say is @p identity: the instructions name it in a line of their own.
          */
-        [[nodiscard]] static std::expected<IntrusivePtr<McpTable>, String> LoadEngine(const FileSystem& fileSystem);
+        [[nodiscard]] static std::expected<IntrusivePtr<McpTable>, String> LoadEngine(const FileSystem& fileSystem, const McpAppIdentity& identity = {});
 
         explicit McpTable(PassKey<McpTable>) {}
 

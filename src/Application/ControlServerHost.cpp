@@ -1,10 +1,12 @@
 #include "ControlServerHost.h"
 
+#include <Apps/AppManager.h>
 #include <BECore/Application/RunMode.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/ControlSettings.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Mcp/McpTable.h>
 #include <BECore/Widgets/WidgetManager.h>
 #include <Events/ApplicationEvents.h>
@@ -155,7 +157,12 @@ namespace BECore {
 
 #if BE_WITH_REMOTE_CONTROL && BE_WITH_EDITOR
     bool ControlServerHost::StartMcpServer(Optional<uint16_t> port) {
-        auto table = McpTable::LoadEngine(CoreManager::GetFileSystem());
+        const FileSystem& fileSystem = CoreManager::GetFileSystem();
+        const IntrusivePtr<IMainWindow>& window = CoreManager::GetMainWindow();
+        const IApp* app = AppManager::GetInstance().GetSelected();
+        const McpAppIdentity identity = ReadMcpAppIdentity(fileSystem.GetContentRoots(), fileSystem.GetProgramRoots(), window ? window->GetConfiguredTitle() : StringView(),
+                                                           app != nullptr ? app->GetName().ToStringView() : StringView());
+        auto table = McpTable::LoadEngine(fileSystem, identity);
         if (!table) {
             LOG_ERROR("MCP: {}", table.error());
             return false;

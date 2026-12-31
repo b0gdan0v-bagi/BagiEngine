@@ -283,6 +283,21 @@ namespace BECore::Tests {
         EXPECT_EQ(StringOf(Request("initialize", R"({"protocolVersion":"2026-07-28"})").Result(), "protocolVersion"), "2025-11-25");
     }
 
+    TEST_F(McpProtocolTest, TheInstructionsNameTheProgramInALineAfterTheFirst) {
+        const auto linesOf = [this](StringView name) {
+            McpAppIdentity identity;
+            identity.name = String(name);
+            auto table = McpTable::LoadEngine(CoreManager::GetFileSystem(), identity);
+            EXPECT_TRUE(table.has_value()) << table.error().c_str();
+            _table = std::move(*table);
+            const String instructions = StringOf(Request("initialize", R"({"protocolVersion":"2025-11-25"})").Result(), "instructions");
+            const size_t second = instructions.find('\n') + 1;
+            return instructions.substr(second, instructions.find('\n', second) - second);
+        };
+        EXPECT_EQ(linesOf("Maps"), R"(This editor runs "Maps"; guide("app") says what it is.)");
+        EXPECT_EQ(linesOf(""), R"(guide("app") says what program this editor runs.)");
+    }
+
     TEST_F(McpProtocolTest, WhatIsNoRequestOfTheProtocolGetsTheErrorOfJsonRpc) {
         struct Case {
             StringView message;
