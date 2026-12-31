@@ -20,6 +20,15 @@ Otherwise nothing is merged. Print, in Russian, the report of `SKILL.md` cut to 
 - `No`: stop, after switching back any repository you switched.
 - Yes: `worker.py conflict-round <id> --json`. It writes the text of the round (for a stacked branch whose parent is merged since, with the line on the parent's commits), stores it as a remarks plan, sets the entry back to `in progress`, queues it and starts its worker. Report the answer as it is (`plan`, `worker`, `started`), a refusal or an error too. A failed start is no error of the command: `started` is false and the answer carries its `startError`. With `worker` null or `started` false (the entry is `in progress` then) the plan is stored all the same and the owner starts the round (the panel of `worker.py`, or `/todo-loop <id>`). Then switch back and stop: no merge, close, delete or changelog. The entry returns to `review` with the note `conflict round: <files> resolved`; the next `/todo-merge` takes it.
 
+## Another PC
+
+`from` in the dry run: the branch was made on that machine, which follows this PC. `worker.py merge` fetches it and merges the reviewed `commit`; the other PC leaves and deletes its branch by itself.
+
+- `fetched` true: there is no local branch yet. Every `git` command on `<branch>` before the merge (the report's diff, `grep`) takes `commit` instead, and to try it: `git -C <repo> switch --detach <commit>`.
+- Refused because the branch moved after its review, or the PC does not answer: say it and stop. The refusal names `--commit <sha>` for a review that names no commit: show the owner that commit and pass it only after their yes to it.
+- "Conflict round": the answer has `machine` and `command` instead of `plan` and `worker`: that PC runs the round. Report both.
+- "Merge by hand": with `fetched`, first `git -C <R> branch <branch> <commit>` (a merge given up leaves it, the next try takes it), and no step 10: the sessions of the branch are on the other PC, which writes the record.
+
 ## Feature
 
 `feature/<umbrella id>`: the entry is the umbrella, a candidate like any in review. Its children are closed already, each merged into the feature by its loop after `APPROVE`. Add them to the report: `git -C <R> log --first-parent --oneline <base>..<branch>`. The close closes the umbrella, the branch is deleted as any other.

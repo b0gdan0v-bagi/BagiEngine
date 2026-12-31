@@ -1,12 +1,12 @@
 ---
 name: todo-merge
 model: sonnet
-description: Merges a reviewed todo/<P><id> or feature/<id> branch of todo-loop into its base, after a short report and only on the owner's yes; a branch that conflicts goes back to its worker. Use when the user asks to merge a todo branch or accept the loop's result, says "смержи ветку" or "todo-merge", or wants a report before merging.
+description: Merges a reviewed todo/<P><id> or feature/<id> branch into its base, after a short report and the owner's yes; a branch that conflicts goes back to its worker. Use when the user asks to merge a todo branch or accept the loop's result, says "смержи ветку" or "todo-merge", or wants a report before merging.
 ---
 
 # todo-merge
 
-You are the **conductor**: no agents. One branch `todo/<P><branch-id>` (or `feature/<umbrella id>`) whose entry is in `review`: report, **ask**, only then touch the base.
+No agents. One branch `todo/<P><branch-id>` (or `feature/<umbrella id>`) whose entry is in `review`: report, **ask**, only then touch the base.
 
 `/todo-merge [<id or branch>]`
 
@@ -21,6 +21,7 @@ You are the **conductor**: no agents. One branch `todo/<P><branch-id>` (or `feat
 | no argument, or no entry for it | RARE.md, "Without an argument" |
 | `conflicts` in the dry run | RARE.md, "Conflict round" |
 | a `feature/` branch | RARE.md, "Feature" |
+| `from` names a machine | RARE.md, "Another PC" |
 | `Shots` is not `none` | RARE.md, "Screenshots" |
 | `Changelog and version` names the entry's area | RARE.md, "Changelog and version" and RARE.md, "Merge by hand" |
 | `pointer` true, or `Merge only` | RARE.md, "Merge by hand" |
