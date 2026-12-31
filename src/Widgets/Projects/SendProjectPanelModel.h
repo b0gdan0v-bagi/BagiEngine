@@ -27,7 +27,7 @@ namespace BECore {
         /// The unsaved documents of the project, when it is the open one, and that only saved files go
         BE_REFLECT_FIELD String unsaved;
         BE_REFLECT_FIELD String note;
-        /// The builds hold a version this folder may not come from
+        /// The artifacts hold a version this folder may not come from
         BE_REFLECT_FIELD String warning;
         BE_REFLECT_FIELD bool busy = false;
         BE_REFLECT_FIELD bool canSend = false;
@@ -39,7 +39,7 @@ namespace BECore {
     };
 
     /**
-     * @brief The model of the dialog that sends a project folder to the builds: File > Send project to builds...
+     * @brief The model of the dialog that sends a project folder to the artifacts: File > Send project to artifacts...
      *
      * Its commands (`EditorCommandIds`) are `project.send` with a folder, or none for the open project, `project.send.start`,
      * `project.send.cancel` and `project.send.close`. A send outlives the dialog and ends by `.cancel` or with the editor; one runs at a
@@ -94,7 +94,7 @@ namespace BECore {
         void Start();
         void PollSend();
         void PollBuilds();
-        /// Says what the kept list of builds holds against the shown folder
+        /// Says what the kept list of artifacts holds against the shown folder
         void ShowWarning();
         [[nodiscard]] ProjectSend& Sender();
         [[nodiscard]] ProjectLibrary& Library();

@@ -98,7 +98,7 @@ namespace BECore {
                 {kProjectListsRefresh, "Project Lists: Refresh", std::nullopt, false},
                 {kProjectListsCancel, "Project Lists: Cancel Download", std::nullopt, false},
                 {kProjectFetch, "Fetch Sent Project", std::nullopt, false},
-                {kProjectSend, "Send Project to Builds", std::nullopt, true},
+                {kProjectSend, "Send Project to Artifacts", std::nullopt, true},
                 {kProjectSendStart, "Send Project: Send", std::nullopt, false},
                 {kProjectSendCancel, "Send Project: Cancel Send", std::nullopt, false},
                 {kProjectSendClose, "Send Project: Close", std::nullopt, false},

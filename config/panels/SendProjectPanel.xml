@@ -1,10 +1,10 @@
 <?xml version="1.0"?>
-<PanelAsset id="SendProject" title="Send project to builds" command="project.send" open="true" window="Dialogs">
+<PanelAsset id="SendProject" title="Send project to artifacts" command="project.send" open="true" window="Dialogs">
   <sources>
     <item name="send" model="SendProjectPanelModel"/>
   </sources>
   <elements>
-    <element type="PanelPopup" id="dialog" title="Send Project to Builds" open="send.open" closeCommand="project.send.close">
+    <element type="PanelPopup" id="dialog" title="Send Project to Artifacts" open="send.open" closeCommand="project.send.close">
       <elements>
         <element type="PanelText" id="noProject" text="Open a project first, then send it" style="Disabled" visible="send.noProject"/>
         <element type="PanelText" id="name" bind="send.name" visible="send.hasProject"/>

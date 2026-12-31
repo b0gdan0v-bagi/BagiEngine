@@ -79,7 +79,7 @@ namespace BECore {
         if (const Optional<String>& program = GetBagiCi(); program && _view.hasProject && !_list.IsRunning()) {
             // A list that does not start or fails only leaves the dialog without its warning
             if (const auto started = _list.Start(program, {.kind = BagiCiKinds::project}); !started) {
-                LOG_WARNING("Projects: the builds cannot be listed: {}", started.error());
+                LOG_WARNING("Projects: the artifacts cannot be listed: {}", started.error());
             }
         }
     }
@@ -149,7 +149,7 @@ namespace BECore {
         _view.status.clear();
         _view.warning.clear();
         _builds.clear();
-        _view.sent = Format("{} #{} of '{}'", sent.already ? "The builds already hold these files as" : "Sent as", sent.build.id, sent.build.project);
+        _view.sent = Format("{} #{} of '{}'", sent.already ? "The artifacts already hold these files as" : "Sent as", sent.build.id, sent.build.project);
     }
 
     void SendProjectPanelModel::PollBuilds() {
@@ -158,7 +158,7 @@ namespace BECore {
             return;
         }
         if (!*list) {
-            LOG_WARNING("Projects: the builds cannot be listed: {}", list->error());
+            LOG_WARNING("Projects: the artifacts cannot be listed: {}", list->error());
             return;
         }
         _builds = LatestBuilds((*list)->builds);
@@ -175,7 +175,7 @@ namespace BECore {
         if (latest == _builds.end() || (record && !IsNewerBuild(*record, *latest))) {
             return;
         }
-        _view.warning = Format("The builds hold {} of '{}', sent from '{}' at {}. Sending makes yours the latest; nothing is merged.",
+        _view.warning = Format("The artifacts hold {} of '{}', sent from '{}' at {}. Sending makes yours the latest; nothing is merged.",
                                record ? "a newer version" : "a version this folder is not known to come from", project, latest->machine, latest->madeAt);
     }
 

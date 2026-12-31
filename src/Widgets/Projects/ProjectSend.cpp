@@ -40,7 +40,7 @@ namespace BECore {
         }
         _running = false;
         if (*sent) {
-            // Also after a cancel that came too late: the builds hold it
+            // Also after a cancel that came too late: the artifacts hold it
             Record((*sent)->build);
         }
         return sent;

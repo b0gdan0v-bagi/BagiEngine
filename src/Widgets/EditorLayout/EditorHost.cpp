@@ -95,7 +95,7 @@ namespace BECore {
         constexpr StringView kMakesAppsReason = "This editor makes new apps itself.";
         constexpr StringView kNoEditLayerReason = "This editor saves into the content's own files:\nthere is no layer of edits to export or discard.";
         constexpr StringView kNoBagiCiReason = "This computer has no bagi-ci, the program that keeps sent\n"
-                                               "builds: install it and sign it in.";
+                                               "artifacts: install it and sign it in.";
         constexpr StringView kNoUploadToolReason = "This computer has no bagi-ci,\nso nothing is uploaded.";
         constexpr StringView kNoArtGenReason = "Generate Art needs Python and the engine's tools,\nwhich this program does not carry.";
         constexpr StringView kNoExportToolReason = "This editor carries no export tool. The downloaded editor\n"

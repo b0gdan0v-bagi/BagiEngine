@@ -118,7 +118,7 @@ namespace BECore {
         BE_EDITOR_COMMAND(kProjectListsRefresh, "project.lists.refresh", CATEGORY = File);
         BE_EDITOR_COMMAND(kProjectListsCancel, "project.lists.cancel", CATEGORY = File);
         BE_EDITOR_COMMAND(kProjectFetch, "project.fetch", CATEGORY = File);
-        /// Opens the dialog that sends a project folder to the builds (SendProjectPanelModel): the folder of the argument, else the open
+        /// Opens the dialog that sends a project folder to the artifacts (SendProjectPanelModel): the folder of the argument, else the open
         /// project. `start`, `cancel` and `close` are the dialog's buttons. Opening and sending need `bagi-ci` (EditorHost.h)
         BE_EDITOR_COMMAND(kProjectSend, "project.send", CATEGORY = File);
         BE_EDITOR_COMMAND(kProjectSendStart, "project.send.start", CATEGORY = File);

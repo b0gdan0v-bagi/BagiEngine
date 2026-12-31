@@ -14,7 +14,7 @@ namespace BECore {
 
     CORE_ENUM(ProjectSide, uint8_t,
               Unknown,        ///< treated as the person's own work: never written over
-              Same,           ///< nothing changed here, nothing newer is known in the builds
+              Same,           ///< nothing changed here, nothing newer is known in the artifacts
               NewerInBuilds,  ///< unchanged here, so the newer build replaces nothing of the person's
               EditedHere, BothChanged)
 
@@ -23,7 +23,7 @@ namespace BECore {
     [[nodiscard]] bool IsNewerBuild(const ProjectBuildRecord& record, const BagiCiBuild& latest);
 
     /// Where a folder stands: @p record is its own, @p latest the build of the record's project that was sent last, nothing when the
-    /// builds name none or were not read
+    /// artifacts name none or were not read
     [[nodiscard]] ProjectSide CompareProjectSides(const Optional<ProjectBuildRecord>& record, ProjectEdits edits, const BagiCiBuild* latest);
 
 }  // namespace BECore

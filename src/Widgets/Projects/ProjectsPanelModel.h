@@ -24,13 +24,13 @@ namespace BECore {
 
         BE_REFLECT_FIELD String name;
         BE_REFLECT_FIELD String folder;
-        /// Says that this editor has the project open, and where the folder stands against the builds (ProjectSides.h)
+        /// Says that this editor has the project open, and where the folder stands against the artifacts (ProjectSides.h)
         BE_REFLECT_FIELD String mark;
         BE_REFLECT_FIELD PanelTextStyle style = PanelTextStyle::Normal;
         BE_REFLECT_FIELD bool canOpen = true;
         /// The sent project the folder came from or was sent as; empty without a record
         BE_REFLECT_FIELD String project;
-        /// The builds hold a newer version and nothing changed here
+        /// The artifacts hold a newer version and nothing changed here
         BE_REFLECT_FIELD bool canGetNewer = false;
         BE_REFLECT_FIELD bool canSend = false;
     };
@@ -62,7 +62,7 @@ namespace BECore {
         BE_REFLECT_FIELD String error;
 
         BE_REFLECT_FIELD Vector<BuildProjectRow> builds;
-        /// Why there is no row of the builds, or that they are being read
+        /// Why there is no row of the artifacts, or that they are being read
         BE_REFLECT_FIELD String buildsLine;
 
         /// A project is downloading, or waits for the list that names it
@@ -171,7 +171,7 @@ namespace BECore {
         /// Ends a list nobody waits for
         void DropBuilds();
         void ShowBuilds();
-        /// Marks the rows of the builds by the projects of this computer
+        /// Marks the rows of the artifacts by the projects of this computer
         void MarkBuilds();
         [[nodiscard]] const BagiCiBuild* FindLatest(StringView project) const;
         /// The one path of both fetches: @p opens is a person's click

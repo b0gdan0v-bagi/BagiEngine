@@ -13,7 +13,7 @@
 namespace BECore {
 
     /**
-     * @brief Sends one project folder to the builds: reads what its files are, has the program `put` it and records the build in the folder
+     * @brief Sends one project folder to the artifacts: reads what its files are, has the program `put` it and records the build in the folder
      *
      * The record holds the files as they were before the program packed them, so what changed during the send shows as edited.
      */

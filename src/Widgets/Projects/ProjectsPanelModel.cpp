@@ -23,15 +23,15 @@ namespace BECore {
         constexpr StringView kHereMark = "on this computer";
         constexpr StringView kChangedThereMark = "on this computer, changed there";
         constexpr StringView kNewerThanYoursMark = "newer than yours";
-        constexpr StringView kBothChangedMark = "changed here and in builds";
-        constexpr StringView kSameMark = "same as in builds";
-        constexpr StringView kNewerInBuildsMark = "newer in builds";
+        constexpr StringView kBothChangedMark = "changed here and in artifacts";
+        constexpr StringView kSameMark = "same as in artifacts";
+        constexpr StringView kNewerInBuildsMark = "newer in artifacts";
         constexpr StringView kChangedHereMark = "changed here";
         constexpr StringView kCheckingMark = "checking";
         constexpr StringView kNewerMark = "update the editor";
-        constexpr StringView kNoProgramLine = "This computer has no bagi-ci, so the projects sent to builds are not listed";
-        constexpr StringView kReadingLine = "Reading the builds...";
-        constexpr StringView kNoBuildsLine = "No project was sent to builds yet";
+        constexpr StringView kNoProgramLine = "This computer has no bagi-ci, so the projects sent to artifacts are not listed";
+        constexpr StringView kReadingLine = "Reading the artifacts...";
+        constexpr StringView kNoBuildsLine = "No project was sent to artifacts yet";
         /// The program's progress and end are looked for this often: a line of progress does not wake the loop
         constexpr std::chrono::milliseconds kPollPeriod{200};
         constexpr float kPercent = 100.0f;
@@ -306,7 +306,7 @@ namespace BECore {
         if (!program) {
             _view.buildsLine = String(kNoProgramLine);
         } else if (const auto started = _list.Start(program, {.kind = BagiCiKinds::project}); !started) {
-            _view.buildsLine = Format("The builds cannot be listed: {}", started.error());
+            _view.buildsLine = Format("The artifacts cannot be listed: {}", started.error());
         } else {
             _view.buildsLine = String(kReadingLine);
         }
@@ -317,7 +317,7 @@ namespace BECore {
         if (!list) {
             return;
         }
-        // Cancelled by DropBuilds, so the end says nothing about the builds
+        // Cancelled by DropBuilds, so the end says nothing about the list
         if (_list.IsCancelAsked()) {
             _view.buildsLine.clear();
             // Asked for again while the cancel was on its way
@@ -336,7 +336,7 @@ namespace BECore {
         if (!*list) {
             _builds.clear();
             ShowBuilds();
-            _view.buildsLine = Format("The builds cannot be listed: {}", list->error());
+            _view.buildsLine = Format("The artifacts cannot be listed: {}", list->error());
             if (waiting) {
                 _view.busy = false;
                 _view.status = _view.buildsLine;
@@ -450,7 +450,7 @@ namespace BECore {
     void ProjectsPanelModel::StartFetch(StringView project) {
         const auto build = std::find_if(_builds.begin(), _builds.end(), [project](const BagiCiBuild& kept) { return StringView(kept.project) == project; });
         if (build == _builds.end()) {
-            _view.status = Format("No project '{}' was sent to builds", project);
+            _view.status = Format("No project '{}' was sent to artifacts", project);
             return;
         }
         const auto started = Fetcher().Start(GetBagiCi(), *build);

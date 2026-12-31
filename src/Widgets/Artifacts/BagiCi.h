@@ -127,7 +127,7 @@ namespace BECore {
     /// Nothing for a text that is no report: a wrong shape is refused whole, so nothing is called sent on a guess
     [[nodiscard]] Optional<BagiCiPutReport> ParseBagiCiPutReport(StringView line);
 
-    /// The sent builds, or one line for the person that says why there are none; a report of a wrong shape is refused whole
+    /// The listed artifacts, or one line for the person that says why there are none; a report of a wrong shape is refused whole
     [[nodiscard]] std::expected<BagiCiList, String> ReadBagiCiList(const BagiCiAnswer& answer);
 
     /// What a `get` put where, or why it did not

@@ -1,6 +1,6 @@
 # Projects
 
-The editor's "New app" dialog (a project made from a template, without an agent or a console) the dialog of the projects, which File > Open project... shows, and the one of File > Send project to builds.... Editor only (`.claude/rules/widgets-module.md`). Three `Dialogs` hosts, all models with no ImGui:
+The editor's "New app" dialog (a project made from a template, without an agent or a console) the dialog of the projects, which File > Open project... shows, and the one of File > Send project to artifacts.... Editor only (`.claude/rules/widgets-module.md`). Three `Dialogs` hosts, all models with no ImGui:
 
 | Asset and model | Its commands |
 |---|---|

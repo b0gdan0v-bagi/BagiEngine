@@ -41,7 +41,7 @@ from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  #
 FOLLOWED = (
     ("format", "make-or-open-a-project"),
     ("format", "open-a-project-sent-from-another-computer"),
-    ("format", "send-a-project-to-builds"),
+    ("format", "send-a-project-to-artifacts"),
     ("format", "go-back-to-an-earlier-version"),
     ("bindings", "add-a-rule"),
     ("content", "a-ui-button"),
@@ -467,9 +467,9 @@ def check_send(recipe: Recipe) -> None:
     recipe.run("editor_command", id="project.lists")
     while True:
         local = json.dumps(recipe.server.ask("editor_panels", {"id": "ProjectsPanel", "bind": "projects.local"}, recipe.name))
-        if "same as in builds" in local:
+        if "same as in artifacts" in local:
             break
-        check(time.monotonic() < deadline, f"{recipe.name}: the sent project is not marked as in builds: {local}")
+        check(time.monotonic() < deadline, f"{recipe.name}: the sent project is not marked as in artifacts: {local}")
         time.sleep(POLL_SECONDS)
 
 
@@ -873,7 +873,7 @@ def check_data_only(package: app_smoke.Package, work: Path) -> None:
             record_scenario(recipes, made)
             check_export(server, recipes)
             check_sent_projects(recipes["open-a-project-sent-from-another-computer"])
-            check_send(recipes["send-a-project-to-builds"])
+            check_send(recipes["send-a-project-to-artifacts"])
             choose_source(server, recipes["choose-where-art-is-made"])
             accepted = order_art(server, recipes, art)
             accepted.append(accept_arrived(server, recipes["what-has-arrived"], art))
