@@ -128,7 +128,7 @@ namespace BECore::Tests {
             const auto reflected = reflect(name);
             ASSERT_TRUE(reflected.has_value()) << reflected.error().c_str();
             const ShaderInterface terrain = reflected->ToInterface();
-            EXPECT_EQ(terrain.drawConstantsSize, 6 * sizeof(Vec4)) << String(name).c_str();
+            EXPECT_EQ(terrain.drawConstantsSize, 8 * sizeof(Vec4)) << String(name).c_str();
             EXPECT_EQ(terrain.textureSlots, textures) << String(name).c_str();
             EXPECT_TRUE(terrain.screenTexture) << String(name).c_str();
             EXPECT_EQ(Vector<uint32_t>(terrain.vertexLocations.begin(), terrain.vertexLocations.end()), instanced) << String(name).c_str();

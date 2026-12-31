@@ -8,16 +8,20 @@
 #include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Renderer/Render3D/MeshData.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
+#include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
 #include <BECore/Terrain/TerrainGeometry.h>
 #include <BECore/Terrain/TerrainStrips.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <Common/FrameCapture.h>
 #include <Common/GpuEnvironmentCases.h>
 #include <Common/Require.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <gtest/gtest.h>
+#include <numbers>
 
 namespace BECore::Tests::GpuTerrain {
 
@@ -59,21 +63,22 @@ namespace BECore::Tests::GpuTerrain {
         return backend.CreateTexture(texel.data(), 1, 1);
     }
 
+    inline void SetParameter(MaterialAsset& asset, PoolString name, float x, float y, float z, float w) {
+        MaterialParameter parameter;
+        parameter.name = name;
+        parameter.x = x;
+        parameter.y = y;
+        parameter.z = z;
+        parameter.w = w;
+        asset.parameters.push_back(parameter);
+    }
+
     inline IntrusivePtr<MaterialResource> MakeGroundMaterial(IRenderer& backend) {
         MaterialAsset asset;
         asset.shader = "Terrain"_intern;
-        const auto set = [&asset](PoolString name, float x, float y, float z, float w) {
-            MaterialParameter parameter;
-            parameter.name = name;
-            parameter.x = x;
-            parameter.y = y;
-            parameter.z = z;
-            parameter.w = w;
-            asset.parameters.push_back(parameter);
-        };
-        set("repeats"_intern, 2.0f, 1.0f, 1.0f, 1.0f);
-        set("tint1"_intern, 128.0f / 255.0f, 1.0f, 1.0f, 1.0f);
-        set("roughness"_intern, kLooks[0].roughness, kLooks[3].roughness, kLooks[4].roughness, kLooks[5].roughness);
+        SetParameter(asset, "repeats"_intern, 2.0f, 1.0f, 1.0f, 1.0f);
+        SetParameter(asset, "tint1"_intern, 128.0f / 255.0f, 1.0f, 1.0f, 1.0f);
+        SetParameter(asset, "roughness"_intern, kLooks[0].roughness, kLooks[3].roughness, kLooks[4].roughness, kLooks[5].roughness);
         const IntrusivePtr<MaterialResource> material = MaterialResource::Create("terrain.material.xml"_intern, std::move(asset));
 
         // A quarter for each layer: none, red, green, blue
@@ -139,6 +144,11 @@ namespace BECore::Tests::GpuTerrain {
             scene.instances.clear();
             scene.instances.push_back(MeshInstance{ground.Get(), surface, Mat4::Identity()});
             scene.instances.push_back(MeshInstance{caster.Get(), Material{}, Mat4::Translation(casterPosition)});
+            return CaptureScene();
+        }
+
+        /// The picture of the scene as it stands
+        PixelBuffer CaptureScene() {
             PassDesc pass;
             pass.colorLoadOp = PassLoadOp::Load;
             return CaptureFrame(backend, kBackground, [&] {
@@ -240,6 +250,231 @@ namespace BECore::Tests::GpuTerrain {
             ExpectPixel(shadowed, underLitEdge.x, underLitEdge.y, ColorAt(unshadowed, underLitEdge));
             EXPECT_TRUE(DiffersClearly(ColorAt(shadowed, underShadowedEdge), ColorAt(unshadowed, underShadowedEdge)));
         }
+    }
+
+    /// One layer over the whole ground. A vector parameter of the family has a component per layer, and only that of @p layer is written here
+    struct GroundLayer {
+        uint32_t layer = 0;
+        float repeats = 1.0f;
+        float detile = 0.0f;  // metres
+        float variation = 0.0f;
+    };
+
+    inline IntrusivePtr<MaterialResource> MakeOneLayerMaterial(IRenderer& backend, const IntrusivePtr<ITexture>& picture, const GroundLayer& ground) {
+        const Array<PoolString, 4> layerNames{"layer0"_intern, "layer1"_intern, "layer2"_intern, "layer3"_intern};
+        MaterialAsset asset;
+        asset.shader = "Terrain"_intern;
+        const auto ofLayer = [&asset, &ground](PoolString name, float value) {
+            Array<float, 4> components{};
+            components[ground.layer] = value;
+            SetParameter(asset, name, components[0], components[1], components[2], components[3]);
+        };
+        ofLayer("repeats"_intern, ground.repeats);
+        ofLayer("detile"_intern, ground.detile);
+        ofLayer("variation"_intern, ground.variation);
+        const IntrusivePtr<MaterialResource> material = MaterialResource::Create("terrain.material.xml"_intern, std::move(asset));
+
+        // Red, green and blue name the layers past the first
+        Array<uint8_t, kPixelChannels> weights{0, 0, 0, 255};
+        if (ground.layer > 0) {
+            weights[ground.layer - 1] = 255;
+        }
+        material->SetTexture("weightMap"_intern, backend.CreateTexture(weights.data(), 1, 1));
+        material->SetTexture(layerNames[ground.layer], picture, {TextureWrap::Repeat, TextureWrap::Repeat});
+        return material;
+    }
+
+    /// A square picture of @p side texels, the colour of each from @p texel
+    inline IntrusivePtr<ITexture> MakePicture(IRenderer& backend, uint32_t side, FunctionRef<Color(uint32_t, uint32_t)> texel) {
+        Vector<uint8_t> pixels;
+        for (uint32_t y = 0; y < side; ++y) {
+            for (uint32_t x = 0; x < side; ++x) {
+                const Color color = texel(x, y);
+                pixels.insert(pixels.end(), {color.r, color.g, color.b, color.a});
+            }
+        }
+        return backend.CreateTexture(pixels.data(), side, side);
+    }
+
+    /// Sixteen colours, so that no mirror and no shift of the picture is the picture
+    inline IntrusivePtr<ITexture> MakeAsymmetricPicture(IRenderer& backend) {
+        return MakePicture(backend, 4,
+                           [](uint32_t x, uint32_t y) { return Color{static_cast<uint8_t>(30 + 60 * x), static_cast<uint8_t>(30 + 60 * y), static_cast<uint8_t>((x + y) % 2 != 0 ? 200 : 60), 255}; });
+    }
+
+    /// The ground of @p side metres across, which fills the picture seen from straight above
+    inline void LookDownOnGround(Stage& stage, float side) {
+        const float scale = side / (2.0f * kHalf);
+        stage.ground = Mesh::Create(*stage.backend.GetGpuDevice(), MakePlane({side, side}));
+        stage.scene.camera.position = {0.0f, kEyeHeight * scale, 0.0f};
+        stage.scene.camera.nearPlane = scale;
+        stage.scene.camera.farPlane = 2.0f * kEyeHeight * scale;
+    }
+
+    /// The ground alone, with no caster over it
+    inline PixelBuffer CaptureGround(Stage& stage, const IntrusivePtr<MaterialResource>& material) {
+        Material terrain;
+        material->Apply(terrain);
+        stage.scene.instances.clear();
+        stage.scene.instances.push_back(MeshInstance{stage.ground.Get(), terrain, Mat4::Identity()});
+        return stage.CaptureScene();
+    }
+
+    /// Four tiles of half the side that cover what the one tile of CaptureGround() covers
+    inline PixelBuffer CaptureFourTiles(Stage& stage, const IntrusivePtr<MaterialResource>& material) {
+        const IntrusivePtr<Mesh> tile = Mesh::Create(*stage.backend.GetGpuDevice(), MakePlane({kHalf, kHalf}));
+        Material terrain;
+        material->Apply(terrain);
+        stage.scene.instances.clear();
+        for (const float x : {-0.5f * kHalf, 0.5f * kHalf}) {
+            for (const float z : {-0.5f * kHalf, 0.5f * kHalf}) {
+                stage.scene.instances.push_back(MeshInstance{tile.Get(), terrain, Mat4::Translation({x, 0.0f, z})});
+            }
+        }
+        return stage.CaptureScene();
+    }
+
+    /// The pixels of @p image that differ clearly from the pixel of @p other that lies (@p right, @p down) further
+    inline uint32_t CountClearDifferences(const PixelBuffer& image, const PixelBuffer& other, uint32_t right = 0, uint32_t down = 0) {
+        uint32_t count = 0;
+        for (uint32_t y = 0; y + down < kSide; ++y) {
+            for (uint32_t x = 0; x + right < kSide; ++x) {
+                if (DiffersClearly(ColorAt(image, {x, y}), ColorAt(other, {x + right, y + down}))) {
+                    ++count;
+                }
+            }
+        }
+        return count;
+    }
+
+    /// The largest difference of a channel between two neighbouring pixels
+    inline int LargestStep(const PixelBuffer& image) {
+        const auto step = [](const Color& a, const Color& b) { return std::max({std::abs(a.r - b.r), std::abs(a.g - b.g), std::abs(a.b - b.b)}); };
+        int largest = 0;
+        for (uint32_t y = 0; y + 1 < kSide; ++y) {
+            for (uint32_t x = 0; x + 1 < kSide; ++x) {
+                const Color here = ColorAt(image, {x, y});
+                largest = std::max({largest, step(here, ColorAt(image, {x + 1, y})), step(here, ColorAt(image, {x, y + 1}))});
+            }
+        }
+        return largest;
+    }
+
+    inline constexpr uint32_t kPixels = kSide * kSide;
+
+    /// A layer that repeats over the ground repeats no more with a detiling cell, whichever of the four layers it is
+    inline void ExpectADetiledLayerNotToRepeat(IRenderer& backend) {
+        ASSERT_NE(backend.GetGpuDevice(), nullptr);
+        Stage stage(backend);
+        LookDownOnGround(stage, 2.0f * kHalf);
+        const IntrusivePtr<ITexture> picture = MakeAsymmetricPicture(backend);
+        constexpr float kRepeats = 8.0f;
+        constexpr uint32_t kPeriod = kSide / 8;  // of one repeat, in pixels
+        for (uint32_t layer = 0; layer < 4; ++layer) {
+            SCOPED_TRACE(::testing::Message() << "layer " << layer);
+            const PixelBuffer plain = CaptureGround(stage, MakeOneLayerMaterial(backend, picture, {.layer = layer, .repeats = kRepeats}));
+            EXPECT_EQ(CountClearDifferences(plain, plain, kPeriod, 0), 0u);
+            EXPECT_EQ(CountClearDifferences(plain, plain, 0, kPeriod), 0u);
+            const PixelBuffer detiled = CaptureGround(stage, MakeOneLayerMaterial(backend, picture, {.layer = layer, .repeats = kRepeats, .detile = 1.5f}));
+            EXPECT_GT(CountClearDifferences(detiled, detiled, kPeriod, 0), kPixels / 3);
+            EXPECT_GT(CountClearDifferences(detiled, detiled, 0, kPeriod), kPixels / 3);
+        }
+    }
+
+    /// The weights of the three reads of a pixel add up to one: a layer of one colour has no cells to show
+    inline void ExpectADetiledLayerOfOneColourToBeDrawnAsWithout(IRenderer& backend) {
+        ASSERT_NE(backend.GetGpuDevice(), nullptr);
+        Stage stage(backend);
+        LookDownOnGround(stage, 2.0f * kHalf);
+        const IntrusivePtr<ITexture> picture = MakeTexel(backend, {150, 110, 70, 255});
+        const PixelBuffer plain = CaptureGround(stage, MakeOneLayerMaterial(backend, picture, {.repeats = 4.0f}));
+        EXPECT_TRUE(DiffersClearly(ColorAt(plain, {kSide / 2, kSide / 2}), kBackground)) << "no ground in the picture";
+        const PixelBuffer detiled = CaptureGround(stage, MakeOneLayerMaterial(backend, picture, {.repeats = 4.0f, .detile = 1.0f}));
+        EXPECT_EQ(CountClearDifferences(detiled, plain), 0u);
+    }
+
+    /// Where the lattice passes from one read to another the picture stays as smooth as its texture: no edge of a cell
+    inline void ExpectADetiledLayerToHaveNoSeamBetweenItsCells(IRenderer& backend) {
+        ASSERT_NE(backend.GetGpuDevice(), nullptr);
+        Stage stage(backend);
+        LookDownOnGround(stage, 2.0f * kHalf);
+        constexpr uint32_t kTexels = 16;
+        const IntrusivePtr<ITexture> waves = MakePicture(backend, kTexels, [](uint32_t x, uint32_t y) {
+            const auto wave = [](uint32_t texel) { return static_cast<uint8_t>(140.0f + 60.0f * std::sin(2.0f * std::numbers::pi_v<float> * static_cast<float>(texel) / kTexels)); };
+            return Color{wave(x), wave(y), 140, 255};
+        });
+        constexpr float kRepeats = 8.0f;  // a texel a pixel
+        const PixelBuffer plain = CaptureGround(stage, MakeOneLayerMaterial(backend, waves, {.repeats = kRepeats}));
+        const PixelBuffer detiled = CaptureGround(stage, MakeOneLayerMaterial(backend, waves, {.repeats = kRepeats, .detile = 4.0f}));
+        EXPECT_GT(CountClearDifferences(detiled, plain), kPixels / 3) << "the layer is not detiled";
+        // The blend of two reads adds its own slope to that of the waves; a seam would add the difference of the reads at once
+        EXPECT_LE(LargestStep(detiled), LargestStep(plain) * 3 / 2);
+    }
+
+    /// The lattice and the noise lie in the world, and a whole number of repeats to a tile: tiles side by side are one ground
+    inline void ExpectADetiledGroundToHaveNoSeamBetweenTiles(IRenderer& backend) {
+        ASSERT_NE(backend.GetGpuDevice(), nullptr);
+        Stage stage(backend);
+        LookDownOnGround(stage, 2.0f * kHalf);
+        const IntrusivePtr<ITexture> picture = MakeAsymmetricPicture(backend);
+        const GroundLayer ofTheWhole{.repeats = 4.0f, .detile = 1.5f, .variation = 0.5f};
+        GroundLayer ofATile = ofTheWhole;
+        ofATile.repeats = 2.0f;
+        const PixelBuffer whole = CaptureGround(stage, MakeOneLayerMaterial(backend, picture, ofTheWhole));
+        const PixelBuffer tiles = CaptureFourTiles(stage, MakeOneLayerMaterial(backend, picture, ofATile));
+        EXPECT_EQ(CountClearDifferences(tiles, whole), 0u);
+        const PixelBuffer plain = CaptureGround(stage, MakeOneLayerMaterial(backend, picture, {.repeats = 4.0f}));
+        EXPECT_GT(CountClearDifferences(whole, plain), kPixels / 3) << "the layer is not detiled";
+    }
+
+    /// A detiled layer is read from the mip its repeats ask for: far more texels than pixels give their mean, not some of them
+    inline void ExpectADetiledLayerToReadItsMips(IRenderer& backend) {
+        ASSERT_NE(backend.GetGpuDevice(), nullptr);
+        Stage stage(backend);
+        LookDownOnGround(stage, 2.0f * kHalf);
+        constexpr uint32_t kTexels = 16;
+        const IntrusivePtr<ITexture> checks = MakePicture(backend, kTexels, [](uint32_t x, uint32_t y) {
+            const uint8_t value = (x < kTexels / 2) != (y < kTexels / 2) ? 255 : 0;
+            return Color{value, value, value, 255};
+        });
+        constexpr float kRepeats = 256.0f;  // two to a pixel
+        const PixelBuffer plain = CaptureGround(stage, MakeOneLayerMaterial(backend, checks, {.repeats = kRepeats}));
+        const PixelBuffer detiled = CaptureGround(stage, MakeOneLayerMaterial(backend, checks, {.repeats = kRepeats, .detile = 1.0f}));
+        EXPECT_TRUE(DiffersClearly(ColorAt(plain, {kSide / 2, kSide / 2}), kBackground)) << "no ground in the picture";
+        EXPECT_EQ(CountClearDifferences(detiled, plain), 0u);
+    }
+
+    /// The variation makes the ground of one colour lighter and darker from place to place, by no more than its strength
+    inline void ExpectVariationToChangeTheBrightnessWithinItsBound(IRenderer& backend) {
+        ASSERT_NE(backend.GetGpuDevice(), nullptr);
+        Stage stage(backend);
+        LookDownOnGround(stage, 256.0f);  // many cells of the noise
+        constexpr uint8_t kGrey = 180;
+        constexpr float kStrength = 0.5f;
+        const auto capture = [&](float share, float variation) {
+            const uint8_t value = LinearToSrgb(SrgbToLinear(kGrey) * share);
+            return CaptureGround(stage, MakeOneLayerMaterial(backend, MakeTexel(backend, {value, value, value, 255}), {.variation = variation}));
+        };
+        const PixelBuffer darkest = capture(1.0f - kStrength, 0.0f);
+        const PixelBuffer brightest = capture(1.0f + kStrength, 0.0f);
+        const PixelBuffer varied = capture(1.0f, kStrength);
+        uint32_t outside = 0;
+        int low = 255;
+        int high = 0;
+        for (uint32_t y = 0; y < kSide; ++y) {
+            for (uint32_t x = 0; x < kSide; ++x) {
+                const int red = ColorAt(varied, {x, y}).r;
+                if (red < ColorAt(darkest, {x, y}).r - kPixelTolerance || red > ColorAt(brightest, {x, y}).r + kPixelTolerance) {
+                    ++outside;
+                }
+                low = std::min(low, red);
+                high = std::max(high, red);
+            }
+        }
+        EXPECT_EQ(outside, 0u);
+        const int range = ColorAt(brightest, {kSide / 2, kSide / 2}).r - ColorAt(darkest, {kSide / 2, kSide / 2}).r;
+        EXPECT_GT(range, 0);
+        EXPECT_GT(high - low, range / 2);
     }
 
 }  // namespace BECore::Tests::GpuTerrain
