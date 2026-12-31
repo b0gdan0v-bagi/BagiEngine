@@ -58,6 +58,8 @@ namespace BECore::Tests {
         "float(a.i64) * 0.5",
         "at(b.i32, 1.5, -2.5, 0.25)",
         "ByLevel('NativeDamage', b.i32) * a.f32",
+        "exp(a.f32) + log(b.f32) - log10(c.f32) * pow(2, a.f32)",
+        "sin(a.f32) * cos(a.f32) + tan(b.f32) + asin(c.f32) - acos(c.f32) + atan(a.f32) * atan2(b.f32, c.f32)",
     };
 
     inline constexpr StringView kNativeDoubleFormulas[] = {
@@ -69,6 +71,8 @@ namespace BECore::Tests {
         "floor(a.f64) - ceil(b.f64) + round(c.f64)",
         "ByLevel('NativeDamage', a.i32) + a.f64",
         "at(a.i32, 1.5, 0.1, 1e300)",
+        "exp(a.f64) + log(b.f64) - log10(c.f64) * pow(2, a.f64) + pow(a.f64, 0.5)",
+        "sin(a.f64) * cos(a.f64) + tan(b.f64) + asin(c.f64) - acos(c.f64) + atan(a.f64) * atan2(b.f64, c.f64)",
     };
 
     /// A field compared with a text: the case of a program with a text constant that is looked at on its own

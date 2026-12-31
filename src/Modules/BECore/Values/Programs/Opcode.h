@@ -90,6 +90,17 @@
     BE_PROGRAM_TYPES_FLOATS(X, Ceil)                                                                                                                                                                   \
     BE_PROGRAM_TYPES_FLOATS(X, Round)                                                                                                                                                                  \
     BE_PROGRAM_TYPES_FLOATS(X, Sqrt)                                                                                                                                                                   \
+    BE_PROGRAM_TYPES_FLOATS(X, Pow)                                                                                                                                                                    \
+    BE_PROGRAM_TYPES_FLOATS(X, Exp)                                                                                                                                                                    \
+    BE_PROGRAM_TYPES_FLOATS(X, Log)                                                                                                                                                                    \
+    BE_PROGRAM_TYPES_FLOATS(X, Log10)                                                                                                                                                                  \
+    BE_PROGRAM_TYPES_FLOATS(X, Sin)                                                                                                                                                                    \
+    BE_PROGRAM_TYPES_FLOATS(X, Cos)                                                                                                                                                                    \
+    BE_PROGRAM_TYPES_FLOATS(X, Tan)                                                                                                                                                                    \
+    BE_PROGRAM_TYPES_FLOATS(X, Asin)                                                                                                                                                                   \
+    BE_PROGRAM_TYPES_FLOATS(X, Acos)                                                                                                                                                                   \
+    BE_PROGRAM_TYPES_FLOATS(X, Atan)                                                                                                                                                                   \
+    BE_PROGRAM_TYPES_FLOATS(X, Atan2)                                                                                                                                                                  \
     X(Dot, Vec3, Vec3)                                                                                                                                                                                 \
     X(Dot, Vec4, Vec4)                                                                                                                                                                                 \
     X(Dot, Quat, Quat)                                                                                                                                                                                 \
@@ -187,7 +198,7 @@ namespace BECore {
 
     /// The operations of `BE_PROGRAM_ROWS` by name, apart from the type: what the text of a formula says (`+`, `min`) before a type is known
     CORE_ENUM(ProgramOperation, uint8_t, LoadSlot, Add, Sub, Mul, Div, Mod, Neg, Abs, Eq, Ne, Lt, Le, Gt, Ge, And, Or, Not, Min, Max, Clamp, Select, Lerp, Floor, Ceil, Round, Sqrt, Dot, Length,
-              Normalize, Extract, Pack, LoadElem, AddSat, MulSat, ShlSat)
+              Normalize, Extract, Pack, LoadElem, AddSat, MulSat, ShlSat, Pow, Exp, Log, Log10, Sin, Cos, Tan, Asin, Acos, Atan, Atan2)
 
     /// The opcode of an operation on a type, `Invalid` when the type has no row: the checker asks it instead of keeping a table of its own
     [[nodiscard]] constexpr Opcode OpcodeOf(ProgramOperation operation, ProgramType type) {

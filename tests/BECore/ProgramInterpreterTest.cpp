@@ -6,6 +6,7 @@
 #include <BECore/Reflection/TypeDesc.h>
 #include <BECore/ValueTestTypes.h>
 #include <BECore/Values/Programs/Components.h>
+#include <BECore/Values/Programs/ExprFunctions.h>
 #include <BECore/Values/Programs/Interpreter.h>
 #include <BECore/Values/Programs/Kernels.h>
 #include <BECore/Values/Programs/Program.h>
@@ -14,6 +15,7 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <cmath>
+#include <cstring>
 #include <gtest/gtest.h>
 #include <numbers>
 
@@ -328,6 +330,28 @@ namespace BECore::Tests {
                 return std::ceil(a);
             } else if constexpr (std::is_same_v<Op, K::Round>) {
                 return std::round(a);
+            } else if constexpr (std::is_same_v<Op, K::Pow>) {
+                return std::pow(a, b);
+            } else if constexpr (std::is_same_v<Op, K::Exp>) {
+                return std::exp(a);
+            } else if constexpr (std::is_same_v<Op, K::Log>) {
+                return std::log(a);
+            } else if constexpr (std::is_same_v<Op, K::Log10>) {
+                return std::log10(a);
+            } else if constexpr (std::is_same_v<Op, K::Sin>) {
+                return std::sin(a);
+            } else if constexpr (std::is_same_v<Op, K::Cos>) {
+                return std::cos(a);
+            } else if constexpr (std::is_same_v<Op, K::Tan>) {
+                return std::tan(a);
+            } else if constexpr (std::is_same_v<Op, K::Asin>) {
+                return std::asin(a);
+            } else if constexpr (std::is_same_v<Op, K::Acos>) {
+                return std::acos(a);
+            } else if constexpr (std::is_same_v<Op, K::Atan>) {
+                return std::atan(a);
+            } else if constexpr (std::is_same_v<Op, K::Atan2>) {
+                return std::atan2(a, b);
             } else {
                 static_assert(std::is_same_v<Op, K::Sqrt>, "a row without a reference");
                 return std::sqrt(a);
@@ -670,6 +694,74 @@ namespace BECore::Tests {
             EXPECT_EQ(Eval<T>(shl, kMin, kOne), kMin);
         }
 
+        template <std::floating_point T>
+        T EvalMath(ProgramOperation operation, T x) {
+            return Eval<T>(OpcodeOf(operation, kProgramTypeOf<T>), x);
+        }
+
+        template <std::floating_point T>
+        T EvalMath(ProgramOperation operation, T a, T b) {
+            return Eval<T>(OpcodeOf(operation, kProgramTypeOf<T>), a, b);
+        }
+
+        /// The values the transcendental functions owe at the ends of their domains, and a few within them
+        template <std::floating_point T>
+        void CheckMathFunctions() {
+            using Op = ProgramOperation;
+            constexpr T kInfinity = std::numeric_limits<T>::infinity();
+            constexpr T kNotANumber = std::numeric_limits<T>::quiet_NaN();
+            constexpr T kPi = std::numbers::pi_v<T>;
+            constexpr T kTolerance = std::numeric_limits<T>::epsilon() * 16;
+            SCOPED_TRACE(String(ProgramTypeName(kProgramTypeOf<T>)).c_str());
+
+            EXPECT_EQ(EvalMath<T>(Op::Pow, 2, 10), T{1024});
+            EXPECT_EQ(EvalMath<T>(Op::Pow, 0, -1), kInfinity);
+            EXPECT_EQ(EvalMath<T>(Op::Pow, kNotANumber, 0), T{1});
+            EXPECT_TRUE(std::isnan(EvalMath<T>(Op::Pow, -8, T{1} / T{3})));
+
+            EXPECT_EQ(EvalMath<T>(Op::Exp, 0), T{1});
+            EXPECT_EQ(EvalMath<T>(Op::Exp, -kInfinity), T{0});
+            EXPECT_EQ(EvalMath<T>(Op::Exp, std::numeric_limits<T>::max()), kInfinity);
+
+            EXPECT_NEAR(EvalMath<T>(Op::Log, std::numbers::e_v<T>), T{1}, kTolerance);
+            EXPECT_EQ(EvalMath<T>(Op::Log, 0), -kInfinity);
+            EXPECT_TRUE(std::isnan(EvalMath<T>(Op::Log, -1)));
+            EXPECT_NEAR(EvalMath<T>(Op::Log10, 1000), T{3}, kTolerance);
+            EXPECT_EQ(EvalMath<T>(Op::Log10, 0), -kInfinity);
+            EXPECT_TRUE(std::isnan(EvalMath<T>(Op::Log10, -1)));
+
+            EXPECT_NEAR(EvalMath<T>(Op::Sin, kPi / 2), T{1}, kTolerance);
+            EXPECT_NEAR(EvalMath<T>(Op::Cos, kPi), T{-1}, kTolerance);
+            EXPECT_NEAR(EvalMath<T>(Op::Tan, kPi / 4), T{1}, kTolerance);
+            EXPECT_TRUE(std::isnan(EvalMath<T>(Op::Sin, kInfinity)));
+            EXPECT_TRUE(std::isnan(EvalMath<T>(Op::Cos, kInfinity)));
+            EXPECT_TRUE(std::isnan(EvalMath<T>(Op::Tan, -kInfinity)));
+
+            EXPECT_NEAR(EvalMath<T>(Op::Asin, 1), kPi / 2, kTolerance);
+            EXPECT_NEAR(EvalMath<T>(Op::Acos, -1), kPi, kTolerance);
+            EXPECT_EQ(EvalMath<T>(Op::Acos, 1), T{0});
+            EXPECT_TRUE(std::isnan(EvalMath<T>(Op::Asin, 2)));
+            EXPECT_TRUE(std::isnan(EvalMath<T>(Op::Acos, -2)));
+            EXPECT_NEAR(EvalMath<T>(Op::Atan, kInfinity), kPi / 2, kTolerance);
+
+            EXPECT_NEAR(EvalMath<T>(Op::Atan2, 1, 0), kPi / 2, kTolerance) << "y comes first";
+            EXPECT_NEAR(EvalMath<T>(Op::Atan2, 0, -1), kPi, kTolerance);
+            EXPECT_NEAR(EvalMath<T>(Op::Atan2, -T{0}, -1), -kPi, kTolerance) << "the sign of a zero picks the side of the cut";
+        }
+
+        template <typename T>
+        void CheckFoldEqualsRun(const ValueWorld& world, const String& constant, const String& reading) {
+            const auto folded = CompileValue<T>(constant, world.declaration);
+            ASSERT_TRUE(folded.has_value()) << folded.error().message.c_str();
+            EXPECT_EQ(folded->Kind(), ValueKind::Const) << constant.c_str();
+            const auto computed = CompileValue<T>(reading, world.declaration);
+            ASSERT_TRUE(computed.has_value()) << computed.error().message.c_str();
+            EXPECT_EQ(computed->Kind(), ValueKind::Program) << reading.c_str();
+            const T expected = folded->Evaluate(world.context);
+            const T got = computed->Evaluate(world.context);
+            EXPECT_EQ(std::memcmp(&expected, &got, sizeof(T)), 0) << reading.c_str() << " gave " << got << ", folded " << expected;
+        }
+
         /// A program with a constant result: programs that differ only in it are different programs
         Program ConstantProgram(int32_t value) {
             ProgramBuilder builder;
@@ -992,6 +1084,27 @@ namespace BECore::Tests {
         ASSERT_TRUE(folded.has_value()) << folded.error().message.c_str();
         EXPECT_EQ(folded->Kind(), ValueKind::Const);
         EXPECT_EQ(folded->Evaluate(world.context), kInt32Max);
+    }
+
+    TEST(ProgramInterpreterTest, TheMathFunctionsOfFloatsAndDoublesFollowIeee) {
+        CheckMathFunctions<float>();
+        CheckMathFunctions<double>();
+    }
+
+    TEST(ProgramInterpreterTest, AMathFunctionOfConstantsFoldsToWhatTheProgramComputes) {
+        ValueWorld world;
+        world.caster.precise = 0.3;
+        world.caster.speed = 0.3f;
+        for (const StringView function : {"exp", "log", "log10", "sin", "cos", "tan", "asin", "acos", "atan"}) {
+            SCOPED_TRACE(String(function).c_str());
+            CheckFoldEqualsRun<double>(world, Format("{}(0.3)", function), Format("{}(caster.precise)", function));
+            CheckFoldEqualsRun<float>(world, Format("{}(0.3)", function), Format("{}(caster.speed)", function));
+        }
+        for (const StringView function : {"pow", "atan2"}) {
+            SCOPED_TRACE(String(function).c_str());
+            CheckFoldEqualsRun<double>(world, Format("{}(0.3, 0.3)", function), Format("{}(caster.precise, caster.precise)", function));
+            CheckFoldEqualsRun<float>(world, Format("{}(0.3, 0.3)", function), Format("{}(caster.speed, caster.speed)", function));
+        }
     }
 
     TEST(ProgramInterpreterTest, IntegerDivisionIsTotal) {

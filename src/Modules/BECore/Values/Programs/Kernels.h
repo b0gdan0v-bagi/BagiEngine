@@ -7,6 +7,7 @@
 #include <BECore/Values/Programs/Components.h>
 #include <BECore/Values/Programs/Domain/ProgramDomain.h>
 #include <BECore/Values/Programs/Instruction.h>
+#include <BECore/Values/Programs/Libm.h>
 #include <BECore/Values/Programs/Lists/ListImage.h>
 #include <BECore/Values/Programs/Opcode.h>
 #include <algorithm>
@@ -678,6 +679,129 @@ namespace BECore::Kernel {
         template <typename T>
         [[nodiscard]] static T Apply(T a) {
             return std::sqrt(a);
+        }
+    };
+
+    // The transcendental functions, angles in radians: the IEEE results of the platform's libm (NaN outside the domain, infinity on overflow and at a pole)
+
+    struct Pow {
+        static constexpr OpShape kShape = OpShape::Binary;
+        template <typename T>
+        static constexpr bool kSupports = std::floating_point<T>;
+
+        template <typename T>
+        [[nodiscard]] static T Apply(T a, T b) {
+            return Libm::Pow(a, b);
+        }
+    };
+
+    struct Exp {
+        static constexpr OpShape kShape = OpShape::Unary;
+        template <typename T>
+        static constexpr bool kSupports = std::floating_point<T>;
+
+        template <typename T>
+        [[nodiscard]] static T Apply(T a) {
+            return Libm::Exp(a);
+        }
+    };
+
+    struct Log {
+        static constexpr OpShape kShape = OpShape::Unary;
+        template <typename T>
+        static constexpr bool kSupports = std::floating_point<T>;
+
+        template <typename T>
+        [[nodiscard]] static T Apply(T a) {
+            return Libm::Log(a);
+        }
+    };
+
+    struct Log10 {
+        static constexpr OpShape kShape = OpShape::Unary;
+        template <typename T>
+        static constexpr bool kSupports = std::floating_point<T>;
+
+        template <typename T>
+        [[nodiscard]] static T Apply(T a) {
+            return Libm::Log10(a);
+        }
+    };
+
+    struct Sin {
+        static constexpr OpShape kShape = OpShape::Unary;
+        template <typename T>
+        static constexpr bool kSupports = std::floating_point<T>;
+
+        template <typename T>
+        [[nodiscard]] static T Apply(T a) {
+            return Libm::Sin(a);
+        }
+    };
+
+    struct Cos {
+        static constexpr OpShape kShape = OpShape::Unary;
+        template <typename T>
+        static constexpr bool kSupports = std::floating_point<T>;
+
+        template <typename T>
+        [[nodiscard]] static T Apply(T a) {
+            return Libm::Cos(a);
+        }
+    };
+
+    struct Tan {
+        static constexpr OpShape kShape = OpShape::Unary;
+        template <typename T>
+        static constexpr bool kSupports = std::floating_point<T>;
+
+        template <typename T>
+        [[nodiscard]] static T Apply(T a) {
+            return Libm::Tan(a);
+        }
+    };
+
+    struct Asin {
+        static constexpr OpShape kShape = OpShape::Unary;
+        template <typename T>
+        static constexpr bool kSupports = std::floating_point<T>;
+
+        template <typename T>
+        [[nodiscard]] static T Apply(T a) {
+            return Libm::Asin(a);
+        }
+    };
+
+    struct Acos {
+        static constexpr OpShape kShape = OpShape::Unary;
+        template <typename T>
+        static constexpr bool kSupports = std::floating_point<T>;
+
+        template <typename T>
+        [[nodiscard]] static T Apply(T a) {
+            return Libm::Acos(a);
+        }
+    };
+
+    struct Atan {
+        static constexpr OpShape kShape = OpShape::Unary;
+        template <typename T>
+        static constexpr bool kSupports = std::floating_point<T>;
+
+        template <typename T>
+        [[nodiscard]] static T Apply(T a) {
+            return Libm::Atan(a);
+        }
+    };
+
+    struct Atan2 {
+        static constexpr OpShape kShape = OpShape::Binary;
+        template <typename T>
+        static constexpr bool kSupports = std::floating_point<T>;
+
+        template <typename T>
+        [[nodiscard]] static T Apply(T a, T b) {
+            return Libm::Atan2(a, b);
         }
     };
 

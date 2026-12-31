@@ -370,8 +370,8 @@ namespace BECore::Tests {
 
     TEST(NamedFormulaCompileTest, ANameThatMeansSomethingElseIsRefusedWhereItIsRead) {
         const ValueWorld world;
-        const NamedFormulas formulas = Formulas({{"caster", "1"}, {"min", "2"}, {"float", "3"}, {"value", "4"}});
-        for (const auto& [text, part] : Declared{{"caster.attack + 1", "is a level"}, {"min + 1", "is a function"}, {"float + 1", "is a function"}}) {
+        const NamedFormulas formulas = Formulas({{"caster", "1"}, {"min", "2"}, {"float", "3"}, {"value", "4"}, {"log", "5"}});
+        for (const auto& [text, part] : Declared{{"caster.attack + 1", "is a level"}, {"min + 1", "is a function"}, {"float + 1", "is a function"}, {"log + 1", "is a function"}}) {
             const ProgramError error = Refused(text, DescribeType<int32_t>(), world.declaration, Reading(formulas));
             EXPECT_TRUE(Contains(error.message, part)) << error.message.c_str();
             EXPECT_EQ(error.column, 1U);
