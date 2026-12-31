@@ -56,7 +56,7 @@ python3 tools/todo/todo.py list --status review
 git branch --list 'todo/*'
 ```
 
-The first command lists the entries waiting for you, one line each. The second lists the branches in this repository; a branch lives only in this clone and its worker folders, because branches are never pushed.
+The first command lists the entries waiting for you, one line each. The second lists the branches in this repository; a branch lives in this clone and its worker folders, because branches are not pushed to the remote. One made on another of your PCs is here only when the two are linked directly.
 
 ## A big entry is cut
 

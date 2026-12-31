@@ -8,6 +8,8 @@ You need an entry in `review` ([The todo loop](todo-loop.md)) and a checkout whe
 
 The entry is in `review`, and the note of its status says what was done and how it was checked. The branch `todo/<id>` is checked out in the worker folder that did the work, or, when no worker folder holds it (`git worktree list` shows), you switch to it in your main checkout; every branch is visible from every folder, because they share one `.git`.
 
+A branch made on a linked second PC may have no local branch here before the merge. `/todo-merge` then reports it and names the reviewed commit. To try it, run `git switch --detach <commit>`.
+
 <!-- command -->
 ```bash
 python3 tools/todo/todo.py show <id>
