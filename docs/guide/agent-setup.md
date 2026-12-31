@@ -135,7 +135,7 @@ A running editor can serve your agent itself. The agent then works on what you h
 
 The agent can start the app in the editor, press its buttons and [its keys and actions](input-actions.md), type into its text fields and ask which sounds it played, so it can try a script itself. It cannot hear a sound: listen yourself. The script log holds what your scripts printed and their errors.
 
-There are two ways to use it. A [chat window](editor.md#chats) of the editor needs no setup: press **+** (New chat), pick your agent and, with the server off, **Start MCP and begin**; it gets the address and a token of its own. To use your agent in its own window, give it the address and the token of the server. Press **Start MCP** in the [MCP panel](editor.md#the-mcp-panel) (or turn on **Autostart MCP** in Preferences), then pick your agent and press **Copy setup**: it copies the lines for a terminal, with a token made for that agent: two `export` lines and, for Claude Code, a `claude mcp add` line (the other agents get the text of their settings file). In the folder of a project made by the engine the two `export` lines are enough, see "Let a terminal agent find the editor by itself" below.
+There are two ways to use it. A [chat window](editor.md#chats) of the editor needs no setup: press **+** (New chat), pick your agent and, with the server off, **Start MCP and begin**; it gets the address and a token of its own. To use your agent in its own window, give it the address and the token of the server. Press **Start MCP** in the [MCP panel](editor.md#the-mcp-panel) (or turn on **Autostart MCP** in Preferences), then pick your agent and press **Copy setup**: it copies the lines for a terminal, with a token made for that agent: two `export` lines and, for Claude Code, a `claude mcp add` line (Codex gets a line that starts it, the other agents the text of their settings file). In the folder of a project made by the engine the two `export` lines are enough for every one of them but Codex, see "Let a terminal agent find the editor by itself" below.
 
 To do it by hand, start the editor with `--editor --mcp`. With the player and the project from "Try it":
 
@@ -169,7 +169,7 @@ The token is then the file `/path/to/agent-editor/mcp-token`. Press Ctrl+C in th
 
 ### Let a terminal agent find the editor by itself
 
-A new project already holds the files that tell a terminal agent where the editor is: `.mcp.json` for Claude Code, `opencode.json` for opencode and `.gemini/settings.json` for Gemini CLI. They name the server `bagi-editor` and read the address and the token from two environment variables, so they hold no secret and may be committed. The folder also holds `AGENTS.md`, a short note that says what the folder is and that the agent changes the app through the editor's tools, not by editing its files; opencode reads it, Gemini CLI is set to read it, and Claude Code reads it through the one-line `CLAUDE.md`. The engine's own checkout has the Claude file too, for an agent started beside `BagiDemo` or `BagiPlayer`.
+A new project already holds the files that tell a terminal agent where the editor is: `.mcp.json` for Claude Code, `opencode.json` for opencode and `.gemini/settings.json` for Gemini CLI. They name the server `bagi-editor` and read the address and the token from two environment variables, so they hold no secret and may be committed. The folder also holds `AGENTS.md`, a short note that says what the folder is and that the agent changes the app through the editor's tools, not by editing its files; opencode reads it, Gemini CLI is set to read it, and Claude Code reads it through the one-line `CLAUDE.md`. Codex reads `AGENTS.md` too, but none of the files names the server for it. The engine's own checkout has the Claude file too, for an agent started beside `BagiDemo` or `BagiPlayer`.
 
 Open a terminal in the project folder and paste the two `export` lines of **Copy setup**. The `claude mcp add` line is not needed there:
 
@@ -179,9 +179,9 @@ export BAGI_MCP_URL=http://127.0.0.1:8767/mcp
 export BAGI_MCP_TOKEN=YOUR_TOKEN
 ```
 
-Then start the agent in that folder. The address has a default, so only the token is needed when the editor listens on 8767. Start OpenCode 2 as `opencode --standalone`: a plain `opencode` talks to a background service shared by your terminals, and that service does not see the variables you exported here.
+Then start the agent in that folder. The address has a default, so only the token is needed when the editor listens on 8767. Start OpenCode 2 as `opencode --standalone`: a plain `opencode` talks to a background service shared by your terminals, and that service does not see the variables you exported here. Codex needs its start line after the two exports, see [Codex](#codex).
 
-You can skip the export: press **+** (New chat) in the toolbar (or **Agents > New Chat...**) and pick Claude, OpenCode, Gemini or Shell. The chat opens in a window of its own, in the project folder (with no project, in the app's folder), with `BAGI_MCP_URL` and `BAGI_MCP_TOKEN` already set. Claude Code gets the `bagi-editor` server on its command line from those two variables, so it finds the editor in any folder and asks nothing; it is also told that it runs inside the editor and, in a project, in the editor app or in the demo, that its task is the content that is open and that it should use the editor's tools instead of editing files or engine code. OpenCode and Gemini find the server through the project's files, and the editor starts OpenCode 2 with `--standalone` itself. Each chat gets its own token, and the token stops working when its window is closed, the chat begins again or its program ends. Closing a window whose program still runs asks first. A chat never starts without the MCP server: with the server off the window offers **Start MCP and begin**, and a chat begun before a restart of the server offers **Restart with MCP**. What a chat's agent did is in the Console under the chat's name (`terminal-1`, shown beside the buttons): **Show calls** opens the Console on the Agent category with that name in its filter. **Revert** takes back what the agent changed in the scene. It is grey while the agent's step is still open (about ten seconds after its last call), and a change of your own made in that time joins the step and goes back with it; once the step is closed, a step of your own on top makes the button grey. The agent's changes appear as steps called `Agent terminal-1` in the History panel, and they stay in redo after a revert. The small **Node path**, **Asset path** and **Editor context** icon buttons in the top row of the window paste the selected node's path, the last picked asset's path or the editor's context straight into the program, like a paste from the clipboard: no Enter is pressed, so you read it there first. **Node path** and **Asset path** are grey while nothing is selected, **Node path** also while the editor is attached to a running app, and all three are grey while the program does not run. The small list button beside them files a Todo entry about the chat when the Todo panel is there: it hands the chat's name and program to its **New entry** tab. The other way round, **Start agent** on an entry's card in the Todo panel opens a new chat of your last choice and pastes the entry's id into the program once it is up; you press Enter yourself.
+You can skip the export: press **+** (New chat) in the toolbar (or **Agents > New Chat...**) and pick Claude, OpenCode, Gemini, Codex or Shell. The chat opens in a window of its own, in the project folder (with no project, in the app's folder), with `BAGI_MCP_URL` and `BAGI_MCP_TOKEN` already set. Claude Code gets the `bagi-editor` server on its command line from those two variables, so it finds the editor in any folder and asks nothing; it is also told that it runs inside the editor and, in a project, in the editor app or in the demo, that its task is the content that is open and that it should use the editor's tools instead of editing files or engine code. OpenCode and Gemini find the server through the project's files, and the editor starts OpenCode 2 with `--standalone` itself. Codex gets the server and the same hint on its command line, so it needs no file either, and your `~/.codex/config.toml` is not changed. In that chat the hint takes the place of your own `developer_instructions`. This was written from the documentation of Codex and was not run. Each chat gets its own token, and the token stops working when its window is closed, the chat begins again or its program ends. Closing a window whose program still runs asks first. A chat never starts without the MCP server: with the server off the window offers **Start MCP and begin**, and a chat begun before a restart of the server offers **Restart with MCP**. What a chat's agent did is in the Console under the chat's name (`terminal-1`, shown beside the buttons): **Show calls** opens the Console on the Agent category with that name in its filter. **Revert** takes back what the agent changed in the scene. It is grey while the agent's step is still open (about ten seconds after its last call), and a change of your own made in that time joins the step and goes back with it; once the step is closed, a step of your own on top makes the button grey. The agent's changes appear as steps called `Agent terminal-1` in the History panel, and they stay in redo after a revert. The small **Node path**, **Asset path** and **Editor context** icon buttons in the top row of the window paste the selected node's path, the last picked asset's path or the editor's context straight into the program, like a paste from the clipboard: no Enter is pressed, so you read it there first. **Node path** and **Asset path** are grey while nothing is selected, **Node path** also while the editor is attached to a running app, and all three are grey while the program does not run. The small list button beside them files a Todo entry about the chat when the Todo panel is there: it hands the chat's name and program to its **New entry** tab. The other way round, **Start agent** on an entry's card in the Todo panel opens a new chat of your last choice and pastes the entry's id into the program once it is up; you press Enter yourself.
 
 A token from **Copy setup** works until you press **Stop MCP** or quit the editor. A restart the editor does itself keeps it: **Restart Editor** in the search, or the agent restarting the editor or opening a project in its place. A token that also survives a quit is the one in the file `mcp-token` (the folder is in the table above). Put this line in your shell profile and treat it as a password, like the file:
 
@@ -197,16 +197,7 @@ What each agent does with the files:
 | Claude Code | yes, `${VAR}` and `${VAR:-default}` | run on 2026-12-15 with version 2.1.347 | Approve the project server once (`claude` asks at its first start in the folder). With no `BAGI_MCP_TOKEN` it shows the warning `Missing environment variables: BAGI_MCP_TOKEN`, and the editor answers 401. |
 | opencode | yes, `{env:VAR}` | from its docs, not run: opencode was not installed | Export the two variables. |
 | Gemini CLI | yes, `$VAR` | from its docs, not run: Gemini CLI was not installed | Export the two variables. |
-| Codex | no, it reads only a token variable by name | from its docs, not run: Codex was not installed | Put the server in your own `~/.codex/config.toml` (below). |
-
-Codex keeps its MCP servers in your user file, and the address is fixed there. Use the port the editor logs:
-
-<!-- illustration: not run, Codex was not installed on the writer's machine -->
-```toml
-[mcp_servers.bagi-editor]
-url = "http://127.0.0.1:8767/mcp"
-bearer_token_env_var = "BAGI_MCP_TOKEN"
-```
+| Codex | no, it reads only a token variable by name | from its docs, not run: Codex was not installed | Start it with the line in [Codex](#codex). |
 
 ### Claude Code
 
@@ -215,6 +206,26 @@ Put your address and the text of the file in this line. A token from **Copy setu
 <!-- illustration: the address and the token are yours; the writer ran it with a configuration folder of its own -->
 ```bash
 claude mcp add --transport http bagi-editor http://127.0.0.1:8767/mcp --header "Authorization: Bearer YOUR_TOKEN"
+```
+
+### Codex
+
+Codex was not installed on the writer's machine. This part was written from its documentation and was not run, on macOS or on Windows.
+
+No file of a project names the server for Codex. Export the two variables, then start it with the server on its command line. **Copy setup** of Codex CLI gives this line with your address. It holds for this one run and reads the token from `BAGI_MCP_TOKEN`:
+
+<!-- illustration: not run, Codex was not installed on the writer's machine -->
+```bash
+codex -c mcp_servers.bagi-editor.url=http://127.0.0.1:8767/mcp -c mcp_servers.bagi-editor.bearer_token_env_var=BAGI_MCP_TOKEN
+```
+
+If your port is always the same, you can put the server in your own `~/.codex/config.toml` instead. The address is fixed there, so use the port the editor logs. The token variable still has to be exported:
+
+<!-- illustration: not run, Codex was not installed on the writer's machine -->
+```toml
+[mcp_servers.bagi-editor]
+url = "http://127.0.0.1:8767/mcp"
+bearer_token_env_var = "BAGI_MCP_TOKEN"
 ```
 
 ### opencode
