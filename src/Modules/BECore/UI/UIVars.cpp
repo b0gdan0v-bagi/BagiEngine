@@ -19,6 +19,15 @@ namespace BECore {
         ++_version;
     }
 
+    void UIVars::Publish(PoolString name, StringView value) {
+        _published.emplace(name, true);
+        Set(name, value);
+    }
+
+    bool UIVars::IsPublished(PoolString name) const {
+        return _published.find(name) != _published.end();
+    }
+
     StringView UIVars::Get(PoolString name) const {
         const auto it = _values.find(name);
         return it == _values.end() ? StringView{} : StringView(it->second);
@@ -59,6 +68,7 @@ namespace BECore {
     }
 
     bool UIVars::Remove(PoolString name) {
+        _published.erase(name);
         if (_values.erase(name) == 0) {
             return false;
         }
@@ -67,8 +77,8 @@ namespace BECore {
     }
 
     void UIVars::Clear() {
-        if (!_values.empty()) {
-            _values.clear();
+        for (auto it = _values.begin(); it != _values.end();) {
+            it = IsPublished(it->first) ? eastl::next(it) : _values.erase(it);
         }
         ++_version;
     }

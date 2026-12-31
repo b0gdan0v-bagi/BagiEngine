@@ -50,6 +50,7 @@ FOLLOWED = (
     ("content", "a-key-on-a-button"),
     ("content", "touch-controls"),
     ("content", "make-a-calculation-sheet"),
+    ("scripts", "values-of-a-calculation-sheet"),
     ("scripts", "mouse-look"),
     ("scene3d", "ground-from-nothing-height-map-and-weight-map"),
     ("scene3d", "ground-from-nothing-material-node-walker"),
@@ -699,6 +700,18 @@ def make_sheet(server: Server, recipe: Recipe, project: Path) -> None:
     check(answer["ok"] and rows["torque"]["unit"] == "N*m" and rows["torque"]["max"]["ok"], f"{recipe.name}: the sheet reads {answer}")
 
 
+def read_sheet_in_script(server: Server, recipe: Recipe) -> None:
+    """The script of the recipe reads the sheet make_sheet() made. Its node goes again, so that no later play runs it."""
+    recipe.run("script_write", {"text": recipe.block("lua")})
+    recipe.run("scene_add_node")
+    recipe.run("play", paused=True)
+    recipe.run("step")
+    printed = [line["message"] for line in recipe.run("script_log")["lines"]]
+    check(any("torque" in message and "true" in message for message in printed), f"{recipe.name}: the script printed {printed}")
+    recipe.run("stop")
+    server.ask("scene_remove_node", {"node": recipe.arguments("scene_add_node")["name"]})
+
+
 def check_and_save(recipes: dict[str, Recipe]) -> None:
     save = recipes["check-and-save"]
     checked = save.run("content_validate")
@@ -902,6 +915,7 @@ def check_data_only(package: app_smoke.Package, work: Path) -> None:
             check_card(server, recipes["what-this-app-is"])
             keep_notes(server, recipes["keep-notes-on-the-project"], recipes["what-this-app-is"], project)
             make_sheet(server, recipes["make-a-calculation-sheet"], project)
+            read_sheet_in_script(server, recipes["values-of-a-calculation-sheet"])
             made = add_content(recipes)
             ground = add_ground(server, recipes, made)
             check_frame_costs(server, recipes["finding-what-makes-a-3d-scene-heavy"])

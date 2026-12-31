@@ -1,4 +1,5 @@
 #include <BECore/ConfigDocumentClient.h>
+#include <BECore/UI/UIVars.h>
 #include <BECore/Values/Sheet/SheetLibrary.h>
 #include <Common/ConfigReloadSupport.h>
 #include <Common/LogRecorder.h>
@@ -81,7 +82,8 @@ namespace BECore::Tests {
             PostAndSettle(_dir / file);
         }
 
-        SheetLibrary _sheets{_manager};
+        UIVars _variables;
+        SheetLibrary _sheets{_manager, &_variables};
     };
 
     TEST_F(SheetLibraryTest, EveryConfigWithASheetElementIsASheetNamedByItsStem) {
@@ -154,6 +156,31 @@ namespace BECore::Tests {
     }
 
     /// The editor's side of a sheet: the `doc_*` calls over a manager of the test's own, and a library over the same
+    TEST_F(SheetLibraryTest, ARowIsATextVariableRoundedToItsDigitsThatFollowsItsFile) {
+        EXPECT_EQ(_variables.Expand("{sheet.Press.torque} N*m at {sheet.Press.force} kN"), "5 N*m at 1 kN");
+
+        Change("Press.xml", PressWithForce("2469.2"));
+        EXPECT_EQ(_variables.Expand("{sheet.Press.torque}"), "12350") << "four significant digits, written plainly";
+
+        // The end of a Play drops the game's variables, not the sheet's
+        _variables.Set("score"_intern, 1);
+        _variables.Clear();
+        EXPECT_EQ(_variables.GetSortedNames().size(), 3u);
+
+        Change("Press.xml", Replaced(kPress, "<input name=\"arm\" value=\"5\" unit=\"mm\" />",
+                                     "<input name=\"arm\" value=\"5\" unit=\"mm\" digits=\"2\" />\n    <input name=\"extra\" value=\"0.12345\" digits=\"2\" />"));
+        EXPECT_EQ(_variables.Expand("{sheet.Press.extra}"), "0.12");
+
+        Change("Press.xml", "<Sheet><formulas><formula name=\"torque\" expr=\"nothing\"/></formulas></Sheet>");
+        EXPECT_EQ(_variables.GetCount(), 0u) << "a broken sheet has no value to show";
+
+        Change("Press.xml", kPress);
+        EXPECT_EQ(_variables.GetCount(), 3u);
+        ASSERT_TRUE(RemoveFile(_dir / "Press.xml").has_value());
+        PostAndSettle(_dir / "Press.xml");
+        EXPECT_EQ(_variables.GetCount(), 0u);
+    }
+
     class SheetDocumentEditTest : public ConfigDocumentClientTest {
     protected:
         void SetUp() override {
@@ -167,7 +194,8 @@ namespace BECore::Tests {
             return ReadFile(_base / "config" / name);
         }
 
-        SheetLibrary _sheets{_manager};
+        UIVars _variables;
+        SheetLibrary _sheets{_manager, &_variables};
     };
 
     TEST_F(SheetDocumentEditTest, AnUnchangedSaveKeepsTheFileAndASavedValueIsInTheLibraryAtOnce) {

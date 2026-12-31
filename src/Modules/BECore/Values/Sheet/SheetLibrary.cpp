@@ -4,6 +4,8 @@
 #include <BECore/Config/TypedConfig.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/IDeserializer.h>
+#include <BECore/UI/UIVars.h>
+#include <BECore/Utils/StringUtils.h>
 #include <Events/ConfigEvents.h>
 
 namespace BECore {
@@ -32,11 +34,21 @@ namespace BECore {
             return EvaluateSheet(document);
         }
 
+        String VariableOf(PoolString sheet, const SheetRow& row) {
+            return Format("sheet.{}.{}", sheet.ToStringView(), row.name);
+        }
+
         auto PlaceOf(const Vector<LoadedSheet>& sheets, StringView name) {
             return std::lower_bound(sheets.begin(), sheets.end(), name, [](const LoadedSheet& sheet, StringView wanted) { return sheet.name.ToStringView() < wanted; });
         }
 
     }  // namespace
+
+    String FormatSheetValue(const SheetRow& row) {
+        // Rounded through the text, then written anew: `g` alone would show 12345 as 1.234e+04
+        const String rounded = Format("{:.{}g}", row.value, row.digits);
+        return Format("{}", StringUtils::ParseNumber<double>(rounded).value_or(row.value));
+    }
 
     void SheetLibrary::Initialize() {
         if (!_initialized) {
@@ -44,8 +56,30 @@ namespace BECore {
             Subscribe<ConfigEvents::ConfigChangedEvent, &SheetLibrary::OnConfigChanged>(this);
             Subscribe<ConfigEvents::ConfigReloadFailedEvent, &SheetLibrary::OnReloadFailed>(this);
         }
-        for (const PoolString name : Configs().GetAllConfigNames()) {
+        // The sheets held already too: a second call drops those whose config is gone
+        Vector<PoolString> names = Configs().GetAllConfigNames();
+        for (const LoadedSheet& sheet : _sheets) {
+            names.push_back(sheet.name);
+        }
+        for (const PoolString name : names) {
             Read(name);
+        }
+    }
+
+    UIVars& SheetLibrary::Variables() const {
+        return _variables != nullptr ? *_variables : CoreManager::GetUIVars();
+    }
+
+    void SheetLibrary::Publish(PoolString name, const Vector<SheetRow>& before, const Vector<SheetRow>& rows) const {
+        UIVars& variables = Variables();
+        for (const SheetRow& old : before) {
+            const bool kept = std::any_of(rows.begin(), rows.end(), [&old](const SheetRow& row) { return row.name == old.name; });
+            if (const Optional<PoolString> variable = PoolString::Find(VariableOf(name, old)); !kept && variable) {
+                variables.Remove(*variable);
+            }
+        }
+        for (const SheetRow& row : rows) {
+            variables.Publish(PoolString::Intern(VariableOf(name, row)), FormatSheetValue(row));
         }
     }
 
@@ -130,8 +164,10 @@ namespace BECore {
         const PoolString name = sheet.name;
         const auto place = _sheets.begin() + (PlaceOf(_sheets, name.ToStringView()) - _sheets.cbegin());
         if (place != _sheets.end() && place->name == name) {
+            Publish(name, place->rows, sheet.rows);
             *place = std::move(sheet);
         } else {
+            Publish(name, {}, sheet.rows);
             _sheets.insert(place, std::move(sheet));
         }
         ++_version;
@@ -143,6 +179,7 @@ namespace BECore {
         if (sheet == nullptr) {
             return;
         }
+        Publish(name, sheet->rows, {});
         _sheets.erase(_sheets.begin() + (sheet - _sheets.data()));
         ++_version;
         SheetEvents::SheetChangedEvent::Emit(name);

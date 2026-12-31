@@ -25,7 +25,7 @@ namespace BECore {
      * raises.
      *
      * The table `bagi.vars` is over `CoreManager::GetUIVars()`, `bagi.audio` over `CoreManager::GetAudio()`, `bagi.theme` over
-     * `CoreManager::GetUIThemes()`, `bagi.quality` over `CoreManager::GetRenderQuality()`, `bagi.charts` over `CoreManager::GetUIChartData()`.
+     * `CoreManager::GetUIThemes()`, `bagi.quality` over `CoreManager::GetRenderQuality()`, `bagi.charts` over `CoreManager::GetUIChartData()`, `bagi.sheet` over `CoreManager::GetSheets()`.
      *
      * The table `bagi.turn` makes quaternions from degrees and reaches nothing of the engine.
      */
@@ -126,6 +126,10 @@ namespace BECore {
         int VarsGet(lua_State* state);
         /// `bagi.vars.set(name, value)`
         int VarsSet(lua_State* state);
+        /// `bagi.sheet.get(path)`
+        int SheetGet(lua_State* state);
+        /// `bagi.sheet.check(path)`
+        int SheetCheck(lua_State* state);
         /// `bagi.audio.volume(bus)`
         int AudioVolume(lua_State* state);
         /// `bagi.audio.setVolume(bus, level)`

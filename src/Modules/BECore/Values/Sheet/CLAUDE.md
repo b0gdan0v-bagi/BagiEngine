@@ -39,6 +39,10 @@ A project's sheet is a config, `config/<Name>.xml` with the document element `Sh
 - **A failed reload leaves no values.** A file that cannot be parsed keeps the manager's old document, and numbers computed from it would pass for the file's: the sheet holds the reason instead, until the file is good again.
 - A lookup takes a client's text and interns nothing.
 
+## Variables and scripts
+
+The library mirrors every row into the variable `sheet.<Sheet>.<name>` (`FormatSheetValue`: rounded to `digits`), so a text shows it with no code. The variables are **published** (`UIVars::Publish`): the end of a Play keeps them and a state dump leaves them out, as they are the project's content and not the run's. A sheet with errors has none. A script reads the number itself (`bagi.sheet`, `LuauHost/CLAUDE.md`).
+
 ## Editing
 
 `SheetConfig.cpp` registers the document by its root element (`Cook/CLAUDE.md`, "Editable configs") with `EvaluateSheet` as its `ConfigCheck`: `doc_save` refuses a sheet with any error, `content_validate` lists them, and `doc_open {create: "sheet"}` makes an empty one.
@@ -47,4 +51,4 @@ A project's sheet is a config, `config/<Name>.xml` with the document element `Sh
 
 `sheet_read {sheet?}` (`SheetControl.h`, also the MCP tool) is quiet. Without `sheet`: `{sheets: [{brokenLimits, errors, name, ok, rows}]}`, `ok` false for a sheet with errors, which has no rows. With it: `{name, ok, rows | errors}`, a row being `{name, value, unit?, title?, expr?, min?, max?}` and a limit `{bound, margin, ok, factor?}`. An unknown name is `unknown_sheet`.
 
-Tests: `tests/BECore/SheetTest.cpp`, `tests/BECore/SheetLibraryTest.cpp`, `tests/BECore/SheetControlTest.cpp`.
+Tests: `tests/BECore/SheetTest.cpp`, `tests/BECore/SheetLibraryTest.cpp`, `tests/BECore/SheetControlTest.cpp`, `tests/BECore/LuauSheetTest.cpp`.

@@ -76,6 +76,20 @@ Last, the script raises the force to 12 kN and saves. The sheet is computed agai
     session.call("doc_save", {"document": SHEET})
 ```
 
+## Read it in the app
+
+A script reads a row by name as a number in the row's unit, and its limits:
+
+<!-- illustration: calls of a script over the sheet of the example -->
+```lua
+local torque = bagi.sheet.get("Screw.torque")
+local check = bagi.sheet.check("Screw.torque")   -- check.ok, check.max.margin
+```
+
+A wrong name, or a sheet with an error, raises an error with the reason. It is never `nil`.
+
+A text on the screen shows a value with no script: write `{sheet.Screw.torque}` in it. The value is rounded to the row's `digits` significant digits, 4 when the row has none. It follows a change of the file.
+
 ## A sheet of your own
 
 Make `config/<Name>.xml` in your app or project with the shape above. In the editor's MCP server, the recipe "Make a calculation sheet" lets an agent create it, fill it and check it: ask it to make a sheet and give it your formulas.

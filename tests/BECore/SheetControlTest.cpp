@@ -1,4 +1,5 @@
 #include <BECore/Control/ControlService.h>
+#include <BECore/UI/UIVars.h>
 #include <BECore/Values/Sheet/SheetControl.h>
 #include <BECore/Values/Sheet/SheetLibrary.h>
 #include <Common/ConfigReloadSupport.h>
@@ -43,7 +44,8 @@ namespace BECore::Tests {
             return CallControlText(_service, ++_nextId, "sheet_read", params);
         }
 
-        SheetLibrary _sheets{_manager};
+        UIVars _variables;
+        SheetLibrary _sheets{_manager, &_variables};
         ControlService _service;
         int64_t _nextId = 0;
     };

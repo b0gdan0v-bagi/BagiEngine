@@ -27,6 +27,11 @@ namespace BECore {
             Set(name, StringView(text));
         }
 
+        /// Set() of a variable that mirrors content, not the game's state: Clear() keeps it and IsPublished() tells it apart, until Remove()
+        void Publish(PoolString name, StringView value);
+
+        [[nodiscard]] bool IsPublished(PoolString name) const;
+
         /// The value of a variable, or an empty text when nobody set it
         [[nodiscard]] StringView Get(PoolString name) const;
 
@@ -47,7 +52,7 @@ namespace BECore {
         /// @return true when the variable existed
         bool Remove(PoolString name);
 
-        /// Drops every variable (a new game, and tests between cases)
+        /// Drops every variable but the published ones (a new game, and tests between cases)
         void Clear();
 
         /// Grows on every change; never goes back, not even after Clear()
@@ -72,6 +77,7 @@ namespace BECore {
 
     private:
         UnorderedPoolMap<String> _values;
+        UnorderedPoolMap<bool> _published;
         uint64_t _version = 0;
     };
 

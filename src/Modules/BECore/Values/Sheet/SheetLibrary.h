@@ -11,6 +11,7 @@
 namespace BECore {
 
     class ConfigManager;
+    class UIVars;
 
     namespace ConfigEvents {
         struct ConfigChangedEvent;
@@ -34,6 +35,9 @@ namespace BECore {
         Vector<String> errors;
     };
 
+    /// The value of @p row as a text shows it, rounded to its `digits` significant digits
+    [[nodiscard]] String FormatSheetValue(const SheetRow& row);
+
     /**
      * @brief The sheets of the project, computed: every config whose document element is `Sheet`, followed as its file changes. `CoreManager::GetSheets()`. Main thread only
      *
@@ -41,10 +45,10 @@ namespace BECore {
      */
     class SheetLibrary : public SubscriptionHolder {
     public:
-        /// Over the configs of `CoreManager::GetConfigManager()`, asked for at every read
+        /// Over the configs of `CoreManager::GetConfigManager()`, asked for at every read, publishing into `CoreManager::GetUIVars()`
         SheetLibrary() = default;
-        /// Over @p configs, which outlives the library
-        explicit SheetLibrary(const ConfigManager& configs) : _configs(&configs) {}
+        /// Over @p configs, publishing into @p variables or else into those of `CoreManager`; both outlive the library
+        explicit SheetLibrary(const ConfigManager& configs, UIVars* variables = nullptr) : _configs(&configs), _variables(variables) {}
 
         /// Computes every sheet of the configs and follows their changes from then on
         void Initialize();
@@ -67,6 +71,10 @@ namespace BECore {
 
     private:
         [[nodiscard]] const ConfigManager& Configs() const;
+        [[nodiscard]] UIVars& Variables() const;
+
+        /// Makes the variables of the sheet @p name those of @p rows, dropping what only @p before had
+        void Publish(PoolString name, const Vector<SheetRow>& before, const Vector<SheetRow>& rows) const;
 
         void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
         void OnReloadFailed(const ConfigEvents::ConfigReloadFailedEvent& event);
@@ -77,6 +85,7 @@ namespace BECore {
         void Remove(PoolString name);
 
         const ConfigManager* _configs = nullptr;
+        UIVars* _variables = nullptr;
         Vector<LoadedSheet> _sheets;
         uint64_t _version = 0;
         bool _initialized = false;
