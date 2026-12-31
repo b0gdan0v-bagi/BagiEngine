@@ -28,7 +28,7 @@ The names are resolved by the checker (`CheckExpression`, `CheckNamedFormulas`) 
 ## Names
 
 - A name is one name of the formula language: no dot, not `true` or `false`.
-- Lookup order of a name, or of the first segment of a dotted one: loop variable, named formula, then levels, functions and enumerators. So **a named formula wins over an enumerator**, as a level does.
+- Lookup order of a name, or of the first segment of a dotted one: loop variable, constant of the compile (`CompileOptions::constants`), named formula, then levels, functions and enumerators. So **a named formula wins over an enumerator**, as a level does.
 - A name that is also a level, a function, a type or a registered operation is an error where it is read, never a silent shadow (the context and the registries are the compile's, so the set cannot know). A loop variable may not take a formula's name. `name(...)` is no call of it.
 - A formula may read any other of the set, a later one included. A cycle is an error that spells it.
 

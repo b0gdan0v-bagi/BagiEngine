@@ -145,6 +145,13 @@ namespace BECore {
 
             TypedNodeId EmitSlot(StringView path, const ExprType& type, SlotRef slot, uint32_t column);
 
+            // Constants of the options
+
+            [[nodiscard]] const CompileConstant* FindConstant(StringView name) const;
+
+            /// The node of @p constant; @p members, the segments after its name, are refused as any double's
+            ReferenceResult ResolveConstant(const CompileConstant& constant, StringView members, uint32_t column);
+
             // Named formulas
 
             /// The place of the formula of @p name in the set
