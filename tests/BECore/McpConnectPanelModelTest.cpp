@@ -38,7 +38,9 @@ namespace BECore::Tests {
         /// The rows of the combo over the shipped list
         constexpr int32_t kOpenCodeRow = 1;
         constexpr int32_t kGeminiRow = 2;
-        constexpr int32_t kOtherRow = 3;
+        /// The person's first entry with a setup stands after the shipped ones
+        constexpr int32_t kMineRow = 4;
+        constexpr int32_t kOtherRow = 4;
 
         String SetupOf(StringView key) {
             return MakeMcpConnectSetup(EditorAgentCatalog::GetInstance().Find(key), kPort, kSecret);
@@ -398,7 +400,7 @@ namespace BECore::Tests {
         Listen();
         EXPECT_TRUE(Contains(View().setupPreview, ".gemini/settings.json"));
         EXPECT_TRUE(Contains(View().setupPreview, ":8321/mcp"));
-        EXPECT_EQ(View().agentItems, (Vector<String>{"Claude Code", "OpenCode", "Gemini CLI", "Other MCP client"}));
+        EXPECT_EQ(View().agentItems, (Vector<String>{"Claude Code", "OpenCode", "Gemini CLI", "Codex CLI", "Other MCP client"}));
     }
 
     TEST_F(McpConnectPanelModelTest, AnAgentChoiceOutOfRangeIsClamped) {
@@ -412,8 +414,8 @@ namespace BECore::Tests {
         WriteAgents(R"(<agent key="mine" label="Mine" program="mine"><setup><comment>at ${url}</comment></setup></agent>)"
                     R"(<agent key="bare" label="Bare" program="bare"/>)");
 
-        EXPECT_EQ(View().agentItems, (Vector<String>{"Claude Code", "OpenCode", "Gemini CLI", "Mine", "Other MCP client"}));
-        Edit().agent = 3;
+        EXPECT_EQ(View().agentItems, (Vector<String>{"Claude Code", "OpenCode", "Gemini CLI", "Codex CLI", "Mine", "Other MCP client"}));
+        Edit().agent = kMineRow;
         _model->Update();
         EXPECT_TRUE(Contains(View().setupPreview, "# at http://127.0.0.1:8321/mcp"));
         EXPECT_TRUE(Run(EditorCommandIds::kMcpConnectCopySetup));
@@ -425,11 +427,11 @@ namespace BECore::Tests {
         Edit().agent = kGeminiRow;
         // Claude loses its setup, so the rows before the chosen one move
         WriteAgents(R"(<agent key="claude" label="Claude" program="claude"/>)");
-        EXPECT_EQ(View().agentItems, (Vector<String>{"OpenCode", "Gemini CLI", "Other MCP client"}));
+        EXPECT_EQ(View().agentItems, (Vector<String>{"OpenCode", "Gemini CLI", "Codex CLI", "Other MCP client"}));
         EXPECT_EQ(View().agent, 1);
         EXPECT_TRUE(Contains(View().setupPreview, ".gemini/settings.json"));
 
-        Edit().agent = 2;  // the other client
+        Edit().agent = 3;  // the other client
         WriteAgents("");
         EXPECT_EQ(View().agent, kOtherRow);
 

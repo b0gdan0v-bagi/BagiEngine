@@ -12,7 +12,8 @@ namespace BECore {
 
     /// Said under the setup text: the files of a project made by the editor make the `claude mcp add` line and the file blocks unnecessary
     inline constexpr StringView kMcpConnectProjectNote = "A project made by the editor already has .mcp.json, opencode.json and .gemini/settings.json, and the notes AGENTS.md and CLAUDE.md: there "
-                                                         "the two export lines are all you need, with OpenCode 2 started as opencode --standalone.";
+                                                         "the two export lines are all you need, with OpenCode 2 started as opencode --standalone. Codex has no such file and is "
+                                                         "started with the line of its setup.";
 
     /// The combo's last row, a client the agent list does not describe
     inline constexpr StringView kMcpConnectOtherLabel = "Other MCP client";

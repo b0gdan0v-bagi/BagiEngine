@@ -48,6 +48,14 @@ namespace BECore::Tests {
                           hint);
         }
 
+        /// The Codex start line of @p hint, the flag chosen as OpenCode's is
+        String ExpectedCodexLine(StringView hint) {
+            return Format("exec /bin/sh -c 'case \"$(codex --help </dev/null 2>&1)\" in *--no-daemon*) exec codex --no-daemon -c \"$1\" -c \"$2\" -c \"$3\" ;; "
+                          "*) exec codex -c \"$1\" -c \"$2\" -c \"$3\" ;; esac' sh 'mcp_servers.bagi-editor.url={}' 'mcp_servers.bagi-editor.bearer_token_env_var=BAGI_MCP_TOKEN' "
+                          "'developer_instructions={}'",
+                          kUrl, hint);
+        }
+
         /// The Claude start line of @p hint: the server and the settings do not depend on it
         String ExpectedClaudeLine(StringView hint) {
             return Format("exec claude --append-system-prompt '{}' --mcp-config "
@@ -75,20 +83,21 @@ namespace BECore::Tests {
         }
 
         Vector<EditorAgent> ShippedAgents() {
-            return {*Shipped("claude"), *Shipped("opencode"), *Shipped("gemini")};
+            return {*Shipped("claude"), *Shipped("opencode"), *Shipped("gemini"), *Shipped("codex")};
         }
 
     }  // namespace
 
     TEST(TerminalLaunchersTest, TheShellIsAlwaysAvailableAndAnAgentNamesItsProgramWhenMissing) {
         const Vector<TerminalLauncherInfo> infos = DescribeTerminalLaunchers(ShippedAgents(), FindNothing);
-        ASSERT_EQ(infos.size(), 4u);
+        ASSERT_EQ(infos.size(), 5u);
         EXPECT_TRUE(InfoOf(infos, "shell").available);
         EXPECT_TRUE(InfoOf(infos, "shell").whyNot.empty());
         EXPECT_FALSE(InfoOf(infos, "claude").available);
         EXPECT_EQ(InfoOf(infos, "claude").whyNot, "claude was not found on PATH");
         EXPECT_EQ(InfoOf(infos, "opencode").whyNot, "opencode was not found on PATH");
         EXPECT_EQ(InfoOf(infos, "gemini").whyNot, "gemini was not found on PATH");
+        EXPECT_EQ(InfoOf(infos, "codex").whyNot, "codex was not found on PATH");
     }
 
     TEST(TerminalLaunchersTest, TheFinderIsAskedForTheProgramOfEachAgent) {
@@ -97,7 +106,7 @@ namespace BECore::Tests {
             asked.emplace_back(name);
             return name == "claude" ? Optional<String>(String("/usr/bin/claude")) : std::nullopt;
         });
-        EXPECT_EQ(asked, (Vector<String>{String("claude"), String("opencode"), String("gemini")}));
+        EXPECT_EQ(asked, (Vector<String>{String("claude"), String("opencode"), String("gemini"), String("codex")}));
         EXPECT_TRUE(InfoOf(infos, "claude").available);
         EXPECT_FALSE(InfoOf(infos, "opencode").available);
     }
@@ -126,6 +135,12 @@ namespace BECore::Tests {
         EXPECT_EQ(ShellLine("gemini", "/bin/bash", TerminalAgentHint::Content).back(), Format("exec gemini -i '{}'", kEditorContentAgentHint));
         EXPECT_EQ(ShellLine("gemini", "/bin/bash", TerminalAgentHint::NoProject).back(), Format("exec gemini -i '{}'", kEditorNoProjectAgentHint));
         EXPECT_EQ(ShellLine("gemini", "/bin/bash", TerminalAgentHint::Content).size(), 5u) << "still one fixed argument after -c";
+    }
+
+    TEST(TerminalLaunchersTest, CodexGetsTheServerAndTheHintAsOverridesOfOneRun) {
+        for (const TerminalAgentHint hint : kHints) {
+            EXPECT_EQ(ShellLine("codex", "/bin/bash", hint).back(), ExpectedCodexLine(GetTerminalAgentHint(hint)));
+        }
     }
 
     TEST(TerminalLaunchersTest, EveryHintIsPlainAsciiWithoutASingleQuote) {
@@ -297,7 +312,7 @@ namespace BECore::Tests {
     TEST(TerminalLaunchersTest, EveryAgentOnWindowsLooksForNoProgramInTheChatsFolderAndTheShellAsThePersonSetIt) {
         const Vector<Pair<String, String>> environment = {{String("NoDefaultCurrentDirectoryInExePath"), String("1")}};
         for (const StringView program : {StringView("C:\\npm\\agent.exe"), StringView("C:\\npm\\agent.cmd")}) {
-            for (const StringView key : {StringView("claude"), StringView("opencode"), StringView("gemini")}) {
+            for (const StringView key : {StringView("claude"), StringView("opencode"), StringView("gemini"), StringView("codex")}) {
                 EXPECT_EQ(WindowsLine(key, program).environment, environment) << String(program).c_str();
             }
             EXPECT_TRUE(WindowsLine("shell", program).environment.empty());
@@ -313,6 +328,23 @@ namespace BECore::Tests {
                                                                   R"( & if errorlevel 1 ("{0}" --prompt "{1}") else ("{0}" --standalone --prompt "{1}"))",
                                                                   program, text)));
                 EXPECT_TRUE(line.verbatimArguments);
+            }
+        }
+    }
+
+    /// The line holds the hint twice, once per branch of the probe, so the longest hint is what could pass the limit
+    TEST(TerminalLaunchersTest, CodexOnWindowsGoesThroughTheCommandProcessorWhateverItsFileIs) {
+        for (const StringView program : {StringView("C:\\a b\\codex.exe"), StringView("C:\\a b\\codex.cmd")}) {
+            for (const TerminalAgentHint hint : kHints) {
+                const String values =
+                    Format(R"(-c "mcp_servers.bagi-editor.url={}" -c "mcp_servers.bagi-editor.bearer_token_env_var=BAGI_MCP_TOKEN" -c "developer_instructions={}")", kUrl, GetTerminalAgentHint(hint));
+                const TerminalStartLine line = WindowsLine("codex", program, hint);
+                EXPECT_EQ(line.arguments, ThroughProcessor(Format(R"("{0}" --help <nul 2>&1 | "C:\Windows\system32\findstr.exe" /c:"--no-daemon" >nul)"
+                                                                  R"( & if errorlevel 1 ("{0}" {1}) else ("{0}" --no-daemon {1}))",
+                                                                  program, values)));
+                EXPECT_TRUE(line.verbatimArguments);
+                ASSERT_FALSE(line.arguments.empty());
+                EXPECT_LT(line.arguments.back().size(), kMaxCommandProcessorLineBytes);
             }
         }
     }

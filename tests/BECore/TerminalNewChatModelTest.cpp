@@ -67,7 +67,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(_model->RunCommand("terminal.newChat", ""));
 
         EXPECT_TRUE(_model->GetView().open);
-        ASSERT_EQ(_model->GetView().launchers.size(), 4u);
+        ASSERT_EQ(_model->GetView().launchers.size(), 5u);
         const TerminalNewChatRow* shell = FindRow(*_model, "shell");
         const TerminalNewChatRow* claude = FindRow(*_model, "claude");
         const TerminalNewChatRow* opencode = FindRow(*_model, "opencode");
@@ -133,7 +133,7 @@ namespace BECore::Tests {
         </root>)");
         ASSERT_TRUE(_model->RunCommand("terminal.newChat", ""));
 
-        ASSERT_EQ(_model->GetView().launchers.size(), 5u);
+        ASSERT_EQ(_model->GetView().launchers.size(), 6u);
         EXPECT_EQ(_model->GetView().launchers.back().key, "mine");
         EXPECT_TRUE(_model->GetView().launchers.back().available);
         ASSERT_NE(FindRow(*_model, "claude"), nullptr);
