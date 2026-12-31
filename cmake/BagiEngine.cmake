@@ -1040,7 +1040,8 @@ endfunction()
 # them (Application::SetControlServerAllowed, BagiAppTraits::kControlServer). The target property BAGI_CONTROL_SERVER holds the declaration.
 # VERSION (x.y.z, default the engine's): the version of the app, in the export manifest, in the version resource of a Windows executable
 # (cmake/BagiWindowsResource.cmake) and in the macOS app that tools/export makes of it. An APP_ROOT with changelog/version.txt gives the
-# version itself (VERSION is then an error) and registers the test <Name>ChangelogCheck.
+# version itself (VERSION is then an error) and registers the test <Name>ChangelogCheck. An APP_ROOT with mcp/guide/ or assets/mcp/app.json
+# registers the test <Name>McpGuideCheck (tools/control/export_app_guide.py).
 function(be_add_app_executable NAME)
     cmake_parse_arguments(ARG "CONTROL_SERVER" "APP_ROOT;NOTICES;VERSION" "SOURCES;MODULES" ${ARGN})
     if(NOT ARG_APP_ROOT)
@@ -1130,6 +1131,13 @@ function(be_add_app_executable NAME)
             add_test(NAME ${NAME}ChangelogCheck COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/changelog/changelog.py
                 check --root "${_APP_ROOT_ABSOLUTE}")
             set_tests_properties(${NAME}ChangelogCheck PROPERTIES TIMEOUT 60 LABELS smoke)
+        endif()
+
+        # The app's own guide for the editor's MCP server; an export whose sources are gone is checked too
+        if(IS_DIRECTORY "${_APP_ROOT_ABSOLUTE}/mcp/guide" OR EXISTS "${_APP_ROOT_ABSOLUTE}/assets/mcp/app.json")
+            add_test(NAME ${NAME}McpGuideCheck COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/export_app_guide.py
+                --root "${_APP_ROOT_ABSOLUTE}" --check)
+            set_tests_properties(${NAME}McpGuideCheck PROPERTIES TIMEOUT 60 LABELS smoke)
         endif()
 
         # A build that refuses --control and --mcp (be_target_serves_control) has no control smoke: this one checks the refusal instead
