@@ -6,7 +6,6 @@
 #include <BECore/Resource/ResourceRequest.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <concepts>
-#include <type_traits>
 
 namespace BECore {
 
@@ -83,7 +82,21 @@ namespace BECore {
             PoolString path;
         };
 
-        struct NoHeldAsset {};
+        /**
+         * @brief The members of a reference: two layouts, as an empty member would take space for the MSVC ABI
+         *
+         * The text comes first: code that reads a `String`-kind field by offset takes the address of the reference for that of its text.
+         */
+        template <bool HoldsAsset>
+        struct ReferenceStorage {
+            PoolString text;
+        };
+
+        template <>
+        struct ReferenceStorage<true> {
+            PoolString text;
+            mutable HeldAsset held;
+        };
 
     }  // namespace Detail
 
@@ -104,22 +117,22 @@ namespace BECore {
 
         ObjectReference() = default;
 
-        explicit ObjectReference(PoolString text) : _text(text) {}
+        explicit ObjectReference(PoolString text) : _storage{.text = text} {}
 
         [[nodiscard]] PoolString GetText() const {
-            return _text;
+            return _storage.text;
         }
 
         void SetText(PoolString text) {
-            _text = text;
+            _storage.text = text;
         }
 
         [[nodiscard]] bool IsEmpty() const {
-            return _text.Empty();
+            return _storage.text.Empty();
         }
 
         [[nodiscard]] bool operator==(const ObjectReference& other) const {
-            return _text == other._text;
+            return _storage.text == other._storage.text;
         }
 
         /**
@@ -129,9 +142,9 @@ namespace BECore {
          */
         [[nodiscard]] TObject* Get(const SceneNode& from) const requires(Target == ReferenceTarget::Node || Target == ReferenceTarget::Component) {
             if constexpr (Target == ReferenceTarget::Node) {
-                return FindReferencedNode(from, _text.ToStringView());
+                return FindReferencedNode(from, _storage.text.ToStringView());
             } else {
-                return static_cast<TObject*>(FindReferencedComponent(from, _text.ToStringView(), TObject::GetStaticTypeName()));
+                return static_cast<TObject*>(FindReferencedComponent(from, _storage.text.ToStringView(), TObject::GetStaticTypeName()));
             }
         }
 
@@ -142,29 +155,27 @@ namespace BECore {
          */
         [[nodiscard]] TObject* Get() const requires(Target == ReferenceTarget::Asset && !Soft) {
             static_assert(std::derived_from<TObject, IResource>, "An AssetRef names a resource");
-            if (_held.path != _text) {
-                _held.resource = _text.Empty() ? IntrusivePtr<IResource>() : Detail::LoadReferencedAsset(_text);
-                _held.path = _text;
+            if (_storage.held.path != _storage.text) {
+                _storage.held.resource = _storage.text.Empty() ? IntrusivePtr<IResource>() : Detail::LoadReferencedAsset(_storage.text);
+                _storage.held.path = _storage.text;
                 // A loader answers a file it cannot read with a resource in the state Failed
-                if (dynamic_cast<TObject*>(_held.resource.Get()) == nullptr || _held.resource->GetState() == ResourceState::Failed) {
-                    _held.resource.Reset();
+                if (dynamic_cast<TObject*>(_storage.held.resource.Get()) == nullptr || _storage.held.resource->GetState() == ResourceState::Failed) {
+                    _storage.held.resource.Reset();
                 }
             }
-            return static_cast<TObject*>(_held.resource.Get());
+            return static_cast<TObject*>(_storage.held.resource.Get());
         }
 
         /// A load of the asset the text names that does not block; empty for an empty text. Keep the handle: the reference holds nothing
         [[nodiscard]] auto Request() const requires(Target == ReferenceTarget::Asset && Soft) {
             static_assert(std::derived_from<TObject, IResource>, "A SoftAssetRef names a resource");
-            return _text.Empty() ? AsyncHandle<TObject>() : Detail::RequestReferencedAsset(_text).template As<TObject>();
+            return _storage.text.Empty() ? AsyncHandle<TObject>() : Detail::RequestReferencedAsset(_storage.text).template As<TObject>();
         }
 
     private:
         static constexpr bool kHoldsAsset = Target == ReferenceTarget::Asset && !Soft;
 
-        /// The first member: code that reads a `String`-kind field by offset takes the address of the reference for that of its text
-        PoolString _text;
-        [[no_unique_address]] mutable std::conditional_t<kHoldsAsset, Detail::HeldAsset, Detail::NoHeldAsset> _held;
+        Detail::ReferenceStorage<kHoldsAsset> _storage;
     };
 
     using NodeRef = ObjectReference<ReferenceTarget::Node, false, SceneNode>;
@@ -204,7 +215,11 @@ namespace BECore {
                 using Object = typename TReference::Object;
                 // An incomplete class would silently have no meta here and one in a unit that includes it
                 static_assert(sizeof(Object) > 0, "Include the header of the class a ComponentRef or AssetRef names where its field is reflected");
-                if constexpr (requires { {Object::GetStaticTypeMeta()}->std::convertible_to<const ClassMeta&>; }) {
+                if constexpr (requires {
+                                  {
+                                      Object::GetStaticTypeMeta()
+                                  } -> std::convertible_to<const ClassMeta&>;
+                              }) {
                     return &Object::GetStaticTypeMeta;
                 }
             }
