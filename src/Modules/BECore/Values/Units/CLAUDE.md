@@ -10,6 +10,8 @@
 - **Prefixes** `p n u m c d h k M G T` go on the base and derived SI symbols and on `L`, `bar` and `rad` (`mL`, `mbar`, `mrad` are ordinary), not on `t min h deg rev %`. A whole symbol wins over a prefix and a symbol, so `min`, `mol`, `T`, `h`, `cd` and `Pa` mean what they say.
 - **No offset units** (`degC`, `degF`): a factor cannot express the offset, and a difference of temperatures would mix silently with a temperature. Use `K`. A bare `C` is the coulomb.
 
+`SplitUnit` gives the symbols of a text one by one, for a view that sets a unit (`../Notation/CLAUDE.md`).
+
 `DimensionText` is the one spelling a message uses; it reads back through `ParseUnit` with the factor 1. A torque and an energy are one dimension and read `N*m`.
 
 ## The dimension check of a formula

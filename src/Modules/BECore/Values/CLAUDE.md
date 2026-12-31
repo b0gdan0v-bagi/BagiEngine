@@ -68,7 +68,7 @@ Use a program for data that is content and a formula the app cannot compile in; 
 
 ## Calculation sheets
 
-A project's calculation with units and limits is a sheet (`Sheet/CLAUDE.md`), computed in `double` with no context; its units and the dimension check of a formula are `Units/CLAUDE.md`.
+A project's calculation with units and limits is a sheet (`Sheet/CLAUDE.md`), computed in `double` with no context; its units and the dimension check of a formula are `Units/CLAUDE.md`, and a formula as a typeset equation is `Notation/CLAUDE.md`.
 
 ## Scripts
 

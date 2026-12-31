@@ -63,9 +63,9 @@ namespace BECore {
         }
 
         /// The whole symbol first, so that `min`, `mol`, `T` and `h` are never read as a prefix and a rest
-        Optional<Unit> FindUnit(StringView text) {
+        Optional<UnitFactor> FindUnit(StringView text) {
             if (const UnitSymbol* exact = FindExact(text)) {
-                return Unit{exact->dimension, exact->factor};
+                return UnitFactor{0, exact->text, Unit{exact->dimension, exact->factor}};
             }
             if (text.size() < 2) {
                 return std::nullopt;
@@ -76,7 +76,7 @@ namespace BECore {
             }
             for (const UnitPrefix& prefix : kPrefixes) {
                 if (prefix.letter == text.front()) {
-                    return Unit{rest->dimension, prefix.factor * rest->factor};
+                    return UnitFactor{prefix.letter, rest->text, Unit{rest->dimension, prefix.factor * rest->factor}};
                 }
             }
             return std::nullopt;
@@ -96,11 +96,11 @@ namespace BECore {
 
     }  // namespace
 
-    std::expected<Unit, ProgramError> ParseUnit(StringView text) {
+    std::expected<UnitFactors, ProgramError> SplitUnit(StringView text) {
         if (text.size() > UnitLimits::kMaxTextBytes) {
             return Fail(UnitLimits::kMaxTextBytes, Format("a unit is at most {} characters long", UnitLimits::kMaxTextBytes));
         }
-        Unit result;
+        UnitFactors result;
         if (text.empty()) {
             return result;
         }
@@ -115,15 +115,16 @@ namespace BECore {
                 return Fail(start, "expected a unit symbol (symbols are joined by '*' and '/', with no spaces and no parentheses)");
             }
             const StringView symbol = text.substr(start, at - start);
-            const Optional<Unit> unit = FindUnit(symbol);
-            if (!unit) {
+            Optional<UnitFactor> factor = FindUnit(symbol);
+            if (!factor) {
                 if (symbol == "degC" || symbol == "degF") {
                     return Fail(start, Format("'{}' has an offset zero, which a factor cannot express: use K", symbol));
                 }
                 return Fail(start, Format("unknown unit '{}'", symbol));
             }
+            factor->divides = divides;
+            factor->column = static_cast<uint32_t>(start + 1);
 
-            double exponent = 1.0;
             if (at < text.size() && text[at] == '^') {
                 const size_t number = ++at;
                 while (at < text.size() && IsExponentByte(text[at])) {
@@ -133,19 +134,9 @@ namespace BECore {
                 if (!parsed || std::trunc(*parsed * 2.0) != *parsed * 2.0 || std::abs(*parsed) > Dimension::kMaxExponent) {
                     return Fail(number, Format("'^' takes a whole or half number from -{0} to {0}", Dimension::kMaxExponent));
                 }
-                exponent = *parsed;
+                factor->exponent = *parsed;
             }
-            if (divides) {
-                exponent = -exponent;
-            }
-
-            const Optional<Dimension> raised = RaiseDimension(unit->dimension, exponent);
-            const Optional<Dimension> combined = raised ? MultiplyDimensions(result.dimension, *raised) : std::nullopt;
-            result.factor *= std::pow(unit->factor, exponent);
-            if (!combined || !std::isnormal(result.factor)) {
-                return Fail(start, "the powers of this unit are out of range");
-            }
-            result.dimension = *combined;
+            result.push_back(*factor);
 
             if (at == text.size()) {
                 return result;
@@ -156,6 +147,25 @@ namespace BECore {
             divides = text[at] == '/';
             ++at;
         }
+    }
+
+    std::expected<Unit, ProgramError> ParseUnit(StringView text) {
+        const std::expected<UnitFactors, ProgramError> factors = SplitUnit(text);
+        if (!factors.has_value()) {
+            return std::unexpected(factors.error());
+        }
+        Unit result;
+        for (const UnitFactor& factor : *factors) {
+            const double exponent = factor.divides ? -factor.exponent : factor.exponent;
+            const Optional<Dimension> raised = RaiseDimension(factor.unit.dimension, exponent);
+            const Optional<Dimension> combined = raised ? MultiplyDimensions(result.dimension, *raised) : std::nullopt;
+            result.factor *= std::pow(factor.unit.factor, exponent);
+            if (!combined || !std::isnormal(result.factor)) {
+                return Fail(factor.column - 1, "the powers of this unit are out of range");
+            }
+            result.dimension = *combined;
+        }
+        return result;
     }
 
 }  // namespace BECore
