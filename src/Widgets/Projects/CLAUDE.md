@@ -1,6 +1,6 @@
 # Projects
 
-The editor's "New app" dialog (a project made from a template, without an agent or a console) the dialog of the projects, which File > Open project... shows, and the one of File > Send project to builds.... Editor only (`.claude/rules/widgets-module.md`). Three `Dialogs` hosts, all models with no ImGui:
+The editor's "New app" dialog (a project made from a template, without an agent or a console) the dialog of the projects, which File > Open project... shows, and the one of File > Send project to artifacts.... Editor only (`.claude/rules/widgets-module.md`). Three `Dialogs` hosts, all models with no ImGui:
 
 | Asset and model | Its commands |
 |---|---|
@@ -25,6 +25,7 @@ The editor's "New app" dialog (a project made from a template, without an agent 
 - A line of progress does not wake a sleeping loop, so the model asks for frames while the program runs.
 
 - **A send takes the saved files**, so its dialog names the unsaved documents of the open project and blocks nothing on them, as an export does. An agent sends the open project only: `project.send` takes no argument from one.
+- **The record of a send.** `ProjectSend` records what was sent with the files as they were before the packing; `sent` and `already` record also after a cancel that came too late. `already`: the same files were sent before, and the old record gets the new note. The server cuts a note, so `BuildBagiCiNote` cuts the person's text and keeps the version the folder came from, for which `put` has no option.
 - **One send at a time**, outliving the dialog like a download. The warning about a newer version is read from the list when the dialog opens and blocks nothing; a list that fails shows nothing.
 
 - **The two sides are compared, never merged** (`ProjectSides.h`): the folder's record, whether its files still are the recorded ones, and the latest build of the record's project. Unchanged here under a newer build offers "Get the newer one", which is a new folder; anything else but "same" offers a send. A folder with no record, or one whose files cannot be told, is the person's own work: it shows no state, and a fetch goes beside it. Nothing is downloaded or sent without a click or a command, and no path writes into a folder that exists.
@@ -35,6 +36,6 @@ The editor's "New app" dialog (a project made from a template, without an agent 
 
 A `projects.json` not readable now takes no write (`EditorLayout/UserFile.h`): the dialog says so and lists `Bagi/` alone, and `ProjectsPanelModel` records the open project later. The row of a fetch or a send that was refused is not tried again: the folder has its record, and opening it records the row.
 
-`Builds/ProjectFetch` makes a sent build one of them: a folder that records that build is opened as it is, newer content is refused before the download, anything else goes into a new folder, never over one, since what a folder holds may be the person's own edits. It answers only after the downloaded files were read for the record (`ProjectFingerprintJob`, off the main thread), a cancel that came after the download included, so no downloaded project lacks its record. The program itself: `Builds/CLAUDE.md`.
+`ProjectFetch` makes a sent build one of them: a folder that records that build is opened as it is, newer content is refused before the download, anything else goes into a new folder, never over one, since what a folder holds may be the person's own edits. It answers only after the downloaded files were read for the record (`ProjectFingerprintJob`, off the main thread), a cancel that came after the download included, so no downloaded project lacks its record. The program itself: `src/Widgets/Artifacts/CLAUDE.md`.
 
 Tests: `ProjectsPanelTest`, `ProjectSidesTest`, `SendProjectPanelTest`, `NewProjectPanelTest` (the models, with a fake launcher and folder dialog), `EditorCommandControlTest` (the ending rows), `ProjectFolderTest` (the check) and the "new app dialog" case of `BagiPlayerControlSmoke`. Not covered: the system folder dialog and the program that opens.

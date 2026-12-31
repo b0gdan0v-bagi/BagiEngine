@@ -259,7 +259,7 @@ def check_untouched(package: Package, before: dict[Path, bytes], what: str) -> N
 
 
 def stand_in_bagi_ci(work: Path) -> str:
-    """What BAGI_CI names, so that no editor of a smoke reaches the person's own `bagi-ci` and builds: a script that answers `builds` with
+    """What BAGI_CI names, so that no editor of a smoke reaches the person's own `bagi-ci` and artifacts: a script that answers `builds` with
     one project and takes a `put` without sending anything, and on Windows, which runs no script as a program, a path with no file."""
     program = work / "bagi-ci"
     if os.name != "nt":
@@ -267,7 +267,7 @@ def stand_in_bagi_ci(work: Path) -> str:
                  "machine": "stand-in", "madeAt": "2026-01-01T00:00:00Z", "size": 1, "platform": None, "engineVersion": None,
                  "contentVersion": None}
         report = json.dumps({"ok": True, "builds": [build], "page": None})
-        # A later id of the same project with the same time: the sent folder then reads as the same as in builds
+        # A later id of the same project with the same time: the sent folder then reads as the same as in artifacts
         put = json.dumps({"ok": True, "builds": [{**build, "id": STAND_IN_SENT_BUILD, "path": "project.zip", "status": "sent"}], "page": None})
         program.write_text("#!/bin/sh\n"
                            'case "$1" in\n'

@@ -9,10 +9,10 @@
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Utils/ToolProcess.h>
 #include <Generated/ProjectsPanelModel.gen.hpp>
+#include <Widgets/Artifacts/BagiCi.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/PanelAssets/ViewText.h>
-#include <Widgets/Projects/Builds/BagiCi.h>
 #include <Widgets/Projects/ProjectFolders.h>
 
 namespace BECore {
@@ -23,15 +23,15 @@ namespace BECore {
         constexpr StringView kHereMark = "on this computer";
         constexpr StringView kChangedThereMark = "on this computer, changed there";
         constexpr StringView kNewerThanYoursMark = "newer than yours";
-        constexpr StringView kBothChangedMark = "changed here and in builds";
-        constexpr StringView kSameMark = "same as in builds";
-        constexpr StringView kNewerInBuildsMark = "newer in builds";
+        constexpr StringView kBothChangedMark = "changed here and in artifacts";
+        constexpr StringView kSameMark = "same as in artifacts";
+        constexpr StringView kNewerInBuildsMark = "newer in artifacts";
         constexpr StringView kChangedHereMark = "changed here";
         constexpr StringView kCheckingMark = "checking";
         constexpr StringView kNewerMark = "update the editor";
-        constexpr StringView kNoProgramLine = "This computer has no bagi-ci, so the projects sent to builds are not listed";
-        constexpr StringView kReadingLine = "Reading the builds...";
-        constexpr StringView kNoBuildsLine = "No project was sent to builds yet";
+        constexpr StringView kNoProgramLine = "This computer has no bagi-ci, so the projects sent to artifacts are not listed";
+        constexpr StringView kReadingLine = "Reading the artifacts...";
+        constexpr StringView kNoBuildsLine = "No project was sent to artifacts yet";
         /// The program's progress and end are looked for this often: a line of progress does not wake the loop
         constexpr std::chrono::milliseconds kPollPeriod{200};
         constexpr float kPercent = 100.0f;
@@ -62,7 +62,7 @@ namespace BECore {
 
     }  // namespace
 
-    ProjectsPanelModel::ProjectsPanelModel() : _launcher(&StartDetachedProgram), _listRunner(MakeBagiCiRunner()) {}
+    ProjectsPanelModel::ProjectsPanelModel() : _launcher(&StartDetachedProgram) {}
 
     ProjectsPanelModel::~ProjectsPanelModel() {
         if (_retry.IsPending()) {
@@ -87,7 +87,7 @@ namespace BECore {
         PollBuilds();
         PollFetch();
         PollCheck();
-        if (_listRunner->IsRunning() || (_fetch && _fetch->IsRunning()) || (_check && _check->IsRunning())) {
+        if (_list.IsRunning() || (_fetch && _fetch->IsRunning()) || (_check && _check->IsRunning())) {
             CoreManager::GetFrameDemand().WakeAt(std::chrono::steady_clock::now() + kPollPeriod);
         }
     }
@@ -299,32 +299,32 @@ namespace BECore {
     }
 
     void ProjectsPanelModel::ReadBuilds() {
-        if (_listRunner->IsRunning()) {
+        if (_list.IsRunning()) {
             return;
         }
         const Optional<String>& program = GetBagiCi();
         if (!program) {
             _view.buildsLine = String(kNoProgramLine);
-        } else if (const auto started = _listRunner->Start(BuildBagiCiList(*program)); !started) {
-            _view.buildsLine = Format("The builds cannot be listed: {}", started.error());
+        } else if (const auto started = _list.Start(program, {.kind = BagiCiKinds::project}); !started) {
+            _view.buildsLine = Format("The artifacts cannot be listed: {}", started.error());
         } else {
             _view.buildsLine = String(kReadingLine);
         }
     }
 
     void ProjectsPanelModel::PollBuilds() {
-        const Optional<BagiCiAnswer> answer = _listRunner->Poll();
-        if (!answer) {
+        const auto list = _list.Poll();
+        if (!list) {
             return;
         }
-        if (_listDropped) {
-            _listDropped = false;
+        // Cancelled by DropBuilds, so the end says nothing about the list
+        if (_list.IsCancelAsked()) {
             _view.buildsLine.clear();
             // Asked for again while the cancel was on its way
             if (_view.open || _waiting) {
                 ReadBuilds();
             }
-            if (_waiting && !_listRunner->IsRunning()) {
+            if (_waiting && !_list.IsRunning()) {
                 _waiting.reset();
                 _view.busy = false;
                 _view.status = _view.buildsLine;
@@ -333,18 +333,17 @@ namespace BECore {
         }
         const Optional<String> waiting = std::move(_waiting);
         _waiting.reset();
-        const auto list = ReadBagiCiList(*answer);
-        if (!list) {
+        if (!*list) {
             _builds.clear();
             ShowBuilds();
-            _view.buildsLine = Format("The builds cannot be listed: {}", list.error());
+            _view.buildsLine = Format("The artifacts cannot be listed: {}", list->error());
             if (waiting) {
                 _view.busy = false;
                 _view.status = _view.buildsLine;
             }
             return;
         }
-        _builds = LatestBuilds(list->builds);
+        _builds = LatestBuilds((*list)->builds);
         ShowBuilds();
         _view.buildsLine = String(_builds.empty() ? kNoBuildsLine : StringView());
         if (waiting) {
@@ -355,10 +354,7 @@ namespace BECore {
     }
 
     void ProjectsPanelModel::DropBuilds() {
-        if (_listRunner->IsRunning()) {
-            _listDropped = true;
-            _listRunner->Cancel();
-        }
+        _list.Cancel();
     }
 
     void ProjectsPanelModel::ShowBuilds() {
@@ -438,7 +434,7 @@ namespace BECore {
             ReadBuilds();
         }
         // While a list is read, the kept one may name a version that a newer one replaced
-        if (_listRunner->IsRunning()) {
+        if (_list.IsRunning()) {
             _waiting = String(project);
             _waitingOpens = opens;
             _view.busy = true;
@@ -454,7 +450,7 @@ namespace BECore {
     void ProjectsPanelModel::StartFetch(StringView project) {
         const auto build = std::find_if(_builds.begin(), _builds.end(), [project](const BagiCiBuild& kept) { return StringView(kept.project) == project; });
         if (build == _builds.end()) {
-            _view.status = Format("No project '{}' was sent to builds", project);
+            _view.status = Format("No project '{}' was sent to artifacts", project);
             return;
         }
         const auto started = Fetcher().Start(GetBagiCi(), *build);

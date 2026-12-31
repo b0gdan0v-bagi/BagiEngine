@@ -46,7 +46,7 @@ namespace BECore {
             return _alone;
         }
 
-        /// Whether the last send brought a package the builds did not have
+        /// Whether the last send brought a package the artifacts did not have
         [[nodiscard]] bool HasSentNew() const {
             return _sentNew;
         }

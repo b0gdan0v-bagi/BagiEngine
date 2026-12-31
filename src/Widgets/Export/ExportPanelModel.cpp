@@ -13,6 +13,7 @@
 #include <EASTL/algorithm.h>
 #include <Generated/ExportPanelModel.gen.hpp>
 #include <SDL3/SDL_platform_defines.h>
+#include <Widgets/Artifacts/BagiCi.h>
 #include <Widgets/AssetBrowser/AssetReferences.h>
 #include <Widgets/Console/EditorLauncher.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -22,7 +23,6 @@
 #include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportScenes.h>
 #include <Widgets/Export/ExportWeb.h>
-#include <Widgets/Projects/Builds/BagiCi.h>
 
 namespace BECore {
 
@@ -35,7 +35,7 @@ namespace BECore {
         constexpr StringView kCancellingDeviceText = "Cancelling the run on the device";
         constexpr StringView kUploadChoiceName = "export.json";
         constexpr StringView kExportingProgressText = "Exporting";
-        constexpr StringView kUploadingProgressText = "Uploading to builds";
+        constexpr StringView kUploadingProgressText = "Uploading to artifacts";
         constexpr StringView kCancellingProgressText = "Cancelling the export";
         constexpr StringView kCancellingUploadText = "Cancelling the upload";
         constexpr StringView kWebSchemes[] = {"https://", "http://"};
@@ -73,7 +73,7 @@ namespace BECore {
             return view.*kind.chosen && (kind.offered == nullptr || view.*kind.offered);
         }
 
-        /// What the status of a run adds when packages of @p targets are on the builds page
+        /// What the status of a run adds when packages of @p targets are on the artifacts page
         StringView SentText(const Vector<ExportTargetRun>& targets) {
             bool sent = false;
             bool already = false;
@@ -81,7 +81,7 @@ namespace BECore {
                 sent = sent || target.upload == ExportUploadStatus::Sent;
                 already = already || target.upload == ExportUploadStatus::Already;
             }
-            return sent ? ". Uploaded to builds" : already ? ". Already in builds" : "";
+            return sent ? ". Uploaded to artifacts" : already ? ". Already in artifacts" : "";
         }
 
         void ReadRegisteredAppScenes(Vector<PoolString>& names) {
@@ -730,7 +730,7 @@ namespace BECore {
                 } else if (_deviceRun) {
                     _view.status = "Running on the device...";
                 } else if (_upload.Send().IsRunning()) {
-                    _view.status = "Uploading to builds...";
+                    _view.status = "Uploading to artifacts...";
                 } else if (several && _current < _targets.size()) {
                     _view.status = Format("Exporting {} ({} of {})...", LabelOf(_targets[_current].platform), _current + 1, _targets.size());
                 } else {
@@ -742,7 +742,7 @@ namespace BECore {
                 if (_deviceRun) {
                     _view.status = Format("Ran on {}", _device.GetModel().empty() ? String("the device") : _device.GetModel());
                 } else if (_upload.IsAlone()) {
-                    _view.status = _upload.HasSentNew() ? "Uploaded to builds" : "Already in builds";
+                    _view.status = _upload.HasSentNew() ? "Uploaded to artifacts" : "Already in artifacts";
                 } else if (several) {
                     _view.status = Format("All {} exports succeeded{}", _targets.size(), SentText(_targets));
                 } else if (_targets.front().platform == ExportPlatform::Android && !_targets.front().upload) {

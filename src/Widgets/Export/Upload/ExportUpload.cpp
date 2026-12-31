@@ -1,11 +1,7 @@
 #include "ExportUpload.h"
 
-#include <BECore/Control/ControlParams.h>
-#include <BECore/Control/JsonTape.h>
-#include <BECore/Control/JsonView.h>
 #include <BECore/File/File.h>
 #include <BECore/Utils/ChildProcess.h>
-#include <Widgets/Projects/Builds/BagiCi.h>
 
 namespace BECore {
 
@@ -63,79 +59,18 @@ namespace BECore {
             Optional<int> _exitCode;
         };
 
-        Optional<ExportUploadStatus> StatusOfWord(StringView word) {
-            if (word == "sent") {
-                return ExportUploadStatus::Sent;
-            }
-            if (word == "already") {
-                return ExportUploadStatus::Already;
-            }
-            if (word == "failed") {
-                return ExportUploadStatus::Failed;
-            }
-            return std::nullopt;
-        }
-
-        /// A member that is a text, null or absent; false for another kind
-        bool ReadOptionalText(JsonView object, StringView key, String& text) {
-            const Optional<JsonView> member = FindParam(object, key);
-            if (!member || member->IsNull()) {
-                return true;
-            }
-            const Optional<String> read = GetParamString(object, key);
-            if (!read) {
-                return false;
-            }
-            text = *read;
-            return true;
-        }
-
     }  // namespace
 
     Vector<String> BuildExportUploadLaunch(StringView tool, StringView name, StringView engineVersion, Span<const String> folders) {
-        Vector<String> arguments;
-        arguments.emplace_back(tool.data(), tool.size());
-        arguments.emplace_back("put");
-        // Joined: a name of a project may start with a dash and would be read as an option of its own
-        if (!name.empty()) {
-            arguments.emplace_back(Format("--name={}", name));
-        }
-        if (!engineVersion.empty()) {
-            arguments.emplace_back(Format("--engine-version={}", engineVersion));
-        }
-        for (const String& folder : folders) {
-            arguments.emplace_back(folder);
-        }
-        return arguments;
+        return BuildBagiCiPut(tool, {.kind = BagiCiKinds::app, .paths = {folders.begin(), folders.end()}, .name = String(name), .engineVersion = String(engineVersion)});
     }
 
     std::expected<ExportUploadReport, String> ParseExportUploadReport(StringView line) {
-        const auto refuse = [] { return std::unexpected(String("the upload tool answered nothing the editor can read")); };
-        JsonTape tape;
-        if (!tape.Parse(line)) {
-            return refuse();
+        Optional<BagiCiPutReport> report = ParseBagiCiPutReport(line);
+        if (!report) {
+            return std::unexpected(String("the upload tool answered nothing the editor can read"));
         }
-        const JsonView root(tape, 0);
-        if (!root.IsObject()) {
-            return refuse();
-        }
-        ExportUploadReport report;
-        const Optional<bool> ok = GetParamBool(root, "ok");
-        const Optional<JsonView> builds = FindParam(root, "builds");
-        if (!ok || !builds || !builds->IsArray() || !ReadOptionalText(root, "error", report.error) || !ReadOptionalText(root, "page", report.page)) {
-            return refuse();
-        }
-        report.ok = *ok;
-        for (const JsonView item : builds->Items()) {
-            ExportUploadBuild& build = report.builds.emplace_back();
-            const Optional<String> word = item.IsObject() ? GetParamString(item, "status") : std::nullopt;
-            const Optional<ExportUploadStatus> status = word ? StatusOfWord(*word) : std::nullopt;
-            if (!status || !ReadOptionalText(item, "error", build.error)) {
-                return refuse();
-            }
-            build.status = *status;
-        }
-        return report;
+        return std::move(*report);
     }
 
     Optional<float> ParseExportUploadProgress(StringView line) {

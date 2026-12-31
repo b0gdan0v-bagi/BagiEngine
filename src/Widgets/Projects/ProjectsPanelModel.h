@@ -4,9 +4,10 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
+#include <Widgets/Artifacts/ArtifactList.h>
 #include <Widgets/EditorLayout/UserFile.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
-#include <Widgets/Projects/Builds/ProjectFetch.h>
+#include <Widgets/Projects/ProjectFetch.h>
 #include <Widgets/Projects/ProjectFingerprintJob.h>
 #include <Widgets/Projects/ProjectLibrary.h>
 #include <Widgets/Projects/ProjectOpen.h>
@@ -23,13 +24,13 @@ namespace BECore {
 
         BE_REFLECT_FIELD String name;
         BE_REFLECT_FIELD String folder;
-        /// Says that this editor has the project open, and where the folder stands against the builds (ProjectSides.h)
+        /// Says that this editor has the project open, and where the folder stands against the artifacts (ProjectSides.h)
         BE_REFLECT_FIELD String mark;
         BE_REFLECT_FIELD PanelTextStyle style = PanelTextStyle::Normal;
         BE_REFLECT_FIELD bool canOpen = true;
         /// The sent project the folder came from or was sent as; empty without a record
         BE_REFLECT_FIELD String project;
-        /// The builds hold a newer version and nothing changed here
+        /// The artifacts hold a newer version and nothing changed here
         BE_REFLECT_FIELD bool canGetNewer = false;
         BE_REFLECT_FIELD bool canSend = false;
     };
@@ -61,7 +62,7 @@ namespace BECore {
         BE_REFLECT_FIELD String error;
 
         BE_REFLECT_FIELD Vector<BuildProjectRow> builds;
-        /// Why there is no row of the builds, or that they are being read
+        /// Why there is no row of the artifacts, or that they are being read
         BE_REFLECT_FIELD String buildsLine;
 
         /// A project is downloading, or waits for the list that names it
@@ -107,7 +108,7 @@ namespace BECore {
 
         /// Runs `bagi-ci` through @p list and @p fetch instead of the real program; before the first use
         void SetRunners(UniquePtr<IBagiCiRunner> list, UniquePtr<IBagiCiRunner> fetch) {
-            _listRunner = std::move(list);
+            _list = ArtifactList(std::move(list));
             _fetchRunner = std::move(fetch);
         }
 
@@ -170,7 +171,7 @@ namespace BECore {
         /// Ends a list nobody waits for
         void DropBuilds();
         void ShowBuilds();
-        /// Marks the rows of the builds by the projects of this computer
+        /// Marks the rows of the artifacts by the projects of this computer
         void MarkBuilds();
         [[nodiscard]] const BagiCiBuild* FindLatest(StringView project) const;
         /// The one path of both fetches: @p opens is a person's click
@@ -192,7 +193,7 @@ namespace BECore {
         /// The open project, to record it again while `_retry` is pending
         Path _openProject;
         UserFileRetry _retry;
-        UniquePtr<IBagiCiRunner> _listRunner;
+        ArtifactList _list;
         /// Until the first fetch, which hands it to `_fetch`
         UniquePtr<IBagiCiRunner> _fetchRunner;
         UniquePtr<ProjectFetch> _fetch;
@@ -209,8 +210,6 @@ namespace BECore {
         int _shownPercent = -1;
         FingerprintThread _fingerprintThread = FingerprintThread::Background;
         bool _waitingOpens = false;
-        /// The running list was cancelled, so its end says nothing about the builds
-        bool _listDropped = false;
         bool _opens = false;
         Optional<bool> _unattended;
         const CommandLine* _commandLine = nullptr;

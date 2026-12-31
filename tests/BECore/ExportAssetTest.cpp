@@ -124,24 +124,24 @@ namespace BECore::Tests {
         IntrusivePtr<AssetPanelWidget> _widget;
     };
 
-    TEST_F(ExportAssetTest, UploadToBuildsIsOfferedWithTheToolAndThePageOfASendCanBeOpened) {
-        EXPECT_FALSE(Shows("Upload to builds"));
+    TEST_F(ExportAssetTest, UploadToArtifactsIsOfferedWithTheToolAndThePageOfASendCanBeOpened) {
+        EXPECT_FALSE(Shows("Upload to artifacts"));
         const Path project = _fixture.OpenProject();
         WriteFile(project / "project.xml", "<project name=\"Sky Fort\" startScene=\"Menu\"/>");
         ExportTestModel::instance->SetUploadTool("/tools/bagi-ci");
         Settle();
 
-        ASSERT_NO_FATAL_FAILURE(Click("Upload to builds"));
+        ASSERT_NO_FATAL_FAILURE(Click("Upload to artifacts"));
         EXPECT_TRUE(View().upload);
         ASSERT_NO_FATAL_FAILURE(Click(kExportButton));
         _fixture.launcher.End(0, "== export ok: /pkg\n");
         Settle();
         ASSERT_EQ(_fixture.launcher.uploadStarts, 1);
-        EXPECT_FALSE(Shows(" Open builds page"));
+        EXPECT_FALSE(Shows(" Open artifacts page"));
         _fixture.launcher.EndUpload(0, R"({"ok": true, "builds": [{"status": "sent"}], "page": "https://example.invalid/builds"})");
         Settle();
 
-        ASSERT_NO_FATAL_FAILURE(Click(" Open builds page"));
+        ASSERT_NO_FATAL_FAILURE(Click(" Open artifacts page"));
         EXPECT_EQ(_fixture.openedUrl, "https://example.invalid/builds");
     }
 
@@ -156,7 +156,7 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(Shows(" Upload anyway"));
         WriteFile(project / "config" / "New.xml", "<New/>");
-        ASSERT_NO_FATAL_FAILURE(Click(" Upload to builds"));
+        ASSERT_NO_FATAL_FAILURE(Click(" Upload to artifacts"));
         EXPECT_EQ(_fixture.launcher.uploadStarts, 0);
         ASSERT_NO_FATAL_FAILURE(Click(" Upload anyway"));
         EXPECT_EQ(_fixture.launcher.uploadStarts, 1);

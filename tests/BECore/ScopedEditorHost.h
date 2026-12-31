@@ -1,8 +1,8 @@
 #pragma once
 
+#include <Widgets/Artifacts/BagiCi.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/Export/Device/ExportAdb.h>
-#include <Widgets/Projects/Builds/BagiCi.h>
 
 namespace BECore::Tests {
 

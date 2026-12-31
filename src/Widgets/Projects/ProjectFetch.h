@@ -2,8 +2,9 @@
 
 #include <BECore/File/Path.h>
 #include <BECore/Types/Types.h>
-#include <Widgets/Projects/Builds/BagiCi.h>
-#include <Widgets/Projects/Builds/BagiCiRunner.h>
+#include <Widgets/Artifacts/ArtifactGet.h>
+#include <Widgets/Artifacts/BagiCi.h>
+#include <Widgets/Artifacts/BagiCiRunner.h>
 #include <Widgets/Projects/ProjectFingerprintJob.h>
 #include <Widgets/Projects/ProjectLibrary.h>
 #include <expected>
@@ -22,7 +23,7 @@ namespace BECore {
     class ProjectFetch {
     public:
         ProjectFetch(UniquePtr<IBagiCiRunner> runner, ProjectLibrary library, FingerprintThread thread = FingerprintThread::Background)
-            : _runner(std::move(runner)), _library(std::move(library)), _reading(thread) {}
+            : _get(std::move(runner)), _library(std::move(library)), _reading(thread) {}
 
         /**
          * @brief Takes @p build: the folder that holds it already (nothing runs), or nothing when a download started
@@ -35,7 +36,7 @@ namespace BECore {
         [[nodiscard]] Optional<std::expected<Path, String>> Poll();
 
         [[nodiscard]] float GetProgress() const {
-            return _reading.IsRunning() ? 1.0f : _runner->GetProgress().fraction;
+            return _reading.IsRunning() ? 1.0f : _get.GetProgress().fraction;
         }
 
         /// The answer is then that the download was cancelled. A project that was downloaded all the same stays, with its record
@@ -43,7 +44,7 @@ namespace BECore {
 
         /// Downloading, or reading what was downloaded
         [[nodiscard]] bool IsRunning() const {
-            return _runner->IsRunning() || _reading.IsRunning();
+            return _get.IsRunning() || _reading.IsRunning();
         }
 
     private:
@@ -54,7 +55,7 @@ namespace BECore {
         /// A folder of the projects folder for @p project that nothing has taken
         [[nodiscard]] std::expected<Path, String> NewFolder(StringView project) const;
 
-        UniquePtr<IBagiCiRunner> _runner;
+        ArtifactGet _get;
         ProjectLibrary _library;
         ProjectFingerprintJob _reading;
         BagiCiBuild _build;

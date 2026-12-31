@@ -1,10 +1,13 @@
 #pragma once
 
+#include <BECore/PoolString/SharedNames.h>
+#include <BECore/PoolString/StaticPoolString.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
 #include <cstdint>
 #include <expected>
 
-/// The editor's side of the program that keeps a person's builds; its contract: `Builds/CLAUDE.md`
+/// The editor's side of the program that keeps a person's artifacts; its contract: `Artifacts/CLAUDE.md`
 namespace BECore {
 
     inline constexpr StringView kBagiCiProgram = "bagi-ci";
@@ -20,14 +23,35 @@ namespace BECore {
     /// For tests: what GetBagiCi answers from now on. Nothing brings the lookup back
     void SetBagiCiForTests(Optional<String> program);
 
-    /// The arguments that list the sent projects
-    [[nodiscard]] Vector<String> BuildBagiCiList(StringView program);
+    /// The kinds the engine itself names; an app gives the program's word for a kind of its own
+    struct BagiCiKinds {
+        static constexpr auto app = SharedNames::app;
+        static constexpr auto project = "project"_intern;
+    };
 
-    /// The arguments that put build @p build of @p project into @p folder, which must not exist
-    [[nodiscard]] Vector<String> BuildBagiCiGet(StringView program, StringView folder, int64_t build, StringView project);
+    /// Whether @p kind can name a kind: lower case letters, digits and dashes, a letter first. It becomes part of a flag of the command line
+    [[nodiscard]] bool IsBagiCiKind(StringView kind);
 
-    /// The arguments that send the project folder @p folder with @p note
-    [[nodiscard]] Vector<String> BuildBagiCiPut(StringView program, StringView folder, StringView note);
+    /// The arguments that list what was sent of @p kind, only that of one project when @p project names it
+    [[nodiscard]] Vector<String> BuildBagiCiList(StringView program, PoolString kind, StringView project = {});
+
+    /// The arguments that get build @p build of @p project, of @p kind, into @p into, which must not exist; without @p build the newest one
+    [[nodiscard]] Vector<String> BuildBagiCiGet(StringView program, PoolString kind, StringView into, Optional<int64_t> build, StringView project);
+
+    /// What one `put` sends. An empty text and an absent value are left to the program
+    struct BagiCiPutRequest {
+        PoolString kind;
+        /// All of the one kind
+        Vector<String> paths;
+        /// The project they are filed under
+        String name;
+        String engineVersion;
+        Optional<uint32_t> contentVersion;
+        /// Given and empty is an empty note
+        Optional<String> note;
+    };
+
+    [[nodiscard]] Vector<String> BuildBagiCiPut(StringView program, const BagiCiPutRequest& request);
 
     /// The note of a send: @p text as one line, ending in the version the folder came from when @p from names one. The whole is as long as
     /// the server keeps, so it is @p text that is cut
@@ -42,6 +66,10 @@ namespace BECore {
         String machine;
         /// ISO 8601, UTC
         String madeAt;
+        /// The program's words, which may be ones this editor does not know; empty when the server names none, as is `file`
+        String kind;
+        String platform;
+        String file;
         uint64_t size = 0;
         /// Empty when the sender recorded none
         String engineVersion;
@@ -54,11 +82,12 @@ namespace BECore {
     };
 
     struct BagiCiFetched {
-        String folder;
+        /// Where the program put it: a folder, or a file for a kind that is one
+        String path;
         BagiCiBuild build;
     };
 
-    /// What a `put` of a project ended with: the build the server keeps for the files that were sent
+    /// What a `put` ended with: the build the server keeps for the files that were sent
     struct BagiCiSent {
         BagiCiBuild build;
         /// The same files were sent before: the build is that one, with the new note
@@ -74,7 +103,31 @@ namespace BECore {
         String errorTail;
     };
 
-    /// The sent builds, or one line for the person that says why there are none; a report of a wrong shape is refused whole
+    CORE_ENUM(BagiCiPutStatus, uint8_t, Sent, Already, Failed)
+
+    /// One named item of a `put`
+    struct BagiCiPutRow {
+        BagiCiPutStatus status = BagiCiPutStatus::Failed;
+        /// The program's text as it came
+        String error;
+        /// What the server keeps of it; nothing when the item failed or the row holds no whole build
+        Optional<BagiCiBuild> build;
+    };
+
+    /// The line of JSON a `put` ends with
+    struct BagiCiPutReport {
+        bool ok = false;
+        String error;
+        /// In the order of the paths; may be shorter than they are
+        Vector<BagiCiPutRow> builds;
+        /// The page that lists what was sent; empty without one
+        String page;
+    };
+
+    /// Nothing for a text that is no report: a wrong shape is refused whole, so nothing is called sent on a guess
+    [[nodiscard]] Optional<BagiCiPutReport> ParseBagiCiPutReport(StringView line);
+
+    /// The listed artifacts, or one line for the person that says why there are none; a report of a wrong shape is refused whole
     [[nodiscard]] std::expected<BagiCiList, String> ReadBagiCiList(const BagiCiAnswer& answer);
 
     /// What a `get` put where, or why it did not
@@ -86,7 +139,7 @@ namespace BECore {
     struct BagiCiProgress {
         /// 0 to 1, of the packing while `packing`, else of the whole transfer
         float fraction = 0.0f;
-        /// A `put` packs the files before it sends them. True until the program says anything
+        /// A `put` of a project or a run packs it before it is sent. True until the first progress line, whatever the command
         bool packing = true;
     };
 

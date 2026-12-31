@@ -75,7 +75,7 @@ namespace BECore {
             {"play.loadState", OptionalText("the path of the file to load, ending in .state.xml; without one quicksave.state.xml in the editor's user folder")},
             {"export.openFolder", OptionalText("the package to show, `Desktop` (the Mac app), `Web` or `Android`; without one the first made")},
             {"export.run", OptionalText("the package to start, `Desktop` (the Mac app), `Web` or `Android`; without one the first that can")},
-            {"export.upload", OptionalText("the package to send to the builds, `Desktop` (the Mac app), `Web` or `Android`; without one every package made")},
+            {"export.upload", OptionalText("the package to send to the artifacts, `Desktop` (the Mac app), `Web` or `Android`; without one every package made")},
             {"export.runOnDevice", OptionalText("the serial of a device (`serial` of its row in `export.devices`); without one the only ready one")},
             {"profiler.trace", Literal("what the Chrome trace does", kProfilerTraceValues)},
             {"artgen.service", Literal("what the button of the service line does", kArtGenServiceValues)},

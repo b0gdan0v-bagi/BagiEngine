@@ -7,7 +7,7 @@
 
 namespace BECore {
 
-    /// The "Upload to builds" tick of the Export window, kept in a per-user file of the editor whose other keys it writes back, those another editor
+    /// The "Upload to artifacts" tick of the Export window, kept in a per-user file of the editor whose other keys it writes back, those another editor
     /// added since the read included (`EditorSharedFile`). A read or a write that the file does not allow now is tried again by Store
     class ExportUploadChoice {
     public:

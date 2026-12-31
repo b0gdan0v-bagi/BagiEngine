@@ -15,7 +15,7 @@ namespace BECore::Tests {
         constexpr StringView kAllSent = R"({"ok": true, "builds": [{"status": "sent"}, {"status": "already"}], "page": "https://example.invalid/builds"})";
         constexpr StringView kOneSent = R"({"ok": true, "builds": [{"status": "sent"}], "page": "https://example.invalid/builds"})";
 
-        /// "Upload to builds" as a part of a run of the Export window's model, over a fake launcher: nothing leaves the test
+        /// "Upload to artifacts" as a part of a run of the Export window's model, over a fake launcher: nothing leaves the test
         class ExportUploadRunTest : public ::testing::Test {
         protected:
             static void SetUpTestSuite() {
@@ -125,7 +125,7 @@ namespace BECore::Tests {
         EndUpload(0, kOneSent);
 
         EXPECT_EQ(_model->GetState(), ExportState::Succeeded);
-        EXPECT_EQ(View().status, "Uploaded to builds");
+        EXPECT_EQ(View().status, "Uploaded to artifacts");
         EXPECT_EQ(View().pageUrl, String(kPage));
         jobs.Poll();
         const ControlJob* job = jobs.Find(*id);
@@ -298,7 +298,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_fixture.launcher.uploaded, expected);
         EXPECT_EQ(_model->GetState(), ExportState::Running);
         EXPECT_TRUE(View().canCancel);
-        EXPECT_EQ(View().status, "Uploading to builds...");
+        EXPECT_EQ(View().status, "Uploading to artifacts...");
         ASSERT_EQ(View().results.size(), 3u);
         EXPECT_EQ(View().results[1].status, "Uploading...");
 
@@ -336,7 +336,7 @@ namespace BECore::Tests {
         Succeed("/dist/web");
         EndUpload(0, kAllSent);
         EXPECT_EQ(_model->GetState(), ExportState::Succeeded);
-        EXPECT_EQ(View().status, "All 2 exports succeeded. Uploaded to builds");
+        EXPECT_EQ(View().status, "All 2 exports succeeded. Uploaded to artifacts");
         EXPECT_EQ(View().results[0].status, "Sent");
         EXPECT_EQ(View().results[1].status, "Already there");
 
@@ -347,7 +347,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(View().pageUrl.empty()) << "a new run forgets the page";
         Succeed("/dist/android");
         EndUpload(0, R"({"ok": true, "builds": [{"status": "already"}], "page": null})");
-        EXPECT_EQ(View().status, "Export succeeded. Already in builds");
+        EXPECT_EQ(View().status, "Export succeeded. Already in artifacts");
         EXPECT_FALSE(View().offersPage);
     }
 

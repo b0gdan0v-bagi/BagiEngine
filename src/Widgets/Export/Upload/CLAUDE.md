@@ -1,18 +1,17 @@
 # Export/Upload
 
-A send of export folders to the person's own builds, by the program `bagi-ci` found on the computer (`ExportUpload.{h,cpp}`, no ImGui). The engine names no address, token or service: the program is set up and signed in by the person, outside the editor. **No test runs the real program**: the launcher's tests use a stand-in script, the model's a fake launcher. The editor has one lookup of it for the upload and the sent projects, `GetBagiCi` (`Projects/Builds/CLAUDE.md`, "Finding it"), so a test does not find it either.
+A send of export folders to the person's own artifacts, by the program `bagi-ci` found on the computer (`ExportUpload.{h,cpp}`, no ImGui). The engine names no address, token or service: the program is set up and signed in by the person, outside the editor. **No test runs the real program**: the launcher's tests use a stand-in script, the model's a fake launcher. The editor has one lookup of it for the upload and the sent projects, `GetBagiCi` (`src/Widgets/Artifacts/CLAUDE.md`, "Finding it"), so a test does not find it either.
 
 ## The program's contract
 
-- `bagi-ci put [--name=N] [--engine-version=V] <export folder>...`; a folder is one with `bagi-package.txt` and one `.apk`, `.zip` or `.ipa`, as every project export is. It reads no standard input. A value from data or a person is joined to its flag, here and in the line of `export.py`: one that starts with a dash is otherwise read as an option.
-- Standard error: progress lines `[k/n] <file name> <percent>%` (the name may hold spaces) and messages.
-- Standard output: one line of JSON at the end, `{"ok": bool, "error"?: text, "builds": [{"path", "status": "sent" | "already" | "failed", "error"?}], "page": url | null}`. `builds` is in the order of the folders and may be shorter.
-- Exit 0: all there. 1: something failed or was stopped, with the JSON. 2: no JSON, the reason is the last line of standard error.
+The command, its report, exit codes and progress lines are those of every `put`: `src/Widgets/Artifacts/CLAUDE.md`. The upload's own:
+
+- `bagi-ci put [--name=N] [--engine-version=V] <export folder>...`, apps, so bare paths. A folder is one with `bagi-package.txt` and one `.apk`, `.zip` or `.ipa`, as every project export is. It reads no standard input. A value from data or a person is joined to its flag, here and in the line of `export.py`: one that starts with a dash is otherwise read as an option.
 - SIGTERM ends it cleanly, with JSON whose error is `stopped`. On Windows a cancel kills it at once, so there is none.
 
 ## The last phase of a run
 
-"Upload to builds" (`ExportUploadChoice`, `ExportSend`, `ExportPanelModel`; `ExportUploadPhase` holds what a run was to send, what is held and what became of it) is offered only with the program found and a project open: the program names a build after its project. It is off until the person ticks it, since it is the one thing of an export that leaves the computer.
+"Upload to artifacts" (`ExportUploadChoice`, `ExportSend`, `ExportPanelModel`; `ExportUploadPhase` holds what a run was to send, what is held and what became of it) is offered only with the program found and a project open: the program names an artifact after its project. It is off until the person ticks it, since it is the one thing of an export that leaves the computer.
 
 - The choice is read once from `export.json` of the editor's user folder and written when the box changes, over the file as it is then (`EditorSharedFile`, since every running editor saves it); keys it does not know are written back, and a file that does not parse means off. A file that cannot be read or written now means off until a later try succeeds (`ExportUploadChoice::Store`, also while the window is closed): a box changed meanwhile is then written, else the box takes the file's value.
 - Whether a run sends is taken at its start. All targets are made first, then one `put` takes the folders of those that succeeded, named by `name` of `project.xml` and this engine's version. It is the same run: one job, `running`, Cancel stops it.

@@ -118,7 +118,7 @@ namespace BECore::Tests {
                 };
             }
 
-            /// The dialog opens and the list of the builds arrives
+            /// The dialog opens and the list of the artifacts arrives
             void OpenWithBuilds(BagiCiAnswer answer) {
                 _model.Update();
                 _list->answer = std::move(answer);
@@ -379,17 +379,17 @@ namespace BECore::Tests {
 
         OpenWithBuilds(Builds({"Same", "Older", "Edited", "Both"}));
 
-        EXPECT_EQ(LocalRow(same).mark, "same as in builds");
+        EXPECT_EQ(LocalRow(same).mark, "same as in artifacts");
         EXPECT_FALSE(LocalRow(same).canSend);
         EXPECT_FALSE(LocalRow(same).canGetNewer);
-        EXPECT_EQ(LocalRow(older).mark, "newer in builds");
+        EXPECT_EQ(LocalRow(older).mark, "newer in artifacts");
         EXPECT_TRUE(LocalRow(older).canGetNewer);
         EXPECT_TRUE(LocalRow(older).canSend);
         EXPECT_EQ(LocalRow(older).project, "Older");
         EXPECT_EQ(LocalRow(edited).mark, "changed here");
         EXPECT_TRUE(LocalRow(edited).canSend);
         EXPECT_FALSE(LocalRow(edited).canGetNewer);
-        EXPECT_EQ(LocalRow(both).mark, "changed here and in builds");
+        EXPECT_EQ(LocalRow(both).mark, "changed here and in artifacts");
         EXPECT_FALSE(LocalRow(both).canGetNewer);
         EXPECT_TRUE(LocalRow(own).mark.empty());
         EXPECT_TRUE(LocalRow(own).canSend);
@@ -398,13 +398,13 @@ namespace BECore::Tests {
         EXPECT_EQ(View().builds[0].mark, "on this computer");
         EXPECT_EQ(View().builds[1].mark, "newer than yours");
         EXPECT_EQ(View().builds[2].mark, "on this computer, changed there");
-        EXPECT_EQ(View().builds[3].mark, "changed here and in builds");
+        EXPECT_EQ(View().builds[3].mark, "changed here and in artifacts");
     }
 
     TEST_F(ProjectsPanelTest, ARecordThatChangedUnderTheDialogIsCheckedAgain) {
         const Path folder = WriteSentProject("Cats", "Cats", 2);
         OpenWithBuilds(Builds({"Cats"}));
-        ASSERT_EQ(LocalRow(folder).mark, "newer in builds");
+        ASSERT_EQ(LocalRow(folder).mark, "newer in artifacts");
 
         // What a send that ends while the dialog is open leaves: other files under a record of the latest build
         Edit(folder);
@@ -415,7 +415,7 @@ namespace BECore::Tests {
         OpenWithBuilds(Builds({"Cats"}));
         _model.Update();
 
-        EXPECT_EQ(LocalRow(folder).mark, "same as in builds");
+        EXPECT_EQ(LocalRow(folder).mark, "same as in artifacts");
     }
 
     TEST_F(ProjectsPanelTest, AnEditedFolderOfTheLatestBuildOpensAsItIs) {
@@ -445,7 +445,7 @@ namespace BECore::Tests {
         EXPECT_NE(View().ready, String(cats.View()));
         EXPECT_EQ(ReadFile(cats / "config" / "SceneConfig.xml"), kept);
         EXPECT_EQ(View().builds[0].mark, "on this computer");
-        EXPECT_EQ(LocalRow(cats).mark, "changed here and in builds");
+        EXPECT_EQ(LocalRow(cats).mark, "changed here and in artifacts");
     }
 
     TEST_F(ProjectsPanelTest, ARowSendsNothingItselfAndTheDialogMakesWayForTheSend) {

@@ -6,6 +6,7 @@
 #include <BECore/Text/Utf8.h>
 #include <BECore/Utils/ChildProcess.h>
 #include <BECore/Utils/Environment.h>
+#include <EASTL/algorithm.h>
 
 namespace BECore {
 
@@ -65,6 +66,11 @@ namespace BECore {
             return !member || member->IsNull();
         }
 
+        /// A member that is a text, null or absent; false for another type
+        bool ReadOptionalText(JsonView object, StringView key, String& text) {
+            return IsAbsent(object, key) || ReadText(object, key, text);
+        }
+
         bool ReadBuild(JsonView object, BagiCiBuild& build) {
             const Optional<int64_t> id = GetParamInt(object, "id");
             const Optional<int64_t> size = GetParamInt(object, "size");
@@ -77,7 +83,8 @@ namespace BECore {
                 !ReadText(object, "machine", build.machine) || !ReadText(object, "madeAt", build.madeAt)) {
                 return false;
             }
-            if (!IsAbsent(object, "engineVersion") && !ReadText(object, "engineVersion", build.engineVersion)) {
+            if (!ReadOptionalText(object, "engineVersion", build.engineVersion) || !ReadOptionalText(object, "kind", build.kind) || !ReadOptionalText(object, "platform", build.platform) ||
+                !ReadOptionalText(object, "file", build.file)) {
                 return false;
             }
             if (!IsAbsent(object, "contentVersion")) {
@@ -90,20 +97,26 @@ namespace BECore {
             return true;
         }
 
-        /// The `error` of @p object for the person
+        /// A reported error for the person
+        String ReasonOf(StringView error) {
+            return error.empty() ? String(kNoReason) : Utf8::OneLineText(error, kMaxLineBytes);
+        }
+
         String ReportedReason(JsonView object) {
             const Optional<String> error = GetParamString(object, "error");
-            return error && !error->empty() ? Utf8::OneLineText(*error, kMaxLineBytes) : String(kNoReason);
+            return ReasonOf(error ? StringView(*error) : StringView());
+        }
+
+        /// Why a command that printed no report ended
+        String SilentReason(const BagiCiAnswer& answer) {
+            String reason = LastBagiCiLine(answer.errorTail);
+            return reason.empty() ? Format("bagi-ci ended with {} and said nothing", answer.exitCode) : reason;
         }
 
         /// The root of the report of @p answer, which says with `ok` how it went
         std::expected<JsonView, String> ParseReport(const BagiCiAnswer& answer, JsonTape& tape) {
             if (answer.report.empty()) {
-                String reason = LastBagiCiLine(answer.errorTail);
-                if (reason.empty()) {
-                    reason = Format("bagi-ci ended with {} and said nothing", answer.exitCode);
-                }
-                return std::unexpected(std::move(reason));
+                return std::unexpected(SilentReason(answer));
             }
             if (!tape.Parse(answer.report)) {
                 return std::unexpected(String(kUnreadable));
@@ -122,6 +135,19 @@ namespace BECore {
                 return std::unexpected(ReportedReason(*root));
             }
             return root;
+        }
+
+        Optional<BagiCiPutStatus> StatusOfWord(StringView word) {
+            if (word == "sent") {
+                return BagiCiPutStatus::Sent;
+            }
+            if (word == "already") {
+                return BagiCiPutStatus::Already;
+            }
+            if (word == "failed") {
+                return BagiCiPutStatus::Failed;
+            }
+            return std::nullopt;
         }
 
     }  // namespace
@@ -147,17 +173,57 @@ namespace BECore {
         Found() = {true, std::move(program)};
     }
 
-    Vector<String> BuildBagiCiList(StringView program) {
-        return {String(program), String("builds"), String("--kind"), String("project"), String("--json")};
+    bool IsBagiCiKind(StringView kind) {
+        const auto isLetter = [](char c) { return c >= 'a' && c <= 'z'; };
+        const auto isAllowed = [&isLetter](char c) { return isLetter(c) || (c >= '0' && c <= '9') || c == '-'; };
+        return !kind.empty() && isLetter(kind.front()) && eastl::all_of(kind.begin(), kind.end(), isAllowed);
     }
 
-    Vector<String> BuildBagiCiGet(StringView program, StringView folder, int64_t build, StringView project) {
+    Vector<String> BuildBagiCiList(StringView program, PoolString kind, StringView project) {
+        Vector<String> arguments{String(program), String("builds"), String("--kind"), String(kind.ToStringView())};
+        if (!project.empty()) {
+            arguments.emplace_back(Format("--project={}", project));
+        }
+        arguments.emplace_back("--json");
+        return arguments;
+    }
+
+    Vector<String> BuildBagiCiGet(StringView program, PoolString kind, StringView into, Optional<int64_t> build, StringView project) {
+        Vector<String> arguments{String(program), String("get")};
+        // A project is the program's default, and a program that takes no `--kind` here still gets one
+        if (kind != BagiCiKinds::project) {
+            arguments.emplace_back(Format("--kind={}", kind.ToStringView()));
+        }
+        arguments.emplace_back(Format("--into={}", into));
+        if (build) {
+            arguments.emplace_back(Format("--build={}", *build));
+        }
         // `--` last but one: the name is the server's and may start with a dash
-        return {String(program), String("get"), Format("--into={}", folder), Format("--build={}", build), String("--"), String(project)};
+        arguments.emplace_back("--");
+        arguments.emplace_back(String(project));
+        return arguments;
     }
 
-    Vector<String> BuildBagiCiPut(StringView program, StringView folder, StringView note) {
-        return {String(program), String("put"), Format("--project={}", folder), Format("--note={}", note)};
+    Vector<String> BuildBagiCiPut(StringView program, const BagiCiPutRequest& request) {
+        Vector<String> arguments{String(program), String("put")};
+        // Joined: a name of a project may start with a dash and would be read as an option of its own
+        if (!request.name.empty()) {
+            arguments.emplace_back(Format("--name={}", request.name));
+        }
+        if (!request.engineVersion.empty()) {
+            arguments.emplace_back(Format("--engine-version={}", request.engineVersion));
+        }
+        if (request.contentVersion) {
+            arguments.emplace_back(Format("--content-version={}", *request.contentVersion));
+        }
+        for (const String& path : request.paths) {
+            // A bare path is an app to the program; every other kind has a flag of its own name
+            arguments.emplace_back(request.kind == BagiCiKinds::app ? path : Format("--{}={}", request.kind.ToStringView(), path));
+        }
+        if (request.note) {
+            arguments.emplace_back(Format("--note={}", *request.note));
+        }
+        return arguments;
     }
 
     String BuildBagiCiNote(StringView text, Optional<int64_t> from) {
@@ -205,38 +271,66 @@ namespace BECore {
         }
         BagiCiFetched fetched;
         const Optional<JsonView> build = FindParam(*root, "build");
-        if (!ReadText(*root, "folder", fetched.folder) || !build || !ReadBuild(*build, fetched.build)) {
+        // A program that names no `path` names a folder
+        const StringView pathKey = IsAbsent(*root, "path") ? StringView("folder") : StringView("path");
+        if (!ReadText(*root, pathKey, fetched.path) || !build || !ReadBuild(*build, fetched.build)) {
             return std::unexpected(String(kUnreadable));
         }
         return fetched;
     }
 
-    std::expected<BagiCiSent, String> ReadBagiCiPut(const BagiCiAnswer& answer) {
+    Optional<BagiCiPutReport> ParseBagiCiPutReport(StringView line) {
         JsonTape tape;
-        const auto root = ParseReport(answer, tape);
-        if (!root) {
-            return std::unexpected(root.error());
+        if (!tape.Parse(line)) {
+            return std::nullopt;
         }
-        const Optional<JsonView> builds = FindParam(*root, "builds");
-        if (!builds || !builds->IsArray()) {
+        const JsonView root(tape, 0);
+        if (!root.IsObject()) {
+            return std::nullopt;
+        }
+        BagiCiPutReport report;
+        const Optional<bool> ok = GetParamBool(root, "ok");
+        const Optional<JsonView> builds = FindParam(root, "builds");
+        if (!ok || !builds || !builds->IsArray() || !ReadOptionalText(root, "error", report.error) || !ReadOptionalText(root, "page", report.page)) {
+            return std::nullopt;
+        }
+        report.ok = *ok;
+        for (const JsonView item : builds->Items()) {
+            BagiCiPutRow& row = report.builds.emplace_back();
+            const Optional<String> word = item.IsObject() ? GetParamString(item, "status") : std::nullopt;
+            const Optional<BagiCiPutStatus> status = word ? StatusOfWord(*word) : std::nullopt;
+            if (!status || !ReadOptionalText(item, "error", row.error)) {
+                return std::nullopt;
+            }
+            row.status = *status;
+            if (BagiCiBuild build; row.status != BagiCiPutStatus::Failed && ReadBuild(item, build)) {
+                row.build = std::move(build);
+            }
+        }
+        return report;
+    }
+
+    std::expected<BagiCiSent, String> ReadBagiCiPut(const BagiCiAnswer& answer) {
+        if (answer.report.empty()) {
+            return std::unexpected(SilentReason(answer));
+        }
+        Optional<BagiCiPutReport> report = ParseBagiCiPutReport(answer.report);
+        if (!report || (report->builds.empty() && report->ok)) {
             return std::unexpected(String(kUnreadable));
         }
-        if (builds->Size() == 0) {
-            // Failed or stopped before the project
-            return std::unexpected(*GetParamBool(*root, "ok") ? String(kUnreadable) : ReportedReason(*root));
+        if (report->builds.empty()) {
+            // Failed or stopped before the first item
+            return std::unexpected(ReasonOf(report->error));
         }
         // The row's own status counts: a send that was stopped afterwards is sent all the same
-        const JsonView row = *builds->Items().begin();
-        const Optional<String> status = row.IsObject() ? GetParamString(row, "status") : std::nullopt;
-        if (status && *status == "failed") {
-            return std::unexpected(ReportedReason(row));
+        BagiCiPutRow& row = report->builds.front();
+        if (row.status == BagiCiPutStatus::Failed) {
+            return std::unexpected(ReasonOf(row.error));
         }
-        BagiCiSent sent;
-        if (!status || (*status != "sent" && *status != "already") || !ReadBuild(row, sent.build)) {
+        if (!row.build) {
             return std::unexpected(String(kUnreadable));
         }
-        sent.already = *status == "already";
-        return sent;
+        return BagiCiSent{std::move(*row.build), row.status == BagiCiPutStatus::Already};
     }
 
     Optional<BagiCiProgressLine> ParseBagiCiProgressLine(StringView line) {

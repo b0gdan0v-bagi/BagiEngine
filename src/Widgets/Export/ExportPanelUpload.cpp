@@ -1,4 +1,4 @@
-// The send of the Export window's packages to the person's builds (Upload/CLAUDE.md)
+// The send of the Export window's packages to the person's artifacts (Upload/CLAUDE.md)
 
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/ProjectFolder.h>
@@ -117,7 +117,7 @@ namespace BECore {
         for (const size_t target : targets) {
             folders.push_back(_targets[target].folder);
         }
-        _log.Add("== Uploading to builds");
+        _log.Add("== Uploading to artifacts");
         auto logPath = ExportLogPath();
         if (logPath) {
             logPath = FollowNewLog(String((Path(*logPath).Parent() / kUploadLogName).View()));

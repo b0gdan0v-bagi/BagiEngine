@@ -6,11 +6,11 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Utils/EngineTools.h>
 #include <Widgets/ArtGen/ArtGenLaunch.h>
+#include <Widgets/Artifacts/BagiCi.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Export/Device/ExportAdb.h>
 #include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportLaunch.h>
-#include <Widgets/Projects/Builds/BagiCi.h>
 
 #ifdef __APPLE__
 #include <TargetConditionals.h>
@@ -47,7 +47,7 @@ namespace BECore {
 
         /// What runs a Python tool of the engine, matched like kNotInBrowser
         constexpr StringView kNeedsExportScript[] = {"view.export", "export."};
-        /// What sends a package to the builds, which only `bagi-ci` does
+        /// What sends a package to the artifacts, which only `bagi-ci` does
         constexpr StringView kNeedsUploadTool[] = {"export.openPage", "export.upload", "export.uploadAnyway"};
         /// What runs `adb` (`Export/Device`)
         constexpr StringView kNeedsAdb[] = {"export.listDevices", "export.runOnDevice"};
@@ -95,7 +95,7 @@ namespace BECore {
         constexpr StringView kMakesAppsReason = "This editor makes new apps itself.";
         constexpr StringView kNoEditLayerReason = "This editor saves into the content's own files:\nthere is no layer of edits to export or discard.";
         constexpr StringView kNoBagiCiReason = "This computer has no bagi-ci, the program that keeps sent\n"
-                                               "builds: install it and sign it in.";
+                                               "artifacts: install it and sign it in.";
         constexpr StringView kNoUploadToolReason = "This computer has no bagi-ci,\nso nothing is uploaded.";
         constexpr StringView kNoArtGenReason = "Generate Art needs Python and the engine's tools,\nwhich this program does not carry.";
         constexpr StringView kNoExportToolReason = "This editor carries no export tool. The downloaded editor\n"
