@@ -1,12 +1,11 @@
 #include "TerminalLaunchers.h"
 
 #include <BECore/File/Path.h>
-#include <BECore/FileSystem/ProjectAgentConfig.h>
 #include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/ChildProcess.h>
 #include <BECore/Utils/WindowsProcessText.h>
 #include <SDL3/SDL_platform_defines.h>
-#include <Widgets/McpConnect/McpTerminalEnvironment.h>
+#include <Widgets/McpConnect/EditorAgents.h>
 
 namespace BECore {
 
@@ -32,39 +31,70 @@ namespace BECore {
         constexpr StringView kInteractiveFlag = "-i";
         constexpr StringView kCommandFlag = "-c";
 
-        /// The editor's server for `claude --mcp-config`, from the chat's own variables: claude expands `${...}` itself, so the token never stands
-        /// on a command line, and the server is there in any folder, with or without a `.mcp.json`
-        String ClaudeServerConfig() {
-            return Format(R"({{"mcpServers":{{"{}":{{"type":"http","url":"${{{}}}","headers":{{"Authorization":"Bearer ${{{}}}"}}}}}}}})", kProjectAgentServerName, kMcpUrlVariable, kMcpTokenVariable);
+        /// An argument of an agent's start, expanded
+        struct StartArgument {
+            String text;
+            bool plain = false;   ///< written into a line as it is
+            bool probed = false;  ///< given only when the program's help lists the agent's `ifHelp` text
+        };
+
+        /// No shell reads anything into such a word, so a line has it unquoted. A text with a substitution is none, by its `$`
+        bool IsPlainWord(StringView word) {
+            const bool starts = !word.empty() && (word.front() == '-' || AsciiText::IsAlpha(word.front()) || AsciiText::IsDigit(word.front()));
+            return starts && std::all_of(word.begin(), word.end(), &AsciiText::IsNameCharacter);
         }
 
-        /// `claude`'s settings for this start: the project's `.mcp.json` declares the same server from the same variables, so its copy is turned
-        /// off rather than asked about or listed twice. Nothing is written to a file
-        String ClaudeSettings() {
-            return Format(R"({{"disabledMcpjsonServers":["{}"]}})", kProjectAgentServerName);
-        }
-
-        /// OpenCode's start, `$1` the hint. It is for `/bin/sh`, since `$SHELL` need not read POSIX (fish), and it holds the probe's output so that
-        /// the first thing the chat's terminal shows is the agent's own
-        constexpr StringView kOpenCodeStartScript =
-            R"sh(case "$(opencode --help </dev/null 2>&1)" in *--standalone*) exec opencode --standalone --prompt "$1" ;; *) exec opencode --prompt "$1" ;; esac)sh";
-
-        /// The one argument after `-c`, every part of it quoted; empty for the Shell
-        String StartCommand(TerminalLauncherKind kind, TerminalAgentHint agentHint) {
-            const StringView program = GetTerminalLauncherProgram(kind);
-            const String hint = QuoteForShell(GetTerminalAgentHint(agentHint));
-            switch (kind) {
-                case TerminalLauncherKind::Claude:
-                    return Format("exec {} --append-system-prompt {} --mcp-config {} --settings {}", program, hint, QuoteForShell(ClaudeServerConfig()), QuoteForShell(ClaudeSettings()));
-                case TerminalLauncherKind::OpenCode:
-                    return Format("exec /bin/sh -c {} sh {}", QuoteForShell(kOpenCodeStartScript), hint);
-                case TerminalLauncherKind::Gemini:
-                    // `-i` is `--prompt-interactive`: the prompt runs and the session stays open
-                    return Format("exec {} -i {}", program, hint);
-                case TerminalLauncherKind::Shell:
-                    break;
+        Vector<StartArgument> ExpandArguments(const EditorAgent& agent, StringView url, TerminalAgentHint agentHint) {
+            const StringView hint = GetTerminalAgentHint(agentHint);
+            Vector<StartArgument> arguments;
+            arguments.reserve(agent.arguments.size());
+            for (const EditorAgentArgument& argument : agent.arguments) {
+                arguments.push_back({ExpandEditorAgentText(argument.value, url, hint), IsPlainWord(argument.value), !argument.ifHelp.empty()});
             }
-            return String();
+            return arguments;
+        }
+
+        /// The one `ifHelp` text of @p agent, empty when no argument has one
+        StringView ProbedTextOf(const EditorAgent& agent) {
+            for (const EditorAgentArgument& argument : agent.arguments) {
+                if (!argument.ifHelp.empty()) {
+                    return argument.ifHelp;
+                }
+            }
+            return {};
+        }
+
+        /// The one argument after `-c`
+        String StartCommand(const EditorAgent& agent, StringView url, TerminalAgentHint hint) {
+            const Vector<StartArgument> arguments = ExpandArguments(agent, url, hint);
+            const StringView probed = ProbedTextOf(agent);
+            if (probed.empty()) {
+                String command = Format("exec {}", agent.program);
+                for (const StartArgument& argument : arguments) {
+                    command.append(Format(" {}", argument.plain ? argument.text : QuoteForShell(argument.text)));
+                }
+                return command;
+            }
+            // The script names a quoted argument by its place among the words after `sh`, so both of its commands give the same one
+            String withProbed = Format("exec {}", agent.program);
+            String without = withProbed;
+            String words;
+            uint32_t number = 0;
+            constexpr uint32_t kFirstBracedParameter = 10;
+            for (const StartArgument& argument : arguments) {
+                String word = argument.text;
+                if (!argument.plain) {
+                    words.append(Format(" {}", QuoteForShell(argument.text)));
+                    ++number;
+                    word = number < kFirstBracedParameter ? Format("\"${}\"", number) : Format("\"${{{}}}\"", number);
+                }
+                withProbed.append(Format(" {}", word));
+                if (!argument.probed) {
+                    without.append(Format(" {}", word));
+                }
+            }
+            const String script = Format(R"sh(case "$({} --help </dev/null 2>&1)" in *{}*) {} ;; *) {} ;; esac)sh", agent.program, probed, withProbed, without);
+            return Format("exec /bin/sh -c {} sh{}", QuoteForShell(script), words);
         }
 
         const LauncherRow& RowOf(TerminalLauncherKind kind) {
@@ -97,38 +127,29 @@ namespace BECore {
             return spelled;
         }
 
-        /// The flags of an agent's start and their values, those of `StartCommand`
-        Vector<Pair<StringView, String>> AgentFlags(TerminalLauncherKind kind, TerminalAgentHint agentHint) {
-            const String hint(GetTerminalAgentHint(agentHint));
-            switch (kind) {
-                case TerminalLauncherKind::Claude:
-                    return {{"--append-system-prompt", hint}, {"--mcp-config", ClaudeServerConfig()}, {"--settings", ClaudeSettings()}};
-                case TerminalLauncherKind::OpenCode:
-                    return {{"--prompt", hint}};
-                case TerminalLauncherKind::Gemini:
-                    return {{"-i", hint}};
-                case TerminalLauncherKind::Shell:
-                    break;
-            }
-            return {};
-        }
-
-        /// The line of `cmd.exe` that runs @p program, quoted already, with @p flags
-        std::expected<String, String> CommandLineOf(StringView program, const Vector<Pair<StringView, String>>& flags) {
+        /// The line of `cmd.exe` that runs @p program, quoted already, with @p arguments
+        std::expected<String, String> CommandLineOf(StringView program, const Vector<StartArgument>& arguments, bool withProbed) {
             String line(program);
-            for (const Pair<StringView, String>& flag : flags) {
-                const std::expected<String, String> value = QuoteForCommandProcessor(flag.second);
+            for (const StartArgument& argument : arguments) {
+                if (argument.probed && !withProbed) {
+                    continue;
+                }
+                if (argument.plain) {
+                    line.append(Format(" {}", argument.text));
+                    continue;
+                }
+                const std::expected<String, String> value = QuoteForCommandProcessor(argument.text);
                 if (!value) {
                     return std::unexpected(value.error());
                 }
-                line.append(Format(" {} {}", flag.first, *value));
+                line.append(Format(" {}", *value));
             }
             return line;
         }
 
-        /// OpenCode's start as `kOpenCodeStartScript` makes it: the same probe in the words of `cmd.exe`. `findstr` is named with the folder of the
-        /// command processor, since `cmd.exe` looks in the chat's folder first
-        std::expected<String, String> OpenCodeCommandLine(StringView program, StringView commandProcessor, const Vector<Pair<StringView, String>>& flags) {
+        /// The probe of `StartCommand` in the words of `cmd.exe`. `findstr` is named with the folder of the command processor, since `cmd.exe`
+        /// looks in the chat's folder first
+        std::expected<String, String> ProbeCommandLine(StringView program, StringView commandProcessor, StringView probed, const Vector<StartArgument>& arguments) {
             const size_t separator = commandProcessor.find_last_of('\\');
             String finder(separator == StringView::npos ? StringView() : commandProcessor.substr(0, separator + 1));
             finder.append(kFindTextProgram.data(), kFindTextProgram.size());
@@ -136,12 +157,12 @@ namespace BECore {
             if (!findText) {
                 return std::unexpected(findText.error());
             }
-            const std::expected<String, String> shared = CommandLineOf(program, flags);
-            const std::expected<String, String> standalone = CommandLineOf(Format("{} --standalone", program), flags);
-            if (!shared || !standalone) {
-                return std::unexpected(shared ? standalone.error() : shared.error());
+            const std::expected<String, String> without = CommandLineOf(program, arguments, false);
+            const std::expected<String, String> withProbed = CommandLineOf(program, arguments, true);
+            if (!without || !withProbed) {
+                return std::unexpected(without ? withProbed.error() : without.error());
             }
-            return Format(R"({} --help <nul 2>&1 | {} /c:"--standalone" >nul & if errorlevel 1 ({}) else ({}))", program, *findText, *shared, *standalone);
+            return Format(R"({} --help <nul 2>&1 | {} /c:"{}" >nul & if errorlevel 1 ({}) else ({}))", program, *findText, probed, *without, *withProbed);
         }
 
         Optional<String> FindWithBatchFallback(StringView name, FunctionRef<Optional<String>(StringView)> finder) {
@@ -225,14 +246,14 @@ namespace BECore {
         return quoted;
     }
 
-    Vector<String> MakeLauncherArguments(TerminalLauncherKind kind, StringView shellPath, TerminalAgentHint hint) {
+    Vector<String> MakeLauncherArguments(const EditorAgent* agent, StringView url, StringView shellPath, TerminalAgentHint hint) {
         Vector<String> arguments;
         arguments.emplace_back(shellPath.empty() ? kTerminalFallbackShell : shellPath);
         arguments.emplace_back(kLoginFlag);
-        if (!GetTerminalLauncherProgram(kind).empty()) {
+        if (agent != nullptr) {
             arguments.emplace_back(kInteractiveFlag);
             arguments.emplace_back(kCommandFlag);
-            arguments.emplace_back(StartCommand(kind, hint));
+            arguments.emplace_back(StartCommand(*agent, url, hint));
         }
         return arguments;
     }
@@ -276,10 +297,10 @@ namespace BECore {
         return quoted;
     }
 
-    std::expected<TerminalStartLine, String> MakeWindowsLauncherArguments(TerminalLauncherKind kind, StringView program, StringView commandProcessor, TerminalAgentHint hint) {
+    std::expected<TerminalStartLine, String> MakeWindowsLauncherArguments(const EditorAgent* agent, StringView program, StringView commandProcessor, StringView url, TerminalAgentHint hint) {
         const String file = WithBackslashes(program);
         TerminalStartLine start;
-        if (kind == TerminalLauncherKind::Shell) {
+        if (agent == nullptr) {
             start.arguments.push_back(file);
             if (IsPowerShell(file)) {
                 start.arguments.emplace_back(kNoBannerFlag);
@@ -287,13 +308,12 @@ namespace BECore {
             return start;
         }
         start.environment.emplace_back(String(kNoCurrentDirectoryVariable), String("1"));
-        const Vector<Pair<StringView, String>> flags = AgentFlags(kind, hint);
-        const bool probed = kind == TerminalLauncherKind::OpenCode;
-        if (!probed && !WindowsProcessText::IsBatchFile(file)) {
+        const Vector<StartArgument> arguments = ExpandArguments(*agent, url, hint);
+        const StringView probed = ProbedTextOf(*agent);
+        if (probed.empty() && !WindowsProcessText::IsBatchFile(file)) {
             start.arguments.push_back(file);
-            for (const Pair<StringView, String>& flag : flags) {
-                start.arguments.emplace_back(flag.first);
-                start.arguments.push_back(flag.second);
+            for (const StartArgument& argument : arguments) {
+                start.arguments.push_back(argument.text);
             }
             return start;
         }
@@ -302,7 +322,7 @@ namespace BECore {
         if (!quotedProgram) {
             return std::unexpected(quotedProgram.error());
         }
-        const std::expected<String, String> line = probed ? OpenCodeCommandLine(*quotedProgram, processor, flags) : CommandLineOf(*quotedProgram, flags);
+        const std::expected<String, String> line = probed.empty() ? CommandLineOf(*quotedProgram, arguments, true) : ProbeCommandLine(*quotedProgram, processor, probed, arguments);
         if (!line) {
             return std::unexpected(line.error());
         }

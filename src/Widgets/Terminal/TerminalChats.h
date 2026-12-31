@@ -13,6 +13,8 @@
 
 namespace BECore {
 
+    struct EditorAgent;
+
     /// A chat's number: counted up from 1 and never reused, so an ImGui id built from it stays the chat's for the whole run
     using TerminalChatId = uint32_t;
 
@@ -113,6 +115,8 @@ namespace BECore {
         void SetProgramFinder(ProgramFinder finder);
         /// Whether the server listens, and which one it is; the default is `GetMcpServerState`
         void SetServerState(ServerStateSource source);
+        /// The person's file of the agent list (`EditorAgentCatalog`), read at each `Begin`; empty, the default, for the engine's list alone
+        void SetAgentsFile(Path userFile);
         /// Starts this program in every chat instead of the launcher's (a test); empty goes back to the launcher's
         void SetProgram(Vector<String> arguments);
         /// The folder a chat starts in instead of the project's (a test); empty goes back to the project's, else the user's home
@@ -136,7 +140,7 @@ namespace BECore {
 
         /// Starts the chat's program with a new client, or starts it again: the old program is hung up and its token revoked, but only after the new
         /// environment is in hand. `NeedsMcp` when the server does not listen (nothing changes, a running program keeps running), `Unavailable` when
-        /// the launcher's program is missing (the sentence is the view's `message`), `Started` otherwise; a program that does not start is `Failed`
+        /// the agent list has no agent for the launcher or its program is missing (the sentence is the view's `message`), `Started` otherwise; a program that does not start is `Failed`
         /// in the view and its token is already revoked
         TerminalBeginResult Begin(TerminalChatId id);
 
@@ -199,8 +203,8 @@ namespace BECore {
         [[nodiscard]] size_t IndexOf(TerminalChatId id) const;
         [[nodiscard]] uint32_t NextTitleNumber(TerminalLauncherKind kind) const;
         [[nodiscard]] Chat& Emplace(TerminalChatId id, TerminalLauncherKind kind, String title);
-        /// The launcher's line for @p kind on this platform, or the program of `SetProgram`
-        [[nodiscard]] std::expected<TerminalStartLine, String> MakeStartLine(TerminalLauncherKind kind);
+        /// The line of @p agent, null for the Shell, on this platform, or the program of `SetProgram`
+        [[nodiscard]] std::expected<TerminalStartLine, String> MakeStartLine(const EditorAgent* agent);
         /// Starts the session of @p chat with @p environment's variables. The caller has hung up a program the chat had before
         void Start(Chat& chat, TerminalStartLine line, McpTerminalEnvironment environment);
         void Revoke(Chat& chat);
@@ -221,6 +225,7 @@ namespace BECore {
         ProgramFinder _programFinder;
         ServerStateSource _serverState;
         Vector<String> _program;
+        Path _agentsFile;
         String _workingDirectory;
         uint32_t _killGraceMs = kDefaultPtyKillGraceMs;
     };

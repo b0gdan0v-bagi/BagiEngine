@@ -2,11 +2,13 @@
 #include <BECore/Utils/ScopeGuard.h>
 #include <BECore/Utils/ToolProcess.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/ShippedConfig.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/Wait.h>
 #include <SDL3/SDL_platform_defines.h>
 #include <SDL3/SDL_stdinc.h>
+#include <Widgets/McpConnect/EditorAgents.h>
 #include <Widgets/Terminal/PtyProcess.h>
 #include <Widgets/Terminal/TerminalChats.h>
 #include <Widgets/Terminal/TerminalLaunchers.h>
@@ -345,6 +347,20 @@ namespace BECore::Tests {
             return options;
         }
 
+        constexpr StringView kUrl = "http://127.0.0.1:1/mcp";
+
+        /// The agent of @p key in the engine's list
+        EditorAgent ShippedAgent(StringView key) {
+            Vector<String> problems;
+            for (EditorAgent& agent : ParseEditorAgents(ReadShippedConfig(kEditorAgentsFileName), kEditorAgentsFileName, problems)) {
+                if (agent.key.ToStringView() == key) {
+                    return std::move(agent);
+                }
+            }
+            ADD_FAILURE() << "no such agent in the shipped list";
+            return {};
+        }
+
         TEST(TerminalPtyWindowsTest, AnAgentsBatchFileGetsEveryArgumentUnchanged) {
             // A space, and what `cmd.exe` reads as its own outside quotes
             const TestTempFolder folder("terminal agents & (co)");
@@ -354,18 +370,19 @@ namespace BECore::Tests {
             const Path received(folder.PathOf("args.txt"));
 
             struct Case {
-                TerminalLauncherKind kind;
+                StringView key;
                 bool listsStandalone;
             };
-            for (const Case& each : {Case{TerminalLauncherKind::Claude, false}, Case{TerminalLauncherKind::OpenCode, false}, Case{TerminalLauncherKind::OpenCode, true}}) {
+            for (const Case& each : {Case{"claude", false}, Case{"opencode", false}, Case{"opencode", true}}) {
+                const EditorAgent agent = ShippedAgent(each.key);
                 // The help goes to the error stream and the shim ends `cmd.exe`, as the one of an npm install does
                 folder.Write("opencode.cmd",
                              Format("@ECHO off\r\nIF \"%~1\"==\"--help\" (\r\nECHO   {}  an option 1>&2\r\nexit 0\r\n)\r\n{}exit 0\r\n", each.listsStandalone ? "--standalone" : "--prompt", report));
-                const Optional<String> program = FindTerminalProgramIn(GetTerminalLauncherProgram(each.kind), folders);
+                const Optional<String> program = FindTerminalProgramIn(agent.program, folders);
                 ASSERT_TRUE(program.has_value());
                 for (const TerminalAgentHint hint : {TerminalAgentHint::Neutral, TerminalAgentHint::Content, TerminalAgentHint::NoProject}) {
                     RemoveFileIfPresent(received);
-                    const auto line = MakeWindowsLauncherArguments(each.kind, *program, CommandProcessor(), hint);
+                    const auto line = MakeWindowsLauncherArguments(&agent, *program, CommandProcessor(), kUrl, hint);
                     ASSERT_TRUE(line.has_value()) << line.error().c_str();
                     auto pty = PtyProcess::Start(LineOptions(*line));
                     ASSERT_TRUE(pty.has_value()) << pty.error().c_str();
@@ -373,9 +390,9 @@ namespace BECore::Tests {
                     EXPECT_EQ(WaitForExit(**pty, output), 0) << output.Plain().c_str();
 
                     String expected;
-                    if (each.kind == TerminalLauncherKind::Claude) {
+                    if (each.key == "claude") {
                         // What an `.exe` of the same agent is given, which the pure tests pin
-                        const auto direct = MakeWindowsLauncherArguments(each.kind, "claude.exe", CommandProcessor(), hint);
+                        const auto direct = MakeWindowsLauncherArguments(&agent, "claude.exe", CommandProcessor(), kUrl, hint);
                         ASSERT_TRUE(direct.has_value());
                         for (size_t i = 1; i < direct->arguments.size(); ++i) {
                             expected += direct->arguments[i] + "\n";
@@ -405,7 +422,8 @@ namespace BECore::Tests {
             project.Write("bagi-shim-tool-5b1e.cmd", "@ECHO off\r\necho planted>\"%~dp0planted.txt\"\r\n");
             const Path done(shims.PathOf("done.txt"));
             const Path planted(project.PathOf("planted.txt"));
-            const auto line = MakeWindowsLauncherArguments(TerminalLauncherKind::Gemini, shims.PathOf("gemini.cmd"), CommandProcessor(), TerminalAgentHint::Neutral);
+            const EditorAgent gemini = ShippedAgent("gemini");
+            const auto line = MakeWindowsLauncherArguments(&gemini, shims.PathOf("gemini.cmd"), CommandProcessor(), kUrl, TerminalAgentHint::Neutral);
             ASSERT_TRUE(line.has_value()) << line.error().c_str();
 
             for (const bool withEnvironment : {false, true}) {
@@ -447,7 +465,7 @@ namespace BECore::Tests {
         TEST(TerminalPtyWindowsTest, TheShellOfThisMachineStarts) {
             const String processor = CommandProcessor();
             const String shell = ChooseWindowsShell([](StringView name) { return FindTerminalProgram(name); }, processor);
-            const auto line = MakeWindowsLauncherArguments(TerminalLauncherKind::Shell, shell, processor, TerminalAgentHint::Neutral);
+            const auto line = MakeWindowsLauncherArguments(nullptr, shell, processor, {}, TerminalAgentHint::Neutral);
             ASSERT_TRUE(line.has_value()) << line.error().c_str();
             auto pty = PtyProcess::Start(LineOptions(*line));
             ASSERT_TRUE(pty.has_value()) << pty.error().c_str();
