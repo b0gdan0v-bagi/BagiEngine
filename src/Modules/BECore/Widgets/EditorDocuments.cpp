@@ -1,6 +1,7 @@
 #include "EditorDocuments.h"
 
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/PoolString/SharedNames.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 
@@ -20,7 +21,7 @@ namespace BECore {
         };
 
         struct ScopeNames {
-            static constexpr auto app = "app"_intern;
+            static constexpr auto app = SharedNames::app;
             static constexpr auto editor = "editor"_intern;
         };
 

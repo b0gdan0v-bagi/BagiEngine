@@ -70,7 +70,7 @@ namespace BECore {
             LOG_WARNING("Projects: what '{}' holds cannot be told: {}", _folder.View(), files.error);
         }
         _files = std::move(files.files);
-        if (auto started = _runner->Start(BuildBagiCiPut(_program, _folder.View(), _note)); !started) {
+        if (auto started = _runner->Start(BuildBagiCiPut(_program, {.kind = BagiCiKinds::project, .paths = {String(_folder.View())}, .note = _note})); !started) {
             _running = false;
             return std::unexpected(std::move(started.error()));
         }

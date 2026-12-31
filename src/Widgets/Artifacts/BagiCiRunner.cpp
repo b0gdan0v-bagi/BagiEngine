@@ -8,7 +8,8 @@ namespace BECore {
 
     namespace {
 
-        /// The report of the longest list the server keeps is far below this
+        /// A report is one line, and a longer one is dropped whole, as if the program had said nothing. A list has no bound of its own, since
+        /// the server keeps some kinds until the owner deletes them: this bounds the memory of one command, far above the lists seen
         constexpr size_t kMaxReportBytes = 4 * 1024 * 1024;
         /// Reading the error tail copies it, so not every frame
         constexpr uint64_t kProgressPeriodMs = 200;

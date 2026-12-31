@@ -43,7 +43,7 @@ namespace BECore {
         if (!folder) {
             return std::unexpected(std::move(folder.error()));
         }
-        if (auto started = _runner->Start(BuildBagiCiGet(*program, folder->View(), build.id, build.project)); !started) {
+        if (auto started = _runner->Start(BuildBagiCiGet(*program, BagiCiKinds::project, folder->View(), build.id, build.project)); !started) {
             return std::unexpected(std::move(started.error()));
         }
         _build = build;

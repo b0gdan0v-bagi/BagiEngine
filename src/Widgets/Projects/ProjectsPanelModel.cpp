@@ -305,7 +305,7 @@ namespace BECore {
         const Optional<String>& program = GetBagiCi();
         if (!program) {
             _view.buildsLine = String(kNoProgramLine);
-        } else if (const auto started = _listRunner->Start(BuildBagiCiList(*program)); !started) {
+        } else if (const auto started = _listRunner->Start(BuildBagiCiList(*program, BagiCiKinds::project)); !started) {
             _view.buildsLine = Format("The builds cannot be listed: {}", started.error());
         } else {
             _view.buildsLine = String(kReadingLine);

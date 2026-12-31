@@ -78,7 +78,7 @@ namespace BECore {
         Show(target);
         if (const Optional<String>& program = GetBagiCi(); program && _view.hasProject && !_listRunner->IsRunning()) {
             // A list that does not start or fails only leaves the dialog without its warning
-            if (const auto started = _listRunner->Start(BuildBagiCiList(*program)); !started) {
+            if (const auto started = _listRunner->Start(BuildBagiCiList(*program, BagiCiKinds::project)); !started) {
                 LOG_WARNING("Projects: the builds cannot be listed: {}", started.error());
             }
         }
