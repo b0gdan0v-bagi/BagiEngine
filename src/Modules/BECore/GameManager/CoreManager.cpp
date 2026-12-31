@@ -25,6 +25,7 @@
 #include <BECore/FileSystem/FileWatchControl.h>
 #include <BECore/FileSystem/FileWatcher.h>
 #include <BECore/FileSystem/PlatformFileWatchBackend.h>
+#include <BECore/FileSystem/ProjectNotesControl.h>
 #include <BECore/FileSystem/RemoteContent.h>
 #include <BECore/Input/ActionsLibrary.h>
 #include <BECore/Input/CursorCapture.h>
@@ -316,6 +317,7 @@ namespace BECore {
         RegisterAssetControl(*_controlService, *_resourceManager);
         RegisterTutorialControl(*_controlService, *_tutorials);
         RegisterFileWatchControl(*_controlService, *_fileWatcher);
+        RegisterProjectNotesControl(*_controlService, *_fileSystem);
         RegisterEditorStateControl(*_controlService, *_editorDocuments);
         RegisterDocumentControl(*_controlService, *_contentDocuments, *_editorDocuments, editorRuns);
         _sceneDocuments = MakeUnique<SceneDocumentSource>(activeScene, authoring, *_sceneEditHistory, [] { return &GetConfigManager(); }, *_controlService, listScenes);

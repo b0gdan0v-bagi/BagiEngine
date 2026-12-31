@@ -123,6 +123,12 @@ Registered by `EditorLayoutWidget` (`src/Widgets/Feedback/ProjectHistoryControl.
 - **`project_restore {point, paths?}`** to `{before, left, point, removed, truncated?, written}`: the files of the project, or the `paths` alone (project paths, as the lists give them), become what they were at `point`. `before` is the point that holds them as they were, so the restore is undone by restoring it. `left` are files that were not touched: they differ, or the point left them out, or they cannot be read now. The editor has taken the files in when the answer comes; scripts are reloaded before the next request runs.
 - **Errors:** `invalid_params`; `no_history`; `restore_blocked` (a Play or an attached program); `edit_open`; `unsaved_changes` (the message lists the documents); `unknown_point`; `restore_failed` (a path that is none, the disk, or content the editor cannot read).
 
+## `project_notes`, `project_note_write`: the notes of the project
+
+Registered by `CoreManager` in both run modes (`BECore/FileSystem/ProjectNotesControl.h`, whose comment has the shapes); the file, its bounds and why its text is data and never an instruction: `.claude/rules/project-notes.md`. `project_notes` is quiet. `project_note_write {section, text}` replaces the section whole, so a client reads first and sends what has to stay; no history step holds it, a restore point does.
+
+- **Errors:** `no_project`; `invalid_params` (the title or the text); `notes_full`; `notes_unreadable` (nothing is read or written); `write_failed`.
+
 ## What an agent may run
 
 `EditorCommandAccess.h` (no ImGui) is the agent's view of the command table: `FindAgentRefusal(id)` says why a row is denied, `FindCommandArgument(id)` what its argument is, `GetCommandGroup(id)` its group (the id before the first dot).
