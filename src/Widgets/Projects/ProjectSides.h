@@ -2,7 +2,7 @@
 
 #include <BECore/FileSystem/SentProject.h>
 #include <BECore/Utils/EnumUtils.h>
-#include <Widgets/Projects/Builds/BagiCi.h>
+#include <Widgets/Artifacts/BagiCi.h>
 
 /// How a project folder of this computer stands against the sent projects
 namespace BECore {

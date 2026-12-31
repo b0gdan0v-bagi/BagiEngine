@@ -5,8 +5,8 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
-#include <Widgets/Projects/Builds/ProjectFetch.h>
-#include <Widgets/Projects/Builds/ProjectSend.h>
+#include <Widgets/Projects/ProjectFetch.h>
+#include <Widgets/Projects/ProjectSend.h>
 
 namespace BECore {
 

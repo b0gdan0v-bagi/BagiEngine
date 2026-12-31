@@ -2,7 +2,7 @@
 
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
-#include <Widgets/Projects/Builds/BagiCiRunner.h>
+#include <Widgets/Artifacts/BagiCiRunner.h>
 
 namespace BECore::Tests {
 

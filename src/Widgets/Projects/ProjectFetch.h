@@ -2,8 +2,8 @@
 
 #include <BECore/File/Path.h>
 #include <BECore/Types/Types.h>
-#include <Widgets/Projects/Builds/BagiCi.h>
-#include <Widgets/Projects/Builds/BagiCiRunner.h>
+#include <Widgets/Artifacts/BagiCi.h>
+#include <Widgets/Artifacts/BagiCiRunner.h>
 #include <Widgets/Projects/ProjectFingerprintJob.h>
 #include <Widgets/Projects/ProjectLibrary.h>
 #include <expected>

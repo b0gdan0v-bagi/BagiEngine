@@ -5,7 +5,7 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/File/File.h>
 #include <BECore/Utils/ChildProcess.h>
-#include <Widgets/Projects/Builds/BagiCi.h>
+#include <Widgets/Artifacts/BagiCi.h>
 
 namespace BECore {
 

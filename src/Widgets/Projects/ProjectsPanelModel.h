@@ -6,7 +6,7 @@
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
 #include <Widgets/EditorLayout/UserFile.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
-#include <Widgets/Projects/Builds/ProjectFetch.h>
+#include <Widgets/Projects/ProjectFetch.h>
 #include <Widgets/Projects/ProjectFingerprintJob.h>
 #include <Widgets/Projects/ProjectLibrary.h>
 #include <Widgets/Projects/ProjectOpen.h>

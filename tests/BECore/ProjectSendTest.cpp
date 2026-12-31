@@ -5,7 +5,7 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Widgets/Projects/Builds/ProjectSend.h>
+#include <Widgets/Projects/ProjectSend.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {

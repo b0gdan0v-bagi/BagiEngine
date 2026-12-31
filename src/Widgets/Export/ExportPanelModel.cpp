@@ -13,6 +13,7 @@
 #include <EASTL/algorithm.h>
 #include <Generated/ExportPanelModel.gen.hpp>
 #include <SDL3/SDL_platform_defines.h>
+#include <Widgets/Artifacts/BagiCi.h>
 #include <Widgets/AssetBrowser/AssetReferences.h>
 #include <Widgets/Console/EditorLauncher.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -22,7 +23,6 @@
 #include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportScenes.h>
 #include <Widgets/Export/ExportWeb.h>
-#include <Widgets/Projects/Builds/BagiCi.h>
 
 namespace BECore {
 

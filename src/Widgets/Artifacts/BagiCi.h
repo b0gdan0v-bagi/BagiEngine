@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <expected>
 
-/// The editor's side of the program that keeps a person's builds; its contract: `Builds/CLAUDE.md`
+/// The editor's side of the program that keeps a person's builds; its contract: `Artifacts/CLAUDE.md`
 namespace BECore {
 
     inline constexpr StringView kBagiCiProgram = "bagi-ci";

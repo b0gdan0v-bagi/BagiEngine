@@ -9,10 +9,10 @@
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Utils/ToolProcess.h>
 #include <Generated/ProjectsPanelModel.gen.hpp>
+#include <Widgets/Artifacts/BagiCi.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/PanelAssets/ViewText.h>
-#include <Widgets/Projects/Builds/BagiCi.h>
 #include <Widgets/Projects/ProjectFolders.h>
 
 namespace BECore {

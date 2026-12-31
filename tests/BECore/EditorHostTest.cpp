@@ -10,12 +10,12 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Widgets/Artifacts/BagiCi.h>
 #include <Widgets/EditorLayout/CommandFilter.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/HotkeyMap.h>
 #include <Widgets/EditorLayout/PreferencesHotkeys.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
-#include <Widgets/Projects/Builds/BagiCi.h>
 #include <algorithm>
 #include <gtest/gtest.h>
 #include <imgui.h>

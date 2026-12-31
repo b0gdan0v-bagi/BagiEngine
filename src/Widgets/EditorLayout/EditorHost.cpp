@@ -6,11 +6,11 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Utils/EngineTools.h>
 #include <Widgets/ArtGen/ArtGenLaunch.h>
+#include <Widgets/Artifacts/BagiCi.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Export/Device/ExportAdb.h>
 #include <Widgets/Export/ExportApp.h>
 #include <Widgets/Export/ExportLaunch.h>
-#include <Widgets/Projects/Builds/BagiCi.h>
 
 #ifdef __APPLE__
 #include <TargetConditionals.h>

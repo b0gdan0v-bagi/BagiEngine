@@ -1,7 +1,7 @@
 #pragma once
 
 #include <BECore/Types/Types.h>
-#include <Widgets/Projects/Builds/BagiCi.h>
+#include <Widgets/Artifacts/BagiCi.h>
 #include <expected>
 
 namespace BECore {

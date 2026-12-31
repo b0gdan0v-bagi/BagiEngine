@@ -1,8 +1,8 @@
 #include <Common/Printers.h>
 #include <Common/Wait.h>
 #include <SDL3/SDL_platform_defines.h>
-#include <Widgets/Projects/Builds/BagiCi.h>
-#include <Widgets/Projects/Builds/BagiCiRunner.h>
+#include <Widgets/Artifacts/BagiCi.h>
+#include <Widgets/Artifacts/BagiCiRunner.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
