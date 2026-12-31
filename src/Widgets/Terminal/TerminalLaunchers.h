@@ -3,14 +3,12 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/FunctionRef.h>
+#include <Widgets/McpConnect/EditorAgents.h>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 
 namespace BECore {
-
-    /// What a new chat can run
-    CORE_ENUM(TerminalLauncherKind, uint8_t, Shell, Claude, OpenCode, Gemini)
 
     /// What an agent is told when it starts: where it runs and what to use. ASCII and no single quote, so a CLI shows it as written;
     /// `QuoteForShell` still quotes it for the start line. This is the neutral one: a developer's chat in a checkout, where the task may be code
@@ -51,46 +49,38 @@ namespace BECore {
     /// The longest command line `cmd.exe` takes
     inline constexpr size_t kMaxCommandProcessorLineBytes = 8191;
 
-    /// The stable key of @p kind, the one `terminal.json` holds (`shell`, `claude`, `opencode`, `gemini`)
-    [[nodiscard]] StringView GetTerminalLauncherKey(TerminalLauncherKind kind);
-
-    /// The kind a key of `terminal.json` names; none for any other text
-    [[nodiscard]] Optional<TerminalLauncherKind> FindTerminalLauncherByKey(StringView key);
-
-    /// The name in the New chat dialog and the first words of a chat's title; the Shell's is only the fallback, the window says the shell's own name
-    [[nodiscard]] StringView GetTerminalLauncherLabel(TerminalLauncherKind kind);
-
-    /// The program an agent kind runs (`claude`, `opencode`, `gemini`); empty for the Shell
-    [[nodiscard]] StringView GetTerminalLauncherProgram(TerminalLauncherKind kind);
+    /// The name in the New chat dialog and the first words of a chat's title: the agent's label in the list as it was last read
+    /// (`EditorAgentCatalog`), else the key itself. The Shell's is only the fallback, the window says the shell's own name
+    [[nodiscard]] StringView GetTerminalLauncherLabel(PoolString key);
 
     /// Whether a launcher can start now, and when it cannot, a sentence that names the program
     struct TerminalLauncherInfo {
-        TerminalLauncherKind kind = TerminalLauncherKind::Shell;
+        PoolString kind = EditorAgentKeys::shell;
         bool available = true;
         String whyNot;
     };
 
-    /// The same for one kind: looks up its program only
-    [[nodiscard]] TerminalLauncherInfo DescribeTerminalLauncher(TerminalLauncherKind kind, FunctionRef<Optional<String>(StringView)> finder);
+    /// Looks up the program of @p agent through @p finder (`FindTerminalProgram` in the editor); null is the Shell, which is always available
+    [[nodiscard]] TerminalLauncherInfo DescribeTerminalLauncher(const EditorAgent* agent, FunctionRef<Optional<String>(StringView)> finder);
 
-    /// Looks up the program of each agent through @p finder (`FindTerminalProgram` in the editor); the Shell is always available. One entry per kind, in the order of the enum
-    [[nodiscard]] Vector<TerminalLauncherInfo> DescribeTerminalLaunchers(FunctionRef<Optional<String>(StringView)> finder);
+    /// The Shell and then each agent of @p agents, in its order
+    [[nodiscard]] Vector<TerminalLauncherInfo> DescribeTerminalLaunchers(const Vector<EditorAgent>& agents, FunctionRef<Optional<String>(StringView)> finder);
 
     /// @p text as one word of `sh -c`: in single quotes, an embedded `'` as `'\''`, so nothing in it is expanded, split or run
     [[nodiscard]] String QuoteForShell(StringView text);
 
     /**
-     * @brief The program and arguments of a chat: the Shell is `<shell> -l`, an agent `<shell> -l -i -c "exec <program> <flags>"` (OpenCode through `/bin/sh`).
+     * @brief The program and arguments of a chat of @p agent, null for the Shell: the Shell is `<shell> -l`, an agent
+     * `<shell> -l -i -c "exec <program> <arguments>"`.
      *
      * The login shell gives an agent the `PATH` a login profile sets (an editor started from the Finder has a minimal one). The one argument after
-     * `-c` is fixed text built here, every part of it through `QuoteForShell`. Claude gets the hint as `--append-system-prompt` and the
-     * `bagi-editor` server as `--mcp-config` read from the chat's `BAGI_MCP_*` variables, with the project's `.mcp.json` copy of it turned off
-     * (`--settings` with `disabledMcpjsonServers`), so it works in any folder, asks nothing and knows the editor's tools from its first turn; OpenCode and Gemini get the hint as their first prompt.
-     * OpenCode's `-c` argument is `exec /bin/sh -c '<script>' sh '<hint>'`: the script runs `opencode --standalone` when `opencode --help` lists that
-     * flag, and `opencode` without it otherwise, so that a version with a shared background service starts a private one, which has the chat's variables.
+     * `-c` is text built here from the agent's entry: a plain word (`-` or a letter or digit first, then letters, digits, `_` and `-`) as it is
+     * written, every other argument expanded (`${url}` is @p url) and through `QuoteForShell`.
+     * An agent whose arguments have an `ifHelp` text goes through `/bin/sh`, since `$SHELL` need not read POSIX (fish): its script gives those
+     * arguments only when `<program> --help` prints the text, and holds that output, so the first thing the chat shows is the agent's own.
      * An empty @p shellPath is `kTerminalFallbackShell`.
      */
-    [[nodiscard]] Vector<String> MakeLauncherArguments(TerminalLauncherKind kind, StringView shellPath, TerminalAgentHint hint);
+    [[nodiscard]] Vector<String> MakeLauncherArguments(const EditorAgent* agent, StringView url, StringView shellPath, TerminalAgentHint hint);
 
     /// The file that runs the program @p name: `FindProgram`. On Windows an npm install leaves only a batch file, so `<name>.cmd` is taken when no
     /// folder holds the `.exe`
@@ -120,13 +110,15 @@ namespace BECore {
     /**
      * @brief The Windows counterpart of `MakeLauncherArguments`, for a @p program already found: the shell's file, or the agent's `.exe` or `.cmd`.
      *
-     * The Shell is the program, PowerShell without its banner. An agent's `.exe` is started itself, with the same flags as elsewhere (no login
-     * shell: Windows has no login profile for `PATH`). A batch file, and OpenCode in any form, go through `<commandProcessor> /d /s /c "..."`;
-     * OpenCode's line asks `opencode --help` for `--standalone` there first. Every agent, an `.exe` too, gets
+     * The Shell is the program, PowerShell without its banner. An agent's `.exe` is started itself, with the same arguments as elsewhere (no login
+     * shell: Windows has no login profile for `PATH`). A batch file, and an agent with an `ifHelp` argument in any form, go through
+     * `<commandProcessor> /d /s /c "..."`, plain words as they are and the rest through `QuoteForCommandProcessor`; the latter's line asks
+     * `--help` for the text there first. Every agent, an `.exe` too, gets
      * `NoDefaultCurrentDirectoryInExePath` in its `environment`: what it or its shim starts by a bare name is then not taken from the chat's folder, which
      * may be a project from somebody else. The Shell keeps the person's own search. An error is a sentence: the line would be read as something else, or is
      * longer than `kMaxCommandProcessorLineBytes`.
      */
-    [[nodiscard]] std::expected<TerminalStartLine, String> MakeWindowsLauncherArguments(TerminalLauncherKind kind, StringView program, StringView commandProcessor, TerminalAgentHint hint);
+    [[nodiscard]] std::expected<TerminalStartLine, String> MakeWindowsLauncherArguments(const EditorAgent* agent, StringView program, StringView commandProcessor, StringView url,
+                                                                                        TerminalAgentHint hint);
 
 }  // namespace BECore

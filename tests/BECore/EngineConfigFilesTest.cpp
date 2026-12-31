@@ -75,6 +75,7 @@ namespace BECore::Tests {
         Vector<HandReadConfig> EngineHandRead() {
             return {
                 {ConfigNames::text.View(), "read by hand: the font and text settings of the text system"},
+                {"EditorAgents", "read by hand: the editor's list of agents (Widgets/McpConnect/EditorAgents.h), from the engine's folder and the person's only"},
                 {"UIConfig", "read by hand: the UI environment"},
                 {"ParticlePresets", "read by hand: the particle editor's library reads each <preset> element, a name and an <effect> that the reflected ParticleEffect reads"},
                 {"WidgetsConfig", kWidgetsReason},

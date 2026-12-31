@@ -21,6 +21,7 @@
 #include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
+#include <Widgets/McpConnect/EditorAgents.h>
 #include <Widgets/McpConnect/McpConnectHost.h>
 #include <Widgets/McpConnect/McpConnectPanelModel.h>
 #include <gtest/gtest.h>
@@ -33,6 +34,15 @@ namespace BECore::Tests {
         constexpr uint16_t kPort = 8321;
         constexpr StringView kSecret = "tok-secret-0123456789abcdef";
         constexpr StringView kEmptyTable = R"({"server":"test","instructions":"","tools":[],"guide":{},"scriptGuide":"","hints":{}})";
+
+        /// The rows of the combo over the shipped list
+        constexpr int32_t kOpenCodeRow = 1;
+        constexpr int32_t kGeminiRow = 2;
+        constexpr int32_t kOtherRow = 3;
+
+        String SetupOf(StringView key) {
+            return MakeMcpConnectSetup(EditorAgentCatalog::GetInstance().Find(key), kPort, kSecret);
+        }
 
         /// What the model sends: toasts, the MCP server requests and the Console command
         class Recorder : public SubscriptionHolder {
@@ -69,6 +79,7 @@ namespace BECore::Tests {
             _directory = TestTempDirectory("McpConnectPanelModel");
             MakeEmptyDirectory(_directory);
             _host.emplace(_directory);
+            EditorAgentCatalog::DestroyInstance();
             _handle = EditorLayoutHostRegistry::GetInstance().Register(*_host);
             McpConnectPanelServices services;
             services.status = [this] { return status; };
@@ -91,6 +102,7 @@ namespace BECore::Tests {
                 return copyWorks;
             };
             services.clock = [this] { return now; };
+            services.agentsFile = [this] { return AgentsFile(); };
             _model = New<McpConnectPanelModel>();
             _model->SetServices(std::move(services));
             _model->Initialize();
@@ -98,9 +110,21 @@ namespace BECore::Tests {
 
         void TearDown() override {
             _model.Reset();
+            EditorAgentCatalog::DestroyInstance();
             _handle.Reset();
             _host.reset();
             RemoveDirectory(_directory);
+        }
+
+        Path AgentsFile() const {
+            return _directory / kEditorAgentsFileName;
+        }
+
+        /// The person's list, read as the panel reads it when it opens
+        void WriteAgents(StringView entries) {
+            WriteFile(AgentsFile(), Format("<root>{}</root>", entries));
+            _model->OnOpenChanged(true);
+            _model->Update();
         }
 
         void Listen() {
@@ -272,7 +296,7 @@ namespace BECore::Tests {
 
     TEST_F(McpConnectPanelModelTest, CopySetupIssuesOneClientPerPressAndCopiesTheChosenAgentsText) {
         Listen();
-        Edit().agent = static_cast<int32_t>(McpConnectAgent::OpenCode);
+        Edit().agent = kOpenCodeRow;
         _model->Update();
 
         EXPECT_TRUE(Run(EditorCommandIds::kMcpConnectCopySetup));
@@ -280,7 +304,7 @@ namespace BECore::Tests {
         EXPECT_EQ(issued, 1);
         EXPECT_EQ(lastPrefix, "agent");
         ASSERT_EQ(copied.size(), 1u);
-        EXPECT_EQ(copied[0], MakeMcpConnectSetup(McpConnectAgent::OpenCode, kPort, kSecret));
+        EXPECT_EQ(copied[0], SetupOf("opencode"));
 
         EXPECT_TRUE(Run(EditorCommandIds::kMcpConnectCopySetup));
         EXPECT_EQ(issued, 2);
@@ -289,11 +313,11 @@ namespace BECore::Tests {
 
     TEST_F(McpConnectPanelModelTest, TheTokenIsOnTheClipboardAndInNoViewOrToast) {
         Listen();
-        for (const McpConnectAgent agent : EnumUtils<McpConnectAgent>::Values()) {
-            Edit().agent = static_cast<int32_t>(agent);
+        for (int32_t row = 0; row <= kOtherRow; ++row) {
+            Edit().agent = row;
             _model->Update();
             EXPECT_TRUE(Run(EditorCommandIds::kMcpConnectCopySetup));
-            EXPECT_TRUE(Contains(copied.back(), kSecret)) << String(GetMcpConnectAgentLabel(agent));
+            EXPECT_TRUE(Contains(copied.back(), kSecret)) << row;
             EXPECT_FALSE(Contains(View().setupPreview, kSecret));
             EXPECT_TRUE(Contains(View().setupPreview, kMcpConnectTokenPlaceholder));
         }
@@ -370,17 +394,49 @@ namespace BECore::Tests {
         EXPECT_TRUE(Contains(View().setupPreview, "claude mcp add"));
         EXPECT_TRUE(Contains(View().setupPreview, ":8767/mcp"));
 
-        Edit().agent = static_cast<int32_t>(McpConnectAgent::GeminiCli);
+        Edit().agent = kGeminiRow;
         Listen();
         EXPECT_TRUE(Contains(View().setupPreview, ".gemini/settings.json"));
         EXPECT_TRUE(Contains(View().setupPreview, ":8321/mcp"));
-        EXPECT_EQ(View().agentItems.size(), EnumUtils<McpConnectAgent>::Count());
+        EXPECT_EQ(View().agentItems, (Vector<String>{"Claude Code", "OpenCode", "Gemini CLI", "Other MCP client"}));
     }
 
     TEST_F(McpConnectPanelModelTest, AnAgentChoiceOutOfRangeIsClamped) {
         Edit().agent = 99;
         _model->Update();
-        EXPECT_EQ(View().agent, static_cast<int32_t>(EnumUtils<McpConnectAgent>::Count()) - 1);
+        EXPECT_EQ(View().agent, kOtherRow);
+    }
+
+    TEST_F(McpConnectPanelModelTest, AnAgentOfThePersonsListIsOfferedOnlyWithASetup) {
+        Listen();
+        WriteAgents(R"(<agent key="mine" label="Mine" program="mine"><setup><comment>at ${url}</comment></setup></agent>)"
+                    R"(<agent key="bare" label="Bare" program="bare"/>)");
+
+        EXPECT_EQ(View().agentItems, (Vector<String>{"Claude Code", "OpenCode", "Gemini CLI", "Mine", "Other MCP client"}));
+        Edit().agent = 3;
+        _model->Update();
+        EXPECT_TRUE(Contains(View().setupPreview, "# at http://127.0.0.1:8321/mcp"));
+        EXPECT_TRUE(Run(EditorCommandIds::kMcpConnectCopySetup));
+        EXPECT_EQ(Back(copied), SetupOf("mine"));
+    }
+
+    TEST_F(McpConnectPanelModelTest, TheChosenAgentStaysChosenWhenTheListIsReadAgain) {
+        _model->Update();
+        Edit().agent = kGeminiRow;
+        // Claude loses its setup, so the rows before the chosen one move
+        WriteAgents(R"(<agent key="claude" label="Claude" program="claude"/>)");
+        EXPECT_EQ(View().agentItems, (Vector<String>{"OpenCode", "Gemini CLI", "Other MCP client"}));
+        EXPECT_EQ(View().agent, 1);
+        EXPECT_TRUE(Contains(View().setupPreview, ".gemini/settings.json"));
+
+        Edit().agent = 2;  // the other client
+        WriteAgents("");
+        EXPECT_EQ(View().agent, kOtherRow);
+
+        Edit().agent = kOpenCodeRow;
+        WriteAgents(R"(<agent key="opencode" label="OpenCode" program="opencode"/>)");
+        EXPECT_EQ(View().agent, 1) << "a choice that is gone leaves the row, inside the list";
+        EXPECT_TRUE(Contains(View().setupPreview, ".gemini/settings.json"));
     }
 
     TEST_F(McpConnectPanelModelTest, AutostartIsSavedWhenTheCheckboxChangesAndShownWhenAnotherWindowChangesIt) {
@@ -422,6 +478,9 @@ namespace BECore::Tests {
         _model.Reset();
         const ScopedEditorHost browser(EditorHostKind::Browser);
         _model = New<McpConnectPanelModel>();
+        McpConnectPanelServices services;
+        services.agentsFile = [] { return Path(); };
+        _model->SetServices(std::move(services));
         _model->Initialize();
         _model->Update();
         EXPECT_FALSE(View().supported);
@@ -445,6 +504,7 @@ namespace BECore::Tests {
             IntrusivePtr<McpConnectPanelModel> model = New<McpConnectPanelModel>();
             McpConnectPanelServices services;
             services.copyText = [](StringView) { return true; };  // the clipboard of a test run is not ours
+            services.agentsFile = [] { return Path(); };
             model->SetServices(std::move(services));
             model->Initialize();
             model->Update();

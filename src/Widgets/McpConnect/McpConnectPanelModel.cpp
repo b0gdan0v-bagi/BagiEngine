@@ -11,7 +11,9 @@
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
 #include <Widgets/Feedback/ToastEvents.h>
+#include <Widgets/McpConnect/EditorAgents.h>
 #include <Widgets/McpConnect/McpConnectHost.h>
+#include <Widgets/McpConnect/McpTerminalEnvironment.h>
 #include <Widgets/PanelAssets/ViewField.h>
 #include <chrono>
 #if BE_WITH_REMOTE_CONTROL
@@ -87,10 +89,8 @@ namespace BECore {
     void McpConnectPanelModel::Initialize() {
         _view.supported = BE_WITH_REMOTE_CONTROL != 0 && GetEditorHost() == EditorHostKind::Desktop;
         _view.projectNote.assign(kMcpConnectProjectNote.data(), kMcpConnectProjectNote.size());
-        for (const McpConnectAgent agent : EnumUtils<McpConnectAgent>::Values()) {
-            const StringView label = GetMcpConnectAgentLabel(agent);
-            _view.agentItems.emplace_back(label.data(), label.size());
-        }
+        RefreshAgents();
+        SyncAgents();
         _slots.Register();
     }
 
@@ -121,12 +121,14 @@ namespace BECore {
     void McpConnectPanelModel::OnOpenChanged(bool open) {
         if (open) {
             _forcePoll = true;
+            RefreshAgents();
         }
     }
 
     void McpConnectPanelModel::Update() {
         SyncStatus(Status());
         SyncAutostart();
+        SyncAgents();
         SyncPreview();
         SyncRows();
     }
@@ -141,7 +143,7 @@ namespace BECore {
         _forcePoll = true;
         const StringView text = status.listening ? kStatusListening : kStatusOff;
         _view.statusText.assign(text.data(), text.size());
-        _view.addressText = status.listening ? Format("http://127.0.0.1:{}/mcp", status.port) : String();
+        _view.addressText = status.listening ? MakeMcpServerUrl(status.port) : String();
         _view.canStart = _view.supported && !status.listening;
         _view.canStop = _view.supported && status.listening;
         _view.canCopySetup = _view.supported && status.listening;
@@ -178,8 +180,53 @@ namespace BECore {
         }
     }
 
+    void McpConnectPanelModel::RefreshAgents() {
+        Path file;
+        if (_services.agentsFile) {
+            file = _services.agentsFile();
+        } else if (const Path folder = EditorUserDirectory(); !folder.Empty()) {
+            file = folder / kEditorAgentsFileName;
+        }
+        EditorAgentCatalog::GetInstance().Refresh(file);
+    }
+
+    void McpConnectPanelModel::SyncAgents() {
+        const EditorAgentCatalog& catalog = EditorAgentCatalog::GetInstance();
+        if (_agentsVersion == catalog.GetVersion()) {
+            return;
+        }
+        const int32_t chosen = _view.agent;
+        const bool wasOther = _agentsVersion != 0 && chosen == static_cast<int32_t>(_agentKeys.size());
+        const PoolString key = chosen >= 0 && chosen < static_cast<int32_t>(_agentKeys.size()) ? _agentKeys[chosen] : PoolString();
+        _agentsVersion = catalog.GetVersion();
+        _agentKeys.clear();
+        _view.agentItems.clear();
+        for (const EditorAgent& agent : catalog.GetAgents()) {
+            if (!agent.setup) {
+                continue;
+            }
+            if (agent.key == key) {
+                _view.agent = static_cast<int32_t>(_agentKeys.size());
+            }
+            _agentKeys.push_back(agent.key);
+            _view.agentItems.push_back(agent.setup->label);
+        }
+        _view.agentItems.emplace_back(kMcpConnectOtherLabel.data(), kMcpConnectOtherLabel.size());
+        if (wasOther) {
+            _view.agent = static_cast<int32_t>(_agentKeys.size());
+        }
+        _previewAgent.reset();
+    }
+
+    const EditorAgent* McpConnectPanelModel::ChosenAgent() const {
+        if (_view.agent < 0 || _view.agent >= static_cast<int32_t>(_agentKeys.size())) {
+            return nullptr;
+        }
+        return EditorAgentCatalog::GetInstance().Find(_agentKeys[_view.agent].ToStringView());
+    }
+
     void McpConnectPanelModel::SyncPreview() {
-        const int32_t last = static_cast<int32_t>(EnumUtils<McpConnectAgent>::Count()) - 1;
+        const int32_t last = static_cast<int32_t>(_agentKeys.size());
         if (_view.agent < 0 || _view.agent > last) {
             _view.agent = _view.agent < 0 ? 0 : last;
         }
@@ -189,7 +236,7 @@ namespace BECore {
         }
         _previewAgent = _view.agent;
         _previewPort = port;
-        _view.setupPreview = MakeMcpConnectSetup(static_cast<McpConnectAgent>(_view.agent), port, kMcpConnectTokenPlaceholder);
+        _view.setupPreview = MakeMcpConnectSetup(ChosenAgent(), port, kMcpConnectTokenPlaceholder);
     }
 
     void McpConnectPanelModel::SyncRows() {
@@ -276,11 +323,12 @@ namespace BECore {
             return;
         }
         // The token is in this text: it goes to the clipboard and nowhere else, so no toast or log line quotes it
-        const McpConnectAgent agent = static_cast<McpConnectAgent>(_view.agent);
+        SyncAgents();
+        const EditorAgent* const agent = ChosenAgent();
         const String text = MakeMcpConnectSetup(agent, issued->port, issued->token);
         const bool copied = _services.copyText ? _services.copyText(text) : CoreManager::GetClipboard().SetText(text);
         if (copied) {
-            EditorToastEvent::Emit(ToastLevel::Info, Format("Setup for {} copied: the client is {}", GetMcpConnectAgentLabel(agent), issued->name));
+            EditorToastEvent::Emit(ToastLevel::Info, Format("Setup for {} copied: the client is {}", agent != nullptr ? StringView(agent->setup->label) : kMcpConnectOtherLabel, issued->name));
         } else {
             // A token nobody holds would stand until the server stops
             Revoke(issued->name);

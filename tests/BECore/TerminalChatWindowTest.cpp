@@ -211,7 +211,7 @@ namespace BECore::Tests {
             ClickItem(*item);
         }
 
-        TerminalChatId AddByEvent(TerminalLauncherKind kind) {
+        TerminalChatId AddByEvent(PoolString kind) {
             const size_t before = _widget->GetChats().GetCount();
             TerminalChatRequestEvent::Emit(kind);
             EXPECT_EQ(_widget->GetChats().GetCount(), before + 1);
@@ -228,8 +228,8 @@ namespace BECore::Tests {
 
     TEST_F(TerminalChatWindowTest, AClickInOneWindowPastesIntoItsOwnProgramOnly) {
         ASSERT_NO_FATAL_FAILURE(Start(kEchoProgram, true));
-        const TerminalChatId first = AddByEvent(TerminalLauncherKind::Shell);
-        const TerminalChatId second = AddByEvent(TerminalLauncherKind::Shell);
+        const TerminalChatId first = AddByEvent(EditorAgentKeys::shell);
+        const TerminalChatId second = AddByEvent(EditorAgentKeys::shell);
         Settle();
         Stack();
         Settle();
@@ -249,7 +249,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Start("exec cat", false));
         Recorder recorder;
         recorder.answer = &_listening;
-        const TerminalChatId id = AddByEvent(TerminalLauncherKind::Shell);
+        const TerminalChatId id = AddByEvent(EditorAgentKeys::shell);
         Settle();
 
         EXPECT_EQ(Chat(id).phase, TerminalSessionPhase::NotStarted) << "a chat never starts without the MCP";
@@ -264,7 +264,7 @@ namespace BECore::Tests {
     TEST_F(TerminalChatWindowTest, ANewWindowBeginsAtOnceWhenTheServerListensAndNeverAsksItToStart) {
         ASSERT_NO_FATAL_FAILURE(Start("exec cat", true));
         Recorder recorder;
-        const TerminalChatId id = AddByEvent(TerminalLauncherKind::Shell);
+        const TerminalChatId id = AddByEvent(EditorAgentKeys::shell);
         Settle();
 
         EXPECT_EQ(Chat(id).phase, TerminalSessionPhase::Running);
@@ -273,7 +273,7 @@ namespace BECore::Tests {
 
     TEST_F(TerminalChatWindowTest, ClosingARunningChatAsksFirstAndTheNextUpdateErasesTheWindowAndRevokesTheTokenOnce) {
         ASSERT_NO_FATAL_FAILURE(Start("exec cat", true));
-        const TerminalChatId id = AddByEvent(TerminalLauncherKind::Shell);
+        const TerminalChatId id = AddByEvent(EditorAgentKeys::shell);
         Settle();
         ASSERT_EQ(Chat(id).phase, TerminalSessionPhase::Running);
 
@@ -291,7 +291,7 @@ namespace BECore::Tests {
 
     TEST_F(TerminalChatWindowTest, AWindowOfAnEndedProgramSaysSoInItsTitleAndKeepsItsId) {
         ASSERT_NO_FATAL_FAILURE(Start("exit 0", true));
-        const TerminalChatId id = AddByEvent(TerminalLauncherKind::Shell);
+        const TerminalChatId id = AddByEvent(EditorAgentKeys::shell);
         const String before = WindowName(id);
         ASSERT_TRUE(FramesUntil([&] { return Chat(id).phase == TerminalSessionPhase::Exited; }));
         Settle();
@@ -304,7 +304,7 @@ namespace BECore::Tests {
 
     TEST_F(TerminalChatWindowTest, ARestoredListComesBackNotBegunAndStartsNothing) {
         TerminalSettings saved;
-        saved.chats = {{3, TerminalLauncherKind::Shell, "Shell 3"}, {5, TerminalLauncherKind::Shell, "Shell 5"}};
+        saved.chats = {{3, EditorAgentKeys::shell, "Shell 3"}, {5, EditorAgentKeys::shell, "Shell 5"}};
         saved.nextChatId = 6;
         ASSERT_TRUE(WriteTerminalSettings(_file, saved));
 
@@ -326,7 +326,7 @@ namespace BECore::Tests {
 
     TEST_F(TerminalChatWindowTest, EveryWindowIsRegisteredForTheChatWorkspaceUnderItsIdForAsLongAsItLives) {
         TerminalSettings saved;
-        saved.chats = {{3, TerminalLauncherKind::Shell, "Shell 3"}};
+        saved.chats = {{3, EditorAgentKeys::shell, "Shell 3"}};
         saved.nextChatId = 4;
         ASSERT_TRUE(WriteTerminalSettings(_file, saved));
         ASSERT_NO_FATAL_FAILURE(Start("exec cat", true));
@@ -338,7 +338,7 @@ namespace BECore::Tests {
         };
         EXPECT_EQ(Ids(), restored) << "a restored window too";
 
-        const TerminalChatId id = AddByEvent(TerminalLauncherKind::Shell);
+        const TerminalChatId id = AddByEvent(EditorAgentKeys::shell);
         EXPECT_EQ(Ids(), (Vector<String>{"###chat3", Format("###chat{}", id)}));
 
         Model(id).RequestClose();
@@ -350,22 +350,22 @@ namespace BECore::Tests {
     TEST_F(TerminalChatWindowTest, AnotherRunningEditorsChatsGetNoWindowAndStayInTheFile) {
         TerminalChatStore other;
         static_cast<void>(other.Open(_file));
-        ASSERT_TRUE(other.Write(TerminalChatsSnapshot{{{3, TerminalLauncherKind::Shell, "Shell 3"}}, 4}, std::nullopt));
+        ASSERT_TRUE(other.Write(TerminalChatsSnapshot{{{3, EditorAgentKeys::shell, "Shell 3"}}, 4}, std::nullopt));
 
         ASSERT_NO_FATAL_FAILURE(Start("exec cat", false));
         EXPECT_EQ(_widget->GetWindowCount(), 0u);
-        AddByEvent(TerminalLauncherKind::Shell);
+        AddByEvent(EditorAgentKeys::shell);
 
         EXPECT_EQ(LoadTerminalSettings(_file).chats.size(), 2u);
     }
 
     TEST_F(TerminalChatWindowTest, TheSettingsAreWrittenOnAddAndCloseAndNotByTheDestructor) {
         ASSERT_NO_FATAL_FAILURE(Start("exec cat", false));
-        const TerminalChatId first = AddByEvent(TerminalLauncherKind::Claude);
+        const TerminalChatId first = AddByEvent("claude"_intern);
         EXPECT_EQ(LoadTerminalSettings(_file).chats.size(), 1u);
-        EXPECT_EQ(LoadTerminalSettings(_file).launcher, TerminalLauncherKind::Claude) << "the pick is remembered";
+        EXPECT_EQ(LoadTerminalSettings(_file).launcher, "claude"_intern) << "the pick is remembered";
 
-        AddByEvent(TerminalLauncherKind::Shell);
+        AddByEvent(EditorAgentKeys::shell);
         EXPECT_EQ(LoadTerminalSettings(_file).chats.size(), 2u);
         Model(first).RequestClose();
         Settle();
@@ -379,7 +379,7 @@ namespace BECore::Tests {
 
     TEST_F(TerminalChatWindowTest, ARunningChatLivesThroughAModeSwitchAndIsDrainedMeanwhile) {
         ASSERT_NO_FATAL_FAILURE(Start(kEchoProgram, true));
-        const TerminalChatId id = AddByEvent(TerminalLauncherKind::Shell);
+        const TerminalChatId id = AddByEvent(EditorAgentKeys::shell);
         Settle();
         ASSERT_TRUE(FramesUntil([&] { return ScreenHas(id, "ready"); }));
         Require(HostChats().GetSession(id)).Paste("before-the-switch");
@@ -407,7 +407,7 @@ namespace BECore::Tests {
     TEST_F(TerminalChatWindowTest, AProgramThatEndsWhileNoWidgetExistsHasItsTokenRevoked) {
         // Ends at the first byte it is given, so it cannot end before the widget is gone
         ASSERT_NO_FATAL_FAILURE(Start("stty -echo -icanon; echo ready; head -c 1", true));
-        const TerminalChatId id = AddByEvent(TerminalLauncherKind::Shell);
+        const TerminalChatId id = AddByEvent(EditorAgentKeys::shell);
         Settle();
         ASSERT_TRUE(FramesUntil([&] { return ScreenHas(id, "ready"); }));
 
@@ -420,7 +420,7 @@ namespace BECore::Tests {
 
     TEST_F(TerminalChatWindowTest, TheEndOfTheHostRevokesTheTokenOfARunningChatOnce) {
         ASSERT_NO_FATAL_FAILURE(Start("exec cat", true));
-        const TerminalChatId id = AddByEvent(TerminalLauncherKind::Shell);
+        const TerminalChatId id = AddByEvent(EditorAgentKeys::shell);
         Settle();
         ASSERT_EQ(Chat(id).phase, TerminalSessionPhase::Running);
 
@@ -433,7 +433,7 @@ namespace BECore::Tests {
 
     TEST_F(TerminalChatWindowTest, TheTodoCardsStartAgentOpensAWindowOfTheRememberedKindAndTheIdReachesItsProgramWithNoEnter) {
         ASSERT_NO_FATAL_FAILURE(Start(kEchoProgram, true));
-        AddByEvent(TerminalLauncherKind::Claude);
+        AddByEvent("claude"_intern);
         Settle();
 
         TodoStartAgentRequestEvent::Emit(String("fix-the-board"));
@@ -441,7 +441,7 @@ namespace BECore::Tests {
 
         ASSERT_EQ(_widget->GetChats().GetCount(), 2u);
         const TerminalChatId id = _widget->GetChats().GetView(1).id;
-        EXPECT_EQ(Chat(id).kind, TerminalLauncherKind::Claude);
+        EXPECT_EQ(Chat(id).kind, "claude"_intern);
         EXPECT_TRUE(FramesUntil([&] { return ScreenHas(id, "ready") && ScreenHas(id, "fix-the-board"); }));
     }
 
@@ -453,7 +453,7 @@ namespace BECore::Tests {
         host.selection.nodes.emplace_back().path = "/one\ntwo\rthree";
         // `-icrnl`: a CR that arrives is shown as `^M` and not turned into a new line
         ASSERT_NO_FATAL_FAILURE(Start("stty -echo -icanon -icrnl; echo ready; exec cat -v", true));
-        const TerminalChatId first = AddByEvent(TerminalLauncherKind::Shell);
+        const TerminalChatId first = AddByEvent(EditorAgentKeys::shell);
         Settle();
         ASSERT_TRUE(FramesUntil([&] { return ScreenHas(first, "ready"); }));
 
@@ -479,24 +479,38 @@ namespace BECore::Tests {
         EXPECT_EQ(recorder.toasts.Count(ToastLevel::Warning), 1u);
     }
 
+    TEST_F(TerminalChatWindowTest, AStartAgentWithARememberedKeyThatIsGoneIsAToast) {
+        TerminalSettings saved;
+        saved.launcher = "gone-agent"_intern;
+        ASSERT_TRUE(WriteTerminalSettings(_file, saved));
+        ASSERT_NO_FATAL_FAILURE(Start("exec cat", true));
+        Recorder recorder;
+
+        TodoStartAgentRequestEvent::Emit(String("fix-the-board"));
+
+        ASSERT_EQ(recorder.toasts.recorded.size(), 1u);
+        EXPECT_TRUE(Contains(recorder.toasts.recorded[0].text, "gone-agent")) << recorder.toasts.recorded[0].text.c_str();
+        EXPECT_EQ(_widget->GetWindowCount(), 0u);
+    }
+
     TEST_F(TerminalChatWindowTest, ARefusedChatIsAToastWithTheSentenceAndNoWindow) {
         ASSERT_NO_FATAL_FAILURE(Start("exec cat", true));
         _widget->GetChats().SetProgramFinder([](StringView) -> Optional<String> { return std::nullopt; });
         Recorder recorder;
 
-        TerminalChatRequestEvent::Emit(TerminalLauncherKind::Gemini);
+        TerminalChatRequestEvent::Emit("gemini"_intern);
 
         ASSERT_EQ(recorder.toasts.recorded.size(), 1u);
         EXPECT_EQ(recorder.toasts.recorded[0].level, ToastLevel::Warning);
         EXPECT_TRUE(Contains(recorder.toasts.recorded[0].text, "gemini")) << recorder.toasts.recorded[0].text.c_str();
         EXPECT_EQ(_widget->GetWindowCount(), 0u);
-        EXPECT_NE(LoadTerminalSettings(_file).launcher, TerminalLauncherKind::Gemini) << "a pick that made no chat is not remembered";
+        EXPECT_NE(LoadTerminalSettings(_file).launcher, "gemini"_intern) << "a pick that made no chat is not remembered";
     }
 
     TEST_F(TerminalChatWindowTest, AWindowOpenedAfterAnAssetWasSelectedStillKnowsIt) {
         ASSERT_NO_FATAL_FAILURE(Start(kEchoProgram, true));
         AssetSelectedEvent::Emit("assets/ball.png"_intern);
-        const TerminalChatId id = AddByEvent(TerminalLauncherKind::Shell);
+        const TerminalChatId id = AddByEvent(EditorAgentKeys::shell);
         Settle();
         ASSERT_TRUE(FramesUntil([&] { return ScreenHas(id, "ready"); }));
 
@@ -513,11 +527,11 @@ namespace BECore::Tests {
         ImGui::DockBuilderSetNodeSize(node, kWindowSize);
         ImGui::DockBuilderDockWindow("Shell 1###chat1", node);
         ImGui::DockBuilderFinish(node);
-        const TerminalChatId first = AddByEvent(TerminalLauncherKind::Shell);
+        const TerminalChatId first = AddByEvent(EditorAgentKeys::shell);
         Settle();
         ASSERT_EQ(DockOf(first), node);
 
-        const TerminalChatId second = AddByEvent(TerminalLauncherKind::Shell);
+        const TerminalChatId second = AddByEvent(EditorAgentKeys::shell);
         Settle();
         EXPECT_EQ(DockOf(second), node) << "beside the previous window, as a tab of its node";
     }
@@ -527,7 +541,7 @@ namespace BECore::Tests {
         ProbeEditorLayoutHost host(Path(hostFolder.PathOf("")));
         const EditorLayoutHostHandle handle = EditorLayoutHostRegistry::GetInstance().Register(host);
         ASSERT_NO_FATAL_FAILURE(Start(kEchoProgram, true));
-        const TerminalChatId id = AddByEvent(TerminalLauncherKind::Shell);
+        const TerminalChatId id = AddByEvent(EditorAgentKeys::shell);
         Settle();
         ASSERT_TRUE(FramesUntil([&] { return ScreenHas(id, "ready"); }));
         const auto isDrawn = [&] {
@@ -545,7 +559,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Chat(id).phase, TerminalSessionPhase::Running);
         EXPECT_FALSE(host.chatColumnShown);
 
-        AddByEvent(TerminalLauncherKind::Shell);
+        AddByEvent(EditorAgentKeys::shell);
         EXPECT_TRUE(host.chatColumnShown);
         Settle();
         EXPECT_TRUE(isDrawn());
@@ -573,7 +587,7 @@ namespace BECore::Tests {
     TEST_F(TerminalChatWindowTest, ThePhoneLayoutDrawsNoChatWindow) {
         SetActiveEditorLayout(EditorLayoutKind::Phone);
         ASSERT_NO_FATAL_FAILURE(Start("exec cat", true));
-        const TerminalChatId id = AddByEvent(TerminalLauncherKind::Shell);
+        const TerminalChatId id = AddByEvent(EditorAgentKeys::shell);
         Settle();
 
         EXPECT_EQ(Chat(id).phase, TerminalSessionPhase::Running) << "the program still runs: only the window is not drawn";

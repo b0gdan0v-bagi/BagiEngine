@@ -19,7 +19,7 @@ namespace BECore::Tests {
         constexpr StringView kStored = R"({"launcher":"claude","chats":[{"id":1,"kind":"shell","title":"Old 1","slot":1},{"id":2,"kind":"shell","title":"Old 2","slot":1}],"nextChatId":3})";
 
         TerminalChatsSnapshot NewChat() {
-            return TerminalChatsSnapshot{{{1, TerminalLauncherKind::Shell, "New"}}, 2};
+            return TerminalChatsSnapshot{{{1, EditorAgentKeys::shell, "New"}}, 2};
         }
 
         Vector<String> Titles(const Vector<TerminalRestoredChat>& chats) {
@@ -73,7 +73,7 @@ namespace BECore::Tests {
         for (const TerminalRestoredChat& chat : written.chats) {
             EXPECT_LT(chat.id, written.nextChatId);
         }
-        EXPECT_EQ(written.launcher, TerminalLauncherKind::Claude) << "nothing was picked here";
+        EXPECT_EQ(written.launcher, "claude"_intern) << "nothing was picked here";
 
         ASSERT_TRUE(store.Write(TerminalChatsSnapshot{{}, 2}, std::nullopt));
         EXPECT_EQ(Titles(LoadTerminalSettings(_file).chats), (Vector<String>{"Old 1", "Old 2"})) << "closing the new chat drops it alone";
@@ -89,19 +89,19 @@ namespace BECore::Tests {
             GTEST_SKIP() << kCannotLockMessage;
         }
         opened.chats.pop_back();
-        EXPECT_FALSE(store.Write(TerminalChatsSnapshot{opened.chats, opened.nextChatId}, TerminalLauncherKind::Gemini));
+        EXPECT_FALSE(store.Write(TerminalChatsSnapshot{opened.chats, opened.nextChatId}, "gemini"_intern));
 
         lock.Unlock();
         EXPECT_EQ(ReadFile(_file), String(kStored));
-        ASSERT_TRUE(store.Write(TerminalChatsSnapshot{opened.chats, opened.nextChatId}, TerminalLauncherKind::Gemini));
+        ASSERT_TRUE(store.Write(TerminalChatsSnapshot{opened.chats, opened.nextChatId}, "gemini"_intern));
         EXPECT_EQ(Titles(LoadTerminalSettings(_file).chats), (Vector<String>{"Old 1"}));
-        EXPECT_EQ(LoadTerminalSettings(_file).launcher, TerminalLauncherKind::Gemini);
+        EXPECT_EQ(LoadTerminalSettings(_file).launcher, "gemini"_intern);
     }
 
     TEST_F(TerminalUnreadTest, ChatsPastTheLimitOfOneEditorStayInTheFile) {
         TerminalSettings stored;
         for (TerminalChatId id = 1; id <= kMaxTerminalChats; ++id) {
-            stored.chats.push_back({id, TerminalLauncherKind::Shell, "Old"});
+            stored.chats.push_back({id, EditorAgentKeys::shell, "Old"});
         }
         stored.nextChatId = kMaxTerminalChats + 1;
         ASSERT_TRUE(WriteTerminalSettings(_file, stored));
@@ -136,7 +136,7 @@ namespace BECore::Tests {
         }
         TerminalChatsHost& host = TerminalChatsHost::GetInstance();
         host.Open(_file, start);
-        ASSERT_TRUE(host.GetChats().Add(TerminalLauncherKind::Shell));
+        ASSERT_TRUE(host.GetChats().Add(EditorAgentKeys::shell));
         host.Update(start);
         host.Update(start + UserFileRetry::kWait);
         EXPECT_EQ(toasts.recorded.size(), 1u);

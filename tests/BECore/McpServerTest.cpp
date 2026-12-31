@@ -516,12 +516,6 @@ namespace BECore::Tests {
         EXPECT_EQ(_log, (Vector<String>{"edit_begin:terminal-1", "put:terminal-1", "edit_commit:terminal-1"}));
     }
 
-    TEST(McpSetupTextTest, IsThreeLinesOfShell) {
-        EXPECT_EQ(MakeMcpSetupText(8123, "abc"), "export BAGI_MCP_URL=http://127.0.0.1:8123/mcp\n"
-                                                 "export BAGI_MCP_TOKEN=abc\n"
-                                                 "claude mcp add --transport http bagi-editor \"$BAGI_MCP_URL\" --header \"Authorization: Bearer $BAGI_MCP_TOKEN\"");
-    }
-
     TEST_F(McpServerTest, ACallTheEditorDoesNotAnswerInTimeIsARefusalOfItsId) {
         McpServer server(_service, _table, Settings(50ms));
         const uint16_t port = Start(server);

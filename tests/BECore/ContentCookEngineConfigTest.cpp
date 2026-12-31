@@ -22,8 +22,9 @@ namespace BECore::Tests {
         };
 
         /// Files a cook copies: no cooker reads them (a reflected type of the editor may mirror one, but the run-time reader is hand-written, so a `.bin` would replace the XML)
-        constexpr Array<ListedConfig, 47> kCopied = {{
+        constexpr Array<ListedConfig, 48> kCopied = {{
             {"TextConfig", "read by hand: the font and text settings of the text system (entry config-xmlnode-by-hand)"},
+            {"EditorAgents", "read by hand and from the source XML only: the editor's list of agents, which a person's file of the same form is merged over"},
             {"UIConfig", "read by hand: the UI environment (entry config-xmlnode-by-hand)"},
             {"WidgetsConfig", "the editor widgets start their runtime in Initialize (ImGui, the user's preferences folder, a hardware monitor thread), which a cook would run; Play mode never reads "
                               "it and a build without the editor cannot read its types"},

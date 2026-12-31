@@ -240,6 +240,52 @@ A new project's `opencode.json` already has this entry, with the address and the
 
 The editor has to run when the agent works. The Activity panel shows what the agent does under the name `mcp`, and you undo its changes like your own.
 
+### Add an agent of your own
+
+**New chat** and **Copy setup** take their agents from a list that is a file. You can add a command-line agent, or change the way one is started, with no build and no Python.
+
+Make a file `EditorAgents.xml` in the editor's own folder, the folder of `mcp-token` in the table above (or the one you named in `BAGI_EDITOR_DIR`). This one adds an agent:
+
+<!-- source: tests/BECore/GuideEditorAgentsExample.xml -->
+```xml
+<?xml version="1.0"?>
+<root>
+  <agent key="my-agent" label="My agent" program="my-agent">
+    <arg value="--server"/>
+    <arg value="${url}"/>
+    <arg value="--prompt"/>
+    <arg value="${hint}"/>
+    <setup label="My agent">
+      <comment>Start it as: my-agent --server ${url}. It reads the token from BAGI_MCP_TOKEN.</comment>
+    </setup>
+  </agent>
+</root>
+```
+
+`my-agent` and its flags are made up: write the ones of your program.
+
+- `key` names the entry. It takes small letters `a-z`, digits, `_` and `-`, at most 32, and it cannot be `shell`.
+- `label` is what you pick in **New chat**, at most 32 bytes.
+- `program` is the name of the program, found on your `PATH`. It is a name, not a path.
+- Each `arg` is one argument, in order.
+- `setup` is optional. It is what **Copy setup** gives for this agent, after the two `export` lines, which the editor writes itself. A `command` is one line that the shell runs. A `comment` is text that the shell does not run.
+
+Two words are filled in for you. In an `arg`, `${url}` is the address of the editor's server and `${hint}` is the short text that tells an agent where it runs. A `setup` has `${url}` only. Every other `${...}` stays as you wrote it, so your program can expand it.
+
+There is no word for the token, so that the secret is never in the file or on a command line. A chat sets `BAGI_MCP_URL` and `BAGI_MCP_TOKEN` for the program. Tell your program to read them, the way its documentation says to name a server.
+
+To change one of the editor's agents, say when its program renames a flag, copy its whole entry from `config/EditorAgents.xml` of the engine into your file and edit it. In a downloaded editor that file is `content\engine\config\EditorAgents.xml` next to `BagiEngine.exe` on Windows. On a Mac it is inside the app: right-click `BagiEngine.app`, pick **Show Package Contents** and open `Contents/Resources/content/engine/config/EditorAgents.xml`. Copy from it and leave it as it is. An entry with the same `key` replaces the whole entry of the engine, so keep its `setup` too. You cannot remove an agent. An `arg` with `ifHelp` is given only to a program whose `--help` prints that text, which covers two versions of one program:
+
+<!-- source: config/EditorAgents.xml -->
+```xml
+  <agent key="opencode" label="OpenCode" program="opencode">
+    <arg value="--standalone" ifHelp="--standalone"/>
+    <arg value="--prompt"/>
+    <arg value="${hint}"/>
+```
+
+The editor reads the file when you open **New chat** or the [MCP panel](editor.md#the-mcp-panel), so you need no restart. An entry with a mistake is left out, and the others still work: a message names the first one, and the Console lists them all. The file of a project is never read, because the list says which programs the editor starts, and a project may come from someone else.
+
 ## What the agent can do in the editor
 
 Once it is connected to the editor, your agent can use the editor much as you do. It does not click through the editor's windows: it works with the same commands and panels you see.

@@ -18,7 +18,7 @@ namespace BECore {
 
     struct TerminalSettings {
         /// The last launcher the person chose in the New chat dialog, and what the Todo card's Start agent opens
-        TerminalLauncherKind launcher = TerminalLauncherKind::Shell;
+        PoolString launcher = EditorAgentKeys::shell;
         /// The chats of the last run, which come back as windows that have not begun
         Vector<TerminalRestoredChat> chats;
         /// The id the next chat would get (`TerminalChats::Snapshot`), so an id that was used is not used again
@@ -31,8 +31,8 @@ namespace BECore {
         bool unread = false;
     };
 
-    /// Reads the text of `terminal.json`: `launcher` is a key of `GetTerminalLauncherKey`, `chats` a list of `{id, kind, title, slot}` and `nextChatId` a
-    /// number. Anything else (bad JSON, no object, an unknown or wrong-typed key) is the default; a chat entry of the wrong type is dropped alone, a title
+    /// Reads the text of `terminal.json`: `launcher` and the `kind` of a chat are any non-empty key, one the agent list lacks too, `chats` a list of `{id, kind, title, slot}` and `nextChatId` a
+    /// number. Anything else (bad JSON, no object, an empty or wrong-typed value) is the default; a chat entry of the wrong type is dropped alone, a title
     /// is cleaned and cut (`CleanTerminalChatTitle`), and a missing or wrong `slot` is the first
     [[nodiscard]] TerminalSettings ParseTerminalSettings(StringView text);
 
@@ -65,7 +65,7 @@ namespace BECore {
         /// replaces those of the held ones. The chats of the held slots that `Open` did not give stay, under another id where theirs is taken.
         /// @p picked is the launcher chosen here since the last write, none keeps the file's. Refused while the file cannot be read. Nothing with no file.
         /// @p lockWaitMs is the wait for that lock
-        [[nodiscard]] std::expected<void, String> Write(const TerminalChatsSnapshot& snapshot, Optional<TerminalLauncherKind> picked, uint32_t lockWaitMs = kEditorFileLockWaitMs);
+        [[nodiscard]] std::expected<void, String> Write(const TerminalChatsSnapshot& snapshot, Optional<PoolString> picked, uint32_t lockWaitMs = kEditorFileLockWaitMs);
 
     private:
         struct Slot {

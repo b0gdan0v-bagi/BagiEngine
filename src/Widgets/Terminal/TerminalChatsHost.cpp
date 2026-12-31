@@ -1,5 +1,7 @@
 #include "TerminalChatsHost.h"
 
+#include <Widgets/McpConnect/EditorAgents.h>
+
 namespace BECore {
 
     TerminalChatsHost::TerminalChatsHost() {
@@ -21,6 +23,8 @@ namespace BECore {
             return;
         }
         _opened = true;
+        // Beside the settings, so a host with no settings file never reads the person's folder
+        _chats.SetAgentsFile(settingsFile.Empty() ? Path() : settingsFile.Parent() / kEditorAgentsFileName);
         const TerminalSettings settings = _store.Open(std::move(settingsFile));
         _launcher = settings.launcher;
         _chats.Restore(settings.chats, settings.nextChatId);

@@ -75,7 +75,7 @@ namespace BECore::Tests {
         }
 
         static String BeginChat(TerminalChats& chats, TerminalChatId& id) {
-            const std::expected<TerminalChatId, String> added = chats.Add(TerminalLauncherKind::Shell);
+            const std::expected<TerminalChatId, String> added = chats.Add(EditorAgentKeys::shell);
             EXPECT_TRUE(added);
             id = added ? *added : 0;
             EXPECT_EQ(chats.Begin(id), TerminalBeginResult::Started);
