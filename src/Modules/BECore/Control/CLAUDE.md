@@ -110,6 +110,7 @@ Params, answers and codes are in the file each row names (a rule is in `.claude/
 | `Control/ReflectionControl` | `get_property`, `set_property`, `call_method` over a root, `list_types` (`{base?, recursive?, creatable?, query?, limit?, fields?}`), `describe_type` (`{name, fields?}`), `schema`; `Reflection/CLAUDE.md`, "Reflection methods" |
 | `Control/EventControl` | `subscribe_event`, `unsubscribe_event`, `emit_event`; `EventControl.h`, `reflection-events.md`. `schema` lists the global events |
 | `FileSystem/FileWatchControl` | `files_rescan`, `files_apply`; `FileWatchControl.h` |
+| `FileSystem/ProjectNotesControl` | `project_notes`, `project_note_write`; `control-editor-api.md` |
 | `Widgets/EditorStateControl` | `editor_state`; `control-editor-api.md` |
 | `Widgets/DocumentControl` | `doc_list`, `doc_open`, `doc_get`, `doc_set`, `doc_snapshot`, `doc_save`; `control-document-api.md` |
 | `Widgets/ContentValidateControl` | `content_validate`; `control-validate-api.md` |
