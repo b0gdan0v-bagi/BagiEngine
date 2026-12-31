@@ -21,6 +21,9 @@
 - **Units.** A formula computes in SI (`../Units/CLAUDE.md`), in `double`; a row's `unit` is what its number is written and read in, and the dimension its formula must give. No `unit` is no dimension.
 - A formula may read any row, a later one too; a cycle is an error. It reads rows and `pi` only: no context, no tables, no operation of an app.
 - `digits` is how many significant digits a text shows; readers get the whole number.
+- `symbol` is how an equation writes the name (`../Notation/CLAUDE.md`, "Symbols"); one that `ParseSymbol` refuses is an error of its row.
+
+Every error says which row it is about (`SheetError`), and the library keeps the written document beside the errors, so a view shows a sheet with errors row by row.
 
 ## Limits
 
@@ -29,6 +32,12 @@
 ## How it computes
 
 Each formula goes through the ordinary compiler with the other rows as `CompileOptions::constants`, so it folds to a number and adds nothing to the `ProgramPool`. A row that failed is read as a placeholder by the formulas after it: their own type and unit mistakes are still listed, and what only follows from the failed row is not.
+
+## Equations and LaTeX
+
+`BuildSheetEquations` (`SheetEquations.h`) is the one notation of a sheet's rows, which every view of a sheet reads: the symbol, `symbol = formula`, the formula with numbers put in, the value and each limit. The numbers put in are the rows' own values in their own units, each with its unit, so the line stays true whatever the units are (`kN` times `mm` reads as `N*m`). A limit is written with the relation that holds, not the one asked for. A sheet with errors still gives symbols and equations.
+
+`SheetToLatex` (`SheetLatex.h`) writes a computed sheet as a document that pdfTeX and the Unicode engines compile. Every text of a file in it is escaped.
 
 ## The sheets of a project
 
@@ -57,6 +66,6 @@ The library mirrors every row into the variable `sheet.<Sheet>.<name>` (`FormatS
 
 ## Reading over the control API
 
-`sheet_read {sheet?}` (`SheetControl.h`, also the MCP tool) is quiet. Without `sheet`: `{sheets: [{brokenLimits, errors, name, ok, rows}]}`, `ok` false for a sheet with errors, which has no rows. With it: `{name, ok, rows | errors}`, a row being `{name, value, unit?, title?, expr?, min?, max?}` and a limit `{bound, margin, ok, factor?}`. An unknown name is `unknown_sheet`.
+`sheet_read {sheet?}` (`SheetControl.h`, also the MCP tool) is quiet. Without `sheet`: `{sheets: [{brokenLimits, errors, name, ok, rows}]}`, `ok` false for a sheet with errors, which has no rows. With it: `{name, ok, rows | errors}`, a row being `{name, value, symbol?, unit?, title?, expr?, min?, max?}` and a limit `{bound, margin, ok, factor?}`. An unknown name is `unknown_sheet`.
 
-Tests: `tests/BECore/SheetTest.cpp`, `tests/BECore/SheetLibraryTest.cpp`, `tests/BECore/SheetControlTest.cpp`, `tests/BECore/LuauSheetTest.cpp`, `tests/BECore/SheetLinkComponentTest.cpp`.
+Tests: `tests/BECore/SheetTest.cpp`, `tests/BECore/SheetEquationsTest.cpp`, `tests/BECore/SheetLibraryTest.cpp`, `tests/BECore/SheetControlTest.cpp`, `tests/BECore/LuauSheetTest.cpp`, `tests/BECore/SheetLinkComponentTest.cpp`.

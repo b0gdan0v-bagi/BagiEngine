@@ -101,7 +101,7 @@ namespace BECore::Tests {
         const LoadedSheet& bad = Require(_sheets.Find("Bad"));
         EXPECT_TRUE(bad.rows.empty());
         ASSERT_EQ(bad.errors.size(), 1U);
-        EXPECT_TRUE(Contains(bad.errors[0], "unti")) << bad.errors[0].c_str();
+        EXPECT_TRUE(Contains(bad.errors[0].text, "unti")) << bad.errors[0].text.c_str();
 
         EXPECT_TRUE(Contains(WhyNone(_sheets, "Bad.a"), "unti")) << WhyNone(_sheets, "Bad.a").c_str();
         EXPECT_TRUE(Contains(WhyNone(_sheets, "Pres.torque"), "did you mean 'Press'")) << WhyNone(_sheets, "Pres.torque").c_str();

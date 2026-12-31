@@ -9,8 +9,13 @@ namespace BECore {
 
         /// What a save of an edited sheet must pass: the computation the runtime does at load
         Vector<String> CheckSheetDocument(const SheetDocument& document) {
-            auto computed = EvaluateSheet(document);
-            return computed.has_value() ? Vector<String>{} : std::move(computed.error());
+            Vector<String> problems;
+            if (auto computed = EvaluateSheet(document); !computed.has_value()) {
+                for (SheetError& error : computed.error()) {
+                    problems.push_back(std::move(error.text));
+                }
+            }
+            return problems;
         }
 
         constexpr StringView kNewSheetText = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Sheet>\n  <inputs/>\n  <formulas/>\n</Sheet>\n";

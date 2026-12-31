@@ -65,8 +65,8 @@ namespace BECore {
             if (!sheet.errors.empty()) {
                 writer.Key("errors");
                 writer.BeginArray();
-                for (const String& error : sheet.errors) {
-                    writer.Value(StringView(error));
+                for (const SheetError& error : sheet.errors) {
+                    writer.Value(StringView(error.text));
                 }
                 writer.EndArray();
             }
@@ -81,6 +81,7 @@ namespace BECore {
                     WriteLimit(writer, "max", row.max);
                     WriteLimit(writer, "min", row.min);
                     writer.Member("name", StringView(row.name));
+                    WriteTextUnlessEmpty(writer, "symbol", row.symbol);
                     WriteTextUnlessEmpty(writer, "title", row.title);
                     WriteTextUnlessEmpty(writer, "unit", row.unit);
                     writer.Member("value", row.value);

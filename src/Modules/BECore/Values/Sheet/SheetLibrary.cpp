@@ -12,25 +12,28 @@ namespace BECore {
     namespace {
 
         /// The sheet as its file says it, strictly: a misspelt key would leave out what it was meant to write, and the sheet would still compute
-        std::expected<Vector<SheetRow>, Vector<String>> ComputeConfig(const ConfigManager& configs, StringView name) {
-            const auto deserializer = OpenTypedConfig(configs, name, kSheetElement, SheetDocument::GetStaticTypeName());
+        void ComputeConfig(const ConfigManager& configs, LoadedSheet& sheet) {
+            const auto deserializer = OpenTypedConfig(configs, sheet.name.ToStringView(), kSheetElement, SheetDocument::GetStaticTypeName());
             if (!deserializer.has_value()) {
-                return std::unexpected(Vector<String>{deserializer.error()});
+                sheet.errors.push_back({deserializer.error()});
+                return;
             }
             IDeserializer& reader = **deserializer;
             reader.SetStrictValues(true);
             reader.SetDiagnostics(DiagnosticsMode::Error);
-            SheetDocument document;
-            document.Deserialize(reader);
+            sheet.document.Deserialize(reader);
             reader.FinishLoad();
             if (reader.HasErrors()) {
-                Vector<String> errors;
                 for (const DeserializeError& error : reader.GetErrors()) {
-                    errors.push_back(DescribeReadError(error));
+                    sheet.errors.push_back({DescribeReadError(error)});
                 }
-                return std::unexpected(std::move(errors));
+                return;
             }
-            return EvaluateSheet(document);
+            if (auto computed = EvaluateSheet(sheet.document)) {
+                sheet.rows = std::move(*computed);
+            } else {
+                sheet.errors = std::move(computed.error());
+            }
         }
 
         String VariableOf(PoolString sheet, const SheetRow& row) {
@@ -43,10 +46,14 @@ namespace BECore {
 
     }  // namespace
 
-    String FormatSheetValue(const SheetRow& row) {
+    String FormatSheetNumber(double value, int32_t digits) {
         // Rounded through the text, then written anew: `g` alone would show 12345 as 1.234e+04
-        const String rounded = Format("{:.{}g}", row.value, row.digits);
-        return Format("{}", StringUtils::ParseNumber<double>(rounded).value_or(row.value));
+        const String rounded = Format("{:.{}g}", value, digits);
+        return Format("{}", StringUtils::ParseNumber<double>(rounded).value_or(value));
+    }
+
+    String FormatSheetValue(const SheetRow& row) {
+        return FormatSheetNumber(row.value, row.digits);
     }
 
     void SheetLibrary::Initialize() {
@@ -107,7 +114,7 @@ namespace BECore {
             return std::unexpected(Format("there is no sheet '{}'{}", sheetName, IDeserializer::MakeDidYouMeanHint(sheetName, {&known})));
         }
         if (!sheet->errors.empty()) {
-            return std::unexpected(Format("sheet '{}' has no values: {}", sheetName, sheet->errors.front()));
+            return std::unexpected(Format("sheet '{}' has no values: {}", sheetName, sheet->errors.front().text));
         }
         Vector<String> known;
         for (const SheetRow& row : sheet->rows) {
@@ -133,7 +140,7 @@ namespace BECore {
         }
         // The manager keeps the old document: values computed from it would look like those of the file
         LOG_ERROR("[Sheet] '{}' has no values: {}", event.name.ToStringView(), event.reason);
-        Store(LoadedSheet{event.name, {}, {event.reason}});
+        Store(LoadedSheet{.name = event.name, .errors = {{event.reason}}});
     }
 
     void SheetLibrary::Read(PoolString name) {
@@ -146,15 +153,10 @@ namespace BECore {
             LOG_ERROR("[Sheet] '{}' is no sheet: a value is read as <Sheet>.<name>, so the file name has no dot", name.ToStringView());
             return;
         }
-        auto computed = ComputeConfig(Configs(), name.ToStringView());
-        LoadedSheet sheet{name, {}, {}};
-        if (computed.has_value()) {
-            sheet.rows = std::move(*computed);
-        } else {
-            sheet.errors = std::move(computed.error());
-            for (const String& error : sheet.errors) {
-                LOG_ERROR("[Sheet] '{}': {}", name.ToStringView(), error);
-            }
+        LoadedSheet sheet{.name = name};
+        ComputeConfig(Configs(), sheet);
+        for (const SheetError& error : sheet.errors) {
+            LOG_ERROR("[Sheet] '{}': {}", name.ToStringView(), error.text);
         }
         Store(std::move(sheet));
     }

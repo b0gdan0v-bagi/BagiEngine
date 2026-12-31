@@ -3,6 +3,7 @@
 #include <BECore/Memory/ScratchArena.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Values/Formulas/NamedFormulas.h>
+#include <BECore/Values/Notation/NotationSymbol.h>
 #include <BECore/Values/Programs/ExprChecker.h>
 #include <BECore/Values/Programs/ExprParser.h>
 #include <BECore/Values/Programs/ProgramCompiler.h>
@@ -20,7 +21,9 @@ namespace BECore {
         enum : uint32_t { kNotVisited, kVisiting, kVisited };
 
         struct Row {
+            int32_t index = 0;
             StringView name;
+            StringView symbol;
             StringView title;
             StringView unitText;
             StringView expr;
@@ -58,7 +61,7 @@ namespace BECore {
                 }
             }
 
-            std::expected<Vector<SheetRow>, Vector<String>> Run() {
+            std::expected<Vector<SheetRow>, Vector<SheetError>> Run() {
                 CheckRows();
                 // `pi` first, so that no row can stand in for it; the constant of the row `i` is at `i + 1`
                 _constants.push_back(CompileConstant{kPiName, std::numbers::pi});
@@ -69,7 +72,7 @@ namespace BECore {
                     Row& row = _rows[i];
                     if (!row.isFormula) {
                         SetInput(i);
-                    } else if (auto reads = ReadNames(row.label, row.expr)) {
+                    } else if (auto reads = ReadNames(row, row.label, row.expr)) {
                         row.reads = std::move(*reads);
                         row.readable = true;
                     }
@@ -83,6 +86,7 @@ namespace BECore {
                 for (const Row& row : _rows) {
                     SheetRow& out = result.emplace_back();
                     out.name = String(row.name);
+                    out.symbol = String(row.symbol);
                     out.title = String(row.title);
                     out.unit = String(row.unitText);
                     out.expr = String(row.expr);
@@ -101,7 +105,9 @@ namespace BECore {
             template <typename TWritten>
             Row& AddRow(const TWritten& written, StringView kind) {
                 Row& row = _rows.emplace_back();
+                row.index = static_cast<int32_t>(_rows.size() - 1);
                 row.name = written.name;
+                row.symbol = written.symbol;
                 row.title = written.title;
                 row.unitText = written.unit;
                 row.min = written.min;
@@ -111,12 +117,12 @@ namespace BECore {
                 return row;
             }
 
-            void Report(StringView where, const ProgramError& error) {
-                _errors.push_back(error.column == 0 ? Format("{}: {}", where, error.message) : Format("{}, column {}: {}", where, error.column, error.message));
+            void Report(const Row& row, StringView where, const ProgramError& error) {
+                _errors.push_back({error.column == 0 ? Format("{}: {}", where, error.message) : Format("{}, column {}: {}", where, error.column, error.message), row.index});
             }
 
-            void Report(StringView where, StringView message) {
-                _errors.push_back(Format("{}: {}", where, message));
+            void Report(const Row& row, StringView where, StringView message) {
+                _errors.push_back({Format("{}: {}", where, message), row.index});
             }
 
             [[nodiscard]] Optional<uint32_t> Find(StringView name) const {
@@ -156,15 +162,20 @@ namespace BECore {
                 for (uint32_t i = 0; i < _rows.size(); ++i) {
                     Row& row = _rows[i];
                     if (const String problem = NameProblem(i); !problem.empty()) {
-                        Report(row.label, problem);
+                        Report(row, row.label, problem);
                     }
                     if (const auto unit = ParseUnit(row.unitText)) {
                         row.unit = *unit;
                     } else {
-                        Report(Format("{}, unit '{}'", row.label, row.unitText), unit.error());
+                        Report(row, Format("{}, unit '{}'", row.label, row.unitText), unit.error());
                     }
                     if (row.digits < 1 || row.digits > SheetLimits::kMaxDigits) {
-                        Report(row.label, Format("digits is {}, and it is from 1 to {}", row.digits, SheetLimits::kMaxDigits));
+                        Report(row, row.label, Format("digits is {}, and it is from 1 to {}", row.digits, SheetLimits::kMaxDigits));
+                    }
+                    if (!row.symbol.empty()) {
+                        if (const auto symbol = ParseSymbol(row.symbol); !symbol.has_value()) {
+                            Report(row, row.label, Format("symbol: {}", symbol.error()));
+                        }
                     }
                 }
             }
@@ -173,7 +184,7 @@ namespace BECore {
                 Row& row = _rows[index];
                 const double si = row.unit.has_value() ? row.value * row.unit->factor : row.value;
                 if (!std::isfinite(si)) {
-                    Report(row.label, "the value is not a finite number");
+                    Report(row, row.label, "the value is not a finite number");
                     return;
                 }
                 _constants[index + 1].value = si;
@@ -181,11 +192,11 @@ namespace BECore {
             }
 
             /// The rows @p text reads; nullopt with the errors reported when it does not parse or names what a sheet does not have
-            Optional<Vector<uint32_t>> ReadNames(StringView where, StringView text) {
+            Optional<Vector<uint32_t>> ReadNames(const Row& reader, StringView where, StringView text) {
                 const ScratchScope scratch;
                 const auto ast = ParseExpression(text);
                 if (!ast.has_value()) {
-                    Report(where, ast.error());
+                    Report(reader, where, ast.error());
                     return std::nullopt;
                 }
                 Vector<uint32_t> reads;
@@ -193,7 +204,7 @@ namespace BECore {
                 for (const ExprNode& node : ast->nodes) {
                     // An operation of an app may read the context, which a sheet does not have: refused before the compile would make a program of it
                     if (node.kind == ExprNodeKind::Call && !ProgramDomain::FindOperations(node.text).empty()) {
-                        Report(where, ProgramError{Format("'{}' is an operation of an app: a sheet computes with the functions of the language", node.text), node.column});
+                        Report(reader, where, ProgramError{Format("'{}' is an operation of an app: a sheet computes with the functions of the language", node.text), node.column});
                         known = false;
                     }
                     if (node.kind != ExprNodeKind::Name) {
@@ -211,9 +222,10 @@ namespace BECore {
                         for (const Row& other : _rows) {
                             names.push_back(String(other.name));
                         }
-                        Report(where, ProgramError{
-                                          Format("unknown name '{}'{}; a formula reads the inputs and formulas of its sheet by name, and pi", name, IDeserializer::MakeDidYouMeanHint(name, {&names})),
-                                          node.column});
+                        Report(
+                            reader, where,
+                            ProgramError{Format("unknown name '{}'{}; a formula reads the inputs and formulas of its sheet by name, and pi", name, IDeserializer::MakeDidYouMeanHint(name, {&names})),
+                                         node.column});
                         known = false;
                     }
                 }
@@ -236,7 +248,7 @@ namespace BECore {
                         cycle += " -> ";
                     }
                     cycle += String(row.name);
-                    Report(row.label, Format("the formulas make a cycle: {}", cycle));
+                    Report(row, row.label, Format("the formulas make a cycle: {}", cycle));
                     return;
                 }
                 row.visit = kVisiting;
@@ -265,11 +277,11 @@ namespace BECore {
                 options.constants = Span<const CompileConstant>(_constants.data(), _constants.size());
                 const auto compiled = CompileExpression(text, _declaration, DescribeType<double>(), options);
                 if (!compiled.has_value()) {
-                    Report(where, compiled.error());
+                    Report(row, where, compiled.error());
                     return std::nullopt;
                 }
                 if (compiled->kind != CompiledKind::Constant) {
-                    Report(where, "the formula does not compute a number from the sheet alone");
+                    Report(row, where, "the formula does not compute a number from the sheet alone");
                     return std::nullopt;
                 }
                 const bool unitsKnown = std::all_of(reads.begin(), reads.end(), [this](uint32_t read) { return _rows[read].unit.has_value(); });
@@ -283,7 +295,7 @@ namespace BECore {
                 std::memcpy(&si, compiled->constant.bytes.data(), sizeof(si));
                 const double value = si / row.unit->factor;
                 if (!std::isfinite(value)) {
-                    Report(where, "the value is not a finite number");
+                    Report(row, where, "the value is not a finite number");
                     return std::nullopt;
                 }
                 return value;
@@ -300,13 +312,13 @@ namespace BECore {
                     return read.has_value() ? Optional<Dimension>(_rows[*read].unit->dimension) : std::nullopt;
                 });
                 if (!dimension.has_value()) {
-                    Report(where, dimension.error());
+                    Report(row, where, dimension.error());
                     return false;
                 }
                 if (*dimension != row.unit->dimension) {
                     const String given = dimension->IsNone() ? String("no unit") : DimensionText(*dimension);
                     const String wanted = row.unitText.empty() ? String("the row has no unit") : Format("the unit of the row is '{}'", row.unitText);
-                    Report(where, ProgramError{Format("the formula gives {}, but {}", given, wanted), (*ast)[ast->root].column});
+                    Report(row, where, ProgramError{Format("the formula gives {}, but {}", given, wanted), (*ast)[ast->root].column});
                     return false;
                 }
                 return true;
@@ -320,7 +332,7 @@ namespace BECore {
                 Optional<double> bound = StringUtils::ParseNumber<double>(text);
                 // `inf` and `nan` are names a row may have
                 if (!bound.has_value() || !std::isfinite(*bound)) {
-                    const Optional<Vector<uint32_t>> reads = ReadNames(where, text);
+                    const Optional<Vector<uint32_t>> reads = ReadNames(row, where, text);
                     bound = reads.has_value() ? Compute(where, row, text, *reads) : std::nullopt;
                 }
                 if (!bound.has_value() || !row.good) {
@@ -330,7 +342,7 @@ namespace BECore {
                 limit.bound = *bound;
                 limit.margin = isMaximum ? *bound - row.value : row.value - *bound;
                 if (!std::isfinite(limit.margin)) {
-                    Report(where, "the margin is not a finite number");
+                    Report(row, where, "the margin is not a finite number");
                     return std::nullopt;
                 }
                 limit.ok = limit.margin >= 0.0;
@@ -347,17 +359,17 @@ namespace BECore {
             Vector<CompileConstant> _constants;
             /// The formulas being computed, the outermost first
             Vector<uint32_t> _chain;
-            Vector<String> _errors;
+            Vector<SheetError> _errors;
             /// A sheet reads no context
             ContextDecl _declaration;
         };
 
     }  // namespace
 
-    std::expected<Vector<SheetRow>, Vector<String>> EvaluateSheet(const SheetDocument& document) {
+    std::expected<Vector<SheetRow>, Vector<SheetError>> EvaluateSheet(const SheetDocument& document) {
         const size_t count = document.inputs.size() + document.formulas.size();
         if (count > SheetLimits::kMaxRows) {
-            return std::unexpected(Vector<String>{Format("the sheet has {} rows, and there are at most {}", count, SheetLimits::kMaxRows)});
+            return std::unexpected(Vector<SheetError>{{Format("the sheet has {} rows, and there are at most {}", count, SheetLimits::kMaxRows)}});
         }
         return Evaluation(document).Run();
     }

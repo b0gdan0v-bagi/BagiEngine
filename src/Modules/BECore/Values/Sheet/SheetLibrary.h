@@ -32,8 +32,13 @@ namespace BECore {
         /// The config's name, the file stem
         PoolString name;
         Vector<SheetRow> rows;
-        Vector<String> errors;
+        Vector<SheetError> errors;
+        /// As written, for a view that shows the rows of a sheet with errors; empty when the file could not be read
+        SheetDocument document;
     };
+
+    /// @p value as a sheet shows a number: rounded to @p digits significant digits
+    [[nodiscard]] String FormatSheetNumber(double value, int32_t digits);
 
     /// The value of @p row as a text shows it, rounded to its `digits` significant digits
     [[nodiscard]] String FormatSheetValue(const SheetRow& row);

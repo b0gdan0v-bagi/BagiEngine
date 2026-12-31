@@ -23,6 +23,8 @@ namespace BECore {
         BE_CLASS(SheetInput)
 
         BE_REFLECT_FIELD String name;
+        /// How an equation writes the name (`Notation/CLAUDE.md`, "Symbols"); empty derives it from the name
+        BE_REFLECT_FIELD String symbol;
         /// In `unit`
         BE_REFLECT_FIELD double value = 0.0;
         /// The unit text (`Units/CLAUDE.md`); empty for no unit
@@ -40,6 +42,7 @@ namespace BECore {
         BE_CLASS(SheetFormula)
 
         BE_REFLECT_FIELD String name;
+        BE_REFLECT_FIELD String symbol;
         BE_REFLECT_FIELD String expr;
         BE_REFLECT_FIELD String unit;
         BE_REFLECT_FIELD String title;

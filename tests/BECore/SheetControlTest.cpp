@@ -12,7 +12,7 @@ namespace BECore::Tests {
         constexpr const char* kPress = R"(<Sheet>
   <inputs>
     <input name="force" value="1" unit="kN" title="Force on the screw"/>
-    <input name="arm" value="10" unit="mm" min="20"/>
+    <input name="arm" symbol="r" value="10" unit="mm" min="20"/>
   </inputs>
   <formulas>
     <formula name="torque" unit="N*m" expr="force * arm" max="20"/>
@@ -73,6 +73,8 @@ namespace BECore::Tests {
 
         EXPECT_EQ(StringOf(rows[0], "title"), "Force on the screw");
         EXPECT_FALSE(MemberOf(rows[0], "expr").IsString());
+        EXPECT_FALSE(MemberOf(rows[0], "symbol").IsString());
+        EXPECT_EQ(StringOf(rows[1], "symbol"), "r");
 
         const JsonView low = MemberOf(rows[1], "min");
         EXPECT_EQ(BoolOf(low, "ok").value_or(true), false);

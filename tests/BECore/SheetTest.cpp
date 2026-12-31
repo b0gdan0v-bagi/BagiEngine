@@ -38,8 +38,8 @@ namespace BECore::Tests {
         Vector<SheetRow> Values(const SheetDocument& sheet) {
             auto result = EvaluateSheet(sheet);
             if (!result.has_value()) {
-                for (const String& error : result.error()) {
-                    ADD_FAILURE() << error.c_str();
+                for (const SheetError& error : result.error()) {
+                    ADD_FAILURE() << error.text.c_str();
                 }
                 return {};
             }
@@ -62,14 +62,14 @@ namespace BECore::Tests {
             const auto result = EvaluateSheet(sheet);
             ASSERT_FALSE(result.has_value());
             String all;
-            for (const String& error : result.error()) {
-                all += error;
+            for (const SheetError& error : result.error()) {
+                all += error.text;
                 all += "\n";
             }
             ASSERT_EQ(result.error().size(), parts.size()) << all.c_str();
             size_t i = 0;
             for (const StringView part : parts) {
-                EXPECT_TRUE(Contains(result.error()[i], part)) << result.error()[i].c_str() << "\nhas no: " << String(part).c_str();
+                EXPECT_TRUE(Contains(result.error()[i].text, part)) << result.error()[i].text.c_str() << "\nhas no: " << String(part).c_str();
                 ++i;
             }
         }
