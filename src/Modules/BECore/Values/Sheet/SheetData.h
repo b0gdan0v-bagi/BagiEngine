@@ -7,6 +7,9 @@
 
 namespace BECore {
 
+    /// The document element that makes a config a sheet
+    inline constexpr StringView kSheetElement = "Sheet";
+
     namespace SheetLimits {
         /// Inputs and formulas together: hostile content cannot grow the lookups of a compile or the chain of rows a formula reads
         inline constexpr size_t kMaxRows = 256;

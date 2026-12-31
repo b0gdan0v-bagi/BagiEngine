@@ -32,6 +32,7 @@ namespace BECore {
         inline constexpr StringView kMaterial = "material";
         inline constexpr StringView kNode = "node";
         inline constexpr StringView kBindings = "bindings";
+        inline constexpr StringView kSheet = "sheet";
         /// Every config; the path says which
         inline constexpr StringView kConfig = "config";
     }  // namespace NewContentWords

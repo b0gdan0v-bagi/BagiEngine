@@ -884,7 +884,7 @@ def doc_open(path: str, create: str | None = None, of: str | None = None) -> dic
     """Opens a content file by its virtual path (the `path` of a doc_list row, `config/nodes/<name>.xml`) and answers its row; `id` is the `document` of the other doc_* tools.
 
     Without `create` a file that does not exist is not made. `create` makes one, in the content overlay when there is one, and opens it: "screen", "material",
-    "node", "bindings" or "config", as doc_list(creatable=true) pairs each with its path. `of` is a material's shader. It refuses a path or a config name that
+    "node", "bindings", "sheet" (a calculation sheet) or "config", as doc_list(creatable=true) pairs each with its path. `of` is a material's shader. It refuses a path or a config name that
     is taken, and writes nothing then. Opening an open document keeps its edits. Errors: not_editor, unknown_document, not_editable, unsupported_kind,
     invalid_params, save_failed.
     """

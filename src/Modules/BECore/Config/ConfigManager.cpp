@@ -564,6 +564,7 @@ namespace BECore {
     bool ConfigManager::ReloadFromDisk(PoolString name, bool skipIfSame, String* failure) {
         Path filePath;
         uint64_t knownHash = 0;
+        bool failedBefore = false;
         {
             LockGuard lock(_writeMutex);
             auto it = _configs.find(name);
@@ -582,7 +583,14 @@ namespace BECore {
             }
             filePath = PathToRead(it->second.filePath);
             knownHash = it->second.fileHash;
+            failedBefore = it->second.reloadFailed;
         }
+        const auto markFailed = [this, name](bool failed) {
+            LockGuard lock(_writeMutex);
+            if (auto it = _configs.find(name); it != _configs.end()) {
+                it->second.reloadFailed = failed;
+            }
+        };
 
         // One read: the hash tells a rewrite with the same text from a change, the parse follows only for a change
         uint64_t hash = 0;
@@ -597,6 +605,9 @@ namespace BECore {
             }
         });
         if (!read) {
+            if (failure != nullptr) {
+                markFailed(true);
+            }
             const String unreadable = DescribeUnreadable(filePath);
             if (failure != nullptr) {
                 *failure = Format("{}, the loaded '{}' is kept", unreadable, name.ToStringView());
@@ -609,11 +620,17 @@ namespace BECore {
             return false;
         }
         if (unchanged) {
-            return false;
+            if (!failedBefore) {
+                return false;
+            }
+            // The document never changed, but a listener that was told of the failure has to hear that the file is it again
+            markFailed(false);
+            return true;
         }
 
         if (!newDoc) {
             if (failure != nullptr) {
+                markFailed(true);
                 *failure = Format("{}, the old '{}' is kept", parseFailure, name.ToStringView());
             }
             LOG_ERROR("[ConfigManager] ReloadConfig: failed to reload '{}' from {}: {}", name.ToStringView(), filePath.View(), parseFailure);
@@ -628,6 +645,7 @@ namespace BECore {
                 it->second.filePath = filePath;
                 it->second.fileHash = hash;
                 it->second.lastSaveFailed = false;
+                it->second.reloadFailed = false;
             }
         }
 

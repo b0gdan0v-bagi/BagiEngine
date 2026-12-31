@@ -100,6 +100,7 @@
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UIVars.h>
 #include <BECore/UI/UIWindows.h>
+#include <BECore/Values/Sheet/SheetLibrary.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/ContentValidateControl.h>
 #include <BECore/Widgets/DocumentControl.h>
@@ -145,7 +146,8 @@ namespace BECore {
           _shaderReloader(MakeUnique<ShaderReloader>(*_shaderLibrary, &FindShaderReplacementRefusal)), _textureLibrary(MakeUnique<TextureLibrary>()), _fontAtlasLibrary(MakeUnique<FontAtlasLibrary>()),
           _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()), _pause(MakeUnique<PlayPause>()), _telemetry(MakeUnique<Telemetry>()), _lifecycle(MakeUnique<AppLifecycle>()),
           _device(MakeUnique<Device>()), _tweenManager(MakeUnique<TweenManager>(*_frameDemand)), _frameStats(MakeUnique<FrameStatsCollector>()),
-          _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())), _controlService(MakeUnique<ControlService>()), _scriptStore(MakeUnique<ScriptStore>()) {}
+          _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())), _controlService(MakeUnique<ControlService>()), _sheets(MakeUnique<SheetLibrary>()),
+          _scriptStore(MakeUnique<ScriptStore>()) {}
 
     CoreManager::~CoreManager() = default;
 
@@ -269,6 +271,7 @@ namespace BECore {
         _uiEnvironment->Initialize();
         _uiStrings->Initialize();
         _uiThemes->Initialize();
+        _sheets->Initialize();
         _inputMap->Reload();
         _audioManager->Initialize();
         _renderQuality->Initialize();

@@ -30,4 +30,17 @@
 
 Each formula goes through the ordinary compiler with the other rows as `CompileOptions::constants`, so it folds to a number and adds nothing to the `ProgramPool`. A row that failed is read as a placeholder by the formulas after it: their own type and unit mistakes are still listed, and what only follows from the failed row is not.
 
-Tests: `tests/BECore/SheetTest.cpp`.
+## The sheets of a project
+
+A project's sheet is a config, `config/<Name>.xml` with the document element `Sheet`: that makes it typed, editable, reloaded and packaged with nothing of its own. `CoreManager::GetSheets()` (`SheetLibrary.h`) holds every such config computed, named by its stem; a stem with a dot is no sheet, since a value is read as `<Sheet>.<name>`.
+
+- A sheet is computed again when its config changes (`ConfigChangedEvent`), appears or is gone, then `GetVersion()` grows and `SheetChangedEvent` follows. A reader keeps no `SheetRow` pointer past that.
+- The file is read strictly: an unknown key is an error.
+- **A failed reload leaves no values.** A file that cannot be parsed keeps the manager's old document, and numbers computed from it would pass for the file's: the sheet holds the reason instead, until the file is good again.
+- A lookup takes a client's text and interns nothing.
+
+## Editing
+
+`SheetConfig.cpp` registers the document by its root element (`Cook/CLAUDE.md`, "Editable configs") with `EvaluateSheet` as its `ConfigCheck`: `doc_save` refuses a sheet with any error, `content_validate` lists them, and `doc_open {create: "sheet"}` makes an empty one.
+
+Tests: `tests/BECore/SheetTest.cpp`, `tests/BECore/SheetLibraryTest.cpp`.

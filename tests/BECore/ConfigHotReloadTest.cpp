@@ -203,6 +203,22 @@ namespace BECore::Tests {
         EXPECT_EQ(HotValue(), "two");
     }
 
+    TEST_F(ConfigHotReloadTest, ReturningToTheLoadedTextAfterAFailureIsAChangeOnce) {
+        StartOnFake();
+        ChangeRecorder changes;
+        WriteFile(HotPath(), "<HotConfig value=\"broken\"");
+        PostAndSettle(HotPath());
+
+        WriteFile(HotPath(), kHotText);
+        PostAndSettle(HotPath());
+        ASSERT_EQ(changes.names.size(), 1u);
+        EXPECT_EQ(changes.names[0], kHot);
+
+        WriteFile(HotPath(), kHotText);
+        PostAndSettle(HotPath());
+        EXPECT_EQ(changes.names.size(), 1u);
+    }
+
     TEST_F(ConfigHotReloadTest, AFileThatIsGoneEmitsTheFailure) {
         StartOnFake();
         FailureRecorder failures;
