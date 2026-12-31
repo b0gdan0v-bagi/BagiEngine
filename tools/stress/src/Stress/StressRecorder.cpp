@@ -357,10 +357,10 @@ namespace BECore::Stress {
         line.AddNumber("stepMsP50", summary.stepMsP50);
         line.AddNumber("submitMs", summary.stages.submitMs);
         line.AddNumber("submitMsP50", summary.stagesP50.submitMs);
+        line.AddText("terrainLayers", ToFlagValue(context.load.terrainLayers));
         line.AddNumber("textureSwitches", summary.textureSwitches);
         line.AddNumber("textureUploadBytes", summary.textureUploadBytes);
         line.AddNumber("triangles", summary.triangles);
-        line.AddText("terrainLayers", ToFlagValue(context.load.terrainLayers));
         line.AddNumber("updateMs", summary.stages.updateMs);
         line.AddNumber("updateMsP50", summary.stagesP50.updateMs);
         line.AddNumber("waitMs", summary.stages.waitMs);
