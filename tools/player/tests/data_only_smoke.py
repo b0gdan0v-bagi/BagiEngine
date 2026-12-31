@@ -44,6 +44,7 @@ FOLLOWED = (
     ("format", "open-a-project-sent-from-another-computer"),
     ("format", "send-a-project-to-builds"),
     ("format", "go-back-to-an-earlier-version"),
+    ("format", "keep-notes-on-the-project"),
     ("bindings", "add-a-rule"),
     ("content", "a-ui-button"),
     ("content", "a-key-on-a-button"),
@@ -75,6 +76,9 @@ FOLLOWED = (
 
 PROJECT_NAME = "Data only"
 TEMPLATE = "Empty project"  # the manifest name of the template `empty`, which the dialog lists
+NOTES_FILE = "PROJECT_NOTES.md"
+NOTE_TITLE = "What it is"
+NOTE_TEXT = "A button, a key and a hero: what the data-only check makes."
 BINDINGS = "AppBindings"  # the bindings document of that template
 CANVAS = "Screen"  # its node with a UICanvasComponent
 LABEL_SHOWN = "1"  # the label of the rule's recipe once the rule ran
@@ -307,6 +311,16 @@ def check_card(server: Server, recipe: Recipe) -> None:
     card = json.loads(text.split("\n", 1)[1])
     check(card.get("project", {}).get("name") == PROJECT_NAME and card["name"] == PROJECT_NAME and "panels" in card,
           f"{recipe.name}: the card does not name the project {PROJECT_NAME!r}: {text}")
+
+
+def keep_notes(server: Server, recipe: Recipe, card: Recipe, project: Path) -> None:
+    """A note is read back and kept in the project, and its text is no part of the card, which a client takes as instructions."""
+    recipe.follow_all({"<section>": NOTE_TITLE, "<text>": NOTE_TEXT})
+    notes = recipe.run("project_notes")
+    check(notes["sections"] == [{"title": NOTE_TITLE, "text": NOTE_TEXT}], f"{recipe.name}: the notes read back {notes}")
+    check((project / NOTES_FILE).is_file(), f"{recipe.name}: the project has no {NOTES_FILE}")
+    told = server.text("guide", card.arguments("guide", topic="app"), card.name)
+    check(NOTE_TEXT not in told and NOTE_TITLE not in told, f"{card.name}: the card holds the notes: {told}")
 
 
 def make_project(server: Server, folder: Path) -> None:
@@ -864,6 +878,7 @@ def check_data_only(package: app_smoke.Package, work: Path) -> None:
         with editor(package, work, [f"--project={project}"]) as server:
             recipes = follow(server)
             check_card(server, recipes["what-this-app-is"])
+            keep_notes(server, recipes["keep-notes-on-the-project"], recipes["what-this-app-is"], project)
             made = add_content(recipes)
             ground = add_ground(server, recipes, made)
             check_frame_costs(server, recipes["finding-what-makes-a-3d-scene-heavy"])

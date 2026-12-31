@@ -105,6 +105,10 @@ HINTS: dict[str, str] = {
     "revert_blocked": "The message says why: do that first, or keep the change.",
     # Restore points
     "no_history": "Only a project folder the editor opened has restore points; an app with sources keeps its earlier versions in git.",
+    # Project notes
+    "no_project": "Notes belong to a project folder that the editor has open; an app with sources keeps such notes in its own repository.",
+    "notes_full": "Nothing was written: shorten or join sections, or remove one by writing it with an empty text, then write again.",
+    "notes_unreadable": "Nothing was read or written, and the message says why: tell the person, who has to remove the link or shorten the file.",
     # Objects and methods
     "unknown_script": "No such script: list the script files again, and reload only a script that a ScriptComponent of a scene holds.",
     "write_failed": "Nothing was written; the message says why.",
@@ -180,6 +184,7 @@ HINT_GROUPS: dict[str, tuple[str, ...]] = {
     "deleting or replacing a file": ("asset_not_found", "needs_consent", "asset_protected", "unsaved_changes", "asset_in_use", "check_incomplete", "delete_failed"),
     "edit groups and documents": ("edit_open", "no_edit", "unknown_document", "not_editable", "unsupported_kind", "save_failed"),
     "what agents changed": ("unknown_change", "revert_blocked", "no_history"),
+    "the project notes": ("no_project", "notes_full", "notes_unreadable"),
     "objects and methods": ("unknown_script", "write_failed", "unknown_root", "unknown_function", "not_callable", "const_object", "bad_arguments"),
     "a script alone": ("script_not_started", "stale_handle", "unknown_event", "not_dispatchable", "limit_exceeded", "unsupported_type"),
     "an app and its input": ("illegal_action", "game_over", "not_clickable", "not_text_field", "no_focus"),

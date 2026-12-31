@@ -8,6 +8,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/PlayControl.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/FileSystem/ProjectNotesControl.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/InputControl.h>
 #include <BECore/Input/InputMapControl.h>
@@ -117,6 +118,7 @@ namespace BECore::Tests {
         RegisterPanelRootControl(service);
         RegisterAgentChangesControl(service, changes);
         RegisterProjectHistoryControl(service, projectHistory);
+        RegisterProjectNotesControl(service, CoreManager::GetFileSystem());
         RegisterJobsControl(service);
         RegisterStateDumpControl(service);
         RegisterPhysicsWalkControl(service);

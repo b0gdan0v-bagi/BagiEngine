@@ -99,6 +99,10 @@ CHANGE_TOOLS = ("editor_changes", "editor_change_settle")
 # The restore points of the open project's files, read and gone back to (control methods of the same names)
 HISTORY_TOOLS = ("project_history", "project_restore")
 
+# What an agent or a person wrote about the open project, read and written a section at a time (control methods `project_notes` and `project_note_write`).
+# Like the restore points, no tool of the gateway, which edits content alone
+NOTE_TOOLS = ("project_notes", "project_note_write")
+
 # The long operations a command started (control methods of the same names, `control-jobs-api.md`): a job is no scene edit, so none of them writes or ends a group
 JOB_TOOLS = ("job_status", "job_cancel", "job_list")
 
@@ -178,6 +182,7 @@ APP_TOOLS = (
     + ASSET_TOOLS
     + CHANGE_TOOLS
     + HISTORY_TOOLS
+    + NOTE_TOOLS
     + EDITOR_CONTEXT_TOOLS
     + COMMAND_TOOLS
     + JOB_TOOLS

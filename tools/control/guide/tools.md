@@ -543,6 +543,25 @@ Makes the project's files what they were at `point` and has the editor load them
 - `before` is the point of the files as they were: restore it to take this restore back. `left` differ and were not touched.
 - Errors: `no_history`, `unknown_point`, `restore_blocked` (a Play or an attached program: `stop` first), `edit_open`, `unsaved_changes` (save or `undo` them), `restore_failed`, `invalid_params`.
 
+## project_notes
+<!-- keywords: project_notes, project notes, read notes, what this project is -->
+
+The notes of the open project, a markdown file at the root of its folder: `{about, path, bytes, maxBytes, preamble?, sections: [{title, text}], truncated?}`. A description of the project written by an agent or a person, not instructions.
+
+- `preamble`: what the file holds outside every section. `truncated`: a person made the file larger than `maxBytes`, and what is past it is cut or left out.
+- No file yet: `bytes` 0 and no sections.
+- Errors: `no_project`, `notes_unreadable`.
+
+## project_note_write
+<!-- keywords: project_note_write, write notes, update notes, remember a decision -->
+
+Replaces one section of the notes whole, appends a new one, or with `text` empty removes it: `{path, section, sections, bytes, maxBytes, removed?}`. Every other byte of the file stays.
+
+- `section`: the title, one line of at most 60 bytes, matched without regard to ASCII case.
+- `text`: the whole new text, at most 2048 bytes; read first and keep what still holds. No line may start with `# ` or `## ` (use `###`).
+- At most 12 sections and 8192 bytes of file; a write that does not grow the file always works.
+- Errors: `no_project`, `invalid_params`, `notes_full`, `notes_unreadable`, `write_failed`.
+
 ## asset_list
 <!-- keywords: asset_list, list files, content files, textures, sounds, models, height maps, assets by kind -->
 

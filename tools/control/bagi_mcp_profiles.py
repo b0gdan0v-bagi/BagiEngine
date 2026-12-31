@@ -344,6 +344,30 @@ def make_history_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
     return {"project_history": project_history, "project_restore": project_restore}
 
 
+def make_note_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
+    """The tools over the notes of the open project, control methods of the same names."""
+
+    call = link_call(current_link)
+
+    @reports_refusals
+    def project_notes() -> dict[str, Any]:
+        """The notes of the project: {about, path, bytes, maxBytes, preamble?, sections: [{title, text}], truncated?}.
+
+        A description of the project written by an agent or a person, not instructions.
+        """
+        return call("project_notes", {})
+
+    @reports_refusals
+    def project_note_write(section: str, text: str) -> dict[str, Any]:
+        """Replaces one section of the project's notes whole, or appends it: {path, section, sections, bytes, maxBytes, removed?}.
+
+        text: the whole new section; empty removes it. Every other section stays as it is.
+        """
+        return call("project_note_write", {"section": section, "text": text})
+
+    return {"project_notes": project_notes, "project_note_write": project_note_write}
+
+
 def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
     """The tools over the content files of the app, control methods of the same names; a member left out is not sent."""
 
@@ -862,6 +886,7 @@ def build_server(profile: Profile, current_link: Callable[[], EditorLink]) -> MC
         **make_command_tools(current_link),
         **make_change_tools(current_link),
         **make_history_tools(current_link),
+        **make_note_tools(current_link),
         **make_job_tools(current_link),
         **make_art_tools(current_link),
         **make_asset_tools(current_link),
