@@ -22,4 +22,8 @@ A member, an index, a text, `%` and a call that is no function of the language w
 
 `base` or `base_sub`. The base is ASCII letters or one Greek letter, by its name (`sigma`, `Delta`) or as itself; the subscript is letters and digits in parts separated by `,`, each part a Greek letter the same way. `ParseSymbol` (`NotationSymbol.h`) refuses everything else: it is the only way a text of a file becomes a symbol, so no file text reaches LaTeX as a command. A name with no symbol of its own is split at its `_`: the first part is the base, the others the subscript (`NameSymbol`). `pi` is π in every formula.
 
-Tests: `tests/BECore/NotationTest.cpp`.
+## Layout
+
+`LayoutNotation` (`NotationLayout.h`) turns a tree into texts to draw and strokes, with the box of the whole; it draws nothing and knows no font, so any view can use it. The caller measures a text. Text is upright: the editor ships no italic font. What a font may lack is strokes: the brackets, which are as tall as what they hold, the root sign, `&&` and `||`.
+
+Tests: `tests/BECore/NotationTest.cpp`, `tests/BECore/NotationLayoutTest.cpp`.
