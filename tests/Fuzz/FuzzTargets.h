@@ -172,6 +172,9 @@ namespace BECore::Fuzz {
     /// the one asked, the title and the scrollback keep their bounds
     void FuzzTerminalOutput(const uint8_t* data, size_t size);
 
+    /// FillSheetReport in both formats and ParseSymbol over the same text: a refusal says why and stays bounded, a text with no placeholder comes back as it is
+    void FuzzSheetReport(const uint8_t* data, size_t size);
+
     /// The app FuzzStateDump reads dumps of
     inline constexpr StringView kFuzzDumpApp = "FuzzApp";
 

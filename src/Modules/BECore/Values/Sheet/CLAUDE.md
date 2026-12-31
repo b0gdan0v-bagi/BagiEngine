@@ -39,6 +39,14 @@ Each formula goes through the ordinary compiler with the other rows as `CompileO
 
 `SheetToLatex` (`SheetLatex.h`) writes a computed sheet as a document that pdfTeX and the Unicode engines compile. Every text of a file in it is escaped.
 
+## Reports
+
+`FillSheetReport` (`SheetReport.h`) fills a template of the project with values of the sheets. A placeholder is `{{Sheet.name}}` or `{{Sheet.name:form}}`, blanks inside allowed; only text of that shape is one, so the braces of LaTeX stay. Forms: none (the value, rounded to `digits`), `unit`, `equation`, `max`, `min`, `max.margin`, `max.factor`, `min.margin`, `min.factor`. A `.tex` template gets upright units, display equations and, in `\ensuremath`, what text mode cannot set; a `.md` template gets plain units and `$$` equations. One problem (an unknown sheet, row or form, a limit the row has not, a sheet with errors) fails the whole fill, with every problem and its line.
+
+A report is a snapshot: nothing fills it again when a sheet changes, so no file is rewritten behind the person.
+
+**Files** (`SheetExport.h`): templates and outputs are `.tex` or `.md` under `assets/reports/`, a virtual path, so the file system confines it and redirects the write to the project or the overlay. The output has the template's extension and is not the template. No other path is read or written.
+
 ## The sheets of a project
 
 A project's sheet is a config, `config/<Name>.xml` with the document element `Sheet`: that makes it typed, editable, reloaded and packaged with nothing of its own. `CoreManager::GetSheets()` (`SheetLibrary.h`) holds every such config computed, named by its stem; a stem with a dot is no sheet, since a value is read as `<Sheet>.<name>`.
@@ -68,4 +76,4 @@ The library mirrors every row into the variable `sheet.<Sheet>.<name>` (`FormatS
 
 `sheet_read {sheet?}` (`SheetControl.h`, also the MCP tool) is quiet. Without `sheet`: `{sheets: [{brokenLimits, errors, name, ok, rows}]}`, `ok` false for a sheet with errors, which has no rows. With it: `{name, ok, rows | errors}`, a row being `{name, value, symbol?, unit?, title?, expr?, min?, max?}` and a limit `{bound, margin, ok, factor?}`. An unknown name is `unknown_sheet`.
 
-Tests: `tests/BECore/SheetTest.cpp`, `tests/BECore/SheetEquationsTest.cpp`, `tests/BECore/SheetLibraryTest.cpp`, `tests/BECore/SheetControlTest.cpp`, `tests/BECore/LuauSheetTest.cpp`, `tests/BECore/SheetLinkComponentTest.cpp`.
+Tests: `tests/BECore/SheetTest.cpp`, `tests/BECore/SheetEquationsTest.cpp`, `tests/BECore/SheetReportTest.cpp`, `tests/BECore/SheetExportTest.cpp`, `tests/BECore/SheetLibraryTest.cpp`, `tests/BECore/SheetControlTest.cpp`, `tests/BECore/LuauSheetTest.cpp`, `tests/BECore/SheetLinkComponentTest.cpp`.

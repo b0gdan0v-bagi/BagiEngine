@@ -44,6 +44,7 @@ namespace BECore::Fuzz {
             {"StateDump", &FuzzStateDump, "state_dump", 1},
             {"ScenarioFile", &FuzzScenarioFile, "scenario", 2},
             {"TerminalOutput", &FuzzTerminalOutput, "terminal_output", 5},
+            {"SheetReport", &FuzzSheetReport, "sheet_report", 2},
         };
         return targets;
     }
