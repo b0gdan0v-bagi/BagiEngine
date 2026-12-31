@@ -86,6 +86,7 @@ namespace BECore::Stress::Tests {
                                          "textureSwitches",
                                          "textureUploadBytes",
                                          "triangles",
+                                         "terrainLayers",
                                          "updateMs",
                                          "updateMsP50",
                                          "waitMs",

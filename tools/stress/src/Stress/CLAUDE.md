@@ -100,7 +100,7 @@ The load of the engine's terrain (`src/Modules/BECore/Terrain/CLAUDE.md`): real 
 - **The field grows away from the camera and sideways** with the count, which therefore changes how much is far off (coarse levels, culled chunks, beyond the shadows) more than what is near.
 - **The component builds at most `kMaxTerrainTiles`** and the state still says the asked count, so a ramp's number past it measures no more load.
 - **The camera stands still**, so `drawCalls` and `primitives` of a run repeat: a chunk in view is one draw in each pass. A chunk's mesh is made the first time it is seen, within the warm-up.
-- **Plain tint, no material file:** the layered `Terrain` shader's fill is not part of this load.
+- **Layers** (`--stress-terrain-layers=off|plain|detiled`, key `terrainLayers`): `off` (the default, what the benchmarks run) is a plain tint with no material file; `plain` gives the tiles the four-layer `Terrain` material, `detiled` the same with `detile` and `variation`, so `gpuMs` of the two says what hiding the repeat costs. The patterns of the layers make the repeat plain to see. The road's strip is drawn alike in all three. Materials and pictures are written by `assets/make_stress_terrain.py` and committed.
 - **No 3D** (as `cube`): the engine's one line, and nothing drawn.
 
 ## In a browser's page

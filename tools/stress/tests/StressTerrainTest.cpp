@@ -16,8 +16,8 @@ namespace BECore::Stress::Tests {
         }
 
         /// The component on a node of a scene the game starts with, the one whose own load the count does not change
-        void StartTerrain(uint32_t count) {
-            StartGame({"--stress-scene=cube"});
+        void StartTerrain(uint32_t count, const char* layers = "--stress-terrain-layers=off") {
+            StartGame({"--stress-scene=cube", layers});
             SetCount(count);
             _field = _manager->GetActiveScene()->GetRootNode().AddChild("Terrain"_intern);
             _field->AddComponent(New<StressTerrainComponent>());
@@ -68,6 +68,18 @@ namespace BECore::Stress::Tests {
         Update();
 
         EXPECT_EQ(Tiles().size(), kMaxTerrainTiles);
+    }
+
+    TEST_F(StressTerrainTest, TheTilesOfALayeredRunNameItsMaterial) {
+        StartTerrain(2, "--stress-terrain-layers=detiled");
+        Update();
+
+        ASSERT_EQ(Tiles().size(), 2u);
+        for (const auto& node : Tiles()) {
+            const auto terrain = node->GetComponent<TerrainComponent>();
+            ASSERT_TRUE(terrain);
+            EXPECT_EQ(terrain->_material.materialPath.ToStringView(), StringView("assets/terrain/stress_terrain_detiled.material.xml"));
+        }
     }
 
     TEST_F(StressTerrainTest, NothingIsMadeWhileTheStateStandsStill) {
