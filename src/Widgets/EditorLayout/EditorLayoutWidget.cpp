@@ -25,6 +25,7 @@
 #include <Events/RenderEvents.h>
 #include <Generated/EditorLayoutWidget.gen.hpp>
 #include <Widgets/AppDocuments/AppDocumentPanelsWidget.h>
+#include <Widgets/EditorLayout/AppCardControl.h>
 #include <Widgets/EditorLayout/EditorChatWindows.h>
 #include <Widgets/EditorLayout/EditorCommandControl.h>
 #include <Widgets/EditorLayout/EditorConfig.h>
@@ -195,6 +196,7 @@ namespace BECore {
         if (_commandControlRegistered) {
             UnregisterEditorCommandControl(CoreManager::GetControlService());
             UnregisterPanelRootControl(CoreManager::GetControlService());
+            UnregisterAppCardControl(CoreManager::GetControlService());
             UnregisterAgentChangesControl(CoreManager::GetControlService());
             UnregisterProjectHistoryControl(CoreManager::GetControlService());
         }
@@ -303,6 +305,7 @@ namespace BECore {
             [] { return GetUnsavedEditIds(CoreManager::GetEditorDocuments(), CoreManager::GetSceneEditHistory().IsDirty()); },
             [this] { return _preferencesAnnounced; });  // set by the first Update, which also sets the panels
         RegisterPanelRootControl(CoreManager::GetControlService());
+        RegisterAppCardControl(CoreManager::GetControlService(), CoreManager::GetConfigManager(), CoreManager::GetFileSystem(), [] { return ActiveAppTools(); });
         AgentChanges::GetInstance().Connect({&CoreManager::GetSceneEditHistory(), [] { return CoreManager::FindActiveScene(); }, &CoreManager::GetContentDocuments(),
                                              &CoreManager::GetControlService().FileTouches(),
                                              []() -> String { return MakeConfigDocument(CoreManager::GetConfigManager(), EditorDocumentKind::Scene, {}, false, ConfigNames::scene).path; },

@@ -24,6 +24,7 @@ namespace BECore {
         String category;     ///< the menu folder, by which the list of panels groups it; empty for none
         float width = 0.0f;  ///< of its window when it is moved out of the dock; 0: the editor's default
         float height = 0.0f;
+        String asset;  ///< the config name of its panel asset; empty for a panel that is none
     };
 
     class PanelCatalog;

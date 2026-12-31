@@ -183,6 +183,7 @@ namespace BECore {
 
     void AssetPanelWidget::SyncCatalogRegistration(const PanelAsset& asset) {
         if (Optional<PanelCatalogEntry> entry = MakePanelCatalogEntry(asset, *this, static_cast<bool>(_onHostedFocus))) {
+            entry->asset = _asset;
             _catalogHandle = PanelCatalog::GetInstance().Register(std::move(*entry));
         } else {
             _catalogHandle.Reset();
