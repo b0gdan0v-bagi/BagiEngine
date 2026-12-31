@@ -868,6 +868,16 @@ def content_validate(document: str | None = None, cook: bool | None = None, proj
 
 @server.tool()
 @reports_errors
+def sheet_read(sheet: str | None = None) -> dict[str, Any]:
+    """Reads the calculation sheets (config files with the root <Sheet>). No sheet: {sheets: [{brokenLimits, errors, name, ok, rows}]}.
+
+    sheet: {name, ok, rows} with each row's value, unit, formula and limits (ok, margin, factor), or {errors} and no values. Errors: unknown_sheet.
+    """
+    return session.call("sheet_read", given(sheet=sheet))
+
+
+@server.tool()
+@reports_errors
 def doc_list(kind: str | None = None, scope: str | None = None, creatable: bool | None = None) -> dict[str, Any]:
     """Lists the content documents the editor can edit: {documents: [{dirty, file, id, kind, name, open, path, scope}]} sorted by id.
 

@@ -181,6 +181,22 @@ doc_list_insert(document="library:sprites", path="sprites", value={"name": "badg
 
 doc_open(path="config/LoggerConfig.xml"), then doc_list_insert(document="config:LoggerConfig", path="sinks", type="FileSink", value={"filename": "app.log", "minLevel": "Warning"}) adds a sink; `type` is a name of the list's factory (list_types(base="ILogSink", creatable=True) lists the classes), an unknown one is `unknown_type`. A `value` leaves the fields it does not name at their defaults. doc_list_remove(path="sinks", at=i) takes one out; doc_save keeps every other element, comment and attribute of the file as written.
 
+## Make a calculation sheet
+<!-- keywords: calculation sheet, formulas with units, engineering calculation, limits, unit error, sheet_read -->
+
+A sheet is `config/<Name>.xml`: inputs and formulas with units and limits, computed with no code; `<Name>` is yours. A formula reads the other rows by name; a number written in it has no unit, so a quantity is an input.
+
+1. `doc_open(path="config/<Name>.xml", create="sheet")`
+2. The inputs, one call a row:
+   - `doc_list_insert(document="config:<Name>", path="inputs", value={"name": "force", "value": 1, "unit": "kN"})`
+   - `doc_list_insert(document="config:<Name>", path="inputs", value={"name": "d", "value": 10.5, "unit": "mm"})`
+   - `doc_list_insert(document="config:<Name>", path="inputs", value={"name": "lead", "value": 3, "unit": "mm"})`
+   - `doc_list_insert(document="config:<Name>", path="inputs", value={"name": "mu", "value": 0.12, "min": "0.05", "max": "0.3"})`
+3. A formula, here with a wrong unit: `doc_list_insert(document="config:<Name>", path="formulas", value={"name": "torque", "unit": "N", "expr": "force * d / 2 * (lead / (pi * d) + mu)", "max": "11"})`
+4. `doc_save(document="config:<Name>")` is refused and the message names the row: a force times a length is no `N`.
+5. `doc_set(document="config:<Name>", path="formulas[0].unit", value="N*m")`, then `doc_save(document="config:<Name>")`.
+6. `sheet_read(sheet="<Name>")`: each row's value, and whether it is within its limits. A saved change is computed at once.
+
 ## Check and save
 <!-- keywords: validate, content_validate, save, scene_save, edit group -->
 

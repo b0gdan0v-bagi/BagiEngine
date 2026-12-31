@@ -92,6 +92,7 @@ namespace BECore::Tests {
             Read("describe_type", kReads),
             Read("schema", kReads),
             Read("explain_value", kReads),
+            Read("sheet_read", kReads),
             Read("set_window", {}, kEditorState),
             Read("bindings_state", kReads),
             Read("board_state", kReads),

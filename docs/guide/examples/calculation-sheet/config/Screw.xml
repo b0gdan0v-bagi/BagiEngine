@@ -1,0 +1,13 @@
+<Sheet>
+  <inputs>
+    <input name="force" value="1" unit="kN" title="Force on the screw"/>
+    <input name="d" value="10.5" unit="mm" title="Mean thread diameter"/>
+    <input name="lead" value="3" unit="mm" title="Thread lead"/>
+    <input name="mu" value="0.12" min="0.05" max="0.3" title="Friction in the thread"/>
+    <input name="halfAngle" value="15" unit="deg" title="Half angle of the thread profile"/>
+  </inputs>
+  <formulas>
+    <formula name="torque" unit="N*m" title="Torque to turn the screw"
+             expr="force * d / 2 * tan(atan(lead / (pi * d)) + atan(mu / cos(halfAngle)))" max="11"/>
+  </formulas>
+</Sheet>

@@ -18,6 +18,7 @@
 #include <BECore/Time/Time.h>
 #include <BECore/Utils/EngineVersion.h>
 #include <BECore/Values/Explain/ValueExplainControl.h>
+#include <BECore/Values/Sheet/SheetControl.h>
 #include <BECore/Widgets/WidgetManager.h>
 #include <Events/ApplicationEvents.h>
 
@@ -474,6 +475,7 @@ namespace BECore {
         RegisterWindowControl(service);
         RegisterBindingsControl(service);
         RegisterBoardControl(service);
+        RegisterSheetControl(service);
 
         service.DescribeMethod("client_hello", {"Names the client that asks, for people who watch what it does; asking again renames it. Answers its id and name",
                                                 {{"name", "string", true, Format("1 to {} bytes without control characters", kMaxControlClientNameBytes)}},

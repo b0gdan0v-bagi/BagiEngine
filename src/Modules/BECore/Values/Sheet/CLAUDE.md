@@ -43,4 +43,8 @@ A project's sheet is a config, `config/<Name>.xml` with the document element `Sh
 
 `SheetConfig.cpp` registers the document by its root element (`Cook/CLAUDE.md`, "Editable configs") with `EvaluateSheet` as its `ConfigCheck`: `doc_save` refuses a sheet with any error, `content_validate` lists them, and `doc_open {create: "sheet"}` makes an empty one.
 
-Tests: `tests/BECore/SheetTest.cpp`, `tests/BECore/SheetLibraryTest.cpp`.
+## Reading over the control API
+
+`sheet_read {sheet?}` (`SheetControl.h`, also the MCP tool) is quiet. Without `sheet`: `{sheets: [{brokenLimits, errors, name, ok, rows}]}`, `ok` false for a sheet with errors, which has no rows. With it: `{name, ok, rows | errors}`, a row being `{name, value, unit?, title?, expr?, min?, max?}` and a limit `{bound, margin, ok, factor?}`. An unknown name is `unknown_sheet`.
+
+Tests: `tests/BECore/SheetTest.cpp`, `tests/BECore/SheetLibraryTest.cpp`, `tests/BECore/SheetControlTest.cpp`.

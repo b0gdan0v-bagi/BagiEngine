@@ -71,7 +71,7 @@ def test_the_content_tools_are_these_and_no_more():
     expected = (
         "scene_tree scene_find scene_get scene_set scene_set_node scene_add_node scene_remove_node scene_move_node scene_rename_node scene_duplicate_node "
         "scene_add_component scene_remove_component scene_move_component scene_list_insert scene_list_remove scene_snapshot scene_put scene_import_layout undo redo history "
-        "scene_save content_validate doc_list doc_open doc_get doc_set doc_put doc_list_insert doc_list_remove doc_snapshot doc_save list_types describe_type schema editor_state "
+        "scene_save content_validate sheet_read doc_list doc_open doc_get doc_set doc_put doc_list_insert doc_list_remove doc_snapshot doc_save list_types describe_type schema editor_state "
         "script_list script_read script_write script_reload script_log"
     ).split()
     assert len(CONTENT_TOOLS) == len(set(CONTENT_TOOLS))

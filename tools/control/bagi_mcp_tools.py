@@ -34,6 +34,7 @@ CONTENT_TOOLS = (
     "history",
     "scene_save",
     "content_validate",
+    "sheet_read",
     "doc_list",
     "doc_open",
     "doc_get",

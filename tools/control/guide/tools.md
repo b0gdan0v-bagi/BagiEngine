@@ -218,6 +218,17 @@ Writes the active scene to its SceneConfig file (the overlay's when the app runs
 - Errors: `no_scene`, `edit_open`, `save_failed`.
 - `save_failed` writes nothing and says why. `SceneConfig` or the scene changed outside: an editor without unsaved edits of the scene reads it again by itself; with them, ask the person, then `editor_command` `sceneEditor.reloadFromDisk` (drops the edits) or `sceneEditor.saveOverDisk` (writes over the file). The file was deleted or moved: it refuses once, and the next save writes it anew. A scene whose origin was shifted is not written, nor is one during a Play.
 
+## sheet_read
+<!-- keywords: sheet_read, calculation sheet, computed value, limit, margin, factor of safety -->
+
+Reads the calculation sheets of the app: config files with the root `<Sheet>`, named by the file (`config/<Name>.xml` is the sheet `<Name>`).
+
+- No `sheet`: `{sheets: [{brokenLimits, errors, name, ok, rows}]}`. `ok` false: the sheet has errors and no values.
+- `sheet`: `{name, ok, rows: [{name, value, unit?, title?, expr?, min?, max?}]}`, the inputs and then the formulas; `value` is in `unit`.
+- A limit is `{bound, margin, ok, factor?}`: `margin` is positive on the allowed side, in the row's unit; `factor` is how many times over the value is inside, for a positive value and bound. A broken limit is an answer, not an error.
+- With errors: `{name, ok: false, errors}`, each naming its row and column (`formula 'torque', column 14: ...`).
+- Errors: `unknown_sheet`, `invalid_params`.
+
 ## content_validate
 <!-- keywords: content_validate, validate, check content, findings, before saving -->
 

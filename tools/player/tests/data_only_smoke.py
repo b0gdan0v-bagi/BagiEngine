@@ -49,6 +49,7 @@ FOLLOWED = (
     ("content", "a-ui-button"),
     ("content", "a-key-on-a-button"),
     ("content", "touch-controls"),
+    ("content", "make-a-calculation-sheet"),
     ("scripts", "mouse-look"),
     ("scene3d", "ground-from-nothing-height-map-and-weight-map"),
     ("scene3d", "ground-from-nothing-material-node-walker"),
@@ -77,6 +78,7 @@ FOLLOWED = (
 PROJECT_NAME = "Data only"
 TEMPLATE = "Empty project"  # the manifest name of the template `empty`, which the dialog lists
 NOTES_FILE = "PROJECT_NOTES.md"
+SHEET = "Press"  # the name the check gives the sheet of the recipe
 NOTE_TITLE = "What it is"
 NOTE_TEXT = "A button, a key and a hero: what the data-only check makes."
 BINDINGS = "AppBindings"  # the bindings document of that template
@@ -680,6 +682,23 @@ def replace_model(server: Server, recipe: Recipe, project: Path) -> None:
     check(after == nodes, f"{recipe.name} left the scene's nodes changed: {nodes} became {after}")
 
 
+def make_sheet(server: Server, recipe: Recipe, project: Path) -> None:
+    """The recipe's sheet: its first save meets the unit error it writes on purpose, the next one passes and the values are read."""
+    refused = False
+    for call in recipe.calls:
+        arguments = recipe._read(call, {"<Name>": SHEET})
+        if call.tool == "doc_save" and not refused:
+            message = server.refusal(call.tool, arguments, recipe.name)
+            check("torque" in message, f"{recipe.name}: the refusal does not name the row: {message}")
+            refused = True
+        else:
+            answer = server.ask(call.tool, arguments, recipe.name)
+    written = project / "config" / f"{SHEET}.xml"
+    check(refused and written.is_file(), f"{recipe.name}: no refused save or no {written.name}")
+    rows = {row["name"]: row for row in answer["rows"]}
+    check(answer["ok"] and rows["torque"]["unit"] == "N*m" and rows["torque"]["max"]["ok"], f"{recipe.name}: the sheet reads {answer}")
+
+
 def check_and_save(recipes: dict[str, Recipe]) -> None:
     save = recipes["check-and-save"]
     checked = save.run("content_validate")
@@ -882,6 +901,7 @@ def check_data_only(package: app_smoke.Package, work: Path) -> None:
             recipes = follow(server)
             check_card(server, recipes["what-this-app-is"])
             keep_notes(server, recipes["keep-notes-on-the-project"], recipes["what-this-app-is"], project)
+            make_sheet(server, recipes["make-a-calculation-sheet"], project)
             made = add_content(recipes)
             ground = add_ground(server, recipes, made)
             check_frame_costs(server, recipes["finding-what-makes-a-3d-scene-heavy"])
