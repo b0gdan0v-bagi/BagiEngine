@@ -465,7 +465,8 @@ namespace BECore::Tests {
       </component>
     </components></node>
   </nodes></scene>
-  <scene type="Scene" name="Composed"><nodes>
+)"
+                                           R"(  <scene type="Scene" name="Composed"><nodes>
     <node name="Bar"><components>
       <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
         <elements>

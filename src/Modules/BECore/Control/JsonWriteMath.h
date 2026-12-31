@@ -21,7 +21,7 @@ namespace BECore {
 
     struct Color;
     struct IVec2;
-    struct Mat4d;
+    class Mat4d;
     struct Quat;
     struct Quatd;
     struct Rect;

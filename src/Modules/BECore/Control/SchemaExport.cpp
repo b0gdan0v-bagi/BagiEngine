@@ -445,7 +445,7 @@ namespace BECore {
         FillHead(brief, info, registry);
         FillFactoryBase(brief.factoryBase, info, registry);
         brief.bases = MakeBases(info, registry);
-        const FieldHelpLookup noHelp;
+        const FieldHelpLookup noHelp{};
         brief.allFields = MakeAllFields(info, registry, sections.help ? help : noHelp);
         const Vector<const TypeInfo*>& derived = registry.Derived(info, false);
         brief.derivedCount = static_cast<uint64_t>(derived.size());

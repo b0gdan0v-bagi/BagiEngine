@@ -58,6 +58,15 @@ Entry: `terrain-texture-detiling`. Bump: minor.
 - `fullTerrainDetiling` of a level in `config/RenderQualityConfig.xml`: `false` draws the form with two texture reads instead of three. The engine's `low` and `medium` have it off.
 - `BagiStress --stress-terrain-layers=plain|detiled`: the load of a layered terrain.
 
+## 1.122.1 - 2026-12-31 - Windows: the engine builds with cl again, and a clang build loses about 700 warnings
+
+Entry: `windows-msvc-build-2`. Bump: patch.
+
+### Changed
+
+- A `NodeRef`, a `ComponentRef` and every soft reference take the size of their text on Windows too (8 bytes instead of 16), and `ObjectRef.h` no longer warns about an ignored `no_unique_address` in every file that includes it.
+- The `windows-msvc-*` presets build again: the engine had four places that only clang accepts.
+
 ## 1.122.0 - 2026-12-31 - The agents of New chat and Copy setup are a list in a file, and you can add your own
 
 Entry: `editor-chat-agents-data`. Bump: minor.

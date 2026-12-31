@@ -23,6 +23,13 @@ namespace BECore::Tests {
 
     using namespace ObjectRefData;
 
+    // A reference that holds no asset costs its text alone, on every compiler, and a reader by offset finds the text at the address of the reference
+    static_assert(sizeof(NodeRef) == sizeof(PoolString));
+    static_assert(sizeof(ComponentRef<OrTarget>) == sizeof(PoolString));
+    static_assert(sizeof(SoftAssetRef<Font>) == sizeof(PoolString));
+    static_assert(std::is_standard_layout_v<NodeRef>);
+    static_assert(std::is_standard_layout_v<AssetRef<ITexture>>);
+
     namespace {
 
         OrHolder MakeHolder() {
