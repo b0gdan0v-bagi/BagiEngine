@@ -10,14 +10,14 @@ A sheet is a config file, `config/<Name>.xml`, whose first element is `<Sheet>`.
 ```xml
 <Sheet>
   <inputs>
-    <input name="force" value="1" unit="kN" title="Force on the screw"/>
-    <input name="d" value="10.5" unit="mm" title="Mean thread diameter"/>
-    <input name="lead" value="3" unit="mm" title="Thread lead"/>
-    <input name="mu" value="0.12" min="0.05" max="0.3" title="Friction in the thread"/>
-    <input name="halfAngle" value="15" unit="deg" title="Half angle of the thread profile"/>
+    <input name="force" symbol="F" value="1" unit="kN" title="Force on the screw"/>
+    <input name="d" symbol="d_2" value="10.5" unit="mm" title="Mean thread diameter"/>
+    <input name="lead" symbol="P" value="3" unit="mm" title="Thread lead"/>
+    <input name="mu" symbol="mu" value="0.12" min="0.05" max="0.3" title="Friction in the thread"/>
+    <input name="halfAngle" symbol="alpha" value="15" unit="deg" title="Half angle of the thread profile"/>
   </inputs>
   <formulas>
-    <formula name="torque" unit="N*m" title="Torque to turn the screw"
+    <formula name="torque" symbol="T" unit="N*m" title="Torque to turn the screw"
              expr="force * d / 2 * tan(atan(lead / (pi * d)) + atan(mu / cos(halfAngle)))" max="11"/>
   </formulas>
 </Sheet>
@@ -27,6 +27,7 @@ A sheet is a config file, `config/<Name>.xml`, whose first element is `<Sheet>`.
 - The `unit` of a formula is what its result is read in. The units of the calculation must agree with it, so a force times a length can be `N*m` and can not be `N`.
 - A number written inside a formula has no unit. A quantity is always an input.
 - `min` and `max` are limits, in the unit of the row. A broken limit is shown, it is not an error.
+- `symbol` is optional. It is how an equation writes the name: a letter or a Greek letter by its name (`alpha`), with an optional subscript after `_` (`d_2`). Without it the name is used.
 
 ## Read it
 
@@ -53,6 +54,56 @@ The script asks for the sheets, then for the rows of one. `sheet_read` is a meth
 
 The torque is 1.14 N*m, within its limit of 11. A row also has its formula, and a limit has its `margin` (how far the value is inside) and its `factor` (how many times over).
 
+## Export it as LaTeX
+
+A sheet can be written as a LaTeX document: the inputs, then each formula with its numbers put in, its value and its limits. `sheet_export` does it, also as an MCP tool. It answers the text, and writes it to the file `out`. That file is in the folder assets/reports of the project.
+
+<!-- source: docs/guide/scripts/calculation_sheet.py -->
+```python
+    latex = session.call("sheet_export", {"sheet": "Screw", "out": "assets/reports/Screw.tex"})["text"]
+    assert "\\begin{document}" in latex
+```
+
+## Write a report
+
+A report is your own document with values of the sheet in it. You write a template, a `.tex` or `.md` file in the same folder. The example has this one:
+
+<!-- source: docs/guide/examples/calculation-sheet/assets/reports/press.tex -->
+```latex
+A force of {{Screw.force}} {{Screw.force:unit}} on the screw needs a torque of {{Screw.torque}} {{Screw.torque:unit}} to turn it.
+The limit is {{Screw.torque:max}} {{Screw.torque:unit}}, the margin {{Screw.torque:max.margin}} {{Screw.torque:unit}}.
+
+{{Screw.torque:equation}}
+```
+
+A placeholder is `{{Sheet.name}}` or `{{Sheet.name:form}}`. Other braces stay as they are, so LaTeX is safe.
+
+| Form | What it becomes |
+| --- | --- |
+| none | the value, rounded to the row's `digits` |
+| `unit` | the unit of the row |
+| `equation` | the symbol and the formula as an equation (an input: the symbol and its value) |
+| `max`, `min` | the bound of the limit |
+| `max.margin`, `min.margin` | how far the value is inside the limit |
+| `max.factor`, `min.factor` | how many times over the value is inside |
+
+The extension of the template chooses how units and equations are written, for LaTeX or for Markdown. The filled file has the same extension.
+
+<!-- source: docs/guide/scripts/calculation_sheet.py -->
+```python
+    report = session.call("sheet_export", {"template": TEMPLATE, "out": REPORT})["text"]
+```
+
+A wrong name fails the whole report, and no report is written. The message lists every problem with its line. With `text`, `sheet_export` saves the template first, so an agent needs no other way to write it. A saved template stays when the fill fails.
+
+<!-- source: docs/guide/scripts/calculation_sheet.py -->
+```python
+    try:
+        session.call("sheet_export", {"template": "assets/reports/typo.tex", "text": "{{Screw.torqu}}"})
+```
+
+A report is a snapshot. Nothing fills it again when the sheet changes: call `sheet_export` again.
+
 ## A wrong unit
 
 The script gives the torque the unit `N`. A force times a length is not a force, so the save is refused and the file does not change. The message names the row.
@@ -75,6 +126,8 @@ Last, the script raises the force to 12 kN and saves. The sheet is computed agai
     session.call("doc_set", {"document": SHEET, "path": "inputs[0].value", "value": 12})
     session.call("doc_save", {"document": SHEET})
 ```
+
+The report that was filled before still has the old numbers. The script fills the template again.
 
 ## Read it in the app
 
@@ -117,7 +170,7 @@ The Sheet panel shows the sheets of a project. Open it from the Assets menu, or 
 - **Copy LaTeX** and **Export LaTeX** give the whole sheet as a LaTeX document. The export is written to `assets/reports/<Name>.tex`.
 - Each report template of the folder assets/reports has a **Fill** button. It writes the filled report into its subfolder out.
 
-A template is a `.md` or `.tex` file. A placeholder such as `{{Screw.torque}}` in it becomes the value.
+A template is the file of [Write a report](#write-a-report), with placeholders such as `{{Screw.torque}}`.
 
 ## A sheet of your own
 
