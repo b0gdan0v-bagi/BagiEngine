@@ -16,13 +16,24 @@ Change the shape with `terrain_edit` again (`undo=true` takes one back), then pa
 After the height map and weight map:
 
 1. `doc_open(path="assets/terrain/<name>.material.xml", create="material", of="Terrain")`; its `id` is the `document` below.
-2. `doc_put(document=..., path="textures", value={"weightMap": {"texturePath": "assets/terrain/<name>_weights.png"}, "layer0": {"texturePath": "assets/textures/<name>_grass.png", "wrapU": "Repeat", "wrapV": "Repeat"}, "layer1": {"texturePath": "assets/textures/<name>_rock.png", "wrapU": "Repeat", "wrapV": "Repeat"}, "layer2": {"texturePath": "assets/textures/<name>_sand.png", "wrapU": "Repeat", "wrapV": "Repeat"}, "layer3": {"texturePath": "assets/textures/<name>_road.png", "wrapU": "Repeat", "wrapV": "Repeat"}})`, then `doc_save(document=...)`.
+2. `doc_put(document=..., path="textures", value={"weightMap": {"texturePath": "assets/terrain/<name>_weights.png"}, "layer0": {"texturePath": "assets/textures/<name>_grass.png", "wrapU": "Repeat", "wrapV": "Repeat"}, "layer1": {"texturePath": "assets/textures/<name>_rock.png", "wrapU": "Repeat", "wrapV": "Repeat"}, "layer2": {"texturePath": "assets/textures/<name>_sand.png", "wrapU": "Repeat", "wrapV": "Repeat"}, "layer3": {"texturePath": "assets/textures/<name>_road.png", "wrapU": "Repeat", "wrapV": "Repeat"}})`.
 3. One node needs `PhysicsWorld3DComponent`: if `scene_find(component="PhysicsWorld3DComponent")` lists none, `scene_add_node(name="World", components=[{"type": "PhysicsWorld3DComponent"}])`.
 4. The view, before the ground (else a warning): `scene_add_node(name="Camera", components=[{"type": "TransformComponent", "y": 14, "z": 26, "rotation": "-28,0,0"}, {"type": "Camera3DComponent"}])` and `scene_add_node(name="Sun", components=[{"type": "TransformComponent", "rotation": "-50,30,0"}, {"type": "DirectionalLightComponent"}])`.
 5. `scene_add_node(name="Ground", components=[{"type": "TransformComponent"}, {"type": "TerrainComponent", "heightMap": "assets/terrain/<name>.r16", "size": {"x": 64, "y": 64}, "minHeight": 0, "maxHeight": 20, "material": {"materialPath": "assets/terrain/<name>.material.xml"}}, {"type": "RigidBodyComponent", "bodyType": "Static"}, {"type": "TerrainColliderComponent"}])`
 6. A walker above the ground: `scene_add_node(name="Hero", components=[{"type": "TransformComponent", "y": 8}, {"type": "CharacterControllerComponent"}, {"type": "CapsuleColliderComponent", "radius": 0.3, "height": 1.8}])`.
 
 `scene_save` keeps the scene; a script places things with `GetHeightAt(x, z)` of the `TerrainComponent`.
+
+## Ground from nothing: hide the repeat
+<!-- keywords: terrain repeats, tiling, texture repeat, detile, variation -->
+
+For a ground whose pictures show as a grid, after its material:
+
+1. `doc_open(path="assets/terrain/<name>.material.xml")`; its `id` is the `document` below.
+2. `doc_put(document=..., path="parameters.repeats", value={"x": 16, "y": 16, "z": 16, "w": 16})`: whole numbers, for tiles that meet.
+3. `doc_put(document=..., path="parameters.detile", value={"x": 6, "y": 6, "z": 6, "w": 6})`: for each layer the side in metres of a cell, one to two repeats of it (tile size / repeats); 0 is off.
+4. `doc_put(document=..., path="parameters.variation", value={"x": 0.3, "y": 0.3, "z": 0.3, "w": 0.3})`: lighter and darker ground, 0 to 1.
+5. `doc_save(document=...)`.
 
 ## Finding what makes a 3D scene heavy
 <!-- keywords: heavy scene, slow 3d, frame_costs, too many triangles, draw calls, shadow cost, optimize -->
