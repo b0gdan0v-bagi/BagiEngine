@@ -87,7 +87,7 @@ namespace BECore {
         BagiCiBuild build;
     };
 
-    /// What a `put` of a project ended with: the build the server keeps for the files that were sent
+    /// What a `put` ended with: the build the server keeps for the files that were sent
     struct BagiCiSent {
         BagiCiBuild build;
         /// The same files were sent before: the build is that one, with the new note
@@ -139,7 +139,7 @@ namespace BECore {
     struct BagiCiProgress {
         /// 0 to 1, of the packing while `packing`, else of the whole transfer
         float fraction = 0.0f;
-        /// A `put` packs the files before it sends them. True until the program says anything
+        /// A `put` of a project or a run packs it before it is sent. True until the first progress line, whatever the command
         bool packing = true;
     };
 
