@@ -19,7 +19,7 @@ before it exits: that is not an error here but the line `skip: <the app's own wo
 `perf.py` reports as a skipped benchmark. Any other early exit stays an error. `--no-batching` passes `--stress-no-batching`, `--budget-ms`
 passes `--stress-budget-ms` (the frame time a `--ramp` holds; the app checks the value). `--sprite-size`, `--world`, `--churn` and `--mix`,
 the loads of the `sprites` scene (`tools/stress/src/Stress/CLAUDE.md`; `--churn` of the `physics` scene and `--world` of `cubes` too), and `--physics-mode` and
-`--physics-threads` of the `physics` scene, and `--physics-shape` and `--physics-floor` of `physics3d`, and `--decals` of `cubes`, are passed only when given and checked by the
+`--physics-threads` of the `physics` scene, and `--physics-shape` and `--physics-floor` of `physics3d`, and `--decals` of `cubes` and `--terrain-layers` of `terrain`, are passed only when given and checked by the
 app too. A run of `physics` or `physics3d` is stepped further: its scene is measured only once it is ready, which the ramp waits for at every step.
 
 `--scene cubes`, `crowd`, `vegetation` and `terrain` are 3D, so they take `--backend vulkan` or `sdl-gpu-api` and are refused on the others (`--no-shadow` passes
@@ -52,6 +52,7 @@ MEASURES = ("work", "cpu")
 PHYSICS_MODES = ("settled", "shaken")
 PHYSICS_SHAPES = ("sphere", "box", "capsule", "hull", "mixed")
 PHYSICS_FLOORS = ("box", "mesh")
+TERRAIN_LAYERS = ("off", "plain", "detiled")
 POST_STEPS = ("tonemap", "bloom", "fxaa", "lut", "vignette", "dof", "taa", "motionblur", "ssr")  # the names of `--stress-post` (Stress/StressSettings.cpp); `all` is every one of them
 POST_VIEWS = ("depth", "normals", "motion")  # the other names of the flag: a view replaces the picture, the app takes one at a time
 AO_QUALITIES = ("low", "medium", "high")  # the values of `--stress-ao`
@@ -124,6 +125,8 @@ def stress_flags(args: argparse.Namespace) -> list[str]:
         flags.append(f"--stress-physics-shape={args.physics_shape}")
     if args.physics_floor is not None:
         flags.append(f"--stress-physics-floor={args.physics_floor}")
+    if args.terrain_layers is not None:
+        flags.append(f"--stress-terrain-layers={args.terrain_layers}")
     if args.no_shadow:
         flags.append("--stress-no-shadow")
     if args.no_culling:
@@ -265,6 +268,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--physics-threads", help="threads of the physics world of the physics scenes (the app's default: the engine's setting)")
     parser.add_argument("--physics-shape", choices=PHYSICS_SHAPES, help="the shape of the objects of the physics3d scene (the app's default: sphere)")
     parser.add_argument("--physics-floor", choices=PHYSICS_FLOORS, help="what the floor of the physics3d scene is made of (the app's default: box)")
+    parser.add_argument("--terrain-layers", choices=TERRAIN_LAYERS, help="what the tiles of the terrain scene are drawn with (--stress-terrain-layers; the app's default: off)")
     parser.add_argument("--no-shadow", action="store_true", help="draw a 3D scene without its shadow map (--stress-no-shadow)")
     parser.add_argument("--no-culling", action="store_true", help="draw what is out of a 3D scene's view too (--stress-no-culling)")
     parser.add_argument("--lod", action="store_true", help="show the figure of the crowd scene with its levels of detail (--stress-lod)")

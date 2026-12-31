@@ -17,6 +17,7 @@ namespace BECore::Stress {
         constexpr StringView kPhysicsModeNames[] = {"settled", "shaken"};
         constexpr StringView kPhysicsShapeNames[] = {"sphere", "box", "capsule", "hull", "mixed"};
         constexpr StringView kPhysicsFloorNames[] = {"box", "mesh"};
+        constexpr StringView kTerrainLayersNames[] = {"off", "plain", "detiled"};
         // The steps of StressPost in the order of its members, the views of PostView after `Picture`, then `all`
         constexpr StringView kPostNames[] = {"tonemap", "bloom", "fxaa", "lut", "vignette", "dof", "taa", "motionblur", "ssr", "depth", "normals", "motion", "all"};
         constexpr size_t kPostSteps = 9;
@@ -33,6 +34,7 @@ namespace BECore::Stress {
         static_assert(std::size(kPhysicsModeNames) == EnumUtils<StressPhysicsMode>::Count());
         static_assert(std::size(kPhysicsShapeNames) == EnumUtils<StressPhysicsShape>::Count());
         static_assert(std::size(kPhysicsFloorNames) == EnumUtils<StressPhysicsFloor>::Count());
+        static_assert(std::size(kTerrainLayersNames) == EnumUtils<StressTerrainLayers>::Count());
         static_assert(std::size(kPostNames) == kPostSteps + EnumUtils<PostView>::Count(), "`Picture` has no name, `all` has one");
         static_assert(std::size(kAmbientOcclusionNames) == EnumUtils<AmbientOcclusionQuality>::Count());
 
@@ -199,6 +201,7 @@ namespace BECore::Stress {
             ReadChoice(commandLine, StressFlags::kPhysicsShape, kPhysicsShapeNames, settings.load.physicsShape),
             ReadChoice(commandLine, StressFlags::kPhysicsFloor, kPhysicsFloorNames, settings.load.physicsFloor),
             ReadNumber(commandLine, StressFlags::kDecals, 1, kMaxDecals, settings.load.decals),
+            ReadChoice(commandLine, StressFlags::kTerrainLayers, kTerrainLayersNames, settings.load.terrainLayers),
         };
         for (const auto& error : errors) {
             if (error) {
@@ -277,6 +280,10 @@ namespace BECore::Stress {
 
     StringView ToFlagValue(StressPhysicsFloor floor) {
         return kPhysicsFloorNames[static_cast<size_t>(floor)];
+    }
+
+    StringView ToFlagValue(StressTerrainLayers layers) {
+        return kTerrainLayersNames[static_cast<size_t>(layers)];
     }
 
     bool IsPhysicsScene(StressScene scene) {

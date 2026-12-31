@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<!-- The layers of the scene terrain of BagiStress, with the repeat hidden (tools/stress/assets/make_stress_terrain.py) -->
+<Material shader="Terrain">
+  <parameters>
+    <item name="repeats" x="8" y="8" z="8" w="8"/>
+    <item name="detile" x="6" y="6" z="6" w="6"/>
+    <item name="variation" x="0.3" y="0.3" z="0.3" w="0.3"/>
+  </parameters>
+  <textures>
+    <item name="weightMap" texturePath="assets/terrain/stress_weights.png"/>
+    <item name="layer0" texturePath="assets/terrain/stress_layer0.png" wrapU="Repeat" wrapV="Repeat"/>
+    <item name="layer1" texturePath="assets/terrain/stress_layer1.png" wrapU="Repeat" wrapV="Repeat"/>
+    <item name="layer2" texturePath="assets/terrain/stress_layer2.png" wrapU="Repeat" wrapV="Repeat"/>
+    <item name="layer3" texturePath="assets/terrain/stress_layer3.png" wrapU="Repeat" wrapV="Repeat"/>
+  </textures>
+</Material>

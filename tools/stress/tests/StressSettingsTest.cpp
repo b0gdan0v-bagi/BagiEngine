@@ -173,6 +173,14 @@ namespace BECore::Stress::Tests {
         }
     }
 
+    TEST(StressSettingsTest, TheTerrainLayersAreReadAndAnUnknownValueIsRefused) {
+        EXPECT_EQ(Parse({})->load.terrainLayers, StressTerrainLayers::Off);
+        EXPECT_EQ(Parse({"--stress-terrain-layers=Detiled"})->load.terrainLayers, StressTerrainLayers::Detiled);
+        for (const char* wrong : {"--stress-terrain-layers=cheap", "--stress-terrain-layers=", "--stress-terrain-layers"}) {
+            ExpectErrorNaming({wrong}, "--stress-terrain-layers");
+        }
+    }
+
     TEST(StressSettingsTest, TheChurnIsAWholeNumberOfSprites) {
         EXPECT_EQ(Parse({"--stress-churn=1"})->load.churn, 1u);
         EXPECT_EQ(Parse({"--stress-churn=4000000"})->load.churn, kMaxCount);

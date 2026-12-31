@@ -92,6 +92,10 @@ With shadow cascades (`DirectionalShadow::cascades`) `shadowMap` is an atlas of 
 | `repeats` | how many times each layer (`x y z w`) repeats over the UVs' 0 to 1 |
 | `tint0` to `tint3` | the colour each layer is multiplied by |
 | `roughness` | that of each layer |
+| `detile` | for each layer the side in metres of a cell of the lattice that hides its repeat, 0 (the default): the layer is read as it is |
+| `variation` | for each layer how far a slow noise over the ground makes it lighter and darker, 0 (the default) to 1 |
+
+**Against the repeat** (`config/shaders/TerrainDetile.slangh`): both work in the scene's world XZ, so tiles agree at their border, but a detiled layer only where its `repeats` is a whole number. For the same reason an origin shift of the scene moves the cells and the noise over the ground. An unwritten `w` of a parameter the file sets is 1 ("The values"), so write all four of `detile` and `variation`. The two fill the `Draw` block to `kMaxDrawConstantsBytes`: a further parameter of the family needs a free component. A quality level with `fullTerrainDetiling="false"` (the shipped `low` and `medium`) reads a detiled layer twice instead of three times: a noise of the cell's size picks two shifts, with no mirror, and blends them (`Scene3D::fullTerrainDetiling`).
 
 With the shadow map the family takes every numbered texture slot (`kMaxNumberedTextureSlots`), so no layer has a normal map. A sprite's part of an atlas cannot be a layer: a layer is read over its whole texture.
 

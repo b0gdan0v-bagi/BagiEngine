@@ -11,8 +11,8 @@
 // INSTANCED each copy of a fading instance set keeps a share of its pixels by its distance from the camera (LodFade.slangh), which the Draw
 // block says; an instance with a fade of its own (a negative pbr.w) keeps the share that says. With SKINNED too only the latter are drawn and
 // there is no Draw block.
-// With TERRAIN besides INSTANCED the surface is four tiled layers mixed by a weight map, their tints, repeats and roughness in the Draw block,
-// and it is lit as every instanced surface.
+// With TERRAIN besides INSTANCED the surface is four tiled layers mixed by a weight map, their tints, repeats, roughness and the hiding of the
+// repeat (TerrainDetile.slangh) in the Draw block, and it is lit as every instanced surface.
 // With REFLECT besides SURFACE and INSTANCED (ScreenReflectionPass) the surface is drawn again over the finished lit picture, and its fragment
 // stage adds what its reflected ray finds on the screen in the place of the environment (ScreenReflection.slangh); the vertex stage is that of
 // the lit pass, so the depths agree.
@@ -21,6 +21,7 @@
 #include "Finite.slangh"
 #ifdef TERRAIN
 #include "Srgb.slangh"
+#include "TerrainDetile.slangh"
 #endif
 #include "LitShading.slangh"
 #ifdef REFLECT
@@ -48,6 +49,8 @@ struct DrawConstants {
     float4 tint2;
     float4 tint3;
     float4 roughness;
+    float4 detile;     // the side of a cell of the detiling lattice in metres, 0: the layer is read as it is
+    float4 variation;  // how far the brightness varies over the ground, 0 to 1
 };
 
 BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> draw;
@@ -291,15 +294,28 @@ float3 MappedNormal(float3 surface, float3 world, float2 uv, float3 texel, float
 #endif
 
 #ifdef TERRAIN
-// The colour and roughness of the ground at @p uv of the tile: layer 0 takes what the weights of the others leave
-float3 MixLayers(float2 uv, out float roughness) {
+// The colour and roughness of the ground at @p uv of the tile and @p world of the scene's XZ plane: layer 0 takes what the weights of the
+// others leave
+float3 MixLayers(float2 uv, float2 world, out float roughness) {
+    // Before any branch: WGSL refuses derivatives where the control flow is not uniform
+    const float2 dx = ddx(uv);
+    const float2 dy = ddy(uv);
     // The sampler decodes the map as the colour texture it is loaded as; the weights are the numbers of the file
     const float3 painted = LinearToSrgb(weightMap.Sample(uv).rgb);
     float4 weights = float4(max(0.0, 1.0 - painted.r - painted.g - painted.b), painted);
     weights /= dot(weights, float4(1.0, 1.0, 1.0, 1.0));
     roughness = dot(weights, draw.roughness);
-    return layer0.Sample(uv * draw.repeats.x).rgb * draw.tint0.rgb * weights.x + layer1.Sample(uv * draw.repeats.y).rgb * draw.tint1.rgb * weights.y +
-           layer2.Sample(uv * draw.repeats.z).rgb * draw.tint2.rgb * weights.z + layer3.Sample(uv * draw.repeats.w).rgb * draw.tint3.rgb * weights.w;
+
+    float4 shares = weights;
+    if (any(draw.variation > 0.0)) {
+        shares *= 1.0 + saturate(draw.variation) * GroundNoise(world);
+    }
+    const float4 repeats = draw.repeats;
+    const bool cheap = frame.ambientOcclusion.w > 0.0;
+    return SampleGroundLayer(layer0, world, draw.detile.x, cheap, weights.x, uv * repeats.x, dx * repeats.x, dy * repeats.x) * draw.tint0.rgb * shares.x +
+           SampleGroundLayer(layer1, world, draw.detile.y, cheap, weights.y, uv * repeats.y, dx * repeats.y, dy * repeats.y) * draw.tint1.rgb * shares.y +
+           SampleGroundLayer(layer2, world, draw.detile.z, cheap, weights.z, uv * repeats.z, dx * repeats.z, dy * repeats.z) * draw.tint2.rgb * shares.z +
+           SampleGroundLayer(layer3, world, draw.detile.w, cheap, weights.w, uv * repeats.w, dx * repeats.w, dy * repeats.w) * draw.tint3.rgb * shares.w;
 }
 #endif
 
@@ -365,7 +381,7 @@ float4 fsMain(VertexOutput input) : SV_Target {
 #endif
 #ifdef TERRAIN
     float groundRoughness;
-    const float4 texel = float4(MixLayers(input.uv, groundRoughness), 1.0);
+    const float4 texel = float4(MixLayers(input.uv, input.world.xz, groundRoughness), 1.0);
 #else
     const float4 texel = baseColor.Sample(input.uv);
 #endif

@@ -65,7 +65,7 @@ The reflections are for strong devices. The quality levels `low` and `medium` tu
 
 <!-- source: config/RenderQualityConfig.xml -->
 ```xml
-<medium shadowCascades="2" shadowDistance="60" shadowResolution="1024" bloomLevels="4" renderScale="0.8" anisotropy="4" ambientOcclusionQuality="Low" screenReflections="false" />
+<medium shadowCascades="2" shadowDistance="60" shadowResolution="1024" bloomLevels="4" renderScale="0.8" anisotropy="4" ambientOcclusionQuality="Low" screenReflections="false" fullTerrainDetiling="false" />
 ```
 
 An app that wants them there ships its own `config/RenderQualityConfig.xml` without that attribute. See [Where the data lives](where-the-data-lives.md) for how an app's file takes the place of the engine's.

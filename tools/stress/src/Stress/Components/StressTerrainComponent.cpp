@@ -15,6 +15,9 @@ namespace BECore::Stress {
 
         struct TerrainNames {
             static constexpr auto tile = "Tile"_intern;
+            // Written by tools/stress/assets/make_stress_terrain.py
+            static constexpr auto plainLayers = "assets/terrain/stress_terrain_plain.material.xml"_intern;
+            static constexpr auto detiledLayers = "assets/terrain/stress_terrain_detiled.material.xml"_intern;
         };
 
         constexpr uint32_t kChunkCells = 16;
@@ -35,6 +38,7 @@ namespace BECore::Stress {
             ApplyStressViewFlags(GetScene(), context->GetSettings(), StressViewNames::gradeLut);
         }
         _builtVersion = context->GetState().Version();
+        _layers = context->GetSettings().load.terrainLayers;
         Rebuild(context->GetState().GetCount());
     }
 
@@ -59,7 +63,12 @@ namespace BECore::Stress {
         terrain->_size = {kTerrainTileSize, kTerrainTileSize};
         terrain->_chunkCells = kChunkCells;
         terrain->_lodDistance = kLodDistance;
-        terrain->_material.tint = tint;
+        // A layered material keeps the white tint: the tint multiplies what the layers mix to
+        if (_layers == StressTerrainLayers::Off) {
+            terrain->_material.tint = tint;
+        } else {
+            terrain->_material.materialPath = _layers == StressTerrainLayers::Plain ? PoolString(TerrainNames::plainLayers) : PoolString(TerrainNames::detiledLayers);
+        }
         terrain->_strips.push_back(MakeTerrainRoad(middle));
         // After the size and the strips, which the ground is made with
         if (const auto taken = terrain->SetHeights(MakeTerrainHeights(middle), kTerrainTileSide); !taken) {

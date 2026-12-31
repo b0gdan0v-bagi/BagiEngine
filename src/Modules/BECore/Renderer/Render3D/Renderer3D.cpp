@@ -1185,7 +1185,7 @@ namespace BECore {
         frame.cameraPosition = Vec4(scene.camera.position, 1.0f);
         frame.wind = plan.wind.wind;
         frame.windPhase = plan.wind.windPhase;
-        frame.ambientOcclusion = Vec4{1.0f / static_cast<float>(plan.size.width), 1.0f / static_cast<float>(plan.size.height), plan.occluded ? 1.0f : 0.0f, 0.0f};
+        frame.ambientOcclusion = Vec4{1.0f / static_cast<float>(plan.size.width), 1.0f / static_cast<float>(plan.size.height), plan.occluded ? 1.0f : 0.0f, scene.fullTerrainDetiling ? 0.0f : 1.0f};
         FillEnvironmentConstants(plan.environment, scene.fog, frame);
         if (plan.shadow) {
             const float texel = 1.0f / static_cast<float>(plan.shadow->resolution);

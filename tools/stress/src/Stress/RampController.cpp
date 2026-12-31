@@ -180,6 +180,7 @@ namespace BECore::Stress {
         line.AddNumber("stepMs", result.physics.stepMs);
         line.AddInteger("steps", result.steps);
         line.AddNumber("submitMs", result.stages.submitMs);
+        line.AddText("terrainLayers", ToFlagValue(context.load.terrainLayers));
         line.AddNumber("updateMs", result.stages.updateMs);
         line.AddBool("verified", result.verified);
         line.AddNumber("waitMs", result.stages.waitMs);

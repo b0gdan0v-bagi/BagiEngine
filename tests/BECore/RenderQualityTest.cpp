@@ -108,6 +108,7 @@ namespace BECore::Tests {
             EXPECT_TRUE(scene.post.taa.enabled);
             EXPECT_EQ(scene.post.motionBlur.strength, 1.0f);
             EXPECT_EQ(scene.screenReflections.strength, 1.0f);
+            EXPECT_TRUE(scene.fullTerrainDetiling);
         }
 
         /// Limits below everything AskingScene() asks for
@@ -128,6 +129,7 @@ namespace BECore::Tests {
             limits._temporalAa = false;
             limits._motionBlur = false;
             limits._screenReflections = false;
+            limits._fullTerrainDetiling = false;
             return limits;
         }
 
@@ -185,6 +187,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(scene.post.taa.enabled);
         EXPECT_FALSE(IsMotionBlurOn(scene.post.motionBlur));
         EXPECT_FALSE(IsScreenReflectionOn(scene.screenReflections));
+        EXPECT_FALSE(scene.fullTerrainDetiling);
 
         RenderQualityLimits off;
         off._shadows = false;
@@ -214,6 +217,7 @@ namespace BECore::Tests {
         scene.post.ldr = {};
         scene.instanceSets[0] = {.density = 0.25f, .shadowDistance = 0.0f};
         scene.ambientOcclusion = {.quality = AmbientOcclusionQuality::Low};
+        scene.fullTerrainDetiling = false;
 
         ApplyRenderQuality(limits, scene);
 
@@ -230,6 +234,7 @@ namespace BECore::Tests {
         EXPECT_EQ(scene.anisotropy, 2u);
         EXPECT_EQ(scene.ambientOcclusion.strength, 0.0f);
         EXPECT_EQ(scene.ambientOcclusion.quality, AmbientOcclusionQuality::Low);
+        EXPECT_FALSE(scene.fullTerrainDetiling);
 
         Scene3D bare;
         ApplyRenderQuality(TightLimits(), bare);
@@ -352,6 +357,10 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsMotionBlurOn(phone.post.motionBlur));
         EXPECT_FALSE(IsScreenReflectionOn(phone.screenReflections));
         EXPECT_EQ(scene.post.depthOfField.aperture, 0.0f);
+        EXPECT_FALSE(scene.fullTerrainDetiling);
+        Scene3D medium = AskingScene();
+        ApplyRenderQuality(settings.LimitsOf(QualityLevel::Medium), medium);
+        EXPECT_FALSE(medium.fullTerrainDetiling);
     }
 
     TEST_F(RenderQualityTest, AChangeOfTheLevelAsksForAFrame) {
@@ -538,6 +547,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(low.post.taa.enabled);
         EXPECT_FALSE(IsMotionBlurOn(low.post.motionBlur));
         EXPECT_FALSE(IsScreenReflectionOn(low.screenReflections));
+        EXPECT_FALSE(low.fullTerrainDetiling);
 
         const DirectionalLightComponent& sun = Component<DirectionalLightComponent>("Sun");
         EXPECT_EQ(sun._shadowCascades, 4u);
@@ -574,6 +584,7 @@ namespace BECore::Tests {
         EXPECT_EQ(high.post.depthOfField.aperture, 0.5f);
         EXPECT_TRUE(high.post.taa.enabled);
         EXPECT_EQ(high.screenReflections.strength, 1.0f);
+        EXPECT_TRUE(high.fullTerrainDetiling) << "the scene is reused from fill to fill";
     }
 
     TEST_F(RenderQualityTest, ANullLevelOrPlatformOfAPreviewIsOneLeftOut) {

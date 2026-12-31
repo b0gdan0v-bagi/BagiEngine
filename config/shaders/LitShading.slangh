@@ -37,7 +37,7 @@ struct FrameBlock {
     float4 cascades[kMaxShadowCascades];  // x: the scale, yz: the offset, w: the bias of each
     float4 wind;                          // xy: the direction in the XZ plane, z: the strength, w: the gusts
     float4 windPhase;                     // x: the turn of the gusts, y: that of the sway, z: gusts to a metre
-    float4 ambientOcclusion;              // xy: one texel of the picture in UV, z: 1 with an ambient occlusion, else 0
+    float4 ambientOcclusion;              // xy: one texel of the picture in UV, z: 1 with an ambient occlusion, w: 1 for the cheaper terrain detiling
 #endif
 };
 

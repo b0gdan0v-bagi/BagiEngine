@@ -83,6 +83,7 @@ namespace BECore::Stress::Tests {
                                          "stepMsP50",
                                          "submitMs",
                                          "submitMsP50",
+                                         "terrainLayers",
                                          "textureSwitches",
                                          "textureUploadBytes",
                                          "triangles",
