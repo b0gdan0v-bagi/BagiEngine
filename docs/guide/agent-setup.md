@@ -135,7 +135,7 @@ A running editor can serve your agent itself. The agent then works on what you h
 
 The agent can start the app in the editor, press its buttons and [its keys and actions](input-actions.md), type into its text fields and ask which sounds it played, so it can try a script itself. It cannot hear a sound: listen yourself. The script log holds what your scripts printed and their errors.
 
-There are two ways to use it. A [chat window](editor.md#chats) of the editor needs no setup: press **+** (New chat), pick your agent and, with the server off, **Start MCP and begin**; it gets the address and a token of its own. To use your agent in its own window, give it the address and the token of the server. Press **Start MCP** in the [MCP panel](editor.md#the-mcp-panel) (or turn on **Autostart MCP** in Preferences), then pick your agent and press **Copy setup**: it copies the lines for a terminal, with a token made for that agent: two `export` lines and, for Claude Code, a `claude mcp add` line (Codex gets a line that starts it, the other agents the text of their settings file). In the folder of a project made by the engine the two `export` lines are enough for every one of them but Codex, see "Let a terminal agent find the editor by itself" below.
+There are two ways to use it. A [chat window](editor.md#chats) of the editor needs no setup: press **+** (New chat), pick your agent and, with the server off, **Start MCP and begin**; it gets the address and a token of its own. To use your agent in its own window, give it the address and the token of the server. Press **Start MCP** in the [MCP panel](editor.md#the-mcp-panel) (or turn on **Autostart MCP** in Preferences), then pick your agent and press **Copy setup**: it copies the lines for a terminal, with a token made for that agent: two `export` lines and, for Claude Code, a `claude mcp add` line (Codex gets a line that starts it, the other agents the text of their settings file). The line for Codex comes with a `# ` mark, so pasting the whole text does not start it: run that line without the mark. In the folder of a project made by the engine the two `export` lines are enough for every one of them but Codex, see "Let a terminal agent find the editor by itself" below.
 
 To do it by hand, start the editor with `--editor --mcp`. With the player and the project from "Try it":
 
@@ -212,7 +212,7 @@ claude mcp add --transport http bagi-editor http://127.0.0.1:8767/mcp --header "
 
 Codex was not installed on the writer's machine. This part was written from its documentation and was not run, on macOS or on Windows.
 
-No file of a project names the server for Codex. Export the two variables, then start it with the server on its command line. **Copy setup** of Codex CLI gives this line with your address. It holds for this one run and reads the token from `BAGI_MCP_TOKEN`:
+No file of a project names the server for Codex. Export the two variables, then start it with the server on its command line. **Copy setup** of Codex CLI gives this line with your address, after a `# ` mark: run it without the mark. It holds for this one run and reads the token from `BAGI_MCP_TOKEN`:
 
 <!-- illustration: not run, Codex was not installed on the writer's machine -->
 ```bash
