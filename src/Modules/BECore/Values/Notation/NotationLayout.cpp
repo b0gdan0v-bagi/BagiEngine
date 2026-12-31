@@ -49,7 +49,6 @@ namespace BECore {
         /// How far the sign's first stroke rises before it falls
         constexpr float kRootTick = 0.05f;
 
-        constexpr StringView kDegree = "°";
         constexpr StringView kMinusSign = "−";
 
         struct Extent {
@@ -63,13 +62,6 @@ namespace BECore {
             row.width += next.width;
             row.ascent = std::max(row.ascent, next.ascent);
             row.descent = std::max(row.descent, next.descent);
-        }
-
-        bool StartsWithDegree(const NotationNode& unit) {
-            if (unit.kind == NotationKind::Word) {
-                return unit.text == kDegree;
-            }
-            return !unit.children.empty() && StartsWithDegree(unit.children.front());
         }
 
         /// Every `Set` lays its node with its baseline starting at the origin; the caller then moves what was appended to its place

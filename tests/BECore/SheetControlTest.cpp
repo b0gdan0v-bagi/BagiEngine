@@ -133,7 +133,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(filled.IsOk()) << filled.Text().data();
         EXPECT_EQ(StringOf(filled.Result(), "text"), "10");
         EXPECT_EQ(StringOf(filled.Result(), "path"), "assets/reports/b.md");
-        EXPECT_EQ(ReadFile(_dir / "root" / "assets" / "reports" / "b.md"), "10");
+        EXPECT_TRUE(StringView(ReadFile(_dir / "root" / "assets" / "reports" / "b.md")).starts_with("10\n"));
         EXPECT_EQ(_service.FileTouches().Size(), 2U);
     }
 

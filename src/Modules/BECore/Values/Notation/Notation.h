@@ -39,6 +39,9 @@ namespace BECore {
 
     [[nodiscard]] NotationNode MakeRow(Vector<NotationNode> children);
 
+    /// Whether the unit tree @p unit begins with the degree sign, which stands against its number
+    [[nodiscard]] bool StartsWithDegree(const NotationNode& unit);
+
     /// A unit from its text (`Units/CLAUDE.md`), an empty row for no unit; nullopt for a text `SplitUnit` refuses
     [[nodiscard]] Optional<NotationNode> MakeUnit(StringView text);
 

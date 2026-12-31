@@ -236,7 +236,7 @@ Writes what a calculation sheet computed as a file a person reads. Answers `{tex
 
 - `sheet`: the whole sheet as a LaTeX document: inputs, each formula with its numbers put in, the value, the limits.
 - `template`: a Markdown (extension `md`) or LaTeX (`tex`) file under `assets/reports/`, filled with sheet values; `text`, when given, is saved as that file first. The topic `content`, "Write a report from a calculation sheet", has the placeholders.
-- `out`: the file under `assets/reports/` that takes the answer; it keeps the extension of the template (`tex` for `sheet`). Without it only a given template is written.
+- `out`: the file under `assets/reports/` that takes the answer; it keeps the extension of the template (`tex` for `sheet`). Only an earlier export, which ends with a comment saying so and holds no placeholder, is replaced: any other file there is `invalid_params`. Without it only a given template is written.
 - A filled report is not refilled when a sheet changes: call again.
 - Errors: `unknown_sheet`, `report_failed`, `write_failed`, `invalid_params`.
 

@@ -110,7 +110,6 @@ namespace BECore {
         void Rebuild();
         void RebuildRows(const LoadedSheet& sheet);
         void ListTemplates();
-        void RebuildTemplateRows();
 
         void Select(StringView name);
         void CopyLatex();
@@ -123,8 +122,6 @@ namespace BECore {
         const SheetLibrary* _sheets = nullptr;
         const FileSystem* _files = nullptr;
         Copier _copier;
-        /// Every report file outside the output folder, as listed last
-        Vector<String> _templatePaths;
         String _chosen;
         Optional<uint64_t> _builtVersion;
         uint64_t _revision = 0;

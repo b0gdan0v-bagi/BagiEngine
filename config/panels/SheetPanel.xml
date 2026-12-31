@@ -15,7 +15,7 @@
       <elements>
         <element type="PanelButton" id="edit" icon="pencil" text="Edit" command="sheet.edit" enableWhen="sheet.hasSheet" tooltip="Open the sheet's config in the config editor"/>
         <element type="PanelButton" id="copyLatex" icon="copy" text="Copy LaTeX" command="sheet.copyLatex" enableWhen="sheet.canExport" tooltip="Put the sheet on the clipboard as a LaTeX document"/>
-        <element type="PanelButton" id="exportLatex" icon="download" text="Export LaTeX" command="sheet.exportLatex" enableWhen="sheet.canExport" tooltip="Write the sheet into assets/reports/ under its name"/>
+        <element type="PanelButton" id="exportLatex" icon="download" text="Export LaTeX" command="sheet.exportLatex" enableWhen="sheet.canExport" tooltip="Write the sheet into assets/reports/ under its name; a file there that is no export stays"/>
       </elements>
     </element>
     <element type="PanelSeparator" id="reports" title="Report templates" visible="sheet.templates"/>

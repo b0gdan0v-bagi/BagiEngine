@@ -7,6 +7,7 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/ScratchScopeFixture.h>
+#include <Common/TestText.h>
 #include <cmath>
 #include <gtest/gtest.h>
 
@@ -354,6 +355,7 @@ namespace BECore::Tests {
     TEST_F(NotationTest, AQuantityKeepsItsNumberAndUnitTogether) {
         EXPECT_EQ(WriteLatex(Require(MakeQuantity("10.5", "mm"))), "10.5\\,\\mathrm{mm}");
         EXPECT_EQ(WriteLatex(Require(MakeQuantity("30", "deg"))), "30{}^{\\circ}");
+        EXPECT_FALSE(Contains(WriteLatex(Require(MakeQuantity("30", "deg/s"))), "\\,")) << "a degree stands against its number, whatever follows it";
         EXPECT_EQ(WriteLatex(Require(MakeQuantity("12", "%"))), "12\\,\\%");
         EXPECT_EQ(WriteLatex(Require(MakeQuantity("-4", ""))), "-4");
 

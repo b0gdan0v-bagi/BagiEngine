@@ -15,8 +15,16 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kLatexExtension = ".tex";
-        constexpr StringView kMarkdownExtension = ".md";
+        using SheetExportLimits::kLatexExtension;
+        using SheetExportLimits::kMarkdownExtension;
+
+        /// The last line of every file an export writes: what tells it from a file of a person
+        constexpr StringView kLatexMark = "% Written by sheet_export: the next export replaces this file";
+        constexpr StringView kMarkdownMark = "<!-- Written by sheet_export: the next export replaces this file -->";
+
+        StringView ExportMark(SheetReportFormat format) {
+            return format == SheetReportFormat::Latex ? kLatexMark : kMarkdownMark;
+        }
 
         std::unexpected<SheetExportError> Fail(SheetExportFailure failure, String message) {
             return std::unexpected(SheetExportError{failure, std::move(message)});
@@ -44,6 +52,27 @@ namespace BECore {
             return {};
         }
 
+        std::expected<void, SheetExportError> CheckReplaceable(const FileSystem& files, StringView out) {
+            if (!FindContentFile(files, out).Empty() && !IsSheetExport(files, out)) {
+                return Fail(SheetExportFailure::InvalidParams, Format("'{}' is no earlier export, so it stays as it is: name another file, or rename that one", ShownClientText(out)));
+            }
+            return {};
+        }
+
+        /// Writes @p text as an export into @p out
+        std::expected<void, SheetExportError> WriteExport(const FileSystem& files, StringView out, StringView text, SheetReportFormat format, Vector<String>& written) {
+            if (const auto checked = CheckReplaceable(files, out); !checked) {
+                return checked;
+            }
+            const String marked = Format("{}{}{}\n", text, text.ends_with('\n') ? "" : "\n", ExportMark(format));
+            return Write(files, out, marked, written);
+        }
+
+        /// A `.` part spells one file in two ways, and Windows drops the dots and blanks a part ends in
+        bool HasAliasedPart(StringView path) {
+            return path.find("./") != StringView::npos || path.find(" /") != StringView::npos;
+        }
+
         /// @p out, which has to be a report file of @p format
         std::expected<void, SheetExportError> CheckOutput(StringView out, SheetReportFormat format) {
             const auto found = CheckSheetExportPath(out);
@@ -59,7 +88,8 @@ namespace BECore {
     }  // namespace
 
     std::expected<SheetReportFormat, String> CheckSheetExportPath(StringView path) {
-        const bool confined = path.size() <= SheetExportLimits::kMaxPathBytes && path.starts_with(SheetExportLimits::kFolder) && path.find('\\') == StringView::npos && IsConfinedVirtualPath(path);
+        const bool confined = path.size() <= SheetExportLimits::kMaxPathBytes && path.starts_with(SheetExportLimits::kFolder) && path.find('\\') == StringView::npos && !HasAliasedPart(path) &&
+                              IsConfinedVirtualPath(path);
         if (confined) {
             if (path.ends_with(kLatexExtension)) {
                 return SheetReportFormat::Latex;
@@ -69,6 +99,20 @@ namespace BECore {
             }
         }
         return std::unexpected(Format("'{}' is no report file: it has to lie under {} and end in {} or {}", ShownClientText(path), SheetExportLimits::kFolder, kLatexExtension, kMarkdownExtension));
+    }
+
+    bool IsSheetExport(const FileSystem& files, StringView path) {
+        const auto format = CheckSheetExportPath(path);
+        if (!format) {
+            return false;
+        }
+        const Path found = FindContentFile(files, path);
+        if (found.Empty()) {
+            return false;
+        }
+        const auto text = ReadTextFile(found.View(), SheetExportLimits::kMaxExportBytes);
+        // A copy of an export that a person made a template keeps the mark
+        return text && AsciiText::TrimWhitespace(*text).ends_with(ExportMark(*format)) && !HasSheetPlaceholder(*text);
     }
 
     std::expected<String, SheetExportError> ExportSheetLatex(const FileSystem& files, const SheetLibrary& sheets, StringView sheet, Optional<StringView> out, Vector<String>& written) {
@@ -90,7 +134,7 @@ namespace BECore {
         }
         String text = SheetToLatex(*loaded);
         if (out) {
-            if (const auto result = Write(files, *out, text, written); !result) {
+            if (const auto result = WriteExport(files, *out, text, SheetReportFormat::Latex, written); !result) {
                 return std::unexpected(result.error());
             }
         }
@@ -110,6 +154,10 @@ namespace BECore {
             // Some file systems fold the case
             if (AsciiText::EqualsIgnoreCase(*out, templatePath)) {
                 return Fail(SheetExportFailure::InvalidParams, "the output cannot be the template");
+            }
+            // Before the template is saved, so that a refused call writes nothing
+            if (const auto checked = CheckReplaceable(files, *out); !checked) {
+                return std::unexpected(checked.error());
             }
         }
         if (text && text->size() > SheetExportLimits::kMaxTemplateBytes) {
@@ -143,7 +191,7 @@ namespace BECore {
             return Fail(SheetExportFailure::Report, std::move(message));
         }
         if (out) {
-            if (const auto result = Write(files, *out, *filled, written); !result) {
+            if (const auto result = WriteExport(files, *out, *filled, *format, written); !result) {
                 return std::unexpected(result.error());
             }
         }

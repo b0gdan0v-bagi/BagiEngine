@@ -213,6 +213,15 @@ namespace BECore {
 
     }  // namespace
 
+    bool HasSheetPlaceholder(StringView text) {
+        for (size_t at = text.find(kOpen); at != StringView::npos; at = text.find(kOpen, at + 1)) {
+            if (ReadPlaceholder(text.substr(at))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     std::expected<String, Vector<String>> FillSheetReport(StringView text, SheetReportFormat format, Span<const LoadedSheet> sheets) {
         Filler filler(format, sheets);
         String out;

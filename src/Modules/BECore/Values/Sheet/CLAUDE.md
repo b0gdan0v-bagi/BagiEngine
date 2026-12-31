@@ -45,7 +45,9 @@ Each formula goes through the ordinary compiler with the other rows as `CompileO
 
 A report is a snapshot: nothing fills it again when a sheet changes, so no file is rewritten behind the person.
 
-**Files** (`SheetExport.h`): templates and outputs are `.tex` or `.md` under `assets/reports/`, a virtual path, so the file system confines it and redirects the write to the project or the overlay. The output has the template's extension and is not the template. No other path is read or written.
+**Files** (`SheetExport.h`): templates and outputs are `.tex` or `.md` under `assets/reports/`, a virtual path, so the file system confines it and redirects the write to the project or the overlay. The output has the template's extension and is not the template; a path with a second spelling of one file (a `.` part) is refused. No other path is read or written.
+
+**An export replaces only an export.** Every file written at `out` ends with a comment line that marks it, and an existing file without the mark, or with a placeholder, stays and the call is refused before anything is written. Templates and exports share the folder, so a person's file is told apart by its content, never by its name: a spelling or a file system that folds case cannot get around that. `text` does replace the template it names.
 
 ## The sheets of a project
 
@@ -74,7 +76,7 @@ The library mirrors every row into the variable `sheet.<Sheet>.<name>` (`FormatS
 
 ## The Sheet panel
 
-`view.sheet` (`SheetPanelModel`, `src/Widgets/SheetPanel/`; the commands: `widgets-module.md`): the sheets with their state, the chosen one's rows with errors at their row, Edit (the config editor), Copy and Export LaTeX (`assets/reports/<Sheet>.tex`) and a Fill per template, which writes `assets/reports/out/` under the template's own path. A sheet's export path is no template, since the next export writes over it.
+`view.sheet` (`SheetPanelModel`, `src/Widgets/SheetPanel/`; the commands: `widgets-module.md`): the sheets with their state, the chosen one's rows with errors at their row, Edit (the config editor), Copy and Export LaTeX (`assets/reports/<Sheet>.tex`) and a Fill per template, which writes `assets/reports/out/` under the template's own path. An earlier export (`IsSheetExport`) is not listed as a template.
 
 ## Over the control API
 

@@ -718,9 +718,9 @@ def make_report(server: Server, recipe: Recipe, project: Path) -> None:
             answers.append(answer)
             # A later fill writes over the same file
             written = project / answer["path"]
-            check(written.is_file() and written.read_text(encoding="utf-8") == answer["text"], f"{recipe.name}: {answer['path']} does not hold the answer")
+            check(written.is_file() and written.read_text(encoding="utf-8").startswith(answer["text"]), f"{recipe.name}: {answer['path']} does not hold the answer")
     latex, first, again = (answer["text"] for answer in answers)
-    check("\\begin{document}" in latex and "F" in latex, f"{recipe.name}: no LaTeX document: {latex}")
+    check("\\begin{document}" in latex and "$F$" in latex, f"{recipe.name}: no LaTeX document: {latex}")
     check((project / "assets" / "reports" / "report.tex").is_file(), f"{recipe.name}: the template was not saved")
     check(first.startswith("Torque ") and "\\[" in first and "{{%s." % SHEET not in first, f"{recipe.name}: the template is not filled: {first}")
     check(first != again, f"{recipe.name}: a changed input did not change the report: {again}")

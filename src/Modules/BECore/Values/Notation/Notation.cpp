@@ -340,6 +340,13 @@ namespace BECore {
         return node;
     }
 
+    bool StartsWithDegree(const NotationNode& unit) {
+        if (unit.kind == NotationKind::Word) {
+            return unit.text == "°";
+        }
+        return !unit.children.empty() && StartsWithDegree(unit.children.front());
+    }
+
     Optional<NotationNode> MakeUnit(StringView text) {
         const auto factors = SplitUnit(text);
         if (!factors.has_value()) {

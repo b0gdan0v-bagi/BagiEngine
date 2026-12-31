@@ -283,8 +283,7 @@ namespace BECore {
             void WriteQuantity(const NotationNode& node) {
                 Write(node.children[0]);
                 const NotationNode& unit = node.children[1];
-                // A degree stands against its number
-                if (unit.kind != NotationKind::Word || unit.text != kDegree) {
+                if (!StartsWithDegree(unit)) {
                     Append("\\,");
                 }
                 Write(unit);

@@ -154,16 +154,28 @@ namespace BECore::Tests {
 
         Run(EditorCommandIds::kSheetExportLatex);
         EXPECT_EQ(View().answer, "Written assets/reports/Press.tex");
-        EXPECT_EQ(ReadFile(Report("Press.tex")), _copied);
+        EXPECT_TRUE(StringView(ReadFile(Report("Press.tex"))).starts_with(_copied));
         EXPECT_EQ(View().templates.size(), 1u) << "an export is no template";
 
         Run(EditorCommandIds::kSheetFill, "assets/reports/press.md");
         EXPECT_EQ(View().answer, "Written assets/reports/out/press.md");
-        EXPECT_EQ(ReadFile(Report("out/press.md")), "force 6\n");
+        EXPECT_EQ(ReadFile(Report("out/press.md")), "force 6\n<!-- Written by sheet_export: the next export replaces this file -->\n");
 
         Run(EditorCommandIds::kSheetFill, "assets/reports/out/old.md");
         EXPECT_FALSE(View().refusal.empty());
         EXPECT_TRUE(View().answer.empty());
+    }
+
+    TEST_F(SheetPanelModelTest, TheExportLeavesATemplateNamedAfterItsSheetAsItIs) {
+        constexpr StringView kOwn = "\\section{Press} {{Press.force}}\n";
+        WriteFile(Report("Press.tex"), kOwn);
+        _model->OnFocusGained();
+        ASSERT_EQ(View().templates.size(), 2u) << "a person's file is a template whatever its name";
+
+        Run(EditorCommandIds::kSheetExportLatex);
+        EXPECT_TRUE(Contains(View().refusal, "no earlier export")) << View().refusal.c_str();
+        EXPECT_TRUE(View().answer.empty());
+        EXPECT_EQ(ReadFile(Report("Press.tex")), kOwn);
     }
 
     TEST_F(SheetPanelModelTest, EditAsksTheConfigEditorForTheChosenSheet) {
@@ -235,7 +247,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click("Export LaTeX"));
         EXPECT_TRUE(PathExists(Report("Press.tex")));
         ASSERT_NO_FATAL_FAILURE(Click("Fill"));
-        EXPECT_EQ(ReadFile(Report("out/press.md")), "force 6\n");
+        EXPECT_TRUE(StringView(ReadFile(Report("out/press.md"))).starts_with("force 6\n"));
 
         ASSERT_NO_FATAL_FAILURE(Click("Values"));
         String shown;

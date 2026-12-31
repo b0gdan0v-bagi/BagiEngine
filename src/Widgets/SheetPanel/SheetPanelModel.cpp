@@ -16,8 +16,8 @@ namespace BECore {
 
         constexpr StringView kOutputFolder = "out/";
         constexpr StringView kFillLabel = "Fill";
-        constexpr StringView kLatexExtension = ".tex";
-        constexpr StringView kMarkdownExtension = ".md";
+        using SheetExportLimits::kLatexExtension;
+        using SheetExportLimits::kMarkdownExtension;
 
         /// The file `sheet.exportLatex` writes
         String ExportPath(PoolString sheet) {
@@ -141,7 +141,6 @@ namespace BECore {
         if (chosen != nullptr) {
             RebuildRows(*chosen);
         }
-        RebuildTemplateRows();
     }
 
     void SheetPanelModel::RebuildRows(const LoadedSheet& sheet) {
@@ -178,28 +177,15 @@ namespace BECore {
     }
 
     void SheetPanelModel::ListTemplates() {
-        _templatePaths.clear();
+        _view.templates.clear();
         const Array<StringView, 2> extensions = {kLatexExtension, kMarkdownExtension};
         const String outputs = Format("{}{}", SheetExportLimits::kFolder, kOutputFolder);
         for (const PoolString file : Files().EnumerateFiles(MountPoints::assets, Span<const StringView>(extensions.data(), extensions.size()))) {
             const StringView path = file.ToStringView();
-            if (!path.starts_with(outputs) && CheckSheetExportPath(path)) {
-                _templatePaths.emplace_back(path);
-            }
-        }
-        RebuildTemplateRows();
-    }
-
-    void SheetPanelModel::RebuildTemplateRows() {
-        const Span<const LoadedSheet> all = Sheets().All();
-        _view.templates.clear();
-        for (const String& path : _templatePaths) {
-            // The export of a sheet is written over by the next one: it is no template
-            const bool isExport = eastl::any_of(all.begin(), all.end(), [&path](const LoadedSheet& sheet) { return ExportPath(sheet.name) == path; });
-            if (!isExport) {
+            if (!path.starts_with(outputs) && CheckSheetExportPath(path) && !IsSheetExport(Files(), path)) {
                 SheetPanelTemplateRow& row = _view.templates.emplace_back();
-                row.name = String(StringView(path).substr(SheetExportLimits::kFolder.size()));
-                row.path = path;
+                row.name = String(path.substr(SheetExportLimits::kFolder.size()));
+                row.path = String(path);
                 row.action = String(kFillLabel);
             }
         }

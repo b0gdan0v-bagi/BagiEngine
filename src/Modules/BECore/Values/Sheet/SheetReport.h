@@ -25,4 +25,7 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<String, Vector<String>> FillSheetReport(StringView text, SheetReportFormat format, Span<const LoadedSheet> sheets);
 
+    /// Whether @p text holds the shape of a placeholder, whatever it names: the sign of a template
+    [[nodiscard]] bool HasSheetPlaceholder(StringView text);
+
 }  // namespace BECore

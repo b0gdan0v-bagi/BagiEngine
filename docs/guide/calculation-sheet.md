@@ -58,6 +58,8 @@ The torque is 1.14 N*m, within its limit of 11. A row also has its formula, and 
 
 A sheet can be written as a LaTeX document: the inputs, then each formula with its numbers put in, its value and its limits. `sheet_export` does it, also as an MCP tool. It answers the text, and writes it to the file `out`. That file is in the folder assets/reports of the project.
 
+A file that an export wrote ends with a comment line that says so. An export replaces such a file only. Any other file there, such as a template of yours, stays as it is, and the call is refused.
+
 <!-- source: docs/guide/scripts/calculation_sheet.py -->
 ```python
     latex = session.call("sheet_export", {"sheet": "Screw", "out": "assets/reports/Screw.tex"})["text"]
@@ -167,7 +169,7 @@ The Sheet panel shows the sheets of a project. Open it from the Assets menu, or 
 - A sheet with a mistake has no values. Each error stands under its row.
 - The panel follows the file, so a saved change shows at once.
 - **Edit** opens the file in the config editor.
-- **Copy LaTeX** and **Export LaTeX** give the whole sheet as a LaTeX document. The export is written to `assets/reports/<Name>.tex`.
+- **Copy LaTeX** and **Export LaTeX** give the whole sheet as a LaTeX document. The export is written to `assets/reports/<Name>.tex`, unless a file of yours is there.
 - Each report template of the folder assets/reports has a **Fill** button. It writes the filled report into its subfolder out.
 
 A template is the file of [Write a report](#write-a-report), with placeholders such as `{{Screw.torque}}`.
