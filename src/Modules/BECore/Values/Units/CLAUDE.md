@@ -12,4 +12,24 @@
 
 `DimensionText` is the one spelling a message uses; it reads back through `ParseUnit` with the factor 1. A torque and an energy are one dimension and read `N*m`.
 
-Tests: `tests/BECore/UnitTest.cpp`.
+## The dimension check of a formula
+
+`CheckDimensions` (`UnitCheck.h`) walks the tree of a formula with the dimension of each name from the caller. It checks units only: types are the compiler's, so a formula is compiled as well. The first disagreement is the error, with the column of the node that disagrees.
+
+| Construct | Rule |
+|-----------|------|
+| `+ -`, comparisons, `min max clamp`, the two values of `select` | one dimension |
+| `lerp` | the two ends one dimension, the weight none |
+| `atan2(y, x)` | one dimension, the angle none |
+| `*` `/` | the dimensions combine |
+| unary `-`, `abs` | kept |
+| `sqrt` | halved, refused when it would need a quarter |
+| `pow(x, y)` | `y` none; a dimensioned `x` only with a number written as `y` (minus signs allowed) that leaves every power whole or half |
+| `exp log log10 sin cos tan asin acos atan` | none in, none out |
+| `floor ceil round`, conversions | none only: a rounded number would depend on the unit it was taken in |
+| `&&` `\|\|` `!`, the condition of `select` | none |
+
+- **A number literal has no dimension**, so a length or a coefficient with a unit is a named input, where the check can see it. **A written zero** is the exception: it agrees with any dimension in `+ -`, comparisons, `min max clamp` and `select`, and so does what is made of zeros alone, since zero is zero in every unit.
+- **A construct without a row above is refused by name** (vectors, texts, `%`, `at`, `ByLevel`, lists, app operations, members, indexes): passing it through would report a formula as checked that was not.
+
+Tests: `tests/BECore/UnitTest.cpp`, `tests/BECore/UnitCheckTest.cpp`.
