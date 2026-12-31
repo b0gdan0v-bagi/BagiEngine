@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<root>
+  <agent key="my-agent" label="My agent" program="my-agent">
+    <arg value="--server"/>
+    <arg value="${url}"/>
+    <arg value="--prompt"/>
+    <arg value="${hint}"/>
+    <setup label="My agent">
+      <comment>Start it as: my-agent --server ${url}. It reads the token from BAGI_MCP_TOKEN.</comment>
+    </setup>
+  </agent>
+</root>

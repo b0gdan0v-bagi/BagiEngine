@@ -131,6 +131,15 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(EditorAgentsTest, TheGuidesExampleIsAGoodListThatAddsAnAgent) {
+        Vector<String> problems;
+        const Path example = Path(__FILE__).Parent() / "GuideEditorAgentsExample.xml";
+        Vector<EditorAgent> user = ParseEditorAgents(ReadFile(example), kFileName, problems);
+        Vector<EditorAgent> shipped = ParseEditorAgents(ReadFile(ShippedEditorAgentsFile(CoreManager::GetFileSystem())), kFileName, problems);
+        EXPECT_TRUE(problems.empty()) << (problems.empty() ? "" : problems.front().c_str());
+        EXPECT_EQ(Listed(MergeEditorAgents(std::move(shipped), std::move(user))), "claude=Claude opencode=OpenCode gemini=Gemini my-agent=My agent ");
+    }
+
     TEST_F(EditorAgentsTest, ATextThatIsNoListIsOneMessage) {
         for (const StringView text : {StringView(""), StringView("<root><agent></root>"), StringView(R"(<agents><agent key="x" label="A" program="a"/></agents>)")}) {
             Vector<String> problems;
