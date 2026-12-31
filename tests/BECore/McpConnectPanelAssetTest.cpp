@@ -14,6 +14,7 @@
 #include <Events/ApplicationEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorHost.h>
+#include <Widgets/McpConnect/EditorAgents.h>
 #include <Widgets/McpConnect/McpConnectPanelModel.h>
 #include <Widgets/PanelAssets/PanelInterpreter.h>
 #include <gtest/gtest.h>
@@ -112,6 +113,7 @@ namespace BECore::Tests {
                 return true;
             };
             services.clock = [this] { return now; };
+            services.agentsFile = [] { return Path(); };
             _model = New<McpConnectPanelModel>();
             _model->SetServices(std::move(services));
             _model->Initialize();
@@ -201,7 +203,10 @@ namespace BECore::Tests {
                     EXPECT_EQ(reader.ReadNumber(_sources, *binding, index), PanelReadStatus::Ok) << where.c_str();
                     size_t count = 0;
                     EXPECT_EQ(reader.ListCount(_sources, *items, count), PanelReadStatus::Ok) << where.c_str();
-                    EXPECT_EQ(count, EnumUtils<McpConnectAgent>::Count());
+                    const Vector<EditorAgent>& agents = EditorAgentCatalog::GetInstance().GetAgents();
+                    const auto offered = std::count_if(agents.begin(), agents.end(), [](const EditorAgent& agent) { return agent.setup.has_value(); });
+                    ASSERT_GT(offered, 0);
+                    EXPECT_EQ(count, static_cast<size_t>(offered) + 1) << "the list's agents and the other client";
                 }
                 if (const auto* button = element->Cast<PanelButton>()) {
                     readCondition(button->enableWhen, where);

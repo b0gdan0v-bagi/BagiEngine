@@ -4,7 +4,7 @@ The person's screen for connecting an agent to the editor's MCP server (`RemoteC
 
 | File | Role |
 |------|------|
-| `McpConnectSetup.{h,cpp}` | `McpConnectAgent` (label), `MakeMcpConnectSetup` (the text per agent), `kMcpConnectProjectNote`, `FormatMcpCallAge`; no ImGui, no server |
+| `McpConnectSetup.{h,cpp}` | `MakeMcpConnectSetup` (the text for an agent of the list, or for any other client), `kMcpConnectProjectNote`, `FormatMcpCallAge`; no ImGui, no server |
 | `EditorAgents.{h,cpp}`, `config/EditorAgents.xml` | the list of agents: its reader and `EditorAgentCatalog` ("Agent list"); no ImGui |
 | `McpConnectHost.{h,cpp}` | `McpConnectHost`, the `McpServer*` that `ControlServerHost` (`src/Application/`) sets in `StartMcpServer` and clears in `StopMcpServer`, a generation counter that every `SetServer` bumps (a restarted server is a new generation), and the number of the last client name, carried from the server that goes to the next one: a name must not repeat in a run, since a revoke and the edit history (Revert) tell clients apart by it |
 | `McpTerminalEnvironment.{h,cpp}` | what a chat window gets from the host's server: `IssueMcpTerminalEnvironment` (the URL and the token of a new client `terminal-<n>`, and the generation of the server that issued it), `GetMcpServerState` (`{listening, generation}`) and `RevokeMcpTerminalClient`, which refuses any other prefix and a generation that is not the host's now; no ImGui |
@@ -28,7 +28,8 @@ The agents the editor starts and writes setup texts for, as data. The format is 
 
 ## McpConnectSetup
 
-- **Every line is shell-safe.** The text is pasted into a terminal: the `export` lines run, and the file block of OpenCode and Gemini CLI is in `# ` comment lines (the person strips the marks when saving it as `opencode.json` or `.gemini/settings.json`), so a whole paste cannot break the shell. The blocks are the texts of `ProjectAgentConfig.h`, not a CLI command invented for an agent whose documentation was not run here; Claude Code's is `MakeMcpSetupText`, the one line proved on a machine.
+- **Every line is shell-safe.** The text is pasted into a terminal: the code writes the two `export` lines and marks every line of a `<comment>` with `# `, so a whole paste runs only the exports and the `<command>` lines. The texts come from the agent list ("Agent list"): the shipped file blocks equal those of `ProjectAgentConfig.h` (the person strips the marks when saving one), not a CLI command invented for an agent whose documentation was not run here; Claude Code's command is the one line proved on a machine.
+- **The combo** is the agents that have a setup and then the other client, which stays in code (no program, no arguments). The model reads the list when it starts and when the panel opens, and keeps the choice by the agent's key.
 - **Call age** is whole units of the largest size (`s`, `min`, `h`, `d`); none is "never".
 
 ## McpConnectHost and McpConnectPanelModel

@@ -227,7 +227,4 @@ namespace BECore {
      */
     [[nodiscard]] String LoadOrCreateMcpToken(StringView file, StringView fallback = {});
 
-    /// The three lines an agent's person pastes into a shell (POSIX syntax): the URL and the token as variables, then the `claude mcp add` that uses both
-    [[nodiscard]] String MakeMcpSetupText(uint16_t port, StringView token);
-
 }  // namespace BECore
