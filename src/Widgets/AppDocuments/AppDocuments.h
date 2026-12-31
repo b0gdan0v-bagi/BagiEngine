@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Control/ControlJobs.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
@@ -24,6 +25,10 @@ namespace BECore {
         EditorCommandArgument argument;  // views `meaning`
         /// Empty for `<kind>.new` and `<kind>.open`, which open the Documents dialog at the kind
         MoveOnlyFunction<AppDocumentResult(StringView)> run;
+        /// `AppDocumentCommand::job`
+        IControlJobKind* job = nullptr;
+        /// Its registration in the control service that ran the command; the entry's end takes the kind away, so a job still running ends `cancelled`
+        ControlJobKindHandle jobKind;
     };
 
     /**

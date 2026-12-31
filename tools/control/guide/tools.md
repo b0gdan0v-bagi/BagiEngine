@@ -479,11 +479,11 @@ The command rows of the editor, the ones the menus, the toolbar and the palette 
 Runs a command row like a click, answering after its frame: `{command, ran, panel?, closing?, reconnect?}`.
 
 - `ran` means emitted, not changed: read the effect with `editor_state`, `scene_tree` or `status`.
-- `file.saveAll` says `ran` even when files stay unsaved (a Play, an attached program, a scene that is not open, one file in two editors, a refused write): read `editor_state` and the `Save All:` warning of `log_since`. In an edit group it is `edit_open`.
+- `file.saveAll` says `ran` even when files stay unsaved (a Play, an attached program, a closed scene, a file in two editors, a refused write): read `editor_state` and the `Save All:` warning of `log_since`. In an edit group: `edit_open`.
 - `argument`: a string, or a number for a number row; a row with a fixed set of texts lists them as `values`.
-- A button of a closed panel is `panel_closed`: the editor never opens a panel for you; run the `view.*` row the message names first.
-- A long row (export, generate) adds `started`, `watch` (the panel's progress fields after the frame) and, when the panel took the command, `job`: follow it with `job_status`. See "Long rows" of `commands`.
-- A row that ends the editor (`file.quit`, `file.restart`, `mode.toggle`, `project.open`, `project.new.create` with `here`) is `unsaved_changes` over unsaved edits, unless `discard` is true, and adds `closing` (what ends: also the editor's chats and a running export) and `reconnect` (after a restart the same URL and token work: wait a few seconds, then call `status`; after a quit, the command line that starts the editor again). Save first (`scene_save`, `doc_save`), or pass `discard` when the person said the edits may go. A project folder that does not open ends nothing: no `closing`, and the `NewAppPanel` says why (topic `format`, "Make or open a project").
+- A button of a closed panel is `panel_closed`: the editor opens none for you; run the `view.*` row the message names first.
+- A long row (export, generate) adds `started`, `watch` (progress fields after the frame) and, if the panel took it, `job`; a document command that works over frames answers `job` alone. Follow: `job_status(id, wait=30)`. See "Long rows" of `commands`.
+- A row that ends the editor (`file.quit`, `file.restart`, `mode.toggle`, `project.open`, `project.new.create` with `here`) is `unsaved_changes` over unsaved edits, unless `discard` is true, and adds `closing` (what ends: also the editor's chats and a running export) and `reconnect` (a restart keeps URL and token: wait a few seconds, then call `status`; after a quit, the command line that starts the editor again). Save first (`scene_save`, `doc_save`), or `discard` when the person said the edits may go. A project folder that does not open ends nothing: no `closing`, and the `NewAppPanel` says why (topic `format`, "Make or open a project").
 - `mode.toggle` switches to the Play run mode: the server stays, the panels and their commands are gone, and only `editor_command("mode.toggle")` runs (another id is `not_editor`), which returns to the editor.
 - Errors: `unknown_command`, `command_denied`, `command_unavailable`, `panel_closed`, `unsaved_changes`, `invalid_params`, `not_editor`, `open_failed` (`document.open` takes `kind/name`).
 
@@ -507,7 +507,7 @@ Sets one field of an open panel as typing in it does and answers after the frame
 ## job_status
 <!-- keywords: job_status, job, wait, progress, export, generate, long work, poll -->
 
-Reads a job that `editor_command` started (an export, a generation, a setup run) or `scenario_run`: `{client, elapsedSeconds, error?, fraction?, id, kind, lines, logNext, result?, state, text, truncated?, waited}`.
+Reads a job that `editor_command` started (an export, a generation, a setup run, an operation of an app's document command) or `scenario_run`: `{client, elapsedSeconds, error?, fraction?, id, kind, lines, logNext, result?, state, text, truncated?, waited}`.
 
 - `state`: `running`, `succeeded`, `failed` or `cancelled`. `text` is one status line, `fraction` 0 to 1 (absent when unknown), `error` says why it failed, `result` is the kind's own JSON once it ended (the export's folder, the run's variants; a run on a device adds `result.device`: `fps`, `frameMs`, `cpuMs`, `gpuMs` as `{p50, p95}` (`gpuMs` null with `gpuNote`), `drawCalls`, `triangles`, `errors`, `warnings` and their counts, `error`, `note` for an emulator).
 - `wait`: seconds to wait for the end, 0 to 30 (a larger value is cut to 30); the default 0 answers at once. Poll with `wait=30` and never loop without it. The other calls are not held back while it waits; `waited` is what passed.

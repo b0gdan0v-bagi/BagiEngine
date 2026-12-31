@@ -136,8 +136,7 @@ namespace BECore {
     };
 
     /// `editor_command`: `ran` means the command was emitted, not that it did anything; the effect is read from the state tools. A long row (`EditorLongRow`) answers
-    /// the same members and `started: true` and `watch: [{bind, value}]` as well, and `job` (between `command` and `panel`) when the command started an operation of the
-    /// job kind of the row; written by hand in `HandleRun` (the values are typed, so no reflected member holds them)
+    /// the same members and `started: true` and `watch: [{bind, value}]` as well, written by hand in `HandleRun` (the values are typed, so no reflected member holds them)
     struct EditorCommandRanAnswer {
         BE_CLASS(EditorCommandRanAnswer)
 
@@ -145,6 +144,8 @@ namespace BECore {
         /// Of an ending row that asked to end the editor: what ends with it, and how to reach one again (@ref reconnect)
         BE_REFLECT_FIELD Optional<TextView> closing;
         BE_REFLECT_FIELD TextView command;
+        /// The job of the operation this command started: a long row's or a document command's (`AppDocumentCommand::job`)
+        BE_REFLECT_FIELD Optional<TextView> job;
         BE_REFLECT_FIELD Optional<EditorCommandRanPanelAnswer> panel;
         BE_REFLECT_FIELD bool ran = true;
         BE_REFLECT_FIELD Optional<TextView> reconnect;

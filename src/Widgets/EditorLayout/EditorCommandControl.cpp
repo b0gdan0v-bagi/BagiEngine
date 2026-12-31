@@ -487,6 +487,20 @@ namespace BECore {
             });
         }
 
+        /// The job kind of a document command that starts an operation, registered under the command's id when @p service does not know it yet, so no order of
+        /// start-up matters. Empty for any other row; the text is the pool's
+        StringView FindDocumentJobKind(ControlService& service, StringView rowId) {
+            AppDocumentCommandEntry* const command = AppDocuments::FindExistingCommand(rowId);
+            if (command == nullptr || command->job == nullptr) {
+                return {};
+            }
+            const StringView kind = command->id.ToStringView();
+            if (!service.Jobs().GetOperation(kind)) {
+                command->jobKind = service.Jobs().RegisterKind(kind, *command->job);
+            }
+            return kind;
+        }
+
         void HandleRun(ControlService& service, ControlCall& call, const CommandSource& source) {
             const std::expected<String, ControlError> id = RequireParamString(call.Params(), "id");
             if (!id) {
@@ -553,9 +567,10 @@ namespace BECore {
             const EditorLongRow* const longRow = FindLongCommand(rowId, text.value_or(String()));
             // A job is made for an operation this command started, so the kind's serial is read before the panel hears it. A kind that is not registered (the Play mode, a
             // host without the model) is no job
+            const StringView jobKind = longRow != nullptr ? longRow->jobKind : FindDocumentJobKind(service, rowId);
             Optional<uint64_t> operationBefore;
-            if (longRow != nullptr && !longRow->jobKind.empty()) {
-                operationBefore = service.Jobs().GetOperation(longRow->jobKind);
+            if (!jobKind.empty()) {
+                operationBefore = service.Jobs().GetOperation(jobKind);
             }
             // The command is only emitted, so a failed open is told apart by the count the registry keeps
             Optional<uint64_t> openFailuresBefore;
@@ -576,13 +591,13 @@ namespace BECore {
             }
             const bool failed = ending != nullptr && !closing && !ending->failurePanel.empty();
             call.DeferFrames(1, [&service, client = IntrusivePtr<ControlClient>(call.GetClient()), command = row->id, argument = text, panelId = failed ? String(ending->failurePanel) : panelId,
-                                 longRow, operationBefore, ending = closing ? ending : nullptr, reconnect](ControlCall& done) {
+                                 longRow, jobKind, operationBefore, ending = closing ? ending : nullptr, reconnect](ControlCall& done) {
                 const IPanelControl* const panel = panelId.empty() ? nullptr : PanelControlRegistry::GetInstance().Find(panelId);
+                Optional<String> job;
+                if (operationBefore) {
+                    job = service.Jobs().Adopt(jobKind, client, *operationBefore);
+                }
                 if (longRow != nullptr) {
-                    Optional<String> job;
-                    if (operationBefore) {
-                        job = service.Jobs().Adopt(longRow->jobKind, client, *operationBefore);
-                    }
                     AnswerLongRan(done, command.ToStringView(), argument, job, panel, *longRow);
                     return;
                 }
@@ -590,6 +605,9 @@ namespace BECore {
                 answer.command = TextView(command.ToStringView());
                 if (argument) {
                     answer.argument = TextView(StringView(*argument));
+                }
+                if (job) {
+                    answer.job = TextView(StringView(*job));
                 }
                 if (ending != nullptr) {
                     answer.closing = TextView(ending->closing);
@@ -661,7 +679,8 @@ namespace BECore {
         service.DescribeMethod(kRunMethod,
                                {"Runs a command of the table as a click on its menu item or button does, and answers after the frame it ran in. A button of a panel runs only while its panel "
                                 "is open: open it with its view.* command first. Rows an agent may not run are refused with the reason. A long row (export, generate) answers started with the "
-                                "panel values to watch: read them again with editor_panels. A row that ends the editor (file.quit, file.restart, project.open, project.new.create "
+                                "panel values to watch: read them again with editor_panels. A command that started an operation answers job, which job_status follows. A row that ends the editor "
+                                "(file.quit, file.restart, project.open, project.new.create "
                                 "with here) is refused over unsaved edits and answers closing and reconnect",
                                 {{"id", "string", true, "The command's id, from editor_commands"},
                                  {"argument", "string", false, "The argument the row takes, which editor_commands says with its id"},

@@ -73,7 +73,7 @@ namespace BECore {
 
     void AppDocuments::AddCommands(IAppDocument& document) {
         const StringView kind = document.GetKind().ToStringView();
-        const auto add = [this, &document, kind](StringView name, StringView title, StringView meaning, MoveOnlyFunction<AppDocumentResult(StringView)> run) {
+        const auto add = [this, &document, kind](StringView name, StringView title, StringView meaning, MoveOnlyFunction<AppDocumentResult(StringView)> run, IControlJobKind* job) {
             const String id = Format("{}.{}", kind, name);
             auto entry = MakeUnique<AppDocumentCommandEntry>();
             entry->id = PoolString::Intern(StringView(id));
@@ -82,10 +82,11 @@ namespace BECore {
             entry->meaning = String(meaning);
             entry->argument.meaning = StringView(entry->meaning);
             entry->run = std::move(run);
+            entry->job = job;
             _commands.push_back(std::move(entry));
         };
-        add("new", "New...", {}, {});
-        add("open", "Open...", {}, {});
+        add("new", "New...", {}, {}, nullptr);
+        add("open", "Open...", {}, {}, nullptr);
 
         Vector<AppDocumentCommand> commands;
         document.DeclareCommands(commands);
@@ -95,7 +96,7 @@ namespace BECore {
                 LOG_ERROR("AppDocuments: the command '{}' is not [a-z][a-zA-Z0-9_]*, has nothing to run or is taken (`new` and `open` are the editor's)", id);
                 continue;
             }
-            add(StringView(command.name), StringView(command.title), StringView(command.argument), std::move(command.run));
+            add(StringView(command.name), StringView(command.title), StringView(command.argument), std::move(command.run), command.job);
         }
         ++_commandsVersion;
     }

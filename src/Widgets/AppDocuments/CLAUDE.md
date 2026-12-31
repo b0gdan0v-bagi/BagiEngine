@@ -16,6 +16,8 @@ A class that derives `IAppDocument` (`IAppDocument.h`) with `BE_CLASS`; `AppDocu
 
 `DeclareCommands` is asked once: each `AppDocumentCommand` becomes `<kind>.<name>` (`[a-z][a-zA-Z0-9_]*`), a palette row, an `editor_command` of an agent and a name a panel asset's button may use. The kind gets `<kind>.new` and `<kind>.open` besides, which open the dialog at that kind. A declared command runs only while a document of the kind is open, and its sentence of refusal is shown like the dialog's; one with a meaning for its argument takes a text, which is empty from the palette. An app's `AppEditorTools` command of the same name is neither listed nor run.
 
+A command whose work takes many frames names its `IControlJobKind` in `AppDocumentCommand::job` (the contract: the comment there), and an agent then follows the run as a job (`.claude/rules/control-jobs-api.md`).
+
 `GetPanelAssets` names panel assets (the app's `config/panels/`, `src/Widgets/PanelAssets/CLAUDE.md`), hosted by `AppDocumentPanelsWidget`:
 
 - They open with the document and are gone when it closes; no `WidgetsConfig.xml` line names them. `document.showPanels` opens again what the person closed (in a column only where no panel of the document stands, the first of several), so the asset's own `command` stays empty or an editor row. A `Docked` or `Floating` one that a workspace of the app names by its `id` (`src/Widgets/EditorLayout/CLAUDE.md`, "Workspaces of an app") opens where the person or a workspace put it and as the person left it (else as the last workspace applied says), so the person's close outlives the document; nothing keeps the open flag of any other (`IEditorPanel::IsKeptByWorkspaces`). In the Phone layout each docked one is a page.
