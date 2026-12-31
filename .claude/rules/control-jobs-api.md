@@ -16,8 +16,9 @@ The registry: `src/Modules/BECore/Control/ControlJobs.h`; the methods: `ControlJ
 
 - **A job is made by the `editor_command` of a long row** (`control-editor-api.md`, "editor_commands, editor_command"), and only for an operation that call itself started: the answer carries `job` when the panel took the command, none when it refused (a run is already going; `watch` says why). An operation the person started with the button has no job, and an agent's command that the panel refuses does not adopt it.
 - Kinds: `export` (`export.start`, `export.upload`, `export.uploadAnyway`, `export.runOnDevice`, whose `result.device` is the report of `src/Widgets/Export/Device/CLAUDE.md`; a send that is held makes none, nor does `export.listDevices`), `artgen.run` (`artgen.run` with `generate`), `artgen.setup` (`artgen.setup` with `install` / `start`). `export.check` is no job: it ends inside one frame.
+- A command of an app's document that declares its operation (`AppDocumentCommand::job`, `src/Widgets/AppDocuments/CLAUDE.md`) is a job too, of the kind `<document kind>.<name>`: its answer has `job` alone, no `started` and no `watch`, and none when the run started nothing.
 - `scenario_run` makes a job too, of kind `scenario`, for the run it started (`control-scenario-api.md`).
-- Ids are `<kind>-<n>` (`export-1`), counted over all kinds and never reused in a run. One operation has one job, whoever asks.
+- Ids are `<kind>-<n>` (`export-1`, `demomap.scatter-2`), counted over all kinds and never reused in a run. One operation has one job, whoever asks.
 - A job ends `succeeded`, `failed` (also: another operation took the kind's place before the end was seen) or `cancelled` (also: the kind went away with its panel). It keeps its final reading and the last `kMaxJobKeptLines` lines; the last `kMaxFinishedJobs` finished jobs are kept, older ones answer `unknown_job`.
 
 ## `job_status {id, wait?, since?}`
@@ -39,3 +40,5 @@ Answers `{client, elapsedSeconds, error?, fraction?, id, kind, lines: [{kind?, n
 ## Adding a kind
 
 A panel model implements `IControlJobKind` (`GetOperation` a serial that moves at each start, `IsRunning`, `Read`, `ReadLines`, `Cancel`: its own cancel path) and keeps the `ControlJobKindHandle` that `service.Jobs().RegisterKind(name, *this)` returns as a member. The model answers from its own truth while its panel is closed. A long row gets the kind's name as its `jobKind`.
+
+A document command registers nothing itself: it points at its `IControlJobKind`, which the document owns, and `editor_command` registers it under the command's id at its first run, the handle kept by the command's entry (`AppDocuments`). So a job outlives the editor's widgets, and ends `cancelled` when the documents do (`ApplicationCleanUpEvent`).

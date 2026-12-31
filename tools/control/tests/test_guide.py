@@ -11,15 +11,13 @@ import pytest
 
 import bagi_guide
 from bagi_control_client import ControlError
-from bagi_guide import APP, EDITOR, LOCAL, NATIVE, GuideError
+from bagi_guide import APP, CALL, EDITOR, LOCAL, NATIVE, GuideError
 from bagi_hints import HINTS, LOCAL_ONLY, NATIVE_HINTS, NATIVE_ONLY, PLAYING_ONLY, explain, hints_for
 from fake_control_server import FakeControlServer, FakeError
 
 TOOL_DIR = Path(__file__).resolve().parents[1]
 
 PROFILES = (LOCAL, APP, EDITOR, NATIVE)
-# A call written in a text; a method of an object (`ui.SetVar`, `self:on`) is not one
-CALL = re.compile(r"(?<![\w.:])([a-z][a-z0-9_]*)\(")
 # A snake_case name in backticks or called; Luau's own names have no underscore or follow an object
 TOOL_NAME = re.compile(r"(?:`|(?<![\w.:]))([a-z][a-z0-9]*(?:_[a-z0-9]+)+)(?=`|\()")
 # A tool the text says not every server has

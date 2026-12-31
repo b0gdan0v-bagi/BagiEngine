@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/ScopedEditorHost.h>
+#include <BECore/TestAppDocument.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <BECore/Widgets/WidgetManager.h>
 #include <Common/ControlTestSupport.h>
@@ -10,6 +11,8 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/ApplicationEvents.h>
+#include <Widgets/AppDocuments/AppDocuments.h>
+#include <Widgets/AppDocuments/AppDocumentsModel.h>
 #include <Widgets/EditorLayout/EditorCommandAccess.h>
 #include <Widgets/EditorLayout/EditorCommandControl.h>
 #include <Widgets/EditorLayout/EditorHost.h>
@@ -95,6 +98,35 @@ namespace BECore::Tests {
             String _title = "Fake Panel";
             Vector<String> _commands;
             String _openCommand;
+        };
+
+        /// The hidden `Dialogs` host of the Documents dialog over a registry with one document, `number`, of the name `first`
+        class DocumentsHost : public SubscriptionHolder {
+        public:
+            DocumentsHost() {
+                IntrusivePtr<TestAppDocument> added = New<TestAppDocument>("number"_intern);
+                added->files[String("first")] = 1;
+                added->files[String("second")] = 2;
+                document = added.Get();
+                EXPECT_TRUE(AppDocuments::GetInstance().Add(std::move(added)));
+                _model = New<AppDocumentsModel>();
+                _model->Initialize();
+                Subscribe<EditorCommandEvent, &DocumentsHost::OnCommand>(this);
+            }
+
+            ~DocumentsHost() override {
+                _model.Reset();
+                AppDocuments::DestroyInstance();
+            }
+
+            TestAppDocument* document = nullptr;
+
+        private:
+            void OnCommand(const EditorCommandEvent& event) {
+                _model->RunCommand(event.commandId.ToStringView(), StringView(event.argument));
+            }
+
+            IntrusivePtr<AppDocumentsModel> _model;
         };
 
         /// The table with one more row, as a game that registers a command would give it
@@ -564,6 +596,34 @@ namespace BECore::Tests {
         ASSERT_EQ(recorder.ids.size(), 1u);
         EXPECT_EQ(recorder.ids[0], "viewport.frameSelected");
         EXPECT_TRUE(recorder.arguments[0].empty());
+    }
+
+    TEST_F(EditorCommandControlTest, ADocumentOpenThatOpensNothingIsOpenFailedWithTheKinds) {
+        DocumentsHost host;
+
+        for (const StringView argument : {"first", "nothing/first", "number/missing"}) {
+            const ControlReply reply = Run(Format(R"({{"id":"document.open","argument":"{}"}})", argument));
+
+            EXPECT_EQ(reply.ErrorCode(), String(EditorCommandControlErrors::kOpenFailed)) << argument.data();
+            EXPECT_NE(reply.ErrorMessage().find("kind/name; the kinds: number"), String::npos) << reply.ErrorMessage().c_str();
+        }
+        EXPECT_EQ(AppDocuments::GetInstance().GetActive(), nullptr);
+    }
+
+    TEST_F(EditorCommandControlTest, ADocumentOpenOfAGoodNameRunsAlsoWhenItWaitsOnTheQuestion) {
+        DocumentsHost host;
+
+        const ControlReply opened = Run(R"({"id":"document.open","argument":"number/first"})");
+        EXPECT_EQ(BoolOf(opened.Result(), "ran"), true) << opened.Text().data();
+        host.document->Set(5);
+        const ControlReply waiting = Run(R"({"id":"document.open","argument":"number/second"})");
+
+        EXPECT_EQ(BoolOf(waiting.Result(), "ran"), true) << waiting.Text().data();
+        EXPECT_TRUE(AppDocuments::GetInstance().HasQuestion());
+
+        const ControlReply unknown = Run(R"({"id":"document.open","argument":"number/missing"})");
+
+        EXPECT_EQ(unknown.ErrorCode(), String(EditorCommandControlErrors::kOpenFailed)) << unknown.Text().data();
     }
 
     TEST_F(EditorCommandControlTest, TheSubscriberHearsTheArgumentAsText) {

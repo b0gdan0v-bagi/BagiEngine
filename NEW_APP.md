@@ -29,6 +29,29 @@ Then commit: `git commit -m "Start Bagi<Name>"`. `.gitmodules` records the engin
 
 The app's tests run 8 at a time, so they must be safe side by side ([.claude/rules/tests-module.md](.claude/rules/tests-module.md)).
 
+## A guide for the agents in the editor
+
+An agent that works in the app's editor knows the engine from the editor's own guide, and asks `guide("app")` what program it is in: the name, the version, the documents and the panels are read from the running program, so you write nothing for that. What only the app can tell (what its documents mean, how to edit them, the rules of its content) goes into a guide of its own, one file per topic in `mcp/guide/<topic>.md` of the app's root:
+
+```markdown
+# The maps of the game: how to open and change one
+
+What a map is, in a few lines.
+
+## Open a map
+<!-- keywords: open map, tiles, level -->
+
+1. `editor_command(id="document.open", argument="map/pond")` opens it.
+```
+
+The name of a topic starts with a letter, holds `a-z`, `0-9` and `_`, and is none of the engine's. The first line says what the topic is about: the card lists it. Each `## ` section is a recipe, one job from start to end, with its keywords under the heading; the agent finds it with `howto`. A call written as `name(...)` must be a tool of the editor's server. Run each recipe once before you commit it.
+
+```bash
+python3 engine/tools/control/export_app_guide.py --root .
+```
+
+It writes `assets/mcp/app.json`, which ships with the app: commit it with the sources and never edit it by hand. A source the server would refuse (over a limit, a taken name, an unknown call) writes nothing and says why. After the first export configure again (`cmake --preset`): the ctest `<Name>McpGuideCheck` then fails when the file no longer matches its sources. The editor reads the file when its MCP server starts, and only from the program: a project folder or a content overlay cannot add to the guide.
+
 ## Updating the engine
 
 The commit of `engine/` moves only as a commit of the app. Before it, see what the move breaks and bring the content up to date:

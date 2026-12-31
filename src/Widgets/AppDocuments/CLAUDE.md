@@ -16,6 +16,8 @@ A class that derives `IAppDocument` (`IAppDocument.h`) with `BE_CLASS`; `AppDocu
 
 `DeclareCommands` is asked once: each `AppDocumentCommand` becomes `<kind>.<name>` (`[a-z][a-zA-Z0-9_]*`), a palette row, an `editor_command` of an agent and a name a panel asset's button may use. The kind gets `<kind>.new` and `<kind>.open` besides, which open the dialog at that kind. A declared command runs only while a document of the kind is open, and its sentence of refusal is shown like the dialog's; one with a meaning for its argument takes a text, which is empty from the palette. An app's `AppEditorTools` command of the same name is neither listed nor run.
 
+A command whose work takes many frames names its `IControlJobKind` in `AppDocumentCommand::job` (the contract: the comment there), and an agent then follows the run as a job (`.claude/rules/control-jobs-api.md`).
+
 `GetPanelAssets` names panel assets (the app's `config/panels/`, `src/Widgets/PanelAssets/CLAUDE.md`), hosted by `AppDocumentPanelsWidget`:
 
 - They open with the document and are gone when it closes; no `WidgetsConfig.xml` line names them. `document.showPanels` opens again what the person closed (in a column only where no panel of the document stands, the first of several), so the asset's own `command` stays empty or an editor row. A `Docked` or `Floating` one that a workspace of the app names by its `id` (`src/Widgets/EditorLayout/CLAUDE.md`, "Workspaces of an app") opens where the person or a workspace put it and as the person left it (else as the last workspace applied says), so the person's close outlives the document; nothing keeps the open flag of any other (`IEditorPanel::IsKeptByWorkspaces`). In the Phone layout each docked one is a page.
@@ -38,7 +40,8 @@ A class that derives `IAppDocument` (`IAppDocument.h`) with `BE_CLASS`; `AppDocu
 `AppDocuments` is a singleton that outlives the widgets, so a mode switch keeps the open document, its history and its row; it closes and releases them at `ApplicationCleanUpEvent`.
 
 - **One document is open in the editor**, of any kind: opening one closes the other, once the new one has opened.
-- **Unsaved changes are never dropped silently.** `RequestNew`, `RequestOpen` and `RequestClose` over a dirty document only wait (`HasQuestion`) for `AnswerSave`, `AnswerDiscard` or `AnswerCancel`; a failed Save keeps the question.
+- **Unsaved changes are never dropped silently.** `RequestNew`, `RequestOpen` and `RequestClose` over a dirty document only wait (`HasQuestion`) for `AnswerSave`, `AnswerDiscard` or `AnswerCancel`; a failed Save keeps the question. An open of a name `ListNames()` lacks is refused instead of asked about.
+- **A failed open is counted** (`GetOpenFailureCount`, `GetOpenFailure`): `editor_command` only emits `document.open`, and this is how it answers `open_failed`.
 - **A save does not overwrite a change made outside.** `Save` is refused when a file of the document is not what it was after the last New, Open or save: `document.reload` (drops the edits) or `document.saveOverDisk` answers it, from the popup of the dialog. Without a refusal neither drops edits or writes. Save All only leaves the row dirty.
 - **Undo.** A successful New or Open makes the document the undo target (`EditorUndoRegistry`), Close gives it back, and `Step` acts only while it is the target (`src/Widgets/EditorLayout/CLAUDE.md`, "Undo targets").
 

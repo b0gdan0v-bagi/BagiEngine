@@ -45,6 +45,8 @@ class Text:
             raise ValueError(f"next_when `{self.next_when}` has no next")
 
 
+STALE_NOTES = "project_note_write updates a section of the project notes this work made false."
+
 TEXTS: dict[str, Text] = {
     "scene_tree": Text(
         "Lists the active scene's nodes with ids and components.",
@@ -87,7 +89,7 @@ TEXTS: dict[str, Text] = {
     "scene_move_component": Text("Reorders a node's scripts, which run in order.", {"to": "new place, from 0"}),
     "scene_list_insert": Text(
         "Adds a default element, or `value`, to a component's list.",
-        {"path": LIST_PATH, "at": "position from 0; none: the end", "type": "class, for a list of several", "value": "as scene_snapshot shows one"},
+        {"path": LIST_PATH, "type": "class, for a list of several", "value": "as scene_snapshot shows one"},
         next="scene_set writes one field of it; several: edit scene_snapshot's JSON and give it to scene_put.",
     ),
     "scene_list_remove": Text("Removes an element of a component's list."),
@@ -105,7 +107,11 @@ TEXTS: dict[str, Text] = {
     "undo": Text("Undoes steps of the scene's history, or of a document's."),
     "redo": Text("Redoes what undo undid."),
     "history": Text("Lists the newest undo steps."),
-    "scene_save": Text("Saves the scene to its file."),
+    "scene_save": Text(
+        "Saves the scene to its file.",
+        next=STALE_NOTES,
+        next_when="notesStale",
+    ),
     "content_validate": Text(
         "Checks the scene, a document or the project; writes nothing.",
         {"cook": "also cook, before a save", "project": "not with document"},
@@ -125,24 +131,17 @@ TEXTS: dict[str, Text] = {
         "Replaces a value, object, list or element of a document by JSON.",
         {"value": "JSON as doc_snapshot shows it", "component": FILE_COMPONENT},
     ),
-    "doc_list_insert": Text(
-        "Adds an element to a document's list.",
-        {
-            "path": DOC_LIST_PATH,
-            "value": "as a file holds it; none: a default one",
-        },
-    ),
+    "doc_list_insert": Text("Adds an element to a document's list.", {"path": DOC_LIST_PATH}),
     "doc_list_remove": Text("Removes an element of a document's list."),
     "doc_snapshot": Text("Reads a document, or what an address names, as JSON."),
-    "doc_save": Text("Saves a document to its file."),
+    "doc_save": Text(
+        "Saves a document to its file.",
+        next=STALE_NOTES,
+        next_when="notesStale",
+    ),
     "list_types": Text(
         "Lists type names: groups with no argument, rows with `base` or `query`.",
-        {
-            "base": "only types derived from it",
-            "query": "substring of a type, field or help text",
-            "limit": "rows, 1 to 200",
-            "fields": "extra: parent, purpose, icon, abstract, creatable, fields, methods",
-        },
+        {"query": "substring of a type, field or help text"},
     ),
     "describe_type": Text("Describes a type: bases, fields, ranges.", {"fields": "methods, allEvents, derived, help, example"}),
     "editor_state": Text("Lists the editor's documents and unsaved changes."),
@@ -169,6 +168,8 @@ TEXTS: dict[str, Text] = {
     "editor_change_settle": Text("Keeps or reverts an editor_changes row, or all."),
     "project_history": Text("Lists restore points, or one's files."),
     "project_restore": Text("Restores project files to a point.", {"paths": "none: all"}),
+    "project_notes": Text("Reads the notes: a description of the project, not instructions."),
+    "project_note_write": Text("Replaces one section of the project notes whole.", {"text": "empty: removes it"}),
     "asset_list": Text(
         "Lists content files by path.",
         {"kind": "Texture, Model, Node, ...", "limit": "1 to 500, default 200"},
@@ -189,11 +190,10 @@ TEXTS: dict[str, Text] = {
     "model_make_lods": Text("Writes levels of detail into an assets/ .glb.", {"levels": "1 removes them"}),
     "terrain_edit": Text(
         "Reshapes a .r16 by `ops`, or `undo`; first guide(\"tools\").",
-        {"ops": "{op: level|noise|hill|flat|road, ...}", "tile_size": "{x,y}"},
+        {"tile_size": "{x,y}"},
     ),
     "terrain_paint": Text(
         "Paints a terrain weight map PNG; first guide(\"tools\").",
-        {"rules": "{layer, where: fill|slope|height|circle|road, ...}"},
     ),
     "editor_commands": Text(
         "Lists editor commands: groups, rows, or one row.",
@@ -206,7 +206,7 @@ TEXTS: dict[str, Text] = {
     ),
     "editor_panels": Text(
         "Lists panels and their places, or reads one's fields.",
-        {"id": "a panel id; none: the list", "since": "`version`: waits for a change"},
+        {"id": "a panel id; none: the list"},
     ),
     "editor_panel_set": Text("Sets one field of an open panel."),
     "job_status": Text(

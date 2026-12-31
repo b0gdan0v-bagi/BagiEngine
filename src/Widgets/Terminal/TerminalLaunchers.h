@@ -15,9 +15,9 @@ namespace BECore {
     inline constexpr StringView kEditorAgentHint = "You run inside the BagiEngine editor. The MCP server bagi-editor is connected: its tools read and change the project that is open in the "
                                                    "editor. Prefer them to guessing from files or to unrelated tools.";
 
-    /// The hint of a chat whose task is the open content (a project, the editor app, an app that says so): the same five points as the `AGENTS.md` of a project
-    /// (`ProjectAgentConfig.h`). As `kEditorAgentHint`, and also no `"` and no `\`: `tools/control/eval/eval_agent.py` reads it from this header
-    /// as one or more adjacent string literals, with no C++ parser
+    /// The hint of a chat whose task is the open content (a project, the editor app, an app that says so): five points the `AGENTS.md` of a project
+    /// (`ProjectAgentConfig.h`) makes too. The project notes are named there alone, since not all content is a project. As `kEditorAgentHint`, and
+    /// also no `"` and no `\`: `tools/control/eval/eval_agent.py` reads it from this header as one or more adjacent string literals, with no C++ parser
     inline constexpr StringView kEditorContentAgentHint =
         "You run inside the BagiEngine editor, and your task is the content that is open in it: scenes, screens, configs and scripts. The MCP server bagi-editor is connected. "
         "Start with guide() and howto(query); its prompts list the common tasks. Change the content only through the tools of that server: do not edit content files by hand "

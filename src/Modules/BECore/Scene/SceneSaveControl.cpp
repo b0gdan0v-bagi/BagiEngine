@@ -4,6 +4,7 @@
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/FileSystem/ProjectNotes.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
@@ -14,7 +15,7 @@ namespace BECore {
 
     namespace {
 
-        void HandleSceneSave(ControlCall& call, ControlService& service, SceneProvider& activeScene, ConfigManagerProvider& configManager, SceneProblemsProvider& problems) {
+        void HandleSceneSave(ControlCall& call, ControlService& service, SceneProvider& activeScene, ConfigManagerProvider& configManager, SceneProblemsProvider& problems, const FileSystem* files) {
             Scene* const scene = activeScene ? activeScene() : nullptr;
             if (scene == nullptr) {
                 call.Fail(SceneControlErrors::kNoScene, "there is no active scene");
@@ -36,6 +37,9 @@ namespace BECore {
                 answer.problems = problems(*scene);
             }
             answer.scene = TextView(name);
+            if (files != nullptr && AreProjectNotesStale(*files)) {
+                answer.notesStale = true;
+            }
             call.ReplyObject(answer);
         }
 
@@ -54,9 +58,9 @@ namespace BECore {
         return std::move(*notes);
     }
 
-    void RegisterSceneSaveControl(ControlService& service, SceneProvider activeScene, ConfigManagerProvider configs, SceneProblemsProvider problems) {
-        service.RegisterHandler("scene_save", [&service, scene = std::move(activeScene), manager = std::move(configs), counts = std::move(problems)](ControlCall& call) mutable {
-            HandleSceneSave(call, service, scene, manager, counts);
+    void RegisterSceneSaveControl(ControlService& service, SceneProvider activeScene, ConfigManagerProvider configs, SceneProblemsProvider problems, const FileSystem* files) {
+        service.RegisterHandler("scene_save", [&service, scene = std::move(activeScene), manager = std::move(configs), counts = std::move(problems), files](ControlCall& call) mutable {
+            HandleSceneSave(call, service, scene, manager, counts, files);
         });
         service.DescribeMethod("scene_save", {"Saves the active scene into its SceneConfig file, as the Save of the program's editor does; node files are not written", {}});
     }

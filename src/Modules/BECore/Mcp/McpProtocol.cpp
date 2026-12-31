@@ -6,6 +6,7 @@
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/Mcp/McpAppCard.h>
 #include <BECore/Mcp/McpHowtoLive.h>
 #include <BECore/Text/Utf8.h>
 #include <BECore/Utils/AsciiText.h>
@@ -215,7 +216,7 @@ namespace BECore {
             }
             const String* text = table.FindTopic(topic);
             if (text == nullptr) {
-                return MakeTextResult(id, Format("there is no guide topic of this name; the topics are: {}", table.GetTopicNames()), true);
+                return MakeTextResult(id, Format("there is no guide topic of this name; the topics are: {}, {}", table.GetTopicNames(), kMcpAppTopic), true);
             }
             if (!hasRecipe) {
                 return MakeTextResult(id, *text, false);
@@ -442,8 +443,31 @@ namespace BECore {
             return text;
         }
 
-        /// `howto`: the guide's hits from the table, and what the editor says of the words. The live part never fails the call: a guard that refuses it,
-        /// a service that is shut down, a Play run with no `editor_commands` or an unreadable reply give the guide's answer alone
+        /**
+         * @brief Asks the editor for the part of an answer that the table has not, as a call of @p tool
+         *
+         * @p answer is called once, with the reply or, when the guard does not run the post, with an empty text at once: the call never depends
+         * on the editor.
+         */
+        void PostLivePart(const McpTool& tool, String request, ControlService& service, const IntrusivePtr<ControlClient>& client, McpCallGuard& guard,
+                          MoveOnlyFunction<void(StringView reply)> answer) {
+            bool posted = false;
+            const auto post = [&] {
+                posted = true;
+                service.Post(request, [answer = std::move(answer)](const String& reply) mutable { answer(reply); }, client);
+            };
+            if (guard) {
+                guard(tool, post);
+            } else {
+                post();
+            }
+            if (!posted) {
+                answer(StringView());
+            }
+        }
+
+        /// `howto`: the guide's hits from the table, and what the editor says of the words. A guard that refuses the post, a service that is shut down,
+        /// a Play run with no `editor_commands` or an unreadable reply give the guide's answer alone
         void CallHowto(const IntrusivePtr<McpTable>& table, StringView id, JsonView arguments, const McpTool& tool, ControlService& service, const IntrusivePtr<ControlClient>& client, McpReplyFn done,
                        McpCallGuard& guard) {
             String refusal;
@@ -453,23 +477,26 @@ namespace BECore {
                 return;
             }
             HowtoHits hits = FindHowtoHits(*table, words);
-            bool posted = false;
-            const auto post = [&] {
-                posted = true;
-                // The table stays with the reply, as for any tool: the service may answer after the server that asked is gone
-                service.Post(
-                    MakeHowtoLiveRequest(words),
-                    [table, id = String(id), words, hits = std::move(hits), done = std::move(done)](const String& reply) mutable { done(AnswerHowto(*table, id, hits, ReadHowtoLive(reply, words))); },
-                    client);
-            };
-            if (guard) {
-                guard(tool, post);
-            } else {
-                post();
+            String request = MakeHowtoLiveRequest(words);
+            // The table stays with the reply, as for any tool: the service may answer after the server that asked is gone
+            PostLivePart(tool, std::move(request), service, client, guard,
+                         [table, id = String(id), words = std::move(words), hits = std::move(hits), done = std::move(done)](StringView reply) mutable {
+                             done(AnswerHowto(*table, id, hits, ReadHowtoLive(reply, words)));
+                         });
+        }
+
+        /// `guide("app")`: the card of the program, whose documents and panels the editor is asked for
+        void CallAppCard(const IntrusivePtr<McpTable>& table, StringView id, JsonView arguments, const McpTool& tool, ControlService& service, const IntrusivePtr<ControlClient>& client,
+                         McpReplyFn done, McpCallGuard& guard) {
+            // As AnswerGuide: `null` and empty are no recipe
+            String recipe;
+            if (const Optional<JsonView> given = FindParam(arguments, "recipe"); given && !given->IsNull() && (!given->ReadText(recipe) || !recipe.empty())) {
+                done(MakeTextResult(id, Format("invalid_params: the topic '{}' has no recipes; leave 'recipe' out", kMcpAppTopic), true));
+                return;
             }
-            if (!posted) {
-                done(AnswerHowto(*table, id, hits, McpHowtoLive()));
-            }
+            PostLivePart(tool, MakeAppCardRequest(), service, client, guard, [table, id = String(id), done = std::move(done)](StringView reply) mutable {
+                done(MakeTextResult(id, MakeAppCardText(table->GetAppIdentity(), reply, table->GetAppTopics(), table->GetAppGuideError()), false));
+            });
         }
 
         /// The refusal of the first member of @p arguments that the schema of @p tool lacks; empty when every member is known. It names what the tool takes, so the model can mend the call
@@ -510,6 +537,10 @@ namespace BECore {
                 return;
             }
             if (tool->run == McpToolRun::Guide) {
+                if (const Optional<String> topic = GetParamString(arguments, "topic"); topic && StringView(*topic) == kMcpAppTopic) {
+                    CallAppCard(table, id, arguments, *tool, service, client, std::move(done), guard);
+                    return;
+                }
                 done(AnswerGuide(*table, id, arguments));
                 return;
             }

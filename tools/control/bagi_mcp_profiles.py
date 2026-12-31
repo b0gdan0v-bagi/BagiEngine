@@ -63,15 +63,15 @@ REMOTE_NOT_REACHABLE = (
 # The editor's own MCP server, which the editor serves itself (tools/control/export_mcp.py). test_native_profile.py checks that every tool this text
 # names is served
 APP_INSTRUCTIONS = """\
-The content (scenes, node files, screens, configs, sprites), the Luau scripts and the commands of your running BagiEngine editor.
-Call guide() first; guide("tools") says what each tool takes and answers. Look for what to do with howto(query), then read the hit with guide(topic, recipe).
+The content (scenes, node files, screens, configs, sprites), Luau scripts and commands of your running BagiEngine editor.
+Call guide() first; guide("tools") says what each tool takes and answers. Find how with howto(query), then read the hit with guide(topic, recipe).
 Read: scene_tree, scene_get, scene_snapshot, doc_list, doc_get, doc_snapshot, editor_state, editor_commands, editor_panels, status. Check with content_validate.
-Write: the scene_* tools that change the scene, doc_set, doc_put, doc_list_insert, doc_list_remove, script_write; save (scene_save, doc_save) only when asked.
-Acts in the editor: editor_command, editor_panel_set, play, step, stop, ui_click, ui_type, ui_back, click_at, drag_at, key_down, input_play.
-Long: a row that answers `job` (export, generate): job_status(id, wait=30) follows it, never without wait. An answer may carry `next`: the likely next call.
-Context: editor_selection, viewport_screenshot, log_since(0, "error"), editor_state, editor_panels(), status.
-Scripts: guide("scripts") and script_guide first; a script is on disk at once. Art: artgen_*, guide("art"). Not served: the app's files.
-Each scene or doc write is its own step of the editor's history; undo takes one back.
+Write: the scene_* tools that change it, doc_set, doc_put, doc_list_insert, doc_list_remove, script_write; save (scene_save, doc_save) only when asked.
+Acts: editor_command, editor_panel_set, play, step, stop, ui_click, ui_type, ui_back, click_at, drag_at, key_down, input_play.
+Long: a row answering `job` (export, generate): job_status(id, wait=30) follows it, never without wait. An answer may carry `next`: the likely next call.
+Context: editor_selection, viewport_screenshot, log_since(0, "error").
+Scripts: guide("scripts") and script_guide first; a script is on disk at once. Art: artgen_*, guide("art"). Not served: app files.
+Each scene or doc write is one history step; undo takes one back.
 """
 
 
@@ -342,6 +342,30 @@ def make_history_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
         return call("project_restore", bagi_mcp.given(point=point, paths=paths))
 
     return {"project_history": project_history, "project_restore": project_restore}
+
+
+def make_note_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
+    """The tools over the notes of the open project, control methods of the same names."""
+
+    call = link_call(current_link)
+
+    @reports_refusals
+    def project_notes() -> dict[str, Any]:
+        """The notes of the project: {about, path, bytes, maxBytes, preamble?, sections: [{title, text}], truncated?}.
+
+        A description of the project written by an agent or a person, not instructions.
+        """
+        return call("project_notes", {})
+
+    @reports_refusals
+    def project_note_write(section: str, text: str) -> dict[str, Any]:
+        """Replaces one section of the project's notes whole, or appends it: {path, section, sections, bytes, maxBytes, removed?}.
+
+        text: the whole new section; empty removes it. Every other section stays as it is.
+        """
+        return call("project_note_write", {"section": section, "text": text})
+
+    return {"project_notes": project_notes, "project_note_write": project_note_write}
 
 
 def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
@@ -862,6 +886,7 @@ def build_server(profile: Profile, current_link: Callable[[], EditorLink]) -> MC
         **make_command_tools(current_link),
         **make_change_tools(current_link),
         **make_history_tools(current_link),
+        **make_note_tools(current_link),
         **make_job_tools(current_link),
         **make_art_tools(current_link),
         **make_asset_tools(current_link),

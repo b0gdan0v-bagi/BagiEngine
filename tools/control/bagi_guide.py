@@ -52,6 +52,8 @@ HOWTO_SNIPPET_BYTES = 160
 MIN_RECIPE_KEYWORDS = 3
 MAX_RECIPE_KEYWORDS = 8
 MAX_RECIPE_BYTES = 2000
+# A call written in a text; a method of an object (`ui.SetVar`, `self:on`) is not one
+CALL = re.compile(r"(?<![\w.:])([a-z][a-z0-9_]*)\(")
 _XML_PROLOGUE_AND_COMMENTS = re.compile(r"<\?xml.*?\?>|<!--.*?-->", re.DOTALL)
 
 
@@ -111,7 +113,7 @@ def read(topic: str, profile: str, recipe: str | None = None) -> str:
     text = _compose(topic, profile)
     if recipe is None:
         return without_keywords(text) + "\n"
-    known = _recipes_of(topic, text)
+    known = recipes_of(topic, text)
     found = [item for item in known if item.recipe == recipe] or [item for item in known if _lower(item.title) == _lower(recipe)]
     if not found:
         slugs = ", ".join(item.recipe for item in known)
@@ -126,22 +128,27 @@ def without_keywords(text: str) -> str:
 
 def recipes(profile: str) -> list[Recipe]:
     """Every recipe of every topic the profile serves, the topics in TOPICS order and the sections in text order."""
-    return [item for topic in topics(profile) for item in _recipes_of(topic, _compose(topic, profile))]
+    return [item for topic in topics(profile) for item in recipes_of(topic, _compose(topic, profile))]
 
 
 def recipe_faults() -> list[str]:
     """One line for each bound a recipe of the editor's own server breaks and for each of its topics that has no recipe; empty for a sound guide."""
     found = recipes(NATIVE)
-    faults = []
-    for item in found:
-        name = f"{item.topic}/{item.recipe}"
-        if not MIN_RECIPE_KEYWORDS <= len(item.keywords) <= MAX_RECIPE_KEYWORDS:
-            faults.append(f"recipe {name} has {len(item.keywords)} keywords, the limit is {MIN_RECIPE_KEYWORDS} to {MAX_RECIPE_KEYWORDS}")
-        size = len(item.text.encode("utf-8"))
-        if size > MAX_RECIPE_BYTES:
-            faults.append(f"recipe {name} is {size} bytes, the limit is {MAX_RECIPE_BYTES}")
+    faults = [fault for item in found for fault in recipe_bound_faults(item)]
     covered = {item.topic for item in found}
     faults.extend(f"guide topic {topic} has no recipe (a `## ` section)" for topic in topics(NATIVE) if topic not in covered)
+    return faults
+
+
+def recipe_bound_faults(item: Recipe) -> list[str]:
+    """One line for each bound of a recipe that @p item breaks."""
+    name = f"{item.topic}/{item.recipe}"
+    faults = []
+    if not MIN_RECIPE_KEYWORDS <= len(item.keywords) <= MAX_RECIPE_KEYWORDS:
+        faults.append(f"recipe {name} has {len(item.keywords)} keywords, the limit is {MIN_RECIPE_KEYWORDS} to {MAX_RECIPE_KEYWORDS}")
+    size = len(item.text.encode("utf-8"))
+    if size > MAX_RECIPE_BYTES:
+        faults.append(f"recipe {name} is {size} bytes, the limit is {MAX_RECIPE_BYTES}")
     return faults
 
 
@@ -194,7 +201,8 @@ def _compose(topic: str, profile: str) -> str:
     return "\n\n".join(parts)
 
 
-def _recipes_of(topic: str, text: str) -> list[Recipe]:
+def recipes_of(topic: str, text: str) -> list[Recipe]:
+    """The `## ` sections of @p text, which keeps its keyword lines, as the recipes of @p topic."""
     found: list[Recipe] = []
     slugs: dict[str, int] = {}
     fenced = False

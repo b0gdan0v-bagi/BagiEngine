@@ -9,6 +9,7 @@
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/SceneControlGroup.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <BECore/Widgets/WidgetManager.h>
 #include <Events/ApplicationEvents.h>
@@ -437,6 +438,22 @@ namespace BECore {
             return Format("'{}' would lose the unsaved edits of {}: save them, or pass discard: true", id, ids);
         }
 
+        /// The sentence quotes the client's argument and the document's own words, so it is cut and cleaned
+        String MakeOpenFailure(const AppDocuments& documents) {
+            String kinds;
+            size_t listed = 0;
+            for (const IntrusivePtr<IAppDocument>& document : documents.GetDocuments()) {
+                if (listed == kMaxOpenKinds) {
+                    kinds += ", ...";
+                    break;
+                }
+                kinds += Format("{}{}", listed == 0 ? "" : ", ", document->GetKind().ToStringView());
+                ++listed;
+            }
+            return Format("{} The argument of document.open is kind/name; the kinds: {}.", Utf8::QuotableText(StringView(documents.GetOpenFailure()), kMaxOpenSentenceBytes),
+                          kinds.empty() ? StringView("none") : StringView(kinds));
+        }
+
         /// The answer of a long row: the members of `EditorCommandRanAnswer` in its (alphabetical) order, `job` when the command started a job, then `started` and the
         /// watched values after the frame the command ran in. @p panel is null when it went with the command, which leaves `panel` out and `watch` empty
         void AnswerLongRan(ControlCall& done, StringView command, const Optional<String>& argument, const Optional<String>& job, const IPanelControl* panel, const EditorLongRow& longRow) {
@@ -468,6 +485,20 @@ namespace BECore {
                 }
                 writer.EndObject();
             });
+        }
+
+        /// The job kind of a document command that starts an operation, registered under the command's id when @p service does not know it yet, so no order of
+        /// start-up matters. Empty for any other row; the text is the pool's
+        StringView FindDocumentJobKind(ControlService& service, StringView rowId) {
+            AppDocumentCommandEntry* const command = AppDocuments::FindExistingCommand(rowId);
+            if (command == nullptr || command->job == nullptr) {
+                return {};
+            }
+            const StringView kind = command->id.ToStringView();
+            if (!service.Jobs().GetOperation(kind)) {
+                command->jobKind = service.Jobs().RegisterKind(kind, *command->job);
+            }
+            return kind;
         }
 
         void HandleRun(ControlService& service, ControlCall& call, const CommandSource& source) {
@@ -536,9 +567,15 @@ namespace BECore {
             const EditorLongRow* const longRow = FindLongCommand(rowId, text.value_or(String()));
             // A job is made for an operation this command started, so the kind's serial is read before the panel hears it. A kind that is not registered (the Play mode, a
             // host without the model) is no job
+            const StringView jobKind = longRow != nullptr ? longRow->jobKind : FindDocumentJobKind(service, rowId);
             Optional<uint64_t> operationBefore;
-            if (longRow != nullptr && !longRow->jobKind.empty()) {
-                operationBefore = service.Jobs().GetOperation(longRow->jobKind);
+            if (!jobKind.empty()) {
+                operationBefore = service.Jobs().GetOperation(jobKind);
+            }
+            // The command is only emitted, so a failed open is told apart by the count the registry keeps
+            Optional<uint64_t> openFailuresBefore;
+            if (rowId == EditorCommandIds::kDocumentOpen.View()) {
+                openFailuresBefore = AppDocuments::GetInstance().GetOpenFailureCount();
             }
             bool closing = false;
             {
@@ -548,15 +585,19 @@ namespace BECore {
                 // A switch of the run mode is no request to the application: it waits in the widget manager for the end of the frame
                 closing = listener.Heard() || (ending != nullptr && ending->ending == EditorEnding::Play && CoreManager::GetWidgetManager().HasPendingMode());
             }
+            if (openFailuresBefore && AppDocuments::GetInstance().GetOpenFailureCount() != *openFailuresBefore) {
+                call.Fail(EditorCommandControlErrors::kOpenFailed, MakeOpenFailure(AppDocuments::GetInstance()));
+                return;
+            }
             const bool failed = ending != nullptr && !closing && !ending->failurePanel.empty();
             call.DeferFrames(1, [&service, client = IntrusivePtr<ControlClient>(call.GetClient()), command = row->id, argument = text, panelId = failed ? String(ending->failurePanel) : panelId,
-                                 longRow, operationBefore, ending = closing ? ending : nullptr, reconnect](ControlCall& done) {
+                                 longRow, jobKind, operationBefore, ending = closing ? ending : nullptr, reconnect](ControlCall& done) {
                 const IPanelControl* const panel = panelId.empty() ? nullptr : PanelControlRegistry::GetInstance().Find(panelId);
+                Optional<String> job;
+                if (operationBefore) {
+                    job = service.Jobs().Adopt(jobKind, client, *operationBefore);
+                }
                 if (longRow != nullptr) {
-                    Optional<String> job;
-                    if (operationBefore) {
-                        job = service.Jobs().Adopt(longRow->jobKind, client, *operationBefore);
-                    }
                     AnswerLongRan(done, command.ToStringView(), argument, job, panel, *longRow);
                     return;
                 }
@@ -564,6 +605,9 @@ namespace BECore {
                 answer.command = TextView(command.ToStringView());
                 if (argument) {
                     answer.argument = TextView(StringView(*argument));
+                }
+                if (job) {
+                    answer.job = TextView(StringView(*job));
                 }
                 if (ending != nullptr) {
                     answer.closing = TextView(ending->closing);
@@ -635,7 +679,8 @@ namespace BECore {
         service.DescribeMethod(kRunMethod,
                                {"Runs a command of the table as a click on its menu item or button does, and answers after the frame it ran in. A button of a panel runs only while its panel "
                                 "is open: open it with its view.* command first. Rows an agent may not run are refused with the reason. A long row (export, generate) answers started with the "
-                                "panel values to watch: read them again with editor_panels. A row that ends the editor (file.quit, file.restart, project.open, project.new.create "
+                                "panel values to watch: read them again with editor_panels. A command that started an operation answers job, which job_status follows. A row that ends the editor "
+                                "(file.quit, file.restart, project.open, project.new.create "
                                 "with here) is refused over unsaved edits and answers closing and reconnect",
                                 {{"id", "string", true, "The command's id, from editor_commands"},
                                  {"argument", "string", false, "The argument the row takes, which editor_commands says with its id"},

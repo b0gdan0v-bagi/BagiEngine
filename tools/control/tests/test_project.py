@@ -184,7 +184,9 @@ def test_the_notes_tell_the_agent_what_the_folder_is_and_hold_no_secret():
 
     assert note.isascii() and note.endswith("\n")
     assert "bagi-editor" in note and "guide(" in note
-    assert not re.search(r"[A-Za-z0-9_-]{16,}", note.replace("BAGI_MCP_TOKEN", "").replace("BAGI_MCP_URL", ""))
+    assert "project_notes" in note and "project_note_write" in note
+    # The long names a note may hold: two variables and a tool
+    assert not re.search(r"[A-Za-z0-9_-]{16,}", note.replace("BAGI_MCP_TOKEN", "").replace("BAGI_MCP_URL", "").replace("project_note_write", ""))
     assert AGENT_FILES["CLAUDE.md"] == "@AGENTS.md\n"
     assert json.loads(AGENT_FILES[".gemini/settings.json"])["context"]["fileName"][0] == "AGENTS.md"
 

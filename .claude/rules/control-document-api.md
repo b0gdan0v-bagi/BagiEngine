@@ -38,7 +38,7 @@ paths:
 | `doc_list_insert` | `{document, path, at?, type?, value?, node?, component?, index?}` | `{at, dirty, document, path, size}` |
 | `doc_list_remove` | `{document, path, at, node?, component?, index?}` | `{at, dirty, document, path, size}` |
 | `doc_snapshot` | `{document, path?, node?, component?, index?}` | `{document, value}`: the whole document, or what the address names |
-| `doc_save` | `{document}` | `{document, file, notes, persistent, warning?}` |
+| `doc_save` | `{document}` | `{document, file, notes, persistent, warning?, notesStale?}` (`notesStale`: `project-notes.md`) |
 
 A **row** is `{dirty, file, id, kind, name, open, path, scope}`: a row of `editor_state` (`control-editor-api.md`) plus `open`, which says the writes and `doc_save` reach it now, and `scope`: `editor` for the editor's own files (below `config/panels/` and the configs `EditorConfig`, `EditorWorkspaces`, `WidgetsConfig`, `FieldHelpConfig`, `PlayWidgetsConfig`; `IsEditorOwnedDocument`, a function of `path` alone), `app` for every other.
 

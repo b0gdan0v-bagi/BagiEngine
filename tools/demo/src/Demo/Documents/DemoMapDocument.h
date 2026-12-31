@@ -14,8 +14,9 @@ namespace BECore::Demo {
     /**
      * @brief The document of BagiDemo's editor, the example an app copies (`tools/demo/CLAUDE.md`): one map, its brush and the history of its edits
      *
-     * `demomap.fill` and `demomap.clear` are steps of the history; `demomap.brush` picks what a fill or a stroke paints and is no edit. The document is its own
-     * viewport tool: the left button paints the map, the right one erases, and a press to its release is one step.
+     * `demomap.fill` and `demomap.clear` are steps of the history; `demomap.brush` picks what a fill or a stroke paints and is no edit. `demomap.scatter` paints
+     * over several frames: the example of a command that is a job (`AppDocumentCommand::job`). The document is its own viewport tool: the left button paints the
+     * map, the right one erases, and a press to its release is one step.
      */
     class DemoMapDocument : public IAppDocument, public IAppDocumentTool {
         BE_CLASS(DemoMapDocument)
@@ -24,6 +25,7 @@ namespace BECore::Demo {
         DemoMapDocument();
         /// @p files outlives the document
         explicit DemoMapDocument(const FileSystem& files);
+        ~DemoMapDocument() override;
 
         [[nodiscard]] PoolString GetKind() const override;
         [[nodiscard]] StringView GetTitle() const override;
@@ -66,6 +68,7 @@ namespace BECore::Demo {
         }
 
     private:
+        class Scatter;
         class TilesCommand;
 
         /// A press that is still held: it paints the map at once and becomes a step when it ends
@@ -97,6 +100,7 @@ namespace BECore::Demo {
         Optional<Stroke> _stroke;
         Optional<size_t> _hovered;  // the tile under the pointer
         uint64_t _revision = 0;
+        UniquePtr<Scatter> _scatter;
     };
 
 }  // namespace BECore::Demo

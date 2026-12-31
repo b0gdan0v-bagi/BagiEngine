@@ -113,6 +113,10 @@ It is the `APP` profile and runs no Python: the C++ server serves `assets/mcp/ed
 - **The budget:** `McpBudgetTest` measures the bytes of `tools/list` and of `instructions` of the committed table, which every agent reads every turn. **A new tool pays for itself by a cut elsewhere in `tools/list`** (prose to `guide/tools.md`, shorter rows) before a budget is raised, and a raise states its reason in its commit.
 - The context has no tool of its own: the selection is `editor_selection`, the Viewport `viewport_screenshot`, recent errors `log_since(0, "error")`, the state `editor_state`, `editor_panels()` and `status`.
 
+#### An app's own guide
+
+An app's author writes `<APP_ROOT>/mcp/guide/<topic>.md` and `export_app_guide.py --root <APP_ROOT>` writes the committed `assets/mcp/app.json`, which the server reads beside the engine's table (`src/Modules/BECore/Mcp/CLAUDE.md`); ctest `<Name>McpGuideCheck` fails on a stale or orphaned file. The exporter takes the recipe parser and bounds of `bagi_guide`, and needs the standard library only, since an app's checkout may have no `mcp`. It refuses what the server would reject whole, so an author learns it at the desk: its own bounds are written again in `McpAppGuide.h`, **change both**.
+
 ## Tests without the real things
 
 `tests/fake_control_server.py` answers from a Python function; `fake_game.py` serves it as an app executable.

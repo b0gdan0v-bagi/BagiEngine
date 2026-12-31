@@ -7,6 +7,8 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/Mcp/McpAppCard.h>
+#include <BECore/Mcp/McpAppGuide.h>
 #include <BECore/Utils/AsciiText.h>
 
 namespace BECore {
@@ -187,6 +189,17 @@ namespace BECore {
             return true;
         }
 
+        /// Puts the line that names the program after the first line of @p instructions
+        void AddProgramLine(String& instructions, StringView name) {
+            const String line = name.empty() ? String("guide(\"app\") says what program this editor runs.\n") : Format("This editor runs \"{}\"; guide(\"app\") says what it is.\n", name);
+            size_t firstEnd = instructions.find('\n');
+            if (firstEnd == String::npos) {
+                firstEnd = instructions.size();
+                instructions.push_back('\n');
+            }
+            instructions.insert(firstEnd + 1, line);
+        }
+
         /// The `result` of `prompts/list`
         void WritePromptsList(const Vector<McpPrompt>& prompts, String& out) {
             JsonWriter list(out);
@@ -267,11 +280,11 @@ namespace BECore {
             return wrong(Keys::kGuide);
         }
         for (const Text& topic : table->_guide) {
-            if (!table->_topicNames.empty()) {
-                table->_topicNames.append(", ");
+            // The protocol answers this one itself
+            if (StringView(topic.key) == kMcpAppTopic) {
+                return wrong(Keys::kGuide);
             }
-            table->_topicNames.append(topic.key);
-            table->_topics.push_back(topic.key);
+            table->AddTopicName(topic.key);
         }
         if (!readTexts(Keys::kHints, table->_hints)) {
             return wrong(Keys::kHints);
@@ -307,7 +320,7 @@ namespace BECore {
         return table;
     }
 
-    std::expected<IntrusivePtr<McpTable>, String> McpTable::LoadEngine(const FileSystem& fileSystem) {
+    std::expected<IntrusivePtr<McpTable>, String> McpTable::LoadEngine(const FileSystem& fileSystem, const McpAppIdentity& identity) {
         const Vector<Path> layers = fileSystem.GetMountLayers(MountPoints::assets);
         if (layers.empty()) {
             return std::unexpected(String("no assets folder is mounted, so there is no MCP table"));
@@ -317,7 +330,41 @@ namespace BECore {
         if (!text) {
             return std::unexpected(text.error());
         }
-        return Parse(*text);
+        auto table = Parse(*text);
+        if (!table) {
+            return table;
+        }
+        AddProgramLine((*table)->_instructions, identity.name);
+        (*table)->_appIdentity = identity;
+        if (const Path file = FindMcpAppGuide(fileSystem); !file.Empty()) {
+            if (auto guide = ReadMcpAppGuide(file, **table)) {
+                (*table)->AddAppGuide(std::move(*guide));
+            } else {
+                // A mistake of the app's file does not take the editor's tools away
+                LOG_ERROR("[MCP] the app's guide {} is left out: {}", file.View(), guide.error());
+                (*table)->_appGuideError = Format("{}: {}", kMcpAppGuideFile, guide.error());
+            }
+        }
+        return table;
+    }
+
+    void McpTable::AddTopicName(const String& topic) {
+        if (!_topicNames.empty()) {
+            _topicNames.append(", ");
+        }
+        _topicNames.append(topic);
+        _topics.push_back(topic);
+    }
+
+    void McpTable::AddAppGuide(McpAppGuide&& guide) {
+        _appTopics = std::move(guide.topics);
+        for (const McpAppTopic& topic : _appTopics) {
+            AddTopicName(topic.topic);
+        }
+        // Behind the engine's, so that the engine's win a tie of `howto`
+        for (McpRecipe& recipe : guide.recipes) {
+            _recipes.push_back(std::move(recipe));
+        }
     }
 
     const McpTool* McpTable::FindTool(StringView name) const {
@@ -333,6 +380,11 @@ namespace BECore {
         for (const Text& entry : _guide) {
             if (StringView(entry.key) == topic) {
                 return &entry.value;
+            }
+        }
+        for (const McpAppTopic& entry : _appTopics) {
+            if (StringView(entry.topic) == topic) {
+                return &entry.text;
             }
         }
         return nullptr;

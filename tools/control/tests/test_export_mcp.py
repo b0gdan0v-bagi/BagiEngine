@@ -180,14 +180,15 @@ def test_every_description_is_short():
         assert len(tool["description"]) <= bagi_native_texts.MAX_DESCRIPTION, (tool["name"], len(tool["description"]))
 
 
-NEXT_ROWS = {"editor_command", "play", "scene_add_node", "scene_add_component", "scene_find", "scene_duplicate_node", "scene_set", "scene_list_insert", "doc_open", "asset_import", "artgen_generate", "scenario_run"}
+NEXT_ROWS = {"editor_command", "play", "scene_add_node", "scene_add_component", "scene_find", "scene_duplicate_node", "scene_set", "scene_list_insert", "doc_open", "asset_import", "artgen_generate", "scenario_run", "scene_save", "doc_save"}
 
 
-def test_only_the_listed_rows_carry_a_next_and_the_next_when_is_the_started_of_a_command():
+def test_only_the_listed_rows_carry_a_next_and_a_next_when_names_an_answer_member():
     tools = {tool["name"]: tool for tool in table()["tools"]}
     assert {name for name, tool in tools.items() if "next" in tool} == NEXT_ROWS
-    assert {name for name, tool in tools.items() if "nextWhen" in tool} == {"editor_command", "scenario_run"}
+    assert {name for name, tool in tools.items() if "nextWhen" in tool} == {"editor_command", "scenario_run", "scene_save", "doc_save"}
     assert tools["editor_command"]["nextWhen"] == "started" and tools["scenario_run"]["nextWhen"] == "job"
+    assert tools["scene_save"]["nextWhen"] == tools["doc_save"]["nextWhen"] == "notesStale"
     for name in NEXT_ROWS:
         assert 0 < len(tools[name]["next"]) <= bagi_native_texts.MAX_NEXT, name
 

@@ -11,6 +11,7 @@
 namespace BECore {
 
     class ConfigManager;
+    class FileSystem;
 
     /// Error codes of `scene_save` beyond ControlErrors and SceneControlErrors
     namespace SceneSaveControlErrors {
@@ -38,6 +39,8 @@ namespace BECore {
         /// What the check of content finds in the scene as it was saved; left out when the program has no such check. The save is made all the same
         BE_REFLECT_FIELD Optional<SceneSaveProblems> problems;
         BE_REFLECT_FIELD TextView scene;
+        /// Present (true) when AreProjectNotesStale
+        BE_REFLECT_FIELD Optional<bool> notesStale;
     };
 
     /// The manager whose `SceneConfig` the method saves into, asked on every request; null while there is none
@@ -58,8 +61,9 @@ namespace BECore {
      * @brief Registers the control API method that saves a scene: `scene_save`, the scene of @p activeScene into its `<scene>` of `SceneConfig` by SaveSceneToConfig, as the editor's Save writes it.
      *
      * After the write it sends SceneEvents::SceneSavedEvent, then asks @p problems (when set) about the scene for the answer's `problems`; a scene that does not check
-     * clean is saved anyway. Shapes and codes: `.claude/rules/control-scene-api.md`. Registering twice replaces the handler.
+     * clean is saved anyway. The answer's `notesStale` asks @p files,
+     * which must outlive the registration; none: never set. Shapes and codes: `.claude/rules/control-scene-api.md`. Registering twice replaces the handler.
      */
-    void RegisterSceneSaveControl(ControlService& service, SceneProvider activeScene, ConfigManagerProvider configs, SceneProblemsProvider problems = {});
+    void RegisterSceneSaveControl(ControlService& service, SceneProvider activeScene, ConfigManagerProvider configs, SceneProblemsProvider problems = {}, const FileSystem* files = nullptr);
 
 }  // namespace BECore

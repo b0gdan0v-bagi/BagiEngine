@@ -83,7 +83,7 @@ def unpacked(folder: Path) -> dict[str, bytes]:
 
 def test_the_pack_holds_the_project_without_what_no_page_reads(tmp_path):
     export = Export(tmp_path)
-    for kept_out in ("AGENTS.md", "macos/AppIcon.icns", "permissions.json", "web/config/Web.xml", "dist/old", "assets/.DS_Store",
+    for kept_out in ("AGENTS.md", "PROJECT_NOTES.md", "macos/AppIcon.icns", "permissions.json", "web/config/Web.xml", "dist/old", "assets/.DS_Store",
                      "assets/art/hero.artgen.json", "assets/model.blendsource.json", "config/imgui.ini",
                      "config/shaders/Mine.slang", "config/shaders/Common.slangh"):
         write(export.project / kept_out, "{}")

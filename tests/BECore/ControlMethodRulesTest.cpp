@@ -207,6 +207,8 @@ namespace BECore::Tests {
             Read("script_profile", kService),
             Read("script_log", kReads),
             Read("script_state", kReads),
+            Read("project_notes", kReads),
+            Read("project_note_write", kContent, kFiles),
             Read("physics_debug_draw", kEditor, kEditorState),
             Read("physics_pause", kUnsayable, kApp),
             Read("physics_step", kTime, kApp),

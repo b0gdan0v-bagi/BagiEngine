@@ -5,6 +5,7 @@
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/CommandHistory.h>
+#include <BECore/FileSystem/ProjectNotes.h>
 #include <BECore/Reflection/PropertyPath.h>
 #include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Scene/Scene.h>
@@ -28,13 +29,14 @@ namespace BECore {
         constexpr size_t kMaxDescribedAddressBytes = 256;
 
         struct DocumentContext : RefCounted {
-            DocumentContext(ControlService& control, ContentDocuments& sources, const EditorDocuments& editorPanels, EditorRunsProvider provider)
-                : service(control), documents(sources), panels(editorPanels), editorRuns(std::move(provider)) {}
+            DocumentContext(ControlService& control, ContentDocuments& sources, const EditorDocuments& editorPanels, EditorRunsProvider provider, const FileSystem* projectFiles)
+                : service(control), documents(sources), panels(editorPanels), editorRuns(std::move(provider)), files(projectFiles) {}
 
             ControlService& service;
             ContentDocuments& documents;
             const EditorDocuments& panels;
             EditorRunsProvider editorRuns;
+            const FileSystem* files = nullptr;
         };
 
         /// What the methods that take a `document` work on
@@ -673,6 +675,9 @@ namespace BECore {
             answer.notes = std::move(*saved);
             answer.persistent = kSavedFilesPersist;
             answer.warning = StartSettingsWarning(target->id);
+            if (context.files != nullptr && AreProjectNotesStale(*context.files)) {
+                answer.notesStale = true;
+            }
             call.ReplyObject(answer);
         }
 
@@ -713,8 +718,8 @@ namespace BECore {
                     : Format("no document '{}' is open: doc_open opens one, doc_list lists them", ShownClientText(id)));
     }
 
-    void RegisterDocumentControl(ControlService& service, ContentDocuments& documents, const EditorDocuments& panels, EditorRunsProvider editorRuns) {
-        const IntrusivePtr<DocumentContext> context = New<DocumentContext>(service, documents, panels, std::move(editorRuns));
+    void RegisterDocumentControl(ControlService& service, ContentDocuments& documents, const EditorDocuments& panels, EditorRunsProvider editorRuns, const FileSystem* files) {
+        const IntrusivePtr<DocumentContext> context = New<DocumentContext>(service, documents, panels, std::move(editorRuns), files);
         Register(service, "doc_list", context, &HandleList);
         Register(service, "doc_open", context, &HandleOpen);
         Register(service, "doc_get", context, &HandleGet);

@@ -7,6 +7,7 @@
 #include <BECore/Control/ControlFileTouches.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/ProjectNotes.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
@@ -89,7 +90,8 @@ namespace BECore::Tests {
                 WriteFile(PanelFile(), PanelText());
                 RegisterSceneControl(_service, [this] { return _active; });
                 RegisterSceneNodeControl(_service, [this] { return _active; });
-                RegisterSceneSaveControl(_service, [this] { return _active; }, [this] { return _provided; }, [this](Scene& scene) { return CountSceneProblems(scene, _provided, &_library, &_text); });
+                RegisterSceneSaveControl(
+                    _service, [this] { return _active; }, [this] { return _provided; }, [this](Scene& scene) { return CountSceneProblems(scene, _provided, &_library, &_text); }, &_fileSystem);
                 Subscribe<SceneEvents::SceneSavedEvent, &SceneSaveControlTest::OnSaved>(this);
             }
 
@@ -160,6 +162,19 @@ namespace BECore::Tests {
         };
 
     }  // namespace
+
+    TEST_F(SceneSaveControlTest, ASaveSaysWhenTheProjectNotesAreStale) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        EXPECT_FALSE(Call("scene_save").Result().Find("notesStale")) << "no project, no notes to keep";
+
+        const Path project = _folder / "project";
+        WriteFile(project / "project.xml", R"(<project name="K" startScene="main"/>)");
+        ASSERT_TRUE(_fileSystem.SetProjectFolder(project).has_value());
+        EXPECT_EQ(BoolOf(Call("scene_save").Result(), "notesStale"), Optional<bool>(true));
+
+        WriteFile(project / kProjectNotesFile, "## What it is\nA puzzle.\n");
+        EXPECT_FALSE(Call("scene_save").Result().Find("notesStale"));
+    }
 
     TEST_F(SceneSaveControlTest, TheSavedFileLoadsBackWithTheEditsAndKeepsTheRest) {
         ASSERT_NO_FATAL_FAILURE(Start());

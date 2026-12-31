@@ -152,13 +152,30 @@ namespace BECore::Tests {
         AppDocuments& documents = AppDocuments::GetInstance();
         ASSERT_TRUE(documents.RequestOpen(document, "first").has_value());
         document.Set(10);
-        ASSERT_TRUE(documents.RequestOpen(document, "missing").has_value());
+        document.failOpen = true;
+        ASSERT_TRUE(documents.RequestOpen(document, "second").has_value());
 
         EXPECT_FALSE(documents.AnswerDiscard().has_value());
+        EXPECT_EQ(documents.GetOpenFailure(), "There is no such document");
 
         EXPECT_FALSE(documents.HasQuestion());
         EXPECT_EQ(document.GetValue(), 10);
         EXPECT_TRUE(document.IsDirty());
+    }
+
+    TEST_F(AppDocumentsTest, AnUnknownNameOverUnsavedEditsIsRefusedWithoutAQuestion) {
+        TestAppDocument& document = AddDocument("number"_intern);
+        AppDocuments& documents = AppDocuments::GetInstance();
+        ASSERT_TRUE(documents.RequestOpen(document, "first").has_value());
+        document.Set(10);
+        ASSERT_TRUE(documents.RequestOpen(document, "second").has_value());
+
+        EXPECT_FALSE(documents.RequestOpen(document, "missing").has_value());
+
+        EXPECT_EQ(documents.GetOpenFailureCount(), 1u);
+        EXPECT_TRUE(documents.HasQuestion()) << "a refused open changes nothing, the question before it included";
+        ASSERT_TRUE(documents.AnswerDiscard().has_value());
+        EXPECT_EQ(document.GetDocumentName(), "second");
     }
 
     TEST_F(AppDocumentsTest, StepsOnlyWhileTheDocumentIsTheUndoTarget) {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Control/ControlJobs.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
@@ -24,6 +25,10 @@ namespace BECore {
         EditorCommandArgument argument;  // views `meaning`
         /// Empty for `<kind>.new` and `<kind>.open`, which open the Documents dialog at the kind
         MoveOnlyFunction<AppDocumentResult(StringView)> run;
+        /// `AppDocumentCommand::job`
+        IControlJobKind* job = nullptr;
+        /// Its registration in the control service that ran the command; the entry's end takes the kind away, so a job still running ends `cancelled`
+        ControlJobKindHandle jobKind;
     };
 
     /**
@@ -93,6 +98,16 @@ namespace BECore {
         AppDocumentResult RequestOpen(StringView id);
         AppDocumentResult RequestClose();
 
+        /// Grows with every open that failed, so that a caller which only emitted the command can tell whether it did
+        [[nodiscard]] uint64_t GetOpenFailureCount() const {
+            return _openFailures;
+        }
+
+        /// The sentence of the last open that failed; empty while none did
+        [[nodiscard]] const String& GetOpenFailure() const {
+            return _openFailure;
+        }
+
         [[nodiscard]] bool HasQuestion() const {
             return _pending.request != AppDocumentRequest::None;
         }
@@ -147,6 +162,7 @@ namespace BECore {
         AppDocumentResult Request(AppDocumentRequest request, IAppDocument* document, StringView name);
         AppDocumentResult Perform(const Pending& pending);
         AppDocumentResult PerformPending();
+        AppDocumentResult FailOpen(String sentence);
         void CloseActive();
         void AddCommands(IAppDocument& document);
         void AppendRow(Vector<EditorDocumentState>& out) const;
@@ -155,6 +171,8 @@ namespace BECore {
         Vector<IntrusivePtr<IAppDocument>> _documents;
         Vector<UniquePtr<AppDocumentCommandEntry>> _commands;  // after the documents: a `run` may hold its document
         uint64_t _commandsVersion = 0;
+        String _openFailure;
+        uint64_t _openFailures = 0;
         IAppDocument* _active = nullptr;
         Pending _pending;
         Vector<NotedFile> _noted;

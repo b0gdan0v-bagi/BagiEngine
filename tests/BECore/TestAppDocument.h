@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Control/ControlJobs.h>
 #include <BECore/Edit/CommandHistory.h>
 #include <BECore/Format/Format.h>
 #include <BECore/Renderer/IRenderer.h>
@@ -47,6 +48,47 @@ namespace BECore::Tests {
         bool needsFrames = false;
     };
 
+    /// The operation of the test document's `fill`: the test starts it through the command and ends it by hand
+    class TestDocumentOperation final : public IControlJobKind {
+    public:
+        void Start() {
+            ++serial;
+            running = true;
+            outcome = ControlJobState::Succeeded;
+        }
+
+        void End(ControlJobState state) {
+            running = false;
+            outcome = state;
+        }
+
+        [[nodiscard]] uint64_t GetOperation() const override {
+            return serial;
+        }
+
+        [[nodiscard]] bool IsRunning() const override {
+            return running;
+        }
+
+        void Read(ControlJobReading& reading) override {
+            reading.state = running ? ControlJobState::Running : outcome;
+        }
+
+        ControlJobLineWindow ReadLines(uint64_t /*from*/, size_t /*max*/, Vector<ControlJobLine>& /*out*/) override {
+            return {};
+        }
+
+        void Cancel() override {
+            ++cancels;
+            End(ControlJobState::Cancelled);
+        }
+
+        uint64_t serial = 0;
+        bool running = false;
+        ControlJobState outcome = ControlJobState::Succeeded;
+        int cancels = 0;
+    };
+
     /// A document of one number, "saved" into a map by name, with a command `add` whose argument is a number and whatever panels a case gives it. Without `BE_CLASS`, so `AppDocuments::Discover` never
     /// makes it
     class TestAppDocument : public IAppDocument {
@@ -82,6 +124,20 @@ namespace BECore::Tests {
                 Set(_value + *amount);
                 return {};
             };
+            if (!hasOperation) {
+                return;
+            }
+            AppDocumentCommand& fill = commands.emplace_back();
+            fill.name = "fill";
+            fill.title = "Fill";
+            fill.job = &operation;
+            fill.run = [this](StringView /*argument*/) -> AppDocumentResult {
+                if (operation.running) {
+                    return std::unexpected(String("A fill is under way."));
+                }
+                operation.Start();
+                return {};
+            };
         }
 
         [[nodiscard]] Span<const StringView> GetPanelAssets() const override {
@@ -106,7 +162,7 @@ namespace BECore::Tests {
 
         AppDocumentResult Open(StringView name) override {
             const auto found = files.find(String(name));
-            if (found == files.end()) {
+            if (found == files.end() || failOpen) {
                 return std::unexpected(String("There is no such document"));
             }
             Take(name, found->second);
@@ -167,11 +223,15 @@ namespace BECore::Tests {
 
         RecordingDocumentTool tool;
         bool hasTool = false;
+        /// Set before the document is added: it then declares `fill`, a command that starts `operation`
+        bool hasOperation = false;
+        TestDocumentOperation operation;
         HashMap<String, int> files;
         Vector<StringView> panels;
         /// None by default: its documents are no files of the disk
         Vector<String> documentFiles;
         bool failSave = false;
+        bool failOpen = false;
         int closes = 0;
 
     private:

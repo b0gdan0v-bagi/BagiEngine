@@ -64,6 +64,8 @@ namespace BECore {
         BE_REFLECT_FIELD bool persistent = true;
         /// Only for a config the program reads at its start (DocumentStartSettings.h)
         BE_REFLECT_FIELD Optional<TextView> warning;
+        /// Present (true) when AreProjectNotesStale
+        BE_REFLECT_FIELD Optional<bool> notesStale;
     };
 
 }  // namespace BECore

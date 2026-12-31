@@ -72,6 +72,7 @@ It is an app project: `project.xml`, `config/` (scenes, bindings, node files) an
 If the tools of `bagi-editor` are missing, say so and ask the person to press Copy setup in the editor. The shell that started this agent needs BAGI_MCP_URL and BAGI_MCP_TOKEN.
 
 - Start with `guide()` and search with `howto(query)`. The server also offers prompts for the common tasks.
+- Read `project_notes()` first. After a change that made a section of the notes false, update it with `project_note_write`: a note is written to disk at once.
 - Change the app through the tools of the server. Never edit `project.xml`, `config/*.xml`, node files or `.ui.xml` files by hand, and write no engine code.
 - Write scripts with `script_write`.
 - Keep what assets are made from (generator scripts, `.blend` files) in `sources/`: no export takes that folder.

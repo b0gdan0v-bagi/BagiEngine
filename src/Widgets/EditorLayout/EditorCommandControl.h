@@ -24,6 +24,8 @@ namespace BECore {
         inline constexpr StringView kUnsavedChanges = "unsaved_changes";
         /// `editor_command`: the row is a button of a panel that is closed, which would not hear it; the message names the command that opens it
         inline constexpr StringView kPanelClosed = "panel_closed";
+        /// `editor_command`: `document.open` opened nothing; the message is the sentence of the refusal and the kinds there are
+        inline constexpr StringView kOpenFailed = "open_failed";
     }  // namespace EditorCommandControlErrors
 
     /// The most rows a listing of `editor_commands` carries; a longer one says `truncated`
@@ -31,6 +33,9 @@ namespace BECore {
     /// The most controls of a panel an `editor_commands {id}` answer names, and the most bytes of the tooltip of each
     inline constexpr size_t kMaxCommandInputs = 8;
     inline constexpr size_t kMaxInputHelpBytes = 160;
+    /// The most bytes of the sentence and the most document kinds an `open_failed` message carries
+    inline constexpr size_t kMaxOpenSentenceBytes = 200;
+    inline constexpr size_t kMaxOpenKinds = 16;
 
     // The answers of `editor_commands` and `editor_command`. Their texts are views into the table, the pool and the locals of the handler while the answer is written
 
@@ -131,8 +136,7 @@ namespace BECore {
     };
 
     /// `editor_command`: `ran` means the command was emitted, not that it did anything; the effect is read from the state tools. A long row (`EditorLongRow`) answers
-    /// the same members and `started: true` and `watch: [{bind, value}]` as well, and `job` (between `command` and `panel`) when the command started an operation of the
-    /// job kind of the row; written by hand in `HandleRun` (the values are typed, so no reflected member holds them)
+    /// the same members and `started: true` and `watch: [{bind, value}]` as well, written by hand in `HandleRun` (the values are typed, so no reflected member holds them)
     struct EditorCommandRanAnswer {
         BE_CLASS(EditorCommandRanAnswer)
 
@@ -140,6 +144,8 @@ namespace BECore {
         /// Of an ending row that asked to end the editor: what ends with it, and how to reach one again (@ref reconnect)
         BE_REFLECT_FIELD Optional<TextView> closing;
         BE_REFLECT_FIELD TextView command;
+        /// The job of the operation this command started: a long row's or a document command's (`AppDocumentCommand::job`)
+        BE_REFLECT_FIELD Optional<TextView> job;
         BE_REFLECT_FIELD Optional<EditorCommandRanPanelAnswer> panel;
         BE_REFLECT_FIELD bool ran = true;
         BE_REFLECT_FIELD Optional<TextView> reconnect;

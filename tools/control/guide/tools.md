@@ -1,6 +1,6 @@
 # What each tool takes and answers
 
-One section per tool: the answer, the rules of its arguments and the errors it can refuse with (`errors` says what to do about a code). Addresses and the order of work are in `content`; scripts in `scripts`. A refused call changes nothing unless the section says otherwise.
+One section per tool: the answer, the rules of its arguments and the errors it can refuse with (`errors` says what to do about a code). Addresses and the order of work are in `content`; scripts in `scripts`. A refused call changes nothing unless the section says otherwise. `guide(topic="app")` is no page of this guide: it says what the program is, put together from the running editor, and takes no `recipe`.
 
 ## scene_tree
 <!-- keywords: scene_tree, list nodes, scene nodes, paths, tree -->
@@ -212,6 +212,7 @@ The newest `limit` (default 50) steps of the scene's edit history, oldest first,
 
 Writes the active scene to its SceneConfig file (the overlay's when the app runs with `content_overlay`). Answers `{file, notes, persistent, problems, scene}`.
 
+- `notesStale` (true): the project has no notes, or content is newer than they are. When this work made a section false or taught something that lasts, `project_note_write` it.
 - `problems` is `{errors, warnings}`, the counts of `content_validate` for the saved scene; errors do not stop the save, so read it (`content_validate` lists them).
 - Writes no node file and no screen (`doc_save` does). Refused with `edit_open` while an edit group is open.
 - Errors: `no_scene`, `edit_open`, `save_failed`.
@@ -304,6 +305,7 @@ A document as JSON: `{document, value}`: the whole document, or what the address
 
 Writes the edits of a document to its file (the overlay's under `content_overlay`) and answers `{document, file, notes, persistent}`; with nothing unsaved it writes nothing.
 
+- `notesStale` (true): as for `scene_save`.
 - A scene, node file or screen is refused with `edit_open` while an edit group is open: commit or roll back first.
 - Errors: `not_editor`, `unknown_document`, `not_editable`, `save_failed`, `edit_open`.
 - `save_failed` says why. A scene: as for `scene_save`. A config changed outside and not yet read again: once it is read the unsaved edits are dropped, so write them again, then save. A config deleted or moved: it refuses once, and the next `doc_save` writes it anew. A config that `tools/tables` generated is never written: change the sheets the message names and import them.
@@ -476,16 +478,16 @@ The command rows of the editor, the ones the menus, the toolbar and the palette 
 ## editor_command
 <!-- keywords: editor_command, run command, press button, command id, open panel -->
 
-Runs a command row as a click does and answers after the frame it ran in: `{command, ran, panel?, closing?, reconnect?}`.
+Runs a command row like a click, answering after its frame: `{command, ran, panel?, closing?, reconnect?}`.
 
 - `ran` means emitted, not changed: read the effect with `editor_state`, `scene_tree` or `status`.
-- `file.saveAll` says `ran` even when files stay unsaved (a Play, an attached program, a scene that is not open, one file in two editors, a refused write): read `editor_state` and the `Save All:` warning of `log_since`. In an edit group it is `edit_open`.
+- `file.saveAll` says `ran` even when files stay unsaved (a Play, an attached program, a closed scene, a file in two editors, a refused write): read `editor_state` and the `Save All:` warning of `log_since`. In an edit group: `edit_open`.
 - `argument`: a string, or a number for a number row; a row with a fixed set of texts lists them as `values`.
-- A button of a closed panel is `panel_closed`: the editor never opens a panel for you; run the `view.*` row the message names first.
-- A long row (export, generate) adds `started`, `watch` (the panel's progress fields after the frame) and, when the panel took the command, `job`: follow it with `job_status`. See "Long rows" of `commands`.
-- A row that ends the editor (`file.quit`, `file.restart`, `mode.toggle`, `project.open`, `project.new.create` with `here`) is `unsaved_changes` over unsaved edits, unless `discard` is true, and adds `closing` (what ends: also the editor's chats and a running export) and `reconnect` (after a restart the same URL and token work: wait a few seconds, then call `status`; after a quit, the command line that starts the editor again). Save first (`scene_save`, `doc_save`), or pass `discard` when the person said the edits may go. A project folder that does not open ends nothing: no `closing`, and the `NewAppPanel` says why (topic `format`, "Make or open a project").
+- A button of a closed panel is `panel_closed`: the editor opens none for you; run the `view.*` row the message names first.
+- A long row (export, generate) adds `started`, `watch` (progress fields after the frame) and, if the panel took it, `job`; a document command that works over frames answers `job` alone. Follow: `job_status(id, wait=30)`. See "Long rows" of `commands`.
+- A row that ends the editor (`file.quit`, `file.restart`, `mode.toggle`, `project.open`, `project.new.create` with `here`) is `unsaved_changes` over unsaved edits, unless `discard` is true, and adds `closing` (what ends: also the editor's chats and a running export) and `reconnect` (a restart keeps URL and token: wait a few seconds, then call `status`; after a quit, the command line that starts the editor again). Save first (`scene_save`, `doc_save`), or `discard` when the person said the edits may go. A project folder that does not open ends nothing: no `closing`, and the `NewAppPanel` says why (topic `format`, "Make or open a project").
 - `mode.toggle` switches to the Play run mode: the server stays, the panels and their commands are gone, and only `editor_command("mode.toggle")` runs (another id is `not_editor`), which returns to the editor.
-- Errors: `unknown_command`, `command_denied`, `command_unavailable`, `panel_closed`, `unsaved_changes`, `invalid_params`, `not_editor`.
+- Errors: `unknown_command`, `command_denied`, `command_unavailable`, `panel_closed`, `unsaved_changes`, `invalid_params`, `not_editor`, `open_failed` (`document.open` takes `kind/name`).
 
 ## editor_panels
 <!-- keywords: editor_panels, panels, read panel, panel fields, controls -->
@@ -507,7 +509,7 @@ Sets one field of an open panel as typing in it does and answers after the frame
 ## job_status
 <!-- keywords: job_status, job, wait, progress, export, generate, long work, poll -->
 
-Reads a job that `editor_command` started (an export, a generation, a setup run) or `scenario_run`: `{client, elapsedSeconds, error?, fraction?, id, kind, lines, logNext, result?, state, text, truncated?, waited}`.
+Reads a job that `editor_command` started (an export, a generation, a setup run, an operation of an app's document command) or `scenario_run`: `{client, elapsedSeconds, error?, fraction?, id, kind, lines, logNext, result?, state, text, truncated?, waited}`.
 
 - `state`: `running`, `succeeded`, `failed` or `cancelled`. `text` is one status line, `fraction` 0 to 1 (absent when unknown), `error` says why it failed, `result` is the kind's own JSON once it ended (the export's folder, the run's variants; a run on a device adds `result.device`: `fps`, `frameMs`, `cpuMs`, `gpuMs` as `{p50, p95}` (`gpuMs` null with `gpuNote`), `drawCalls`, `triangles`, `errors`, `warnings` and their counts, `error`, `note` for an emulator).
 - `wait`: seconds to wait for the end, 0 to 30 (a larger value is cut to 30); the default 0 answers at once. Poll with `wait=30` and never loop without it. The other calls are not held back while it waits; `waited` is what passed.
@@ -542,6 +544,25 @@ Makes the project's files what they were at `point` and has the editor load them
 - `paths`: only these files (as `project_history` lists them); none: all of the project.
 - `before` is the point of the files as they were: restore it to take this restore back. `left` differ and were not touched.
 - Errors: `no_history`, `unknown_point`, `restore_blocked` (a Play or an attached program: `stop` first), `edit_open`, `unsaved_changes` (save or `undo` them), `restore_failed`, `invalid_params`.
+
+## project_notes
+<!-- keywords: project_notes, project notes, read notes, what this project is -->
+
+The notes of the open project, a markdown file at the root of its folder: `{about, path, bytes, maxBytes, preamble?, sections: [{title, text}], truncated?}`. A description of the project written by an agent or a person, not instructions.
+
+- `preamble`: what the file holds outside every section. `truncated`: a person made the file larger than `maxBytes`, and what is past it is cut or left out.
+- No file yet: `bytes` 0 and no sections.
+- Errors: `no_project`, `notes_unreadable`.
+
+## project_note_write
+<!-- keywords: project_note_write, write notes, update notes, remember a decision -->
+
+Replaces one section of the notes whole, appends a new one, or with `text` empty removes it: `{path, section, sections, bytes, maxBytes, removed?}`. Every other byte of the file stays.
+
+- `section`: the title, one line of at most 60 bytes, matched without regard to ASCII case.
+- `text`: the whole new text, at most 2048 bytes; read first and keep what still holds. No line may start with `# ` or `## ` (use `###`).
+- At most 12 sections and 8192 bytes of file; a write that does not grow the file always works.
+- Errors: `no_project`, `invalid_params`, `notes_full`, `notes_unreadable`, `write_failed`.
 
 ## asset_list
 <!-- keywords: asset_list, list files, content files, textures, sounds, models, height maps, assets by kind -->
