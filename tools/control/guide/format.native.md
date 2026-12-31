@@ -86,4 +86,6 @@ The notes of an open project keep what the next session would otherwise find out
 2. After a change that made a section false, or when you learnt something that lasts, `project_note_write(section="<section>", text="<text>")` replaces that section whole or appends a new one. Keep what still holds; `text=""` removes a section.
 3. `project_notes()` shows the result.
 
+A `scene_save` or `doc_save` that answers `notesStale: true` says the project has no notes or its content is newer than they are.
+
 Sections that pay off: `What it is` (the idea and how it plays), `Where things are` (scenes, scripts, configs by name), `Decisions` (and why), `Unfinished`. Write a current description, not a log of what you did. The notes are short: 12 sections, 2048 bytes a section, 8192 bytes in all; `notes_full` asks you to shorten.

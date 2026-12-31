@@ -7,6 +7,7 @@
 #include <BECore/File/Path.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/FileSystem/ProjectNotes.h>
 #include <Generated/AppCardControl.gen.hpp>
 #include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/AppPanel/AppEditorCommands.h>
@@ -125,6 +126,9 @@ namespace BECore {
 
             if (truncated) {
                 answer.truncated = true;
+            }
+            if (HasProjectNotes(fileSystem)) {
+                answer.notes = true;
             }
             call.ReplyObject(answer);
         }

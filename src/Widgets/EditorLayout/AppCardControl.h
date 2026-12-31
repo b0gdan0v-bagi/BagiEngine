@@ -53,6 +53,8 @@ namespace BECore {
         BE_REFLECT_FIELD ArenaVector<AppCardPanelAnswer> panels;
         /// Present (true) when a bound cut a list
         BE_REFLECT_FIELD Optional<bool> truncated;
+        /// Present (true) when the project has notes; nothing of their text is answered
+        BE_REFLECT_FIELD Optional<bool> notes;
     };
 
     /// The editor tools of the active app, or null

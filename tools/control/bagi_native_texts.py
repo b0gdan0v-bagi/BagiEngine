@@ -45,6 +45,8 @@ class Text:
             raise ValueError(f"next_when `{self.next_when}` has no next")
 
 
+STALE_NOTES = "project_note_write updates a section of the project notes this work made false."
+
 TEXTS: dict[str, Text] = {
     "scene_tree": Text(
         "Lists the active scene's nodes with ids and components.",
@@ -105,7 +107,11 @@ TEXTS: dict[str, Text] = {
     "undo": Text("Undoes steps of the scene's history, or of a document's."),
     "redo": Text("Redoes what undo undid."),
     "history": Text("Lists the newest undo steps."),
-    "scene_save": Text("Saves the scene to its file."),
+    "scene_save": Text(
+        "Saves the scene to its file.",
+        next=STALE_NOTES,
+        next_when="notesStale",
+    ),
     "content_validate": Text(
         "Checks the scene, a document or the project; writes nothing.",
         {"cook": "also cook, before a save", "project": "not with document"},
@@ -128,7 +134,11 @@ TEXTS: dict[str, Text] = {
     "doc_list_insert": Text("Adds an element to a document's list.", {"path": DOC_LIST_PATH}),
     "doc_list_remove": Text("Removes an element of a document's list."),
     "doc_snapshot": Text("Reads a document, or what an address names, as JSON."),
-    "doc_save": Text("Saves a document to its file."),
+    "doc_save": Text(
+        "Saves a document to its file.",
+        next=STALE_NOTES,
+        next_when="notesStale",
+    ),
     "list_types": Text(
         "Lists type names: groups with no argument, rows with `base` or `query`.",
         {"query": "substring of a type, field or help text"},

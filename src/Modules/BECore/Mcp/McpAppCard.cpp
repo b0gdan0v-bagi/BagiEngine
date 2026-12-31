@@ -15,6 +15,9 @@ namespace BECore {
         constexpr StringView kNoLiveNote = "The editor did not list its documents and panels. In the Play run mode leave it with editor_command(id=\"mode.toggle\") and ask again.";
         constexpr StringView kHowToOpen = "editor_command(id=\"document.open\", argument=\"kind/name\")";
 
+        /// Fixed: a title or a text of the notes would reach a model as part of the server's own words
+        constexpr StringView kNotesLine = "The project has notes: project_notes reads them.";
+
         /// The id of the request posted to the control service: the reply goes to its own function, so one does for all
         constexpr int64_t kCardRequestId = 1;
 
@@ -22,6 +25,7 @@ namespace BECore {
         constexpr StringView kDocumentsMember = "documents";
         constexpr StringView kPanelsMember = "panels";
         constexpr StringView kTruncatedMember = "truncated";
+        constexpr StringView kNotesMember = "notes";
 
         void WriteIdentity(JsonWriter& writer, const McpAppIdentity& identity) {
             writer.Member("name", StringView(identity.name));
@@ -81,6 +85,9 @@ namespace BECore {
             if (const Optional<JsonView> truncated = result->Find(kTruncatedMember)) {
                 writer.Key(kTruncatedMember);
                 WriteJson(writer, *truncated);
+            }
+            if (result->Find(kNotesMember)) {
+                writer.Member(kNotesMember, kNotesLine);
             }
             if (documents->Size() > 0) {
                 writer.Member("howToOpen", kHowToOpen);

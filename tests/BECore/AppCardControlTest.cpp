@@ -3,6 +3,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/ProjectNotes.h>
 #include <BECore/TestAppDocument.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
@@ -136,6 +137,18 @@ namespace BECore::Tests {
         EXPECT_EQ(CountOf(MemberOf(reply.Result(), "documents")), 0u);
         EXPECT_EQ(CountOf(MemberOf(reply.Result(), "panels")), 0u) << "the engine's panel says nothing about the program";
         EXPECT_FALSE(MemberOf(reply.Result(), "truncated").IsValid());
+    }
+
+    TEST_F(AppCardControlTest, ProjectNotesAreSaidToBeThereAndNotTold) {
+        WriteFile(_dir / "project" / "project.xml", R"(<project name="K" startScene="main"/>)");
+        ASSERT_TRUE(_fileSystem.SetProjectFolder(_dir / "project").has_value());
+        EXPECT_FALSE(MemberOf(Card().Result(), "notes").IsValid());
+
+        WriteFile(_dir / "project" / kProjectNotesFile, "## Secret title\nsecret text\n");
+        const ControlReply reply = Card();
+
+        EXPECT_EQ(BoolOf(reply.Result(), "notes"), Optional<bool>(true));
+        EXPECT_EQ(StringView(reply.Text()).find("ecret"), StringView::npos) << reply.Text().data();
     }
 
     TEST_F(AppCardControlTest, ADocumentKindListsItsNamesItsOpenDocumentAndItsPanels) {

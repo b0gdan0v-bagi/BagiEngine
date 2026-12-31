@@ -212,6 +212,7 @@ The newest `limit` (default 50) steps of the scene's edit history, oldest first,
 
 Writes the active scene to its SceneConfig file (the overlay's when the app runs with `content_overlay`). Answers `{file, notes, persistent, problems, scene}`.
 
+- `notesStale` (true): the project has no notes, or content is newer than they are. When this work made a section false or taught something that lasts, `project_note_write` it.
 - `problems` is `{errors, warnings}`, the counts of `content_validate` for the saved scene; errors do not stop the save, so read it (`content_validate` lists them).
 - Writes no node file and no screen (`doc_save` does). Refused with `edit_open` while an edit group is open.
 - Errors: `no_scene`, `edit_open`, `save_failed`.
@@ -304,6 +305,7 @@ A document as JSON: `{document, value}`: the whole document, or what the address
 
 Writes the edits of a document to its file (the overlay's under `content_overlay`) and answers `{document, file, notes, persistent}`; with nothing unsaved it writes nothing.
 
+- `notesStale` (true): as for `scene_save`.
 - A scene, node file or screen is refused with `edit_open` while an edit group is open: commit or roll back first.
 - Errors: `not_editor`, `unknown_document`, `not_editable`, `save_failed`, `edit_open`.
 - `save_failed` says why. A scene: as for `scene_save`. A config changed outside and not yet read again: once it is read the unsaved edits are dropped, so write them again, then save. A config deleted or moved: it refuses once, and the next `doc_save` writes it anew. A config that `tools/tables` generated is never written: change the sheets the message names and import them.

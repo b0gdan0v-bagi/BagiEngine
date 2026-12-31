@@ -2,11 +2,15 @@
 #include <BECore/Control/ControlFileTouches.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/ProjectNotes.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/Printers.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
 #include <EASTL/sort.h>
 #include <Fuzz/FuzzProbeAccess.h>
 #include <Fuzz/MemoryDocuments.h>
@@ -116,7 +120,7 @@ namespace BECore::Tests {
     class DocumentControlTest : public ::testing::Test {
     protected:
         void SetUp() override {
-            RegisterDocumentControl(_service, _documents, _panels, [this] { return _editorRuns; });
+            RegisterDocumentControl(_service, _documents, _panels, [this] { return _editorRuns; }, &_files);
         }
 
         /// The config source with the closed document `config:App`
@@ -153,6 +157,7 @@ namespace BECore::Tests {
         ContentDocumentsHandle _configHandle;
         EditorDocuments _panels;
         EditorDocumentsHandle _panelHandle;
+        FileSystem _files;  // no project unless a test sets one
         ControlService _service;
     };
 
@@ -266,6 +271,18 @@ namespace BECore::Tests {
 
         EXPECT_EQ(saved.Result().Raw(), R"({"document":"config:App","file":"/overlay/config/App.xml","notes":["a line the writer could not keep"],"persistent":true})");
         EXPECT_FALSE(document.info.dirty);
+    }
+
+    TEST_F(DocumentControlTest, ASaveSaysWhenTheProjectNotesAreStale) {
+        AddConfig().opened = true;
+        const TestTempFolder project{"DocumentControlNotes"};
+        WriteFile(project.Root() / "project.xml", R"(<project name="K" startScene="main"/>)");
+        ASSERT_TRUE(_files.SetProjectFolder(project.Root()).has_value());
+
+        EXPECT_EQ(BoolOf(Call("doc_save", R"({"document":"config:App"})").Result(), "notesStale"), Optional<bool>(true));
+
+        WriteFile(project.Root() / kProjectNotesFile, "## What it is\nA puzzle.\n");
+        EXPECT_FALSE(Call("doc_save", R"({"document":"config:App"})").Result().Find("notesStale"));
     }
 
     TEST_F(DocumentControlTest, AWriteByAClientIsRecordedUnderTheFileOfTheDocumentAndARefusedOneIsNot) {

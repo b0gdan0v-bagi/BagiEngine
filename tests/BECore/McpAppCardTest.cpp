@@ -48,9 +48,14 @@ namespace BECore::Tests {
 
     TEST_F(McpAppCardTest, WhatTheProgramHasNotIsLeftOut) {
         const ControlReply card(CardOf({}, R"({"id":1,"ok":true,"result":{"documents":[],"panels":[]}})"));
-        for (const StringView member : {StringView("version"), StringView("project"), StringView("howToOpen"), StringView("truncated"), StringView("note")}) {
+        for (const StringView member : {StringView("version"), StringView("project"), StringView("howToOpen"), StringView("truncated"), StringView("note"), StringView("notes")}) {
             EXPECT_FALSE(card.View().Find(member)) << member.data();
         }
+    }
+
+    TEST_F(McpAppCardTest, NotesOfTheProjectAreOneFixedLine) {
+        const ControlReply card(CardOf({}, R"({"id":1,"ok":true,"result":{"documents":[],"panels":[],"notes":true}})"));
+        EXPECT_EQ(StringOf(card.View(), "notes"), "The project has notes: project_notes reads them.");
     }
 
     TEST_F(McpAppCardTest, AReplyWithoutTheListsGivesTheIdentityAndANote) {

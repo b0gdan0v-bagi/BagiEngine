@@ -17,9 +17,10 @@ namespace BECore::Tests {
             return (symbol >= '0' && symbol <= '9') || (symbol >= 'a' && symbol <= 'z') || (symbol >= 'A' && symbol <= 'Z') || symbol == '_' || symbol == '-';
         }
 
-        String WithoutVariableNames(StringView text) {
+        /// Without the long names that are no secret: the two variables and a tool the note names
+        String WithoutKnownNames(StringView text) {
             String rest(text);
-            for (const StringView variable : {kTokenVariable, kUrlVariable}) {
+            for (const StringView variable : {kTokenVariable, kUrlVariable, StringView("project_note_write")}) {
                 for (size_t at = rest.find(variable.data(), 0, variable.size()); at != String::npos; at = rest.find(variable.data(), at, variable.size())) {
                     rest.erase(at, variable.size());
                 }
@@ -63,15 +64,17 @@ namespace BECore::Tests {
                 continue;
             }
             EXPECT_NE(file.text.find(kTokenVariable), StringView::npos) << String(file.path).c_str();
-            EXPECT_LT(LongestTokenRun(WithoutVariableNames(file.text)), kTokenLikeRun) << String(file.path).c_str();
+            EXPECT_LT(LongestTokenRun(WithoutKnownNames(file.text)), kTokenLikeRun) << String(file.path).c_str();
         }
     }
 
     TEST(ProjectAgentConfigTest, TheAgentsNoteNamesTheServerAndTheGuideAndHoldsNoSecret) {
         EXPECT_NE(kProjectAgentsMd.find(kProjectAgentServerName), StringView::npos);
         EXPECT_NE(kProjectAgentsMd.find("guide("), StringView::npos);
+        EXPECT_NE(kProjectAgentsMd.find("project_notes"), StringView::npos);
+        EXPECT_NE(kProjectAgentsMd.find("project_note_write"), StringView::npos);
         EXPECT_EQ(kProjectAgentsMd.back(), '\n');
-        EXPECT_LT(LongestTokenRun(WithoutVariableNames(kProjectAgentsMd)), kTokenLikeRun);
+        EXPECT_LT(LongestTokenRun(WithoutKnownNames(kProjectAgentsMd)), kTokenLikeRun);
     }
 
     TEST(ProjectAgentConfigTest, ClaudesNoteImportsTheAgentsNoteAndGeminiReadsIt) {

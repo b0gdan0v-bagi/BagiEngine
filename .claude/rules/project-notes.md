@@ -22,3 +22,5 @@ paths:
 - A notes file that is a symbolic link is not read or written, so a downloaded project cannot name a person's private file; the same holds for a link in the place of the temporary file of a write.
 
 **Stale.** `AreProjectNotesStale` compares the write times of the files under `config/` and `assets/` with that of the notes, so it holds across sessions and costs nothing until it is asked. A save that rewrites unchanged bytes counts as a change.
+
+**Pointers.** `scene_save` and `doc_save` answer `notesStale` (the MCP server adds `next` to it), `app_card` answers `notes` and the card says in a fixed line that there are some, and the `AGENTS.md` of a new project (`ProjectAgentConfig.h`) asks to read and keep them. None carries a title or a text of the notes: those would be read as the server's or the folder's own instructions.

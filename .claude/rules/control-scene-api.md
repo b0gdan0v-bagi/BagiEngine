@@ -83,7 +83,7 @@ While a person drags in the editor's viewport, a call that acts sees and writes 
 | `edit_rollback` | `{force?}` | `{canRedo, canUndo, count, dirty, dropped, label, position, restored, scene}` |
 | `scene_pick` | `{x, y, view?}` | `{hit, id, node}` |
 | `scene_click` | `{node, button?, which?}` | `{consumed, id, node, outputX, outputY, takenBy}` |
-| `scene_save` | none | `{file, notes, persistent, problems?, scene}` |
+| `scene_save` | none | `{file, notes, persistent, problems?, scene, notesStale?}` (`notesStale`: `project-notes.md`) |
 
 `scene_tree`, `scene_find`, `scene_get`, `scene_snapshot`, `history` and `scene_pick` are quiet (not in the activity journal), the writes (`scene_set`, `scene_set_node`, the node, component and list methods, `scene_put`, `scene_import_layout`, `undo`, `redo`, `scene_save`), the three `edit_*` and `scene_click` are not.
 

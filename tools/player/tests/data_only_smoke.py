@@ -321,6 +321,7 @@ def keep_notes(server: Server, recipe: Recipe, card: Recipe, project: Path) -> N
     check((project / NOTES_FILE).is_file(), f"{recipe.name}: the project has no {NOTES_FILE}")
     told = server.text("guide", card.arguments("guide", topic="app"), card.name)
     check(NOTE_TEXT not in told and NOTE_TITLE not in told, f"{card.name}: the card holds the notes: {told}")
+    check("project_notes reads them" in told, f"{card.name}: the card does not say that there are notes: {told}")
 
 
 def make_project(server: Server, folder: Path) -> None:
@@ -683,7 +684,9 @@ def check_and_save(recipes: dict[str, Recipe]) -> None:
     save = recipes["check-and-save"]
     checked = save.run("content_validate")
     check(checked["ok"], f"{save.name}: the project has errors: {checked['findings']}")
-    save.run("scene_save")
+    saved = save.run("scene_save")
+    check(saved.get("notesStale") is True and "project_note_write" in saved.get("next", ""),
+          f"{save.name}: a save after a change does not point at the notes: {saved}")
 
 
 def ui_element(server: Server, name: str) -> dict:

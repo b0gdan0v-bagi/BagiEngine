@@ -296,7 +296,7 @@ namespace BECore {
         RegisterSceneClickControl(*_controlService, activeScene);
         RegisterSceneSaveControl(
             *_controlService, activeScene, [] { return &GetConfigManager(); },
-            [](Scene& scene) { return CountSceneProblems(scene, &GetConfigManager(), &GetTextureLibrary(), &GetFontAtlasLibrary().GetSettings()); });
+            [](Scene& scene) { return CountSceneProblems(scene, &GetConfigManager(), &GetTextureLibrary(), &GetFontAtlasLibrary().GetSettings()); }, _fileSystem.get());
         const auto listScenes = [] {
             const SceneManager* const manager = FindSceneManager();
             return manager != nullptr ? manager->GetScenes() : Span<const IntrusivePtr<Scene>>();
@@ -319,7 +319,7 @@ namespace BECore {
         RegisterFileWatchControl(*_controlService, *_fileWatcher);
         RegisterProjectNotesControl(*_controlService, *_fileSystem);
         RegisterEditorStateControl(*_controlService, *_editorDocuments);
-        RegisterDocumentControl(*_controlService, *_contentDocuments, *_editorDocuments, editorRuns);
+        RegisterDocumentControl(*_controlService, *_contentDocuments, *_editorDocuments, editorRuns, _fileSystem.get());
         _sceneDocuments = MakeUnique<SceneDocumentSource>(activeScene, authoring, *_sceneEditHistory, [] { return &GetConfigManager(); }, *_controlService, listScenes);
         _sceneDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_sceneDocuments));
         // Before the node files: a material under config/ that does not read would look like a broken node file to them
