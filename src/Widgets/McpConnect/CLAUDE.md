@@ -5,6 +5,7 @@ The person's screen for connecting an agent to the editor's MCP server (`RemoteC
 | File | Role |
 |------|------|
 | `McpConnectSetup.{h,cpp}` | `McpConnectAgent` (label), `MakeMcpConnectSetup` (the text per agent), `kMcpConnectProjectNote`, `FormatMcpCallAge`; no ImGui, no server |
+| `EditorAgents.{h,cpp}`, `config/EditorAgents.xml` | the list of agents: its reader and `EditorAgentCatalog` ("Agent list"); no ImGui |
 | `McpConnectHost.{h,cpp}` | `McpConnectHost`, the `McpServer*` that `ControlServerHost` (`src/Application/`) sets in `StartMcpServer` and clears in `StopMcpServer`, a generation counter that every `SetServer` bumps (a restarted server is a new generation), and the number of the last client name, carried from the server that goes to the next one: a name must not repeat in a run, since a revoke and the edit history (Revert) tell clients apart by it |
 | `McpTerminalEnvironment.{h,cpp}` | what a chat window gets from the host's server: `IssueMcpTerminalEnvironment` (the URL and the token of a new client `terminal-<n>`, and the generation of the server that issued it), `GetMcpServerState` (`{listening, generation}`) and `RevokeMcpTerminalClient`, which refuses any other prefix and a generation that is not the host's now; no ImGui |
 | `McpConnectPanelModel.{h,cpp}` | the model of the panel (source `mcp`, view `McpConnectPanelView`, rows `McpConnectClientRow`) and its test seam `McpConnectPanelServices`; no ImGui |
@@ -14,6 +15,16 @@ The person's screen for connecting an agent to the editor's MCP server (`RemoteC
 ## The secret rule
 
 The token is in the text that goes to the clipboard and nowhere else: never in a view, a log line, a toast or a transcript. What the panel shows is the same text made with `kMcpConnectTokenPlaceholder`.
+
+## Agent list
+
+The agents the editor starts and writes setup texts for, as data. The format is described at the top of `config/EditorAgents.xml`, the limits are in `EditorAgents.h`.
+
+- **Two sources:** the engine's file, read from the engine's content root and nowhere else, and `EditorAgents.xml` of the editor's user folder over it. Never `ResolvePath`, a mount or `ConfigManager`: those give an app's or a project's file of the same name, and the list names programs the editor starts, so content from somebody else must have no say. For the same reason no control call writes it.
+- **Merge:** a user entry replaces the shipped entry of its key as a whole, in its place; new keys follow. No entry can be removed.
+- **A bad entry is dropped alone** (an unknown attribute or child too, so a typo is not silently ignored), so a bad user entry leaves the shipped one; a file that does not parse leaves the other source.
+- **Substitutions** are one pass: `${url}` and `${hint}` in an argument, `${url}` alone in a setup part, and every other `${...}` is the program's to expand. **No token** is in the data or can be put into it: the code writes the export lines, and a program reads the variable.
+- **Reading** (`EditorAgentCatalog::Refresh`) is asked for by whoever is about to show or start an agent; there is no watch, and nothing is parsed while the bytes are the same.
 
 ## McpConnectSetup
 

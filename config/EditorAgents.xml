@@ -1,0 +1,74 @@
+<?xml version="1.0"?>
+<!--
+  The agents of the editor's New chat dialog and of Copy setup. Only this file of the engine and EditorAgents.xml of the editor's user folder
+  are read, never one of an app or a project: the list names the programs the editor starts. An entry of the person's file replaces the entry of
+  the same key as a whole; a new key is added after these.
+
+  <agent key label program>   key: a-z, 0-9, '_', '-'; program: a bare name found on PATH
+    <arg value ifHelp/>       one argument, in order; ifHelp: given only when the program's help output prints this text
+    <setup label>             optional: what Copy setup gives after the two export lines, which the code writes
+      <command>               one line that the shell runs
+      <comment>               lines that the shell does not run
+
+  In a value of an argument ${url} is the address of the editor's server and ${hint} the text an agent is told at its start; a setup part has
+  ${url} only. Every other ${...} stays as written. There is no substitution for the token: a program reads it from BAGI_MCP_TOKEN.
+-->
+<root>
+  <agent key="claude" label="Claude" program="claude">
+    <arg value="--append-system-prompt"/>
+    <arg value="${hint}"/>
+    <arg value="--mcp-config"/>
+    <arg value='{"mcpServers":{"bagi-editor":{"type":"http","url":"${BAGI_MCP_URL}","headers":{"Authorization":"Bearer ${BAGI_MCP_TOKEN}"}}}}'/>
+    <arg value="--settings"/>
+    <arg value='{"disabledMcpjsonServers":["bagi-editor"]}'/>
+    <setup label="Claude Code">
+      <command>claude mcp add --transport http bagi-editor "$BAGI_MCP_URL" --header "Authorization: Bearer $BAGI_MCP_TOKEN"</command>
+    </setup>
+  </agent>
+  <agent key="opencode" label="OpenCode" program="opencode">
+    <arg value="--standalone" ifHelp="--standalone"/>
+    <arg value="--prompt"/>
+    <arg value="${hint}"/>
+    <setup label="OpenCode">
+      <comment>OpenCode 2: start it as opencode --standalone, the shared background service does not see these variables.</comment>
+      <comment><![CDATA[opencode.json of the project folder, without the marks (a project made by the editor has it):
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "bagi-editor": {
+        "type": "remote",
+        "oauth": false,
+        "url": "{env:BAGI_MCP_URL}",
+        "headers": {
+          "Authorization": "Bearer {env:BAGI_MCP_TOKEN}"
+        }
+      }
+    }
+  }
+}
+]]></comment>
+    </setup>
+  </agent>
+  <agent key="gemini" label="Gemini" program="gemini">
+    <arg value="-i"/>
+    <arg value="${hint}"/>
+    <setup label="Gemini CLI">
+      <comment><![CDATA[.gemini/settings.json of the project folder, without the marks (a project made by the editor has it):
+{
+  "context": {
+    "fileName": ["AGENTS.md", "GEMINI.md"]
+  },
+  "mcpServers": {
+    "bagi-editor": {
+      "httpUrl": "$BAGI_MCP_URL",
+      "headers": {
+        "Authorization": "Bearer $BAGI_MCP_TOKEN"
+      }
+    }
+  }
+}
+]]></comment>
+    </setup>
+  </agent>
+</root>
