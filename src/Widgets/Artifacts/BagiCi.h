@@ -35,7 +35,7 @@ namespace BECore {
     /// The arguments that list what was sent of @p kind, only that of one project when @p project names it
     [[nodiscard]] Vector<String> BuildBagiCiList(StringView program, PoolString kind, StringView project = {});
 
-    /// The arguments that put build @p build of @p project, of @p kind, at @p into, which must not exist; without @p build the newest one
+    /// The arguments that get build @p build of @p project, of @p kind, into @p into, which must not exist; without @p build the newest one
     [[nodiscard]] Vector<String> BuildBagiCiGet(StringView program, PoolString kind, StringView into, Optional<int64_t> build, StringView project);
 
     /// What one `put` sends. An empty text and an absent value are left to the program

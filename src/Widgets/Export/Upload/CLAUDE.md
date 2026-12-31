@@ -4,10 +4,9 @@ A send of export folders to the person's own builds, by the program `bagi-ci` fo
 
 ## The program's contract
 
-- `bagi-ci put [--name=N] [--engine-version=V] <export folder>...`; a folder is one with `bagi-package.txt` and one `.apk`, `.zip` or `.ipa`, as every project export is. It reads no standard input. A value from data or a person is joined to its flag, here and in the line of `export.py`: one that starts with a dash is otherwise read as an option.
-- Standard error: progress lines `[k/n] <file name> <percent>%` (the name may hold spaces) and messages.
-- Standard output: one line of JSON at the end, `{"ok": bool, "error"?: text, "builds": [{"path", "status": "sent" | "already" | "failed", "error"?}], "page": url | null}`. `builds` is in the order of the folders and may be shorter.
-- Exit 0: all there. 1: something failed or was stopped, with the JSON. 2: no JSON, the reason is the last line of standard error.
+The command, its report, exit codes and progress lines are those of every `put`: `src/Widgets/Artifacts/CLAUDE.md`. The upload's own:
+
+- `bagi-ci put [--name=N] [--engine-version=V] <export folder>...`, apps, so bare paths. A folder is one with `bagi-package.txt` and one `.apk`, `.zip` or `.ipa`, as every project export is. It reads no standard input. A value from data or a person is joined to its flag, here and in the line of `export.py`: one that starts with a dash is otherwise read as an option.
 - SIGTERM ends it cleanly, with JSON whose error is `stopped`. On Windows a cancel kills it at once, so there is none.
 
 ## The last phase of a run
