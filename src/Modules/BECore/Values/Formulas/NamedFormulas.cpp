@@ -5,17 +5,12 @@
 
 namespace BECore {
 
-    namespace {
-
-        /// Whether a formula's text reads @p text as one name and nothing else
-        bool IsOneName(StringView text) {
-            const ScratchScope scratch;
-            const auto tokens = LexExpression(text);
-            // The last token is the end of the text; the text of the first is the whole of @p text only when nothing surrounds it
-            return tokens.has_value() && tokens->size() == 2 && tokens->front().kind == ExprTokenKind::Name && tokens->front().text == text;
-        }
-
-    }  // namespace
+    bool IsOneName(StringView text) {
+        const ScratchScope scratch;
+        const auto tokens = LexExpression(text);
+        // The last token is the end of the text; the text of the first is the whole of @p text only when nothing surrounds it
+        return tokens.has_value() && tokens->size() == 2 && tokens->front().kind == ExprTokenKind::Name && tokens->front().text == text;
+    }
 
     std::expected<void, String> NamedFormulas::Add(StringView name, StringView expr) {
         if (name.empty()) {

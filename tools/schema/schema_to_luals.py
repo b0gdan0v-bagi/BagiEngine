@@ -240,6 +240,20 @@ function bagi.vars.get(name, default) end
 function bagi.vars.set(name, value) end
 """
 
+SHEET_LIBRARY = """---@class sheetlib
+bagi.sheet = {}
+
+---The number of a row of a calculation sheet, in the row's unit. The name is <Sheet>.<name>.
+---@param name string
+---@return number
+function bagi.sheet.get(name) end
+
+---The limits of the row: ok for all of them, and min and max with bound, margin, ok and factor where the row has them.
+---@param name string
+---@return {ok: boolean, min: table?, max: table?}
+function bagi.sheet.check(name) end
+"""
+
 CHARTS_LIBRARY = """---@class chartslib
 bagi.charts = {}
 
@@ -584,6 +598,7 @@ def build_stubs(schema: dict[str, Any]) -> str:
     blocks.append(APP_LIBRARY)
     blocks.append(TURN_LIBRARY)
     blocks.append(CHARTS_LIBRARY)
+    blocks.append(SHEET_LIBRARY)
     return "\n".join(blocks)
 
 

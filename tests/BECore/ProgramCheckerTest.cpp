@@ -1094,7 +1094,12 @@ namespace BECore::Tests {
                                       {ProgramOperation::Sqrt, "sqrt", 1, false},      {ProgramOperation::Dot, "dot", 2, false},
                                       {ProgramOperation::Length, "length", 1, false},  {ProgramOperation::Normalize, "normalize", 1, false},
                                       {ProgramOperation::AddSat, "add_sat", 2, false}, {ProgramOperation::MulSat, "mul_sat", 2, false},
-                                      {ProgramOperation::ShlSat, "shl_sat", 2, false}};
+                                      {ProgramOperation::ShlSat, "shl_sat", 2, false}, {ProgramOperation::Pow, "pow", 2, false},
+                                      {ProgramOperation::Exp, "exp", 1, false},        {ProgramOperation::Log, "log", 1, false},
+                                      {ProgramOperation::Log10, "log10", 1, false},    {ProgramOperation::Sin, "sin", 1, false},
+                                      {ProgramOperation::Cos, "cos", 1, false},        {ProgramOperation::Tan, "tan", 1, false},
+                                      {ProgramOperation::Asin, "asin", 1, false},      {ProgramOperation::Acos, "acos", 1, false},
+                                      {ProgramOperation::Atan, "atan", 1, false},      {ProgramOperation::Atan2, "atan2", 2, false}};
         for (const Spelling& spelling : spellings) {
             for (const Field& field : fields) {
                 String text;

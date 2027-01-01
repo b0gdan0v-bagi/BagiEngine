@@ -66,10 +66,14 @@ Use it for heavy formulas (`Vec3` and up, tables, long expressions, list loops) 
 
 Use a program for data that is content and a formula the app cannot compile in; do not put one in a loop that runs per cell: a rule applied to every cell is an operation written in C++ and called once.
 
+## Calculation sheets
+
+A project's calculation with units and limits is a sheet (`Sheet/CLAUDE.md`), computed in `double` with no context; its units and the dimension check of a formula are `Units/CLAUDE.md`, and a formula as a typeset equation is `Notation/CLAUDE.md`.
+
 ## Scripts
 
 `Effects/CLAUDE.md`: a **script** is statements that store into fields of writable levels (`Context::SetMutable`), branch and `emit` host commands, compiled with the formulas' own type rules (`EffectScript`). Formulas stay pure.
 
 ## Not here
 
-A file format for named tables (the app supplies a provider). A screen's derived texts, lists and layouts are `Derived` (`Derived/CLAUDE.md`). No scene loader of the engine opens a scope, so a `Value` field in a component of a scene or node file needs the entry that wires them. Reading or writing a `Value` field by name through the control API treats it as an opaque value, not a leaf.
+A file format for named tables (the app supplies a provider). Units in a `Value` formula: only a sheet checks them. A screen's derived texts, lists and layouts are `Derived` (`Derived/CLAUDE.md`). No scene loader of the engine opens a scope, so a `Value` field in a component of a scene or node file needs the entry that wires them. Reading or writing a `Value` field by name through the control API treats it as an opaque value, not a leaf.

@@ -151,6 +151,9 @@ namespace BECore {
             if (String problem = ReservedNameProblem(name); !problem.empty()) {
                 return problem;
             }
+            if (FindConstant(name) != nullptr) {
+                return Format("'{}' is a constant", name);
+            }
             if (FindFormula(name).has_value()) {
                 return Format("'{}' is a named formula", name);
             }

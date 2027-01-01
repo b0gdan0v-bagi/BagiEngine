@@ -108,6 +108,14 @@ namespace BECore {
         lua_setreadonly(state, -1, true);
         lua_setfield(state, -2, "vars");
 
+        lua_createtable(state, 0, 2);
+        lua_pushcfunction(state, &Shell<&LuauBinding::SheetGet>, "bagi.sheet.get");
+        lua_setfield(state, -2, "get");
+        lua_pushcfunction(state, &Shell<&LuauBinding::SheetCheck>, "bagi.sheet.check");
+        lua_setfield(state, -2, "check");
+        lua_setreadonly(state, -1, true);
+        lua_setfield(state, -2, "sheet");
+
         lua_createtable(state, 0, 4);
         lua_pushcfunction(state, &Shell<&LuauBinding::AudioVolume>, "bagi.audio.volume");
         lua_setfield(state, -2, "volume");

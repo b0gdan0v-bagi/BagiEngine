@@ -268,6 +268,21 @@ function bagi.turn.about(axis, degrees) end
 ---@return Quat
 function bagi.turn.mul(a, b) end
 )";
+        constexpr StringView kSheetHead = "\n### `bagi.sheet`: the values of the calculation sheets\n\n";
+        /// The annotations of `bagi.sheet`, the same bytes `tools/schema/schema_to_luals.py` writes
+        constexpr StringView kSheetLibrary = R"(---@class sheetlib
+bagi.sheet = {}
+
+---The number of a row of a calculation sheet, in the row's unit. The name is <Sheet>.<name>.
+---@param name string
+---@return number
+function bagi.sheet.get(name) end
+
+---The limits of the row: ok for all of them, and min and max with bound, margin, ok and factor where the row has them.
+---@param name string
+---@return {ok: boolean, min: table?, max: table?}
+function bagi.sheet.check(name) end
+)";
         constexpr StringView kChartsHead = "\n### `bagi.charts`: the named series and grids that a chart component draws\n\n";
         /// The annotations of `bagi.charts`, the same bytes `tools/schema/schema_to_luals.py` writes
         constexpr StringView kChartsLibrary = R"(---@class chartslib
@@ -738,6 +753,8 @@ function bagi.charts.cell(name, column, row, value) end
             Append(text, kTurnLibrary);
             Append(text, kChartsHead);
             Append(text, kChartsLibrary);
+            Append(text, kSheetHead);
+            Append(text, kSheetLibrary);
             Append(text, kNodesHead);
             Append(text, kNodeLibrary);
             text += '\n';

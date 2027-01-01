@@ -9,6 +9,9 @@ namespace BECore {
     /// The most formulas a set holds: hostile content cannot grow the lookups of a compile or the chain of names a formula reads
     inline constexpr size_t kMaxNamedFormulas = 64;
 
+    /// Whether a formula's text reads @p text as one name and nothing else: not a dotted one (`true` and `false` pass, the parser reads them as literals)
+    [[nodiscard]] bool IsOneName(StringView text);
+
     struct NamedFormula {
         String name;
         String expr;

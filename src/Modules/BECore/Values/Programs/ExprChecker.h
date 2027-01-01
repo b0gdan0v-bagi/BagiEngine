@@ -174,6 +174,9 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<void, ProgramError> CheckNamedFormulas(const NamedFormulas& formulas, const ContextDecl& declaration, const CompileOptions& options = {});
 
+    /// Why @p name is taken by the language or an app, as a function or a type: what no name of a document's own may be. Empty when it is free
+    [[nodiscard]] String ReservedWordProblem(StringView name);
+
     /// The type a field of the type @p expected has in a formula (for an enum, with its descriptor), or the error that lists the types a formula can have: asked before the text is read, so a field no
     /// formula can fill says so first
     [[nodiscard]] std::expected<ExprType, ProgramError> CheckExpectedType(const TypeDesc& expected);

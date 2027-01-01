@@ -66,6 +66,7 @@ namespace BECore {
     class SceneEditHistory;
     class SceneManager;
     class ScriptStore;
+    class SheetLibrary;
     class ShaderCache;
     class ShaderLibrary;
     class ShaderReloader;
@@ -346,6 +347,11 @@ namespace BECore {
             return *GetInstance()._uiWindows;
         }
 
+        /// The calculation sheets of the project (`Values/Sheet/CLAUDE.md`). Main thread only
+        static SheetLibrary& GetSheets() {
+            return *GetInstance()._sheets;
+        }
+
         /// The string table of the UI (`text="{#menu.start}"`), loaded from `config/UIStrings.xml` when the game ships one
         static UIStrings& GetUIStrings() {
             return *GetInstance()._uiStrings;
@@ -501,6 +507,7 @@ namespace BECore {
         UniquePtr<FrameStatsCollector> _frameStats;
         UniquePtr<PoolStringMonitor> _poolStringMonitor;  // before _controlService, whose methods read it
         UniquePtr<ControlService> _controlService;
+        UniquePtr<SheetLibrary> _sheets;
         UniquePtr<ScriptStore> _scriptStore;
         UniquePtr<EngineScenarioHost> _scenarioHost;
         UniquePtr<ScenarioControl> _scenarios;                    // over _scenarioHost and _controlService

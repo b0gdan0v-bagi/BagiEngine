@@ -136,6 +136,8 @@ namespace BECore::Tests {
         const Abilities world;
         EXPECT_EQ(Tooltip("{damage}", world.Explain("add_sat(caster.attack, ability.level)"), kPlainWords), "13 (add_sat(caster.attack, ability.level))");
         EXPECT_EQ(Tooltip("{damage}", world.Explain("shl_sat(caster.attack, ability.level)"), kPlainWords), "24 (shl_sat(caster.attack, ability.level))");
+        EXPECT_EQ(Tooltip("{damage}", world.Explain("int(pow(float(caster.attack), 2))"), kPlainWords), "144 (int(pow(float(caster.attack), 2)))");
+        EXPECT_EQ(Tooltip("{damage}", world.Explain("int(atan2(float(caster.attack), float(ability.level)))"), kPlainWords), "1 (int(atan2(float(caster.attack), float(ability.level))))");
     }
 
     TEST(ValueTooltipTest, APartThatReadsAComponentKeepsItBehindWhatItIsReadFrom) {

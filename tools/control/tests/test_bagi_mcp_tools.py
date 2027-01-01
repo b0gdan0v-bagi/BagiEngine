@@ -71,7 +71,7 @@ def test_the_content_tools_are_these_and_no_more():
     expected = (
         "scene_tree scene_find scene_get scene_set scene_set_node scene_add_node scene_remove_node scene_move_node scene_rename_node scene_duplicate_node "
         "scene_add_component scene_remove_component scene_move_component scene_list_insert scene_list_remove scene_snapshot scene_put scene_import_layout undo redo history "
-        "scene_save content_validate doc_list doc_open doc_get doc_set doc_put doc_list_insert doc_list_remove doc_snapshot doc_save list_types describe_type schema editor_state "
+        "scene_save content_validate sheet_read doc_list doc_open doc_get doc_set doc_put doc_list_insert doc_list_remove doc_snapshot doc_save list_types describe_type schema editor_state "
         "script_list script_read script_write script_reload script_log"
     ).split()
     assert len(CONTENT_TOOLS) == len(set(CONTENT_TOOLS))
@@ -136,7 +136,7 @@ def test_the_editors_own_server_adds_the_scripts_the_commands_and_the_play_and_n
     changes = ("editor_changes", "editor_change_settle")
     history = ("project_history", "project_restore")
     notes = ("project_notes", "project_note_write")
-    assert APP_TOOLS == tuple(name for name in CONTENT_TOOLS if name != "schema") + ("script_guide",) + ("scenario_list", "scenario_write", "scenario_run") + assets + changes + history + notes + EDITOR_CONTEXT_TOOLS + commands + jobs + art + run + GUIDE_TOOLS + ("howto",)
+    assert APP_TOOLS == tuple(name for name in CONTENT_TOOLS if name != "schema") + ("script_guide",) + ("scenario_list", "scenario_write", "scenario_run") + assets + changes + history + notes + ("sheet_export",) + EDITOR_CONTEXT_TOOLS + commands + jobs + art + run + GUIDE_TOOLS + ("howto",)
     # The editor's own server plays and looks at the game itself (`run`); everything else of FORBIDDEN stays out of it
     assert not set(APP_TOOLS) & {"edit_begin", "edit_commit", "edit_rollback", *set(FORBIDDEN) - set(run)}
     assert not set(notes) & set(REMOTE_TOOLS), "the gateway serves no text of a project's folder as notes"

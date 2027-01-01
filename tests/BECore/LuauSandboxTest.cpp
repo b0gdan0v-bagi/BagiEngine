@@ -26,10 +26,11 @@ namespace BECore::Tests {
                 _G = "", _VERSION = "", assert = "", error = "", gcinfo = "", getfenv = "", getmetatable = "", ipairs = "", newproxy = "",
                 next = "", pairs = "", pcall = "", print = "", rawequal = "", rawget = "", rawlen = "", rawset = "", select = "", setfenv = "",
                 setmetatable = "", tonumber = "", tostring = "", type = "", typeof = "", unpack = "", warn = "", xpcall = "",
-                bagi = "audio charts get quality root set store takeBack theme turn vars",
+                bagi = "audio charts get quality root set sheet store takeBack theme turn vars",
                 ["bagi.audio"] = "muted setMuted setVolume volume",
                 ["bagi.charts"] = "add cell clear grid limit",
                 ["bagi.quality"] = "get set",
+                ["bagi.sheet"] = "check get",
                 ["bagi.store"] = "clear get set",
                 ["bagi.theme"] = "get set",
                 ["bagi.turn"] = "about mul of",
@@ -141,6 +142,7 @@ end)");
             refused(function() bagi.theme.set = nil end)
             refused(function() bagi.quality.set = nil end)
             refused(function() bagi.turn.of = nil end)
+            refused(function() bagi.sheet.get = nil end)
             refused(function() bagi.charts.add = nil end)
             refused(function() bagi.charts.cell = nil end)
             refused(function() bagi.charts.mine = 1 end)

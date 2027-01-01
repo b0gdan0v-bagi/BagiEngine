@@ -180,6 +180,10 @@ namespace BECore {
         const UIVars& vars = CoreManager::GetUIVars();
         pugi::xml_node varsEl = body.append_child(kStateDumpVarsPart);
         for (const PoolString name : vars.GetSortedNames()) {
+            // Content's, not the run's: a dump would put a stale number back over a changed sheet
+            if (vars.IsPublished(name)) {
+                continue;
+            }
             pugi::xml_node row = varsEl.append_child(kVarName);
             row.append_attribute(kNameAttribute).set_value(name.CStr());
             row.append_attribute(kValueAttribute).set_value(String(vars.Get(name)).c_str());

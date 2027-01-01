@@ -65,6 +65,9 @@
       asset="StringTablePanel" />
     <widget
       type="AssetPanelWidget"
+      asset="SheetPanel" />
+    <widget
+      type="AssetPanelWidget"
       asset="ThemeEditorPanel" />
     <widget
       type="AssetPanelWidget"

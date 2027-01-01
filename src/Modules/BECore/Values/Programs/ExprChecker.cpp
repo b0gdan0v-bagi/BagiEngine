@@ -31,9 +31,9 @@ namespace BECore {
                 const ExprNode& node = ast.nodes[i];
                 switch (node.kind) {
                     case ExprNodeKind::Name:
-                        // Any other bare name is a level, a function or an enumerator: only a path, a variable and a named formula give their operand a type to the others
-                        _hasName[i] =
-                            node.text.find('.') != String::npos || std::find(variables.begin(), variables.end(), StringView(node.text)) != variables.end() || FindFormula(node.text).has_value();
+                        // Any other bare name is a level, a function or an enumerator: only a path, a variable, a constant and a named formula give their operand a type to the others
+                        _hasName[i] = node.text.find('.') != String::npos || std::find(variables.begin(), variables.end(), StringView(node.text)) != variables.end() ||
+                                      FindConstant(node.text) != nullptr || FindFormula(node.text).has_value();
                         break;
                     case ExprNodeKind::Call:
                         // The type of a `ByLevel` is the one beside it, however its index is read, so it waits for the operands that have a type of their own
@@ -301,6 +301,9 @@ namespace BECore {
             if (const LoopScope* scope = FindScope(text.substr(0, dot))) {
                 return ResolveVariable(node, *scope, members);
             }
+            if (const CompileConstant* constant = FindConstant(text.substr(0, dot))) {
+                return ResolveConstant(*constant, members, node.column);
+            }
             if (const Optional<size_t> formula = FindFormula(text.substr(0, dot))) {
                 return ResolveFormula(*formula, members, node.column);
             }
@@ -404,6 +407,23 @@ namespace BECore {
             typed.path.assign(path.data(), path.size());
             typed.column = column;
             return Emit(std::move(typed));
+        }
+
+        const CompileConstant* Checker::FindConstant(StringView name) const {
+            const auto found = std::find_if(_options.constants.begin(), _options.constants.end(), [name](const CompileConstant& constant) { return constant.name == name; });
+            return found == _options.constants.end() ? nullptr : &*found;
+        }
+
+        ReferenceResult Checker::ResolveConstant(const CompileConstant& constant, StringView members, uint32_t column) {
+            if (!members.empty()) {
+                const auto component = ComponentIndex(ProgramType::Double, members.substr(0, members.find('.')), column);
+                return std::unexpected(component.error());
+            }
+            TypedNode typed;
+            typed.type = ProgramType::Double;
+            typed.constant = ImageOf<double>(constant.value);
+            typed.column = column;
+            return Reference{Emit(std::move(typed))};
         }
 
         Optional<size_t> Checker::FindFormula(StringView name) const {
@@ -1006,18 +1026,7 @@ namespace BECore {
             if (_declaration.IndexOf(name).has_value()) {
                 return Format("'{}' is a level of the context", name);
             }
-            if (FindExprFunction(name) != nullptr || FindListFunction(name) != nullptr || name == kTableFunction || name == kNamedTableFunction || !ProgramDomain::FindOperations(name).empty()) {
-                return Format("'{}' is a function", name);
-            }
-            for (const ProgramType type : AllTypes()) {
-                if (ProgramTypeName(type) == name) {
-                    return Format("'{}' is the name of a type", name);
-                }
-            }
-            if (ProgramDomain::FindType(name).has_value()) {
-                return Format("'{}' is the name of a type", name);
-            }
-            return {};
+            return ReservedWordProblem(name);
         }
 
         TypedResult Checker::CheckPack(const ExprNode& node, const ExprFunction& function, const ArenaVector<ExprNodeId>& arguments, const String& subject) {
@@ -1127,6 +1136,18 @@ namespace BECore {
         }
 
     }  // namespace ExprImpl
+
+    String ReservedWordProblem(StringView name) {
+        if (FindExprFunction(name) != nullptr || FindListFunction(name) != nullptr || name == kTableFunction || name == kNamedTableFunction || !ProgramDomain::FindOperations(name).empty()) {
+            return Format("'{}' is a function", name);
+        }
+        const Vector<ProgramType> types = ExprImpl::AllTypes();
+        const bool isType = std::any_of(types.begin(), types.end(), [name](ProgramType type) { return ProgramTypeName(type) == name; });
+        if (isType || ProgramDomain::FindType(name).has_value()) {
+            return Format("'{}' is the name of a type", name);
+        }
+        return {};
+    }
 
     std::expected<ExprType, ProgramError> CheckExpectedType(const TypeDesc& expected) {
         const Optional<ExprType> want = ExprImpl::ProgramTypeFor(expected);

@@ -122,6 +122,7 @@ Params, answers and codes are in the file each row names (a rule is in `.claude/
 | `LuauHost/ScriptControl` | `script_*`; `LuauHost/CLAUDE.md`, "Control methods" |
 | `Tutorial/TutorialControl` | `tutorial_state`, `tutorial_start`, `tutorial_advance`, `tutorial_skip`; `Tutorial/CLAUDE.md` |
 | `Values/Explain/ValueExplainControl` | `explain_value`; `Values/Explain/CLAUDE.md` |
+| `Values/Sheet/SheetControl` | `sheet_read`, `sheet_export`; `Values/Sheet/CLAUDE.md` |
 | `Widgets/Feedback/ProjectHistoryControl` | `project_history`, `project_restore`; `control-editor-api.md` |
 | `Widgets/EditorLayout/EditorCommandControl` | `editor_commands`, `editor_command`; `control-editor-api.md` |
 | `Widgets/PanelAssets/PanelRootControl` | `editor_panels`, `editor_panel_set`: a panel's model by its asset, no root; `control-editor-api.md` |

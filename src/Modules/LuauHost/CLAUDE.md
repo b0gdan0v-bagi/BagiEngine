@@ -116,6 +116,8 @@ A read never interns the name. What a text field or a content file could not hol
 
 `bagi.charts` (`add`, `limit`, `clear`, `grid`, `cell`) feeds the series and grids a chart draws (`UIChartData`, `.claude/rules/ui-charts.md`), with the refusals of `bagi.vars` and its budget of new names.
 
+`bagi.sheet` reads the calculation sheets (`BECore/Values/Sheet/CLAUDE.md`): `get(name)` is the number in the row's unit, `check(name)` its limits. A name is `<Sheet>.<name>`; no value, for an unknown name or a sheet with errors, is `not_found` with the reason, never `nil`, so a calculation is not silently replaced by a default.
+
 The global `input` is what is held of the action map (`BECore/Input/CLAUDE.md`, "Input actions"), for polling; a press is the event `ActionEvent` ("Events"). Its two cursor calls only set the request of mouse look (there, "Cursor capture"):
 
 ```lua

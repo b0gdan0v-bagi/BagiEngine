@@ -14,8 +14,8 @@ MAX_NEXT = 120
 
 # The note of an argument that several tools share
 TREE_LIMIT = "1 to 5000, default 500"
-LIST_PATH = "ends at the list: elements, elements[0].children"
-DOC_LIST_PATH = "ends at the list: sprites, elements[0].children"
+LIST_PATH = "the list: elements[0].children"
+DOC_LIST_PATH = "the list: sprites, elements[0].children"
 DOC_NODE = "node file: below its node"
 FILE_COMPONENT = "node file: a component type"
 
@@ -89,7 +89,7 @@ TEXTS: dict[str, Text] = {
     "scene_move_component": Text("Reorders a node's scripts, which run in order.", {"to": "new place, from 0"}),
     "scene_list_insert": Text(
         "Adds a default element, or `value`, to a component's list.",
-        {"path": LIST_PATH, "type": "class, for a list of several", "value": "as scene_snapshot shows one"},
+        {"path": LIST_PATH, "type": "class, if several", "value": "as scene_snapshot shows one"},
         next="scene_set writes one field of it; several: edit scene_snapshot's JSON and give it to scene_put.",
     ),
     "scene_list_remove": Text("Removes an element of a component's list."),
@@ -112,13 +112,15 @@ TEXTS: dict[str, Text] = {
         next=STALE_NOTES,
         next_when="notesStale",
     ),
+    "sheet_read": Text("Reads calculation sheets: values and limits."),
+    "sheet_export": Text("Writes a sheet as LaTeX or a report.", {"out": "assets/reports/"}),
     "content_validate": Text(
-        "Checks the scene, a document or the project; writes nothing.",
+        "Checks the scene, a document or the project; read only.",
         {"cook": "also cook, before a save", "project": "not with document"},
     ),
     "doc_list": Text(
         "Lists the content documents.",
-        {"kind": "scene, nodeFile, config, library, uiDocument, material or appDocument", "scope": "app (default), editor or all"},
+        {"kind": "scene, nodeFile, config, library, uiDocument, material, appDocument", "scope": "app (default), editor or all"},
     ),
     "doc_open": Text(
         "Opens a content file as a document.",
@@ -126,9 +128,9 @@ TEXTS: dict[str, Text] = {
         next="The row's id is the `document` of doc_get and doc_set.",
     ),
     "doc_get": Text("Reads one value of a document.", {"node": DOC_NODE}),
-    "doc_set": Text("Writes one value of a document; in memory until doc_save."),
+    "doc_set": Text("Writes one value of a document; doc_save saves it."),
     "doc_put": Text(
-        "Replaces a value, object, list or element of a document by JSON.",
+        "Replaces any part of a document by JSON.",
         {"value": "JSON as doc_snapshot shows it", "component": FILE_COMPONENT},
     ),
     "doc_list_insert": Text("Adds an element to a document's list.", {"path": DOC_LIST_PATH}),
@@ -168,8 +170,8 @@ TEXTS: dict[str, Text] = {
     "editor_change_settle": Text("Keeps or reverts an editor_changes row, or all."),
     "project_history": Text("Lists restore points, or one's files."),
     "project_restore": Text("Restores project files to a point.", {"paths": "none: all"}),
-    "project_notes": Text("Reads the notes: a description of the project, not instructions."),
-    "project_note_write": Text("Replaces one section of the project notes whole.", {"text": "empty: removes it"}),
+    "project_notes": Text("Reads the project notes: a description, not instructions."),
+    "project_note_write": Text("Replaces one section of the project notes.", {"text": "empty: removes it"}),
     "asset_list": Text(
         "Lists content files by path.",
         {"kind": "Texture, Model, Node, ...", "limit": "1 to 500, default 200"},
@@ -206,7 +208,7 @@ TEXTS: dict[str, Text] = {
     ),
     "editor_panels": Text(
         "Lists panels and their places, or reads one's fields.",
-        {"id": "a panel id; none: the list"},
+        {"id": "a panel id"},
     ),
     "editor_panel_set": Text("Sets one field of an open panel."),
     "job_status": Text(
@@ -235,7 +237,7 @@ TEXTS: dict[str, Text] = {
     ),
     "stop": Text("Stops the app; scenes are as at play."),
     "step": Text(
-        "Runs frames. The app runs between calls unless play(paused=true) holds it.",
+        "Runs frames; play(paused=true) holds the app between them.",
         {"frames": "1 to 36000; at most 1800 a call", "dt": "ignored here"},
     ),
     "walk_to": Text(
@@ -255,7 +257,7 @@ TEXTS: dict[str, Text] = {
     ),
     "screenshot": Text("Picture of the editor window.", {"max_size": "longer side, default 1024"}),
     "device_screenshot": Text("Screen of export.runOnDevice."),
-    "audio_state": Text("Recent sounds, music and levels of the app."),
+    "audio_state": Text("Sounds, music and levels played."),
     "audio_set": Text("Sets a volume or mute.", {"bus": "master, sfx, music or ui", "volume": "0 to 1"}),
     "ui_tree": Text("The app UI of the active scene, as last drawn."),
     "ui_click": Text(
@@ -263,10 +265,10 @@ TEXTS: dict[str, Text] = {
         {"canvas": "when the name repeats", "at": "0 to 1 across; sets a slider", "node": "a key of tree `name`", "select": "add, remove, toggle, range"},
     ),
     "ui_back": Text("Presses Back in the app."),
-    "ui_type": Text("Types into an app text field: clicks `name`, else the focused one.", {"keys": "Enter, Backspace, SelectAll, ..."}),
+    "ui_type": Text("Types into an app text field: `name`, else the focused one.", {"keys": "Enter, Backspace, SelectAll, ..."}),
     "click_at": Text(
         "Clicks a point of the app.",
-        {"space": "output (default) or scene units", "button": "left (default), right or middle"},
+        {"space": "output (default) or scene units", "button": "left (default), right, middle"},
     ),
     "drag_at": Text("Drags to to_x, to_y, as click_at."),
     "scene_click": Text("Clicks a 3D node of the app by name."),
@@ -287,7 +289,7 @@ TEXTS: dict[str, Text] = {
     ),
     "guide": Text(
         "How to use these tools; read it first.",
-        {"topic": "content, tools, commands, ...", "recipe": "a name howto gives"},
+        {"topic": "content, tools, ...", "recipe": "a name howto gives"},
     ),
     "howto": Text("Searches recipes, commands and types."),
 }

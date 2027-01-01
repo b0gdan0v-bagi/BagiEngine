@@ -22,7 +22,7 @@ namespace BECore::Tests {
         };
 
         /// Files a cook copies: no cooker reads them (a reflected type of the editor may mirror one, but the run-time reader is hand-written, so a `.bin` would replace the XML)
-        constexpr Array<ListedConfig, 48> kCopied = {{
+        constexpr Array<ListedConfig, 49> kCopied = {{
             {"TextConfig", "read by hand: the font and text settings of the text system (entry config-xmlnode-by-hand)"},
             {"EditorAgents", "read by hand and from the source XML only: the editor's list of agents, which a person's file of the same form is merged over"},
             {"UIConfig", "read by hand: the UI environment (entry config-xmlnode-by-hand)"},
@@ -65,6 +65,7 @@ namespace BECore::Tests {
             {"ThemeEditorPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"HistoryPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"ScenesPanel", "an editor-only panel asset, like HistoryPanel"},
+            {"SheetPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"PhysicsPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"ParticleEditorPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"ScenariosPanel", "an editor-only panel asset, like FileChangesPanel"},

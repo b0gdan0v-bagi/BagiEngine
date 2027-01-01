@@ -110,6 +110,8 @@ namespace BECore {
             {"particles.applyPreset", Text("the name of a preset of the emitter")},
             {"fieldHelp.select", Text("the name of a field of the chosen class")},
             {"stringTable.select", Text("a string key")},
+            {"sheet.select", Text("the name of a sheet (`name` of its row on the Sheet panel)")},
+            {"sheet.fill", Text("the path of a report template (`path` of its row on the Sheet panel)")},
             {"themeEditor.setColor", Text("a token and a colour, as in `panel #223344`")},
             {"sceneDialogs.addComponent", Text("the class name of the component")},
             {"spriteLibrary.select", Text("the name of a sprite of the library")},

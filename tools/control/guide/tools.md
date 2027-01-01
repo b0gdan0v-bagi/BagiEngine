@@ -218,6 +218,28 @@ Writes the active scene to its SceneConfig file (the overlay's when the app runs
 - Errors: `no_scene`, `edit_open`, `save_failed`.
 - `save_failed` writes nothing and says why. `SceneConfig` or the scene changed outside: an editor without unsaved edits of the scene reads it again by itself; with them, ask the person, then `editor_command` `sceneEditor.reloadFromDisk` (drops the edits) or `sceneEditor.saveOverDisk` (writes over the file). The file was deleted or moved: it refuses once, and the next save writes it anew. A scene whose origin was shifted is not written, nor is one during a Play.
 
+## sheet_read
+<!-- keywords: sheet_read, calculation sheet, computed value, limit, margin, factor of safety -->
+
+Reads the calculation sheets of the app: config files with the root `<Sheet>`, named by the file (`config/<Name>.xml` is the sheet `<Name>`).
+
+- No `sheet`: `{sheets: [{brokenLimits, errors, name, ok, rows}]}`. `ok` false: the sheet has errors and no values.
+- `sheet`: `{name, ok, rows: [{name, value, unit?, title?, expr?, min?, max?}]}`, the inputs and then the formulas; `value` is in `unit`.
+- A limit is `{bound, margin, ok, factor?}`: `margin` is positive on the allowed side, in the row's unit; `factor` is how many times over the value is inside, for a positive value and bound. A broken limit is an answer, not an error.
+- With errors: `{name, ok: false, errors}`, each naming its row and column (`formula 'torque', column 14: ...`).
+- Errors: `unknown_sheet`, `invalid_params`.
+
+## sheet_export
+<!-- keywords: sheet_export, report, LaTeX, Markdown, export a calculation sheet, report template -->
+
+Writes what a calculation sheet computed as a file a person reads. Answers `{text, path?}`.
+
+- `sheet`: the whole sheet as a LaTeX document: inputs, each formula with its numbers put in, the value, the limits.
+- `template`: a Markdown (extension `md`) or LaTeX (`tex`) file under `assets/reports/`, filled with sheet values; `text`, when given, is saved as that file first. The topic `content`, "Write a report from a calculation sheet", has the placeholders.
+- `out`: the file under `assets/reports/` that takes the answer; it keeps the extension of the template (`tex` for `sheet`). Only an earlier export, which ends with a comment saying so and holds no placeholder, is replaced: any other file there is `invalid_params`. Without it only a given template is written.
+- A filled report is not refilled when a sheet changes: call again.
+- Errors: `unknown_sheet`, `report_failed`, `write_failed`, `invalid_params`.
+
 ## content_validate
 <!-- keywords: content_validate, validate, check content, findings, before saving -->
 
@@ -244,7 +266,7 @@ Lists the content documents the editor can edit: `{documents: [{dirty, file, id,
 
 Opens a content file by its virtual path (the `path` of a `doc_list` row, `config/nodes/<name>.xml`) and answers its row; `id` is the `document` of the other doc tools. Opening an open document keeps its edits.
 
-- `create` makes a file that does not exist, in the content overlay when there is one, and opens it. The word and the path are a row of `doc_list(creatable=true)`: `screen` (`assets/[<folder>/]<name>.ui.xml` with no elements), `material` (`assets/[<folder>/]<name>.material.xml`; `of` is its shader, without it the engine's lit surface), `node` (`config/nodes/[<folder>/]<name>.xml`, one empty node), `bindings` (`config/<Name>.xml`: a `context` with the level `ui`, no rules) or `config` (a config the program has a type for, such as `AppParticlePresets`, the strings file or a content root's document, at its defaults). Names are `A-Z a-z 0-9 _ -`. A path or a config name that is taken, a name with no type, an unknown `of` and an `of` for a kind that takes none are refused with nothing written. There is no undo of the file.
+- `create` makes a file that does not exist, in the content overlay when there is one, and opens it. The word and the path are a row of `doc_list(creatable=true)`: `screen` (`assets/[<folder>/]<name>.ui.xml` with no elements), `material` (`assets/[<folder>/]<name>.material.xml`; `of` is its shader, without it the engine's lit surface), `node` (`config/nodes/[<folder>/]<name>.xml`, one empty node), `bindings` (`config/<Name>.xml`: a `context` with the level `ui`, no rules), `sheet` (`config/<Name>.xml`: a calculation sheet with no rows) or `config` (a config the program has a type for, such as `AppParticlePresets`, the strings file or a content root's document, at its defaults). Names are `A-Z a-z 0-9 _ -`. A path or a config name that is taken, a name with no type, an unknown `of` and an `of` for a kind that takes none are refused with nothing written. There is no undo of the file.
 - Without `create` a file that does not exist is not made.
 - Errors: `not_editor`, `unknown_document`, `not_editable`, `unsupported_kind`, `invalid_params`, `save_failed`.
 

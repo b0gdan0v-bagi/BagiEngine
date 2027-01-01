@@ -3,6 +3,7 @@
 
 #include <BECore/Animation/Lerp.h>
 #include <BECore/ValueTestTypes.h>
+#include <BECore/Values/Formulas/NamedFormulas.h>
 #include <BECore/Values/Programs/Components.h>
 #include <BECore/Values/Programs/ExprChecker.h>
 #include <BECore/Values/Programs/ProgramCompiler.h>
@@ -340,6 +341,41 @@ namespace BECore::Tests {
             EXPECT_FALSE(compiled.has_value()) << String(text).c_str();
         }
         EXPECT_EQ(ProgramPool::Count(), count);
+    }
+
+    TEST(ProgramCompilerTest, ConstantsOfTheOptionsAreDoublesThatFoldAheadOfEveryOtherName) {
+        const ValueWorld world;
+        // More names than a set of named formulas holds, and one that is a level's too
+        Vector<String> names;
+        for (size_t i = 0; i < kMaxNamedFormulas + 4; ++i) {
+            names.push_back(Format("c{}", i));
+        }
+        Vector<CompileConstant> constants{CompileConstant{"caster", 4.0}};
+        for (const String& name : names) {
+            constants.push_back(CompileConstant{name, 1.0});
+        }
+        NamedFormulas formulas;
+        ASSERT_TRUE(formulas.Add("c0", "100").has_value());
+        ASSERT_TRUE(formulas.Add("twice", "c1 + c2").has_value());
+        CompileOptions options;
+        options.formulas = &formulas;
+        options.constants = Span<const CompileConstant>(constants.data(), constants.size());
+
+        const size_t programs = ProgramPool::Count();
+        const auto value = CompileValue<double>(Format("caster * 2 + {}", names.back()), world.declaration, options);
+        ASSERT_TRUE(value.has_value()) << value.error().message.c_str();
+        EXPECT_EQ(value->Kind(), ValueKind::Const);
+        EXPECT_EQ(value->Evaluate(world.context), 9.0);
+        const auto named = CompileValue<double>("twice + c0", world.declaration, options);
+        ASSERT_TRUE(named.has_value()) << named.error().message.c_str();
+        EXPECT_EQ(named->Evaluate(world.context), 3.0);
+        EXPECT_EQ(ProgramPool::Count(), programs);
+
+        const auto member = CompileValue<double>("c0.x", world.declaration, options);
+        ASSERT_FALSE(member.has_value());
+        EXPECT_TRUE(Contains(member.error().message, "has no components")) << member.error().message.c_str();
+        const auto asFloat = CompileValue<float>("c0", world.declaration, options);
+        EXPECT_FALSE(asFloat.has_value());
     }
 
     TEST(ProgramCompilerTest, ATypeNoProgramComputesIsRefusedBeforeTheTextIsRead) {

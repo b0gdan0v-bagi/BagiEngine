@@ -479,6 +479,15 @@ namespace BECore {
         BE_EDITOR_COMMAND(kStringTableDeleteConfirm, "stringTable.deleteConfirm", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kStringTableDeleteCancel, "stringTable.deleteCancel", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kStringTableMakePlural, "stringTable.makePlural", CATEGORY = Assets);
+        /// Show and hide the Sheet panel (the `command` of its asset); hidden at start, no default chord
+        BE_EDITOR_COMMAND(kViewSheet, "view.sheet", CATEGORY = Assets);
+        /// The Sheet panel's rows and buttons. SheetPanelModel owns them and runs them only while its panel is open; select takes the name of a sheet as
+        /// the argument, fill the path of a report template, the rest take none
+        BE_EDITOR_COMMAND(kSheetSelect, "sheet.select", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kSheetEdit, "sheet.edit", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kSheetCopyLatex, "sheet.copyLatex", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kSheetExportLatex, "sheet.exportLatex", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kSheetFill, "sheet.fill", CATEGORY = Assets);
         /// Show and hide the Theme Editor panel (the `command` of its asset); hidden at start, no default chord
         BE_EDITOR_COMMAND(kViewThemeEditor, "view.themeEditor", CATEGORY = Assets);
         /// The Theme Editor panel's buttons. ThemeEditorPanelModel owns them and runs them only while its panel is open; duplicate takes the name from the panel's field,

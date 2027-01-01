@@ -21,6 +21,7 @@ The root is `<Bindings>`, with these children in this order:
 
 - `<context .../>`: each attribute names an object the rules use and gives its type, for example `ui="BindingUi"`.
 - `<formulas>` (optional): `<formula name="..." expr="..."/>`, a named expression.
+- An expression may call `min`, `max`, `clamp`, `abs`, `lerp`, `select` and the conversions `int`, `int64`, `float`, `double`; and, on a `float` or `double` only, `floor`, `ceil`, `round`, `sqrt`, `pow`, `exp`, `log` (natural), `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan` and `atan2` (y first, then x), angles in radians. A formula cannot take one of these names.
 - `<bindings>` (optional): rules `<binding id on when call args/>`.
   - `on`: an event type, or `object.member` for an event of an object. A button emits `ActionEvent`, whose `event.action` and `event.value` are those of its `UIInputClicker`. list_types(query="Event") finds the event types by name.
   - `when` (optional): a condition with `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`, arithmetic and text in single quotes. In XML write `&&` as `&amp;&amp;` and `<` as `&lt;`.

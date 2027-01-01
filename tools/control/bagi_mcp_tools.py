@@ -34,6 +34,7 @@ CONTENT_TOOLS = (
     "history",
     "scene_save",
     "content_validate",
+    "sheet_read",
     "doc_list",
     "doc_open",
     "doc_get",
@@ -102,6 +103,10 @@ HISTORY_TOOLS = ("project_history", "project_restore")
 # What an agent or a person wrote about the open project, read and written a section at a time (control methods `project_notes` and `project_note_write`).
 # Like the restore points, no tool of the gateway, which edits content alone
 NOTE_TOOLS = ("project_notes", "project_note_write")
+
+# A calculation sheet written out as a file: LaTeX, or a filled report template (control method `sheet_export`). Like the notes, no tool of the gateway, which
+# edits content alone
+EXPORT_TOOLS = ("sheet_export",)
 
 # The long operations a command started (control methods of the same names, `control-jobs-api.md`): a job is no scene edit, so none of them writes or ends a group
 JOB_TOOLS = ("job_status", "job_cancel", "job_list")
@@ -183,6 +188,7 @@ APP_TOOLS = (
     + CHANGE_TOOLS
     + HISTORY_TOOLS
     + NOTE_TOOLS
+    + EXPORT_TOOLS
     + EDITOR_CONTEXT_TOOLS
     + COMMAND_TOOLS
     + JOB_TOOLS

@@ -60,6 +60,8 @@ HINTS: dict[str, str] = {
     # Jobs
     "unknown_job": f"No job has that id, or it was among the oldest finished ones and was dropped: job_list names the jobs ({NATIVE_ONLY}), and the command that started the job answered its id.",
     # Playtest scenarios
+    "unknown_sheet": "sheet_read with no `sheet` names the sheets of the project.",
+    "report_failed": "The message lists every problem, a template's with its line: fix the sheet or the placeholders, then call again.",
     "unknown_scenario": f"No scenario has that name: scenario_list names the ones of the project, scenario_write makes one ({PLAYING_ONLY}).",
     "bad_scenario": f"Nothing was written: the message names the line. The guide topic playtest has the format ({NATIVE_ONLY}).",
     # Walking a character
@@ -183,6 +185,7 @@ HINT_GROUPS: dict[str, tuple[str, ...]] = {
     "files of this machine": ("source_not_found", "unsupported_asset", "asset_exists", "sprite_exists", "import_failed", "nothing_to_undo", "file_changed"),
     "deleting or replacing a file": ("asset_not_found", "needs_consent", "asset_protected", "unsaved_changes", "asset_in_use", "check_incomplete", "delete_failed"),
     "edit groups and documents": ("edit_open", "no_edit", "unknown_document", "not_editable", "unsupported_kind", "save_failed"),
+    "calculation sheets": ("unknown_sheet", "report_failed"),
     "what agents changed": ("unknown_change", "revert_blocked", "no_history"),
     "the project notes": ("no_project", "notes_full", "notes_unreadable"),
     "objects and methods": ("unknown_script", "write_failed", "unknown_root", "unknown_function", "not_callable", "const_object", "bad_arguments"),

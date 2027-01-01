@@ -247,6 +247,7 @@ namespace BECore {
             bool binary = false;
             String contentPath;           ///< The virtual path of a content root's document; empty for a config of the `config` mount
             bool lastSaveFailed = false;  ///< the last save was refused or failed, so a gone file is written anew by the next one
+            bool reloadFailed = false;    ///< a change of the watched file could not be used, so its return to the text the document reflects is a change too
         };
 
         /// The writes of SaveConfig and SaveConfigOverDisk; with @p overDisk the file is not compared first

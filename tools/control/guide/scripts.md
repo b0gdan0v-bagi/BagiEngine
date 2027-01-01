@@ -466,6 +466,26 @@ bagi.vars.set("volume", 7.5)               -- a text, a number or a boolean; nil
 
 A value is a text: `get` gives `"true"` or `"7.5"`, so compare with a text or use `tonumber`. A text field writes its variable itself; a toggle and a slider only show it, so answer their `ActionEvent` with `bagi.vars.set(..., event.value)`. A variable lasts until Play stops. At most 4096 variables: past it a new name is `limit_exceeded` until one is removed with nil.
 
+## Values of a calculation sheet
+<!-- keywords: bagi.sheet, calculation sheet, sheet value, limit, margin, factor, formula with units -->
+
+A script reads a row of a calculation sheet (`config/<Sheet>.xml`, topic `content`, "Make a calculation sheet") by its name `<Sheet>.<name>`, as a number in the row's unit. Here the sheet is `Press`:
+
+```lua
+local Check = {}
+
+function Check:start()
+    local check = bagi.sheet.check("Press.torque")   -- ok, and max and min: bound, margin, ok, factor
+    print("torque", bagi.sheet.get("Press.torque"), check.ok)
+end
+
+return Check
+```
+
+`script_write(path="assets/scripts/sheet_check.luau", text=...)`, then `scene_add_node(name="SheetCheck", components=[{"type": "ScriptComponent", "script": "assets/scripts/sheet_check.luau"}])`. `play(paused=True)`, `step(frames=2)`, `script_log(mark=0)` shows the line, `stop()`.
+
+An unknown name, and a sheet with an error, raise `not_found` with the reason: never `nil`. Read again after a change of the sheet rather than keeping the number in a constant. A text on the screen shows `{sheet.Press.torque}` with no script.
+
 ## Hide, disable and choose in a script
 <!-- keywords: hide element, disable button, script ui state, UISegmented, choice, key on a button -->
 
