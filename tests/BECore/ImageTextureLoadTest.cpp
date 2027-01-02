@@ -2,6 +2,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/MipChain.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <BECore/Resource/DataTexturePath.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <Common/EngineEnvironment.h>
@@ -221,6 +222,23 @@ namespace BECore::Tests {
             ExpectDrawn(*texture, kRed);
         }
         CoreManager::GetTextureLibrary().Remove(optOut.name);
+    }
+
+    TEST_F(ImageTextureLoadTest, ADataReadTakesThePictureAndNotItsCookedFile) {
+        const TestTempFolder folder("image_texture_data");
+        const ScopedContentMount mount(folder.Root());
+        const String path = WritePng(folder, "picture.png");
+        ASSERT_NO_FATAL_FAILURE(WriteCooked(path));
+        const PoolString key = PoolString::Intern(DataTexturePath(path));
+
+        const auto image = ReadTextureImage(key, MakeTextureLoadOptions(key));
+
+        ASSERT_TRUE(image.has_value()) << image.error().c_str();
+        const RgbaLevels& rgba = std::get<RgbaLevels>(*image);
+        EXPECT_EQ(rgba.chain.GetContent(), TexelContent::Data);
+        EXPECT_EQ(rgba.chain.GetLevelCount(), kLevels);
+        const PixelBuffer picture = FlatPicture(kRed);
+        EXPECT_EQ(rgba.image.pixels, picture.rgba);
     }
 
     TEST_F(ImageTextureLoadTest, ACookedFileWithoutItsPictureLoadsNothing) {

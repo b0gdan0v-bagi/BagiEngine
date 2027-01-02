@@ -1,6 +1,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/BlockImage.h>
 #include <BECore/Renderer/MipChain.h>
+#include <BECore/Resource/DataTexturePath.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/SceneManager.h>
@@ -90,6 +91,38 @@ namespace BECore::Tests {
                 ExpectPixel(image, 10, 10, kRed);
             }
             CoreManager::GetTextureLibrary().Remove(optOut.name);
+        });
+    }
+
+    TEST(BE_GPU_SUITE(TextureFileTest), AFileLoadedAsDataIsSampledAsItsBytesAreBesideItsColourTexture) {
+        EngineEnvironment::EnsureCoreServices();
+        GpuBackend::ForEach(kSide, kSide, [](IRenderer& renderer) {
+            const ScopedActiveRenderer active(renderer);
+            const TestTempFolder folder("gpu_data_texture");
+            const ScopedContentMount mount(folder.Root());
+            // A mid grey, where decoding the bytes as sRGB moves them furthest
+            const Color grey{128, 128, 128, 255};
+            const String path = WritePng(folder, "grey.png", grey);
+            ResourceManager resources;
+            resources.RegisterLoader(GpuBackend::MakeTextureLoader());
+
+            const ResourceHandle<ITexture> colour = resources.Load<ITexture>(path.c_str());
+            const ResourceHandle<ITexture> data = resources.Load<ITexture>(DataTexturePath(path).c_str());
+
+            ASSERT_TRUE(colour && data);
+            ASSERT_EQ(data->GetState(), ResourceState::Loaded);
+            EXPECT_NE(colour.Get(), data.Get());
+            EXPECT_EQ(data->GetMipLevelCount(), kLevels);
+            Vector<uint8_t> pixels;
+            for (uint32_t pixel = 0; pixel < kTextureWidth * kTextureHeight; ++pixel) {
+                pixels.insert(pixels.end(), {grey.r, grey.g, grey.b, grey.a});
+            }
+            const IntrusivePtr<ITexture> numbers = renderer.CreateDataTexture(pixels.data(), kTextureWidth, kTextureHeight);
+            ASSERT_TRUE(numbers);
+            const PixelBuffer expected = DrawAndRead(renderer, *numbers);
+            const PixelBuffer drawn = DrawAndRead(renderer, *data.Get());
+            EXPECT_EQ(drawn.rgba, expected.rgba);
+            ExpectPixel(DrawAndRead(renderer, *colour.Get()), kSide / 2, kSide / 2, grey);
         });
     }
 

@@ -6,6 +6,7 @@
 #include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/ITexture.h>
+#include <BECore/Resource/DataTexturePath.h>
 #include <BECore/Resource/IResourceLoader.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Time/FrameDemand.h>
@@ -28,6 +29,15 @@ namespace BECore {
             if (const auto& renderer = CoreManager::GetRenderer()) {
                 renderer->WaitIdle();
             }
+        }
+
+        /// The key of the data texture of @p file, when anything could have made one: a key nobody interned names nothing, and asking
+        /// does not add it to the pool
+        Optional<PoolString> FindDataKey(StringView file) {
+            if (file.empty() || IsDataTexturePath(file)) {
+                return std::nullopt;
+            }
+            return PoolString::Find(StringView(DataTexturePath(file)));
         }
 
     }  // namespace
@@ -229,7 +239,14 @@ namespace BECore {
     }
 
     bool ResourceManager::Evict(StringView path) {
-        const PoolString key = PoolString::Intern(path);
+        bool evicted = EvictKey(PoolString::Intern(path));
+        if (const Optional<PoolString> data = FindDataKey(path)) {
+            evicted = EvictKey(*data) || evicted;
+        }
+        return evicted;
+    }
+
+    bool ResourceManager::EvictKey(PoolString key) {
         _loads.Detach(key);
         if (_cache.IsUnused(key)) {
             WaitForGpu();
@@ -246,8 +263,30 @@ namespace BECore {
         _cache.Put(path, std::move(resource));
     }
 
+    bool ResourceManager::IsTexturePending(PoolString path) const {
+        if (_loads.IsTexturePending(path)) {
+            return true;
+        }
+        const Optional<PoolString> data = FindDataKey(path.ToStringView());
+        return data && _loads.IsTexturePending(*data);
+    }
+
     std::expected<bool, String> ResourceManager::ReloadTexture(PoolString path) {
         ASSERT(TaskManager::GetInstance().IsMainThread(), "ResourceManager::ReloadTexture is main-thread only");
+        std::expected<bool, String> colour = ReloadTextureKey(path);
+        const Optional<PoolString> dataKey = FindDataKey(path.ToStringView());
+        if (!dataKey) {
+            return colour;
+        }
+        // Also after a failure of the colour one: a pending data load has to hear of the change
+        std::expected<bool, String> data = ReloadTextureKey(*dataKey);
+        if (!colour || !data) {
+            return !colour ? colour : data;
+        }
+        return *colour || *data;
+    }
+
+    std::expected<bool, String> ResourceManager::ReloadTextureKey(PoolString path) {
         BE_MEM_TAG(Resource);
         const IntrusivePtr<IResource> cached = _cache.Get(path);
         if (!cached) {
@@ -297,7 +336,7 @@ namespace BECore {
     }
 
     IResourceLoader* ResourceManager::FindLoaderForPath(StringView path) const {
-        const StringView name = PathFilenameAnySeparator(path);
+        const StringView name = PathFilenameAnySeparator(TextureFilePath(path));
         for (size_t dot = name.find('.'); dot != StringView::npos; dot = name.find('.', dot + 1)) {
             if (auto* loader = FindLoader(name.substr(dot))) {
                 return loader;

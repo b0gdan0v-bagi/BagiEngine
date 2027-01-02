@@ -27,6 +27,7 @@ A material is a `*.material.xml` file: a shader, the state it is drawn with and 
 - A parameter the file does not set takes the default of the shader's descriptor, else zero.
 - A colour (the descriptor's `color` mark) is written as sRGB from 0 to 1, like every colour a person picks, and packed linear; alpha is not converted.
 - A name the shader does not have is a finding of `PackMaterial`, and stays in the asset: changing the shader of a material and back loses no value.
+- The pictures of `normalMap`, `metallicRoughnessMap` and `occlusionMap` load as data, every other slot as sRGB colour. The name decides, in any shader's material, a sprite shader's too. A file that is both gets one texture of each: the data one is cached under `DataTexturePath(file)` (`BECore/Resource/DataTexturePath.h`), which `CollectAssets` names, and is read from the picture, never from its cooked file. `weightMap` stays a colour load.
 - `wrapU` / `wrapV` of a texture item say what a mesh shows past UV 0 to 1: `Clamp` (the default), `Repeat` or `Mirror`, each axis apart. Tiling is by the mesh's own UVs over the whole texture, so a road repeats along the axis its UVs run past 1 on. `Apply` gives a surface the wraps of the maps it takes, and `SetTexture` takes them for a picture given in memory. They are not read on an item with a `spriteId` (a repeat would tile the whole atlas) or by a sprite shader (2D keeps one sampler).
 
 ## The resource

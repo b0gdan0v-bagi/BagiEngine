@@ -232,7 +232,8 @@ namespace BECore {
         return ChooseLevel(TexelsPerPixel(a, b, c, textureWidth, textureHeight), levelCount);
     }
 
-    MipChain::MipChain(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips, TexelContent content) : _width(width), _height(height), _levelCount(CountLevels(width, height, mips)) {
+    MipChain::MipChain(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips, TexelContent content)
+        : _width(width), _height(height), _levelCount(CountLevels(width, height, mips)), _content(content) {
         if (_levelCount <= 1) {
             return;
         }

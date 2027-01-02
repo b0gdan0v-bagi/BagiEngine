@@ -176,8 +176,9 @@ namespace BECore {
          * @brief Drops one path from the cache, so the next Load reads the file again (a file rewritten on disk, a texture the editor no longer shows).
          *
          * A handle already given out keeps the old resource; whoever holds one loads the path again to see the new file. A request of the
-         * path that is still pending answers its handles with what it reads and does not cache it.
-         * @return Whether the path was cached
+         * path that is still pending answers its handles with what it reads and does not cache it. The data texture of the file
+         * (DataTexturePath.h) goes with it.
+         * @return Whether the path was cached, as either texture
          */
         bool Evict(StringView path);
 
@@ -198,16 +199,16 @@ namespace BECore {
         /**
          * @brief Reads the file of a cached texture again into the same object, so that every holder of it shows the new picture
          *
+         * A file has a colour texture and a data texture (DataTexturePath.h): the call with the file reloads both, with the key of the
+         * data one that one alone.
          * What the object held before lives until the next Update(), because a draw of the running frame may name it. Main thread only.
-         * @return False when the cache holds no texture under @p path, and nothing is loaded here: a request still on the way reads the file
+         * @return False when the cache holds no texture of @p path, and nothing is loaded here: a request still on the way reads the file
          * again before it delivers. An error when the file does not load, and the old picture stays
          */
         std::expected<bool, String> ReloadTexture(PoolString path);
 
-        /// Whether a load that is still pending will put a texture into the cache under @p path; main thread only
-        [[nodiscard]] bool IsTexturePending(PoolString path) const {
-            return _loads.IsTexturePending(path);
-        }
+        /// Whether a load that is still pending will put a texture of @p path into the cache, its data texture included; main thread only
+        [[nodiscard]] bool IsTexturePending(PoolString path) const;
 
         /// The pending loads at @p folder or below it read their files again before they deliver; main thread only
         void RereadPending(StringView folder) {
@@ -231,6 +232,10 @@ namespace BECore {
         friend class AssetGroup;
 
         IntrusivePtr<ResourceRequest> RequestResource(PoolString path, LoadInterest interest);
+
+        /// Evict() and ReloadTexture() of the one cache key @p key
+        bool EvictKey(PoolString key);
+        std::expected<bool, String> ReloadTextureKey(PoolString key);
 
         /// The handle of the cached resource, empty when there is none or it is not a T
         template <typename T>

@@ -422,7 +422,7 @@ namespace BECore {
         if (!_device) {
             return {};
         }
-        return WebGpuTexture::Create(*this, TextureContext(), path, rgba, chain, TexelContent::Color);
+        return WebGpuTexture::Create(*this, TextureContext(), path, rgba, chain, chain.GetContent());
     }
 
     IntrusivePtr<ITexture> WebGpuRendererBackend::CreateFileTexture(PoolString path, const BlockImage& blocks) {

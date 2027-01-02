@@ -695,7 +695,7 @@ namespace BECore {
         if (!_device) {
             return {};
         }
-        return SdlGpuTexture::Create(*this, *_device, _objects, path, rgba, chain, TexelContent::Color);
+        return SdlGpuTexture::Create(*this, *_device, _objects, path, rgba, chain, chain.GetContent());
     }
 
     IntrusivePtr<ITexture> SdlGpuRendererBackend::CreateFileTexture(PoolString path, const BlockImage& blocks) {

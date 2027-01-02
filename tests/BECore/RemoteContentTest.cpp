@@ -1,6 +1,7 @@
 // The files a web page does not carry: who holds them, what of them is there, and when they leave
 
 #include <BECore/FakeRemoteBackend.h>
+#include <BECore/Resource/DataTexturePath.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/TempPath.h>
 #include <gtest/gtest.h>
@@ -81,6 +82,13 @@ namespace BECore::Tests {
         EXPECT_EQ(files->GetState(), RemoteState::Ready);
         EXPECT_TRUE(Here(kPicture));
         EXPECT_TRUE(Here(kCooked));
+    }
+
+    TEST_F(RemoteContentTest, TheDataTextureOfAPictureBringsThePicture) {
+        const IntrusivePtr<RemoteFiles> files = Hold(DataTexturePath(kPicture));
+
+        EXPECT_EQ(_backend->CountStarted(kPicture), 1u);
+        EXPECT_EQ(files->GetState(), RemoteState::Coming);
     }
 
     TEST_F(RemoteContentTest, AConfigFileBringsItsCookedTwin) {

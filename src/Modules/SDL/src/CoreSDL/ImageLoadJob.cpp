@@ -3,6 +3,7 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Resource/DataTexturePath.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <CoreSDL/CookedTexture.h>
 
@@ -57,11 +58,13 @@ namespace BECore {
 
     TextureLoadOptions MakeTextureLoadOptions(PoolString path, Optional<TextureBlockFormat> blockFormat) {
         const TextureLibrary& library = CoreManager::GetTextureLibrary();
-        return {library.MipsFor(path), library.CompressFor(path), blockFormat};
+        const bool data = IsDataTexturePath(path.ToStringView());
+        const PoolString file = data ? PoolString::Intern(TextureFilePath(path.ToStringView())) : path;
+        return {library.MipsFor(file), !data && library.CompressFor(file), blockFormat, data ? TexelContent::Data : TexelContent::Color};
     }
 
     std::expected<TextureImage, String> ReadTextureImage(PoolString path, const TextureLoadOptions& options) {
-        const auto realPath = CoreManager::GetFileSystem().ResolveContentPath(path.ToStringView());
+        const auto realPath = CoreManager::GetFileSystem().ResolveContentPath(TextureFilePath(path.ToStringView()));
         // At once: a cooked sibling is not to be looked for beside nothing
         if (realPath.Empty()) {
             return std::unexpected(Format("failed to load image '{}': cannot open the file", path.ToStringView()));
@@ -75,7 +78,7 @@ namespace BECore {
         if (!image) {
             return std::unexpected(Format("failed to load image '{}': {}", path.ToStringView(), image.error()));
         }
-        MipChain chain(image->pixels.data(), image->width, image->height, options.mips);
+        MipChain chain(image->pixels.data(), image->width, image->height, options.mips, options.content);
         return TextureImage{RgbaLevels{std::move(*image), std::move(chain)}};
     }
 
