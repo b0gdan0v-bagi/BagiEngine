@@ -124,7 +124,8 @@ namespace BECore {
                 return Optional<Content>(std::move(*seen));
             }
             const Path incoming = history / kObjectsFolder / kIncomingObject;
-            auto out = File::Open(incoming.View(), FileMode::Write);
+            // A project of somebody else can bring .bagi-backup/ with a link at this name
+            auto out = CreateFreshFile(incoming.View());
             if (!out) {
                 return std::unexpected(std::move(out.error()));
             }
