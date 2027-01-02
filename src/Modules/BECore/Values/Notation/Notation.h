@@ -9,7 +9,7 @@
 namespace BECore {
 
     CORE_ENUM(NotationKind, uint8_t, Number, Symbol, Word, Sign, Row, Fraction, Power, Root, Fence, Function, Quantity)
-    CORE_ENUM(NotationSign, uint8_t, Plus, Minus, Dot, Slash, Negate, Not, And, Or, Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual)
+    CORE_ENUM(NotationSign, uint8_t, Plus, Minus, Dot, Slash, Negate, Not, And, Or, Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual, Cross, DoubleDot)
     CORE_ENUM(NotationFence, uint8_t, Parentheses, Bars, Floor, Ceiling)
 
     /**
@@ -28,6 +28,8 @@ namespace BECore {
         String text;
         /// `Symbol` and `Function`; the parts of a `Symbol`'s are joined by ','
         String subscript;
+        /// `Symbol`: the last part of the subscript is a component (`x`, `xy`), letters that are indices and no word
+        bool hasComponent = false;
         /// `Row`: operands and signs in order; `Fraction`: numerator, denominator; `Power`: base, exponent; `Root`, `Fence`: the content; `Function`: the arguments; `Quantity`: number, unit
         Vector<NotationNode> children;
     };
@@ -55,5 +57,15 @@ namespace BECore {
      * needs.
      */
     [[nodiscard]] Optional<NotationNode> BuildNotation(const ExprAst& ast, FunctionRef<NotationNode(StringView)> name);
+
+    /**
+     * @brief The notation of a field formula (`Programs/Blocks/`, whose `FieldNotation.h` takes a language and a text)
+     *
+     * As `BuildNotation`, and: a component is a subscript of a symbol, `dot`, `cross` and `ddot` are signs, `trace` is `tr`; nullopt for `vec3` and for a
+     * component of what is no symbol. @p isName says whether a dotted name is a name of its own and no component. @p operatorCall gives the fragment of
+     * the call `name(argument)` of an operator, the argument empty for `name()`, and nullopt for a call that is none.
+     */
+    [[nodiscard]] Optional<NotationNode> BuildFieldNotation(const ExprAst& ast, FunctionRef<NotationNode(StringView)> name, FunctionRef<bool(StringView)> isName,
+                                                            FunctionRef<Optional<NotationNode>(StringView name, StringView argument)> operatorCall);
 
 }  // namespace BECore

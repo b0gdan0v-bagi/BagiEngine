@@ -113,6 +113,10 @@ namespace BECore {
                         return " > ";
                     case NotationSign::GreaterEqual:
                         return " \\ge ";
+                    case NotationSign::Cross:
+                        return " \\times ";
+                    case NotationSign::DoubleDot:
+                        return " : ";
                 }
                 return {};
             }
@@ -150,7 +154,8 @@ namespace BECore {
                 while (true) {
                     const size_t comma = rest.find(',');
                     const StringView part = rest.substr(0, comma);
-                    const bool upright = part.size() > 1 && FindGreekLetter(part) == nullptr && HasLetter(part);
+                    const bool component = node.hasComponent && comma == StringView::npos;
+                    const bool upright = !component && part.size() > 1 && FindGreekLetter(part) == nullptr && HasLetter(part);
                     if (upright) {
                         Append("\\mathrm{");
                     }
