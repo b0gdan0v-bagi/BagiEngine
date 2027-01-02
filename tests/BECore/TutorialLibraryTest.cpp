@@ -37,6 +37,7 @@ namespace BECore::Tests {
             <step id="a" startEvent="TutorialTestClaimed" doneEvent="TutorialTestClaimed" confirm="true" repeat="true" text="tutorial.a" next="b" done="false" when="false" input="Target" dim="true">
               <situation name="deal" argument="pung hand"/>
               <target canvas="Panel" element="Plate/Burst"/>
+              <keepClear node="Table/Hand"/>
               <args>
                 <arg name="n" explain="true"><integer expr="view.needed + 1"/></arg>
                 <arg name="share" number="0.5"/>
@@ -46,12 +47,12 @@ namespace BECore::Tests {
             </step>
             <step id="b" confirm="true"/>)";
 
-        /// A step for each kind of thing a target can name, and one that points at nothing
+        /// Each kind of thing a target and a `keepClear` can name, and a step that names nothing
         constexpr StringView kTargets = R"(
-            <step id="element" confirm="true" input="Target" dim="true"><target canvas="Panel" element="ControlsPlate/Burst"/></step>
-            <step id="node" confirm="true" input="Target"><target node="Sprites/Gem"/></step>
-            <step id="rect" confirm="true" dim="true" plate="Above"><target rect="fountain"/></step>
-            <step id="none" confirm="true"/>)";
+            <step id="element" confirm="true" input="Target" dim="true"><target canvas="Panel" element="ControlsPlate/Burst"/><keepClear node="Sprites/Hand"/></step>
+            <step id="node" confirm="true" input="Target"><target node="Sprites/Gem"/><keepClear rect="hand"/></step>
+            <step id="rect" confirm="true" dim="true" plate="Above"><target rect="fountain"/><keepClear canvas="Panel" element="Hand"/></step>
+            <step id="none" confirm="true"><keepClear/></step>)";
 
         String SaveXml(const TutorialLibrary& library) {
             XmlSerializer serializer;
@@ -74,6 +75,7 @@ namespace BECore::Tests {
             EXPECT_EQ(step.situation.argument, "pung hand");
             EXPECT_EQ(step.target.canvas, "Panel");
             EXPECT_EQ(step.target.element, "Plate/Burst");
+            EXPECT_EQ(step.keepClear.node, "Table/Hand");
             EXPECT_EQ(step.input, TutorialInput::Target);
             EXPECT_TRUE(step.dim);
             ASSERT_EQ(step.args.size(), 3u);
@@ -111,6 +113,11 @@ namespace BECore::Tests {
             EXPECT_EQ(tutorial.steps[2].input, TutorialInput::All);
             EXPECT_EQ(tutorial.steps[2].plate, TutorialPlateSide::Above);
             EXPECT_EQ(element.plate, TutorialPlateSide::Below);
+            EXPECT_EQ(element.keepClear.node, "Sprites/Hand");
+            EXPECT_EQ(tutorial.steps[1].keepClear.rect, "hand"_intern);
+            EXPECT_EQ(tutorial.steps[2].keepClear.canvas, "Panel");
+            EXPECT_EQ(tutorial.steps[2].keepClear.element, "Hand");
+            EXPECT_TRUE(tutorial.steps[3].keepClear.IsEmpty());
             EXPECT_TRUE(tutorial.steps[3].target.IsEmpty());
             EXPECT_EQ(tutorial.steps[3].input, TutorialInput::All);
             EXPECT_FALSE(tutorial.steps[3].dim);
@@ -193,6 +200,8 @@ namespace BECore::Tests {
         ExpectRefused(OneTutorial(R"(<step id="a" confirm="true"><target node="Gem" rect="fountain"/></step>)"), "more than one");
         ExpectRefused(OneTutorial(R"(<step id="a" confirm="true"><target element="Burst"/></step>)"), "one of 'canvas' and 'element' without the other");
         ExpectRefused(OneTutorial(R"(<step id="a" confirm="true"><target canvas="Panel"/></step>)"), "one of 'canvas' and 'element' without the other");
+        ExpectRefused(OneTutorial(R"(<step id="a" confirm="true"><keepClear node="Gem" rect="hand"/></step>)"), "step 'a': the keepClear names more than one");
+        ExpectRefused(OneTutorial(R"(<step id="a" confirm="true"><keepClear element="Hand"/></step>)"), "the keepClear has one of 'canvas' and 'element' without the other");
     }
 
     TEST(TutorialLibraryTest, InputForTheTargetOnlyNeedsATarget) {

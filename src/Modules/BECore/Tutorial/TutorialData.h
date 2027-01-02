@@ -39,7 +39,7 @@ namespace BECore {
     /// What takes input while a step is shown: everything, or its target only
     CORE_ENUM(TutorialInput, uint8_t, All, Target)
 
-    /// What a step points at (`Tutorial/CLAUDE.md`, "Targets"): an element of a canvas, a world node or a rect the game names. Empty is no target
+    /// A thing on screen that a step names, as its `target` or its `keepClear` (`Tutorial/CLAUDE.md`, "Targets"): an element of a canvas, a world node or a rect the game names. Empty names none
     struct TutorialTarget {
         BE_CLASS(TutorialTarget)
 
@@ -95,8 +95,10 @@ namespace BECore {
         BE_REFLECT_FIELD TutorialInput input = TutorialInput::All;
         /// The screen is darkened around the target while the step is shown, all of it when the step points at nothing
         BE_REFLECT_FIELD bool dim = false;
-        /// The side of the target the plate goes to when it fits there; else the first of the others that has room (`TutorialOverlayLayout`)
+        /// The side of the target the plate goes to when it fits there, past `keepClear` if it would cover that; else the first of the others that has room (`TutorialOverlayLayout`)
         BE_REFLECT_FIELD TutorialPlateSide plate = TutorialPlateSide::Below;
+        /// What the plate does not cover while it is on screen, where that can be helped (`TutorialOverlayLayout`)
+        BE_REFLECT_FIELD TutorialTarget keepClear;
         /// The key of the step's text in the string table
         BE_REFLECT_FIELD PoolString text;
         BE_REFLECT_FIELD Vector<TutorialTextArg> args;

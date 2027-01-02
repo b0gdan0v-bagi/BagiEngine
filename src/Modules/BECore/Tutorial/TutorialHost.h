@@ -35,7 +35,7 @@ namespace BECore {
         }
 
         /**
-         * @brief Where the thing a target calls @p name is now, in scene units of the scene the tutorial is shown in; empty while it is not on screen
+         * @brief Where the thing a step calls @p name, in its `target` or its `keepClear`, is now, in scene units of the scene the tutorial is shown in; empty while it is not on screen
          *
          * It only answers, as the context getter does, and allocates nothing: it may be asked every frame.
          */

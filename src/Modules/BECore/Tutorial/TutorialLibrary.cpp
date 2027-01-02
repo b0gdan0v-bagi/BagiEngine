@@ -34,15 +34,19 @@ namespace BECore {
             }
         }
 
-        void CheckTarget(const TutorialStep& step, StringView where, Vector<String>& problems) {
-            const TutorialTarget& target = step.target;
-            if (int{!target.element.empty()} + int{!target.node.empty()} + int{!target.rect.Empty()} > 1) {
-                problems.push_back(Format("{}: the target names more than one of 'element', 'node' and 'rect'", where));
+        void CheckNamedThing(const TutorialTarget& thing, StringView key, StringView where, Vector<String>& problems) {
+            if (int{!thing.element.empty()} + int{!thing.node.empty()} + int{!thing.rect.Empty()} > 1) {
+                problems.push_back(Format("{}: the {} names more than one of 'element', 'node' and 'rect'", where, key));
             }
-            if (target.canvas.empty() != target.element.empty()) {
-                problems.push_back(Format("{}: the target has one of 'canvas' and 'element' without the other", where));
+            if (thing.canvas.empty() != thing.element.empty()) {
+                problems.push_back(Format("{}: the {} has one of 'canvas' and 'element' without the other", where, key));
             }
-            if (step.input == TutorialInput::Target && target.IsEmpty()) {
+        }
+
+        void CheckTargets(const TutorialStep& step, StringView where, Vector<String>& problems) {
+            CheckNamedThing(step.target, "target", where, problems);
+            CheckNamedThing(step.keepClear, "keepClear", where, problems);
+            if (step.input == TutorialInput::Target && step.target.IsEmpty()) {
                 problems.push_back(Format("{}: input 'Target' needs a target", where));
             }
         }
@@ -85,7 +89,7 @@ namespace BECore {
             if (step.situation.name.Empty() && !step.situation.argument.empty()) {
                 problems.push_back(Format("{}: the situation has an argument and no name", where));
             }
-            CheckTarget(step, where, problems);
+            CheckTargets(step, where, problems);
             CheckArgs(step, where, problems);
             CheckEvent(where, "startEvent", step.startEvent, problems);
             CheckEvent(where, "doneEvent", step.doneEvent, problems);
