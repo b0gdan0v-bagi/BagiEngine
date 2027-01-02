@@ -7,8 +7,8 @@ The zip is made by the real export, so what runs is the release executable of th
 a release build holds the refusal). The first run is a full release build in `build/export/`, which takes many minutes. The zip is unpacked
 into a temp folder and run as on a friend's PC: the package folder as the working folder, an empty PATH, no VULKAN_SDK and its per-user
 folder in the temp folder. A start without flags opens a window, logs the Play run mode and no Warning or Error, goes on until its log
-shows it, closes on WM_CLOSE (no control API: the release game has none) and exits with 0; its engine.log lies in the user folder and the
-package folder is byte for byte as unpacked. `--control` and `--mcp` end non-zero with a line in the log and listen on nothing. A second
+shows it, closes on WM_CLOSE (no control API: the release game has none) and exits with 0; its engine.log lies in the user folder, ending
+with `App stopped`, and the package folder is byte for byte as unpacked. `--control` and `--mcp` end non-zero with a line in the log and listen on nothing. A second
 start with the Vulkan driver hidden draws with the SDL renderer and logs that its 3D start scene cannot be drawn. Every line is read from
 the game's stderr, which has each as the game delivers it. The executable has the engine's version and an icon.
 Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (not Windows, no desktop, no slangc or Vulkan loader, no zip).
@@ -48,6 +48,7 @@ CLOSE_TIMEOUT_SECONDS = 30.0
 REFUSAL_TIMEOUT_SECONDS = 60.0
 POLL_SECONDS = 0.1
 LOG_NAME = "engine.log"
+STOPPED_LINE = "App stopped"
 LOG_TAIL_LINES = 30
 WM_CLOSE = 0x0010
 SM_CMONITORS = 80
@@ -282,6 +283,8 @@ def play_and_close(exe: Path, user: Path, work: Path, environment: dict[str, str
         problems = problems_of(game.output, (*allowed, *NO_SOUND_LINES))
         check(not problems, "the game logged:\n" + "\n".join(problems[:10]))
         check((user / LOG_NAME).is_file(), f"there is no {user / LOG_NAME}")
+        last = (user / LOG_NAME).read_text(encoding="utf-8", errors="replace").rstrip("\n").rsplit("\n", 1)[-1]
+        check(last.endswith(f"] {STOPPED_LINE}"), f"{user / LOG_NAME} does not end with '{STOPPED_LINE}': {last!r}")
     finally:
         game.kill()
 

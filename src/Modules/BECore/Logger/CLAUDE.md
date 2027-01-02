@@ -16,7 +16,7 @@ Event-based logging. `Logger` pushes entries into a lock-free ring buffer, `LogE
 | `ILogSink` | Interface for output destinations (`FACTORY_BASE`) |
 | `LoggerManager` | Creates and sorts sinks from `LoggerConfig`, accessed via `CoreManager::GetLoggerManager()` |
 
-`Logger::FlushOnMainThread()` delivers the lines and flushes the sinks: once per frame or idle pass from `Application::RunFrame()`, so a running app's log file is up to date, and right after `Fatal` on the main thread. A message logged from a worker thread appears at the next flush.
+`Logger::FlushOnMainThread()` delivers the lines and flushes the sinks: once per idle pass and twice per frame from `Application::RunFrame()` (the second after the frame end hooks and the deferred control calls), so a running app's log file is up to date, as the last step of every shutdown, and right after `Fatal` on the main thread. The program never destroys its sinks, so nothing may count on a sink's destructor to write a line. A message logged from a worker thread appears at the next flush.
 
 ## Log Levels
 
@@ -27,7 +27,7 @@ Event-based logging. `Logger` pushes entries into a lock-free ring buffer, `LogE
 | Sink | Output | Options |
 |------|--------|---------|
 | `ConsoleSink` | stdout/stderr with ANSI colors (only when that stream is a terminal) | `colorEnabled` |
-| `FileSink` | Thread-safe file logging through a `TextFileWriter` (a line is formatted into its buffer, no `String` per line; written out when the buffer is full, at `FlushLogsEvent` once per frame or idle pass, and at destruction, each time to the OS and never synced to the disk; a file that cannot be opened is one `LOG_WARNING`, the sink then writes nothing; a write error stops it quietly) | `filename`, `append` |
+| `FileSink` | Thread-safe file logging through a `TextFileWriter` (a line is formatted into its buffer, no `String` per line; written out when the buffer is full, at `FlushLogsEvent`, and at destruction of a sink that is destroyed, as in a test, each time to the OS and never synced to the disk; a file that cannot be opened is one `LOG_WARNING`, the sink then writes nothing; a write error stops it quietly) | `filename`, `append` |
 | `OutputSink` | Platform debug output (`OutputDebugString` and stderr on Windows, stderr on macOS, logcat on Android; nothing elsewhere, Linux and the web included); a line is built on the stack by `FormatOutputLine` (cut at `kOutputLineSize`, NUL-terminated) | none |
 | `LogHistorySink` | Keeps the last lines in a `LogHistory` for the editor's Console panel | `capacity` (default 2048, clamped to 64..65536 when `Initialize()` builds the history) |
 

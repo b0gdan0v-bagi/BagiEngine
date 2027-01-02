@@ -595,6 +595,8 @@ namespace BECore {
         Logger::FlushOnMainThread();
         control.EndFrame();
         core.EndDemandedFrame();  // after the frame end hooks and the deferred calls, which may still change what is shown
+        // Again: the frame-end hooks and the deferred calls log after the flush above, which the hooks read, and the next iteration may sleep first
+        Logger::FlushOnMainThread();
         // After everything that may still take frame memory: the frame-end hooks, and frameStats.EndFrame, which reads the use of the whole frame
         FrameArena::Advance();
         BE_PROFILE_FRAME();
@@ -710,6 +712,7 @@ namespace BECore {
             InstallAppUpdate(*appInstall, &StartDetachedProgram);
         }
 #endif
+        LOG_INFO("App stopped");
         // After the deinit: the worker threads have been joined, so every zone is complete in the trace
         FinishProfilerAndLog();
     }
