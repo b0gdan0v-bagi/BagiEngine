@@ -73,8 +73,32 @@ namespace BECore::Tests {
             EXPECT_NEAR(area, AreaOf(output), 1.0f);
         }
 
-        /// The arrow's tip lies on an edge of the frame, its base is as far from the frame as the arrow is long and no corner is on the plate's far side
-        void ExpectArrowToTheFrame(const TutorialOverlayLayout& layout) {
+        void ExpectSameLayout(const TutorialOverlayLayout& actual, const TutorialOverlayLayout& expected) {
+            ExpectRect(actual.plate, expected.plate);
+            EXPECT_EQ(actual.dim.size(), expected.dim.size());
+            ASSERT_EQ(actual.frame.has_value(), expected.frame.has_value());
+            if (expected.frame.has_value()) {
+                ExpectRect(*actual.frame, *expected.frame);
+            }
+            ASSERT_EQ(actual.arrow.has_value(), expected.arrow.has_value());
+            if (expected.arrow.has_value()) {
+                for (size_t corner = 0; corner < expected.arrow->size(); ++corner) {
+                    EXPECT_NEAR((*actual.arrow)[corner].x, (*expected.arrow)[corner].x, kNear) << corner;
+                    EXPECT_NEAR((*actual.arrow)[corner].y, (*expected.arrow)[corner].y, kNear) << corner;
+                }
+            }
+        }
+
+        /// The layout with @p keepClear is the one without it
+        void ExpectNotInTheWay(TutorialOverlayLayoutInput input, const Rect& keepClear) {
+            input.keepClear.reset();
+            const TutorialOverlayLayout without = LayOutTutorialOverlay(input);
+            input.keepClear = keepClear;
+            ExpectSameLayout(LayOutTutorialOverlay(input), without);
+        }
+
+        /// The arrow's tip lies on an edge of the frame, its base is @p length from it and no corner is inside the frame or the plate
+        void ExpectArrowToTheFrame(const TutorialOverlayLayout& layout, float length = kArrow) {
             ASSERT_TRUE(layout.frame.has_value());
             ASSERT_TRUE(layout.arrow.has_value());
             const Rect& frame = *layout.frame;
@@ -83,7 +107,7 @@ namespace BECore::Tests {
             const bool onHorizontal = (std::abs(tip.y - frame.y) < kNear || std::abs(tip.y - BottomOf(frame)) < kNear) && tip.x >= frame.x - kNear && tip.x <= RightOf(frame) + kNear;
             const bool onVertical = (std::abs(tip.x - frame.x) < kNear || std::abs(tip.x - RightOf(frame)) < kNear) && tip.y >= frame.y - kNear && tip.y <= BottomOf(frame) + kNear;
             EXPECT_TRUE(onHorizontal || onVertical);
-            EXPECT_NEAR(std::abs(base.x - tip.x) + std::abs(base.y - tip.y), kArrow, kNear);
+            EXPECT_NEAR(std::abs(base.x - tip.x) + std::abs(base.y - tip.y), length, kNear);
             for (const Vec2& corner : *layout.arrow) {
                 EXPECT_FALSE(corner.x > frame.x + kNear && corner.x < RightOf(frame) - kNear && corner.y > frame.y + kNear && corner.y < BottomOf(frame) - kNear) << "a corner inside the frame";
                 EXPECT_FALSE(corner.x > layout.plate.x + kNear && corner.x < RightOf(layout.plate) - kNear && corner.y > layout.plate.y + kNear && corner.y < BottomOf(layout.plate) - kNear)
@@ -279,8 +303,96 @@ namespace BECore::Tests {
         EXPECT_FALSE(LayOutTutorialOverlay(input).arrow.has_value());
     }
 
+    TEST(TutorialOverlayLayoutTest, ThePlateAboveGoesPastARectToKeepClearThatHoldsTheTarget) {
+        constexpr Rect kBlock{40.0f, 900.0f, 640.0f, 340.0f};
+        TutorialOverlayLayoutInput input = Pointing(kPortrait, {300.0f, 1140.0f, 80.0f, 60.0f});
+        input.plateSide = TutorialPlateSide::Above;
+        input.keepClear = kBlock;
+        const TutorialOverlayLayout layout = LayOutTutorialOverlay(input);
+
+        ASSERT_TRUE(layout.frame.has_value());
+        ExpectRect(layout.plate, {140.0f, kBlock.y - kGap - kPlate.y, kPlate.x, kPlate.y});
+        EXPECT_FALSE(Overlap(layout.plate, kBlock));
+        ExpectArrowToTheFrame(layout, kArrow + layout.frame->y - kBlock.y);
+
+        input.gap = kArrow - 1.0f;
+        EXPECT_FALSE(LayOutTutorialOverlay(input).arrow.has_value());
+    }
+
+    TEST(TutorialOverlayLayoutTest, ThePlateBelowGoesPastARectToKeepClearThatHoldsTheTarget) {
+        constexpr Rect kBlock{40.0f, 100.0f, 640.0f, 400.0f};
+        TutorialOverlayLayoutInput input = Pointing(kPortrait, {300.0f, 120.0f, 80.0f, 60.0f});
+        input.keepClear = kBlock;
+        const TutorialOverlayLayout layout = LayOutTutorialOverlay(input);
+
+        ASSERT_TRUE(layout.frame.has_value());
+        ExpectRect(layout.plate, {140.0f, BottomOf(kBlock) + kGap, kPlate.x, kPlate.y});
+        ExpectArrowToTheFrame(layout, kArrow + BottomOf(kBlock) - BottomOf(*layout.frame));
+    }
+
+    TEST(TutorialOverlayLayoutTest, APlateBesideTheTargetGoesPastARectToKeepClearAlongX) {
+        TutorialOverlayLayoutInput right = Pointing(kLandscape, {200.0f, 340.0f, 80.0f, 40.0f});
+        right.plateSide = TutorialPlateSide::Right;
+        right.keepClear = Rect{150.0f, 100.0f, 250.0f, 500.0f};
+        const TutorialOverlayLayout onRight = LayOutTutorialOverlay(right);
+        ASSERT_TRUE(onRight.frame.has_value());
+        ExpectRect(onRight.plate, {RightOf(*right.keepClear) + kGap, 280.0f, kPlate.x, kPlate.y});
+        ExpectArrowToTheFrame(onRight, kArrow + RightOf(*right.keepClear) - RightOf(*onRight.frame));
+
+        TutorialOverlayLayoutInput left = Pointing(kLandscape, {1000.0f, 340.0f, 80.0f, 40.0f});
+        left.plateSide = TutorialPlateSide::Left;
+        left.keepClear = Rect{900.0f, 100.0f, 250.0f, 500.0f};
+        const TutorialOverlayLayout onLeft = LayOutTutorialOverlay(left);
+        ASSERT_TRUE(onLeft.frame.has_value());
+        ExpectRect(onLeft.plate, {left.keepClear->x - kGap - kPlate.x, 280.0f, kPlate.x, kPlate.y});
+        ExpectArrowToTheFrame(onLeft, kArrow + onLeft.frame->x - left.keepClear->x);
+    }
+
+    TEST(TutorialOverlayLayoutTest, ARectToKeepClearThatIsNotInTheWayChangesNothing) {
+        const TutorialOverlayLayoutInput input = Pointing(kPortrait, {300.0f, 600.0f, 80.0f, 40.0f});
+        // Far from the plate, though past the target on its side, and off the output
+        ExpectNotInTheWay(input, {0.0f, 1100.0f, 720.0f, 180.0f});
+        ExpectNotInTheWay(input, {0.0f, 0.0f, 200.0f, 100.0f});
+        ExpectNotInTheWay(input, {800.0f, 0.0f, 100.0f, 100.0f});
+    }
+
+    TEST(TutorialOverlayLayoutTest, ASideWithNoRoomPastTheRectToKeepClearIsLeftForTheNext) {
+        TutorialOverlayLayoutInput input = Pointing(kPortrait, {300.0f, 600.0f, 80.0f, 40.0f});
+        input.plateSide = TutorialPlateSide::Above;
+        input.keepClear = Rect{40.0f, 100.0f, 640.0f, 480.0f};
+        const TutorialOverlayLayout layout = LayOutTutorialOverlay(input);
+
+        ASSERT_TRUE(layout.frame.has_value());
+        ExpectRect(layout.plate, {140.0f, BottomOf(*layout.frame) + kGap, kPlate.x, kPlate.y});
+        ExpectArrowToTheFrame(layout);
+    }
+
+    TEST(TutorialOverlayLayoutTest, ARectToKeepClearThatNoSideIsClearOfIsNotLookedAt) {
+        ExpectNotInTheWay(Pointing(kLandscape, {600.0f, 300.0f, 80.0f, 40.0f}), kLandscape);
+        // The farthest edge, which covers the rect
+        ExpectNotInTheWay(Pointing(kLandscape, {100.0f, 100.0f, 700.0f, 520.0f}, {500.0f, 200.0f}), {800.0f, 300.0f, 100.0f, 100.0f});
+    }
+
+    TEST(TutorialOverlayLayoutTest, WithNoTargetThePlateTakesAnEdgeThatLeavesTheRectClear) {
+        TutorialOverlayLayoutInput input = Pointing(kPortrait, {});
+        input.target.reset();
+
+        input.keepClear = Rect{40.0f, 1100.0f, 640.0f, 180.0f};
+        ExpectRect(LayOutTutorialOverlay(input).plate, {160.0f, 0.0f, kPlate.x, kPlate.y});
+
+        // Under the plate at the bottom and at the top, so the right edge is the first that is clear
+        input.keepClear = Rect{100.0f, 0.0f, 150.0f, 1280.0f};
+        ExpectRect(LayOutTutorialOverlay(input).plate, {320.0f, 560.0f, kPlate.x, kPlate.y});
+
+        input.targetWritten = false;
+        ExpectNotInTheWay(input, {0.0f, 500.0f, 720.0f, 200.0f});
+        // Every edge covers it
+        ExpectNotInTheWay(input, kPortrait);
+    }
+
     TEST(TutorialOverlayLayoutTest, ALayoutAllocatesNothing) {
-        const TutorialOverlayLayoutInput input = Pointing(kLandscape, {600.0f, 300.0f, 80.0f, 40.0f});
+        TutorialOverlayLayoutInput input = Pointing(kLandscape, {600.0f, 300.0f, 80.0f, 40.0f});
+        input.keepClear = Rect{400.0f, 250.0f, 480.0f, 200.0f};
         float width = 0.0f;
         ExpectNoAllocations([&] { width = LayOutTutorialOverlay(input).plate.w; });
         EXPECT_GT(width, 0.0f);

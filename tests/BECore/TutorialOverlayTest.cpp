@@ -45,6 +45,8 @@ namespace BECore::Tests {
         constexpr Vec2 kOnGem{920.0f, 220.0f};
         constexpr Vec2 kBareRight{1000.0f, 600.0f};
         constexpr Vec2 kBareLeft{100.0f, 600.0f};
+        // Where the plate goes for a step that points at `Gem`, in scene units
+        constexpr Rect kUnderTheGem{600.0f, 260.0f, 640.0f, 100.0f};
 
         // The overlay on a top layer; under it a button "Burst", another one "Other" and a world node "Gem"
         constexpr StringView kScene = R"(
@@ -80,6 +82,7 @@ namespace BECore::Tests {
             <tutorial id="press"><steps><step id="burst" confirm="true" input="Target"><target canvas="Panel" element="Burst"/></step></steps></tutorial>
             <tutorial id="poke"><steps><step id="gem" confirm="true" input="Target" dim="true"><target node="Gem"/></step></steps></tutorial>
             <tutorial id="free"><steps><step id="gem" confirm="true" dim="true"><target node="Gem"/></step></steps></tutorial>
+            <tutorial id="hand"><steps><step id="gem" confirm="true"><target node="Gem"/><keepClear rect="spot"/></step></steps></tutorial>
             <tutorial id="lost"><steps><step id="nowhere" confirm="true" input="Target" dim="true"><target node="Nowhere"/></step></steps></tutorial>
             <tutorial id="chain"><steps>
                 <step id="a"><done expr="view.canPung"/></step>
@@ -352,6 +355,18 @@ namespace BECore::Tests {
         ExpectRect(El("TutorialPlate").rect, 360.0f, 500.0f, 560.0f, 220.0f);
     }
 
+    TEST_F(TutorialOverlayTest, ThePlateKeepsClearOfWhatItsStepNamesWhileThatIsOnScreen) {
+        game.spot = kUnderTheGem;
+        ASSERT_NO_FATAL_FAILURE(Show("hand"));
+        // Past the rect, the gap away
+        ExpectRect(El("TutorialPlate").rect, 640.0f, 392.0f, 560.0f, 220.0f);
+        EXPECT_EQ(CountArrows(), 1u);
+
+        game.spot.reset();
+        Frame();
+        ExpectRect(El("TutorialPlate").rect, 640.0f, 280.0f, 560.0f, 220.0f);
+    }
+
     TEST_F(TutorialOverlayTest, TheTextFollowsTheStepAndKeepsItsBraces) {
         game.view.suit = "{#tutorial.next} {what} {{ }"_intern;
         ASSERT_NO_FATAL_FAILURE(ShowHello());
@@ -542,6 +557,11 @@ namespace BECore::Tests {
         const uint32_t layouts = _canvas->GetLayout().GetLayoutRuns();
         ExpectNoAllocations([this] { Frame(); });
         EXPECT_EQ(_canvas->GetLayout().GetLayoutRuns(), layouts) << "a plate that stays is not laid out again";
+
+        game.spot = kUnderTheGem;
+        ASSERT_NO_FATAL_FAILURE(Show("hand"));
+        Frame();
+        ExpectNoAllocations([this] { Frame(); });
     }
 
     TEST_F(TutorialOverlayTest, APressOutsideTheTargetReachesNeitherAButtonNorTheGame) {

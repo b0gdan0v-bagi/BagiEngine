@@ -28,6 +28,11 @@ namespace BECore {
             return part;
         }
 
+        /// Whether @p plate and the rect to keep clear share an area
+        bool Covers(const Rect& plate, const Optional<Rect>& keepClear) {
+            return keepClear.has_value() && Clip(plate, *keepClear).has_value();
+        }
+
         /// Where a span of @p length starts when it is centred on @p centre and kept inside [begin, end], which is not shorter
         float CentreWithin(float centre, float length, float begin, float end) {
             return std::max(begin, std::min(centre - length * 0.5f, end - length));
@@ -90,9 +95,9 @@ namespace BECore {
             return plate;
         }
 
-        /// The arrow between the frame and a plate on its side @p side
-        Optional<Array<Vec2, 3>> MakeArrow(TutorialPlateSide side, const Rect& frame, const Rect& plate, float size) {
-            if (!(size > 0.0f)) {
+        /// The arrow between the frame and a plate on its side @p side, @p width across its base and @p length from there to the tip
+        Optional<Array<Vec2, 3>> MakeArrow(TutorialPlateSide side, const Rect& frame, const Rect& plate, float width, float length) {
+            if (!(width > 0.0f)) {
                 return {};
             }
             const bool upright = side == TutorialPlateSide::Below || side == TutorialPlateSide::Above;
@@ -100,11 +105,11 @@ namespace BECore {
             const float frameEdge = upright ? (after ? BottomOf(frame) : frame.y) : (after ? RightOf(frame) : frame.x);
             const float plateEdge = upright ? (after ? plate.y : BottomOf(plate)) : (after ? plate.x : RightOf(plate));
             const float direction = after ? 1.0f : -1.0f;
-            if ((plateEdge - frameEdge) * direction < size - kRoundingSlack) {
+            if ((plateEdge - frameEdge) * direction < length - kRoundingSlack) {
                 return {};
             }
             // Across: the tip is on the frame and the base no further out than the plate reaches
-            const float half = size * 0.5f;
+            const float half = width * 0.5f;
             const float low = upright ? std::max(frame.x, plate.x + half) : std::max(frame.y, plate.y + half);
             const float high = upright ? std::min(RightOf(frame), RightOf(plate) - half) : std::min(BottomOf(frame), BottomOf(plate) - half);
             if (low > high) {
@@ -112,7 +117,7 @@ namespace BECore {
             }
             const Vec2 centre = CentreOf(frame);
             const float across = std::clamp(upright ? centre.x : centre.y, low, high);
-            const float base = frameEdge + direction * size;
+            const float base = frameEdge + direction * length;
             if (upright) {
                 return Array<Vec2, 3>{Vec2{across - half, base}, Vec2{across + half, base}, Vec2{across, frameEdge}};
             }
@@ -141,11 +146,19 @@ namespace BECore {
         const Vec2 size{std::clamp(input.plateSize.x, 0.0f, std::max(safe.w, 0.0f)), std::clamp(input.plateSize.y, 0.0f, std::max(safe.h, 0.0f))};
 
         const Optional<Rect> target = input.target.has_value() ? Clip(*input.target, input.output) : Optional<Rect>{};
+        const Optional<Rect> keepClear = input.keepClear.has_value() ? Clip(*input.keepClear, input.output) : Optional<Rect>{};
         if (!target.has_value()) {
             if (input.dim && !input.targetWritten) {
                 layout.dim.push_back(input.output);
             }
             layout.plate = PlaceAtEdge(TutorialPlateSide::Below, size, safe);
+            for (const TutorialPlateSide edge : EnumUtils<TutorialPlateSide>::Values()) {
+                const Rect plate = PlaceAtEdge(edge, size, safe);
+                if (!Covers(plate, keepClear)) {
+                    layout.plate = plate;
+                    break;
+                }
+            }
             return layout;
         }
 
@@ -156,23 +169,44 @@ namespace BECore {
         if (input.dim) {
             DimAround(layout, input.output, frame);
         }
-        const auto placeOn = [&](TutorialPlateSide side) {
-            const Optional<Rect> plate = PlaceBeside(side, frame, size, safe, input.gap);
-            if (plate.has_value()) {
-                layout.plate = *plate;
-                layout.arrow = MakeArrow(side, frame, *plate, input.arrowSize);
+        const auto placeOn = [&](TutorialPlateSide side, const Optional<Rect>& keep) {
+            const Optional<Rect> beside = PlaceBeside(side, frame, size, safe, input.gap);
+            if (!beside.has_value()) {
+                return false;
             }
-            return plate.has_value();
+            Rect plate = *beside;
+            if (Covers(plate, keep)) {
+                const Optional<Rect> past = PlaceBeside(side, *keep, size, safe, input.gap);
+                if (!past.has_value()) {
+                    return false;
+                }
+                // Only the axis of the side: across it the plate stays with the frame
+                if (side == TutorialPlateSide::Below || side == TutorialPlateSide::Above) {
+                    plate.y = past->y;
+                } else {
+                    plate.x = past->x;
+                }
+            }
+            const float moved = std::abs(plate.x - beside->x) + std::abs(plate.y - beside->y);
+            layout.plate = plate;
+            layout.arrow = MakeArrow(side, frame, plate, input.arrowSize, input.arrowSize + moved);
+            return true;
         };
-        if (placeOn(input.plateSide)) {
-            return layout;
-        }
-        for (const TutorialPlateSide side : EnumUtils<TutorialPlateSide>::Values()) {
-            if (side != input.plateSide && placeOn(side)) {
-                return layout;
+        const auto placeOnASide = [&](const Optional<Rect>& keep) {
+            if (placeOn(input.plateSide, keep)) {
+                return true;
             }
+            for (const TutorialPlateSide side : EnumUtils<TutorialPlateSide>::Values()) {
+                if (side != input.plateSide && placeOn(side, keep)) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        // The target comes first: a rect that no side is clear of is given up before the place beside it
+        if (!placeOnASide(keepClear) && !placeOnASide({})) {
+            layout.plate = PlaceAtEdge(FindFarthestEdge(CentreOf(*target), safe), size, safe);
         }
-        layout.plate = PlaceAtEdge(FindFarthestEdge(CentreOf(*target), safe), size, safe);
         return layout;
     }
 

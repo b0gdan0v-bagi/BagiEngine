@@ -30,7 +30,7 @@ An app's tutorial is a document: tutorials of steps, each with conditions over o
 - `startEvent` and `doneEvent` name events that can be subscribed by name (`Events/CLAUDE.md`, "By name"). Beside a `doneEvent`, `done` ends nothing by itself: it is the condition under which the event ends the step, since a condition cannot read the fields of an event.
 - `<situation name="deal" argument="pungHand"/>` in a step asks the app for a fixed situation ("Situations"). The argument is free text for the app; one without a name is refused.
 - `text` is the key of the step's text and `<args>` the values it shows ("Text").
-- `target`, `input` and `dim` say what the step points at and what it asks of the screen ("Targets"). `plate="Above"` (`Below`, the default, `Right`, `Left`) is the side of the target the plate tries first: for a step whose text speaks of something the default would cover.
+- `target`, `input` and `dim` say what the step points at and what it asks of the screen ("Targets"). `plate="Above"` (`Below`, the default, `Right`, `Left`) is the side of the target the plate tries first, and `keepClear` names what it must not cover: both for a step whose text speaks of something the default would cover.
 - `next` and a branch's `to` name a step of the same tutorial or `end`, which no step may take as its id. An empty `next` is the step that follows.
 
 ## Targets
@@ -44,7 +44,8 @@ An app's tutorial is a document: tutorials of steps, each with conditions over o
 - `target` names one thing, or is not written. `canvas` and `element`, always together: the scene node path (`Scene/SceneNodePath.h`) of the node with a canvas, and an element name, or names joined by `/` where each next one is looked for below the one found. `node`: the scene node path of a world object. `rect`: a name the app answers (`ITutorialHost::GetTutorialRect`), in scene units of the scene the tutorial is shown in; an empty answer means the thing is not on screen now.
 - `input` is `All` (when not written) or `Target`, the target only, which needs a target.
 - `dim="true"` darkens the screen around the target, all of it in a step that points at nothing.
-- The runner reads none of the three: they are for what shows the step.
+- `<keepClear/>` names a second thing, with the same three kinds, the same refusals and the same resolving as `target`; empty, or not on screen, is none. The plate moves only when it would cover it: past it on a side of the target, the arrow crossing it, or, with no target on screen, to another edge. Where nothing clears it, it is ignored. It is no part of the target: it is dimmed like the rest, `input="Target"` blocks it, and `tutorial_state` does not report it (`TutorialOverlayLayout`).
+- The runner reads none of these four: they are for what shows the step.
 
 **Resolving** (`FindTutorialTargetRect`, `TutorialTarget.h`) gives a rect in render output pixels of the pass that drew the scene last, not clipped to the output: an element through the transform of its canvas, a node (the rect around the corners of its box) and an app rect through the view fit of the scene. The target is missing, an empty answer, when the step writes none; when no node is at the path, or it or an ancestor is hidden in the editor or not visible (`SetVisible`); for an element, when the node has no enabled and visible canvas with a layout, the canvas no element of that path, or the element an empty rect (hidden, a closed popup); for a world node, without a box of a positive size (`Scene/NodeBox.h`); for an app rect, when the host answers nothing; and for any rect with no area. A caller that asks every frame keeps the scratch buffer it passes; nothing is interned.
 
