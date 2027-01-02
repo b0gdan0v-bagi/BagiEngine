@@ -179,6 +179,21 @@ namespace BECore::Tests {
         EXPECT_FALSE(PathExists(Path(Format("{}.tmp", target.View()))));
     }
 
+    TEST(SpriteImage, ReplaceDoesNotWriteThroughALinkAtTheTemporaryName) {
+        TestTempFolder folder("SpriteImageLink");
+        const Path outside(folder.Write("outside.txt", "kept"));
+        const Path target(folder.PathOf("atlas.png"));
+        CreateSymlink(Path(Format("{}.tmp", target.View())), outside);
+
+        const auto replaced = ReplaceRgbaPng(target, MakeImage(3, 3));
+
+        ASSERT_TRUE(replaced.has_value()) << replaced.error().c_str();
+        EXPECT_EQ(ReadFile(outside), "kept");
+        const auto loaded = LoadRgbaImage(target);
+        ASSERT_TRUE(loaded.has_value()) << loaded.error().c_str();
+        EXPECT_TRUE(loaded->pixels == MakeImage(3, 3).pixels);
+    }
+
     TEST(SpriteImage, ReplaceIntoAFolderThatDoesNotExistIsAnError) {
         TempFile folder(".dir");
         const Path target = folder.Location() / "atlas.png";

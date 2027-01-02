@@ -3,7 +3,6 @@
 #include <BECore/Threading/Thread.h>
 #include <Common/AllocCheck.h>
 #include <Common/Printers.h>
-#include <Common/ScopedPipe.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/Wait.h>
@@ -163,16 +162,48 @@ namespace BECore::Tests {
         }
     }
 
+    // A downloaded project can hold a link at the temp name of a file that gets saved
+    TEST_F(FileReadWriteTest, ALinkAtTheTempNameIsRemovedAndNothingIsWrittenThroughIt) {
+        const String outside = _folder.PathOf("outside");
+        const String kept = Format("{}/kept.txt", outside);
+        const String missing = Format("{}/missing.txt", outside);
+        const String path = Format("{}/target.txt", _folder.PathOf("inside"));
+        const String temp = Format("{}{}", path, kAtomicTempSuffix);
+        ASSERT_TRUE(WriteFileAtomically(kept, StringView{"kept"}).has_value());
+        ASSERT_TRUE(CreateDirectories(_folder.PathOf("inside")).has_value());
+
+        for (const String& linked : {kept, missing, outside}) {
+            for (const WriteDurability durability : {WriteDurability::Synced, WriteDurability::Flushed}) {
+                SCOPED_TRACE(Format("{} -> {}", durability, linked).c_str());
+                CreateSymlink(Path(temp), Path(linked));
+                ASSERT_TRUE(IsSymbolicLink(temp));
+
+                const auto written = WriteFileAtomically(path, StringView{"new"}, durability);
+
+                ASSERT_TRUE(written.has_value()) << written.error();
+                EXPECT_FALSE(IsSymbolicLink(path));
+                EXPECT_EQ(BECore::ReadTextFile(path).value_or(String{"<error>"}), "new");
+                EXPECT_FALSE(IsSymbolicLink(temp));
+                EXPECT_FALSE(Exists(temp));
+                EXPECT_EQ(BECore::ReadTextFile(kept).value_or(String{"<error>"}), "kept");
+                EXPECT_FALSE(Exists(missing));
+            }
+        }
+    }
+
     TEST_F(FileReadWriteTest, TargetThatIsAFolderFailsTheRenameAndLeavesNoTempFile) {
         const String path = _folder.PathOf("target");
         ASSERT_TRUE(CreateDirectories(path).has_value());
 
         for (const WriteDurability durability : {WriteDurability::Synced, WriteDurability::Flushed}) {
             SCOPED_TRACE(Format("{}", durability).c_str());
+            const uint64_t before = FileSyncCount();
             const auto written = WriteFileAtomically(path, StringView{"new"}, durability);
 
             ASSERT_FALSE(written.has_value());
             EXPECT_NE(written.error().find(path.c_str()), String::npos) << written.error();
+            // The rename is what failed, so a synced temp file was synced before it
+            EXPECT_EQ(FileSyncCount() - before, durability == WriteDurability::Synced ? 1u : 0u);
             EXPECT_FALSE(Exists(Format("{}{}", path, kAtomicTempSuffix)));
             const auto target = GetFileInfo(path);
             ASSERT_TRUE(target.has_value());
@@ -282,41 +313,6 @@ namespace BECore::Tests {
         EXPECT_FALSE(WriteFileAtomicallyThroughLink(link, "lost").has_value());
         EXPECT_TRUE(IsSymbolicLink(link));
         EXPECT_FALSE(Exists(target));
-    }
-
-    // The temp name leads into a pipe, which takes the bytes and cannot be synced: only a write that syncs before its rename fails here
-    TEST_F(FileReadWriteTest, AtomicWriteSyncsTheTempFileBeforeTheRename) {
-        ScopedPipe pipe;
-        ASSERT_TRUE(pipe.IsOpen());
-        const String path = _folder.PathOf("durable.txt");
-        const String temp = Format("{}{}", path, kAtomicTempSuffix);
-        CreateSymlink(Path(temp), Path(pipe.WritePath()));
-        ASSERT_TRUE(IsSymbolicLink(temp));
-
-        const uint64_t before = FileSyncCount();
-        const auto written = WriteFileAtomically(path, StringView{"new"});
-
-        ASSERT_FALSE(written.has_value());
-        EXPECT_NE(written.error().find("Cannot sync"), String::npos) << written.error();
-        EXPECT_EQ(FileSyncCount() - before, 1u) << "a failed sync is counted too";
-        EXPECT_FALSE(Exists(path));
-        EXPECT_FALSE(IsSymbolicLink(temp));
-    }
-
-    // The pipe refuses a disk sync, so this fails on any sync of the temp file, also one that goes past File::Sync and its counter
-    TEST_F(FileReadWriteTest, FlushedAtomicWriteMakesNoDiskSync) {
-        ScopedPipe pipe;
-        ASSERT_TRUE(pipe.IsOpen());
-        const String path = _folder.PathOf("flushed.txt");
-        const String temp = Format("{}{}", path, kAtomicTempSuffix);
-        CreateSymlink(Path(temp), Path(pipe.WritePath()));
-        ASSERT_TRUE(IsSymbolicLink(temp));
-
-        const auto written = WriteFileAtomically(path, StringView{"new"}, WriteDurability::Flushed);
-
-        ASSERT_TRUE(written.has_value()) << written.error();
-        EXPECT_EQ(pipe.ReadAvailable(), "new");
-        EXPECT_TRUE(IsSymbolicLink(path)) << "the temp name was renamed over the target";
     }
 #endif
 

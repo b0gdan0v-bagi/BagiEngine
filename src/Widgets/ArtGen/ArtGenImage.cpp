@@ -1,10 +1,6 @@
 #include "ArtGenImage.h"
 
 #include <BECore/Control/ControlParams.h>
-#include <BECore/File/File.h>
-#include <BECore/Utils/ScopeGuard.h>
-#include <SDL3/SDL.h>
-#include <SDL3_image/SDL_image.h>
 #include <Widgets/TextureEditor/SpriteImage.h>
 #include <cmath>
 
@@ -325,29 +321,12 @@ namespace BECore {
         if (pixels.width == 0 || pixels.height == 0 || pixels.rgba.size() != ByteCountOf(pixels.width, pixels.height)) {
             return std::unexpected(String("the image to write is empty or its buffer does not match its size"));
         }
-        SDL_Surface* surface = SDL_CreateSurface(static_cast<int>(pixels.width), static_cast<int>(pixels.height), SDL_PIXELFORMAT_RGBA32);
-        if (surface == nullptr) {
-            return std::unexpected(Format("cannot make a surface: {}", SDL_GetError()));
-        }
-        ScopeGuard surfaceGuard([&surface] { SDL_DestroySurface(surface); });
-        const size_t rowBytes = static_cast<size_t>(pixels.width) * kChannels;
-        auto* target = static_cast<uint8_t*>(surface->pixels);
-        for (uint32_t y = 0; y < pixels.height; ++y) {
-            std::memcpy(target + static_cast<size_t>(y) * static_cast<size_t>(surface->pitch), pixels.rgba.data() + y * rowBytes, rowBytes);
-        }
-
-        const Path temp(Format("{}{}", file.View(), kAtomicTempSuffix));
-        if (!IMG_SavePNG(surface, temp.CStr())) {
-            const String reason = SDL_GetError();
-            static_cast<void>(RemoveFile(temp));
-            return std::unexpected(Format("cannot write '{}': {}", temp.View(), reason));
-        }
-        // A game may have the old picture open: the rename replaces it whole, never a half-written file
-        if (const auto renamed = RenameFile(temp, file); !renamed) {
-            static_cast<void>(RemoveFile(temp));
-            return std::unexpected(Format("cannot replace '{}': {}", file.View(), renamed.error()));
-        }
-        return {};
+        RgbaImage image;
+        image.width = pixels.width;
+        image.height = pixels.height;
+        image.pixels = pixels.rgba;
+        // A game may have the old picture open: it is replaced whole, never half written
+        return ReplaceRgbaPng(file, image);
     }
 
 }  // namespace BECore

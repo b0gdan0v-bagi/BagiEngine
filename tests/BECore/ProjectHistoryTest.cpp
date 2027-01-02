@@ -579,6 +579,19 @@ namespace BECore::Tests {
             EXPECT_EQ(Numbers(history), Vector<uint64_t>{1});
         }
 
+        TEST_F(ProjectHistoryTest, AProjectThatBringsALinkInTheStoreHasNothingWrittenThroughIt) {
+            const Path outside = _root.Root() / "outside.txt";
+            WriteFile(outside, "kept");
+            MakeDirectory(_store / "objects");
+            // Where a new content is copied to
+            CreateSymlink(_store / "objects" / "incoming.tmp", outside);
+            ProjectHistory history(_project);
+
+            EXPECT_EQ(Capture(history), Optional<uint64_t>(1));
+
+            EXPECT_EQ(ReadFile(outside), "kept");
+        }
+
         TEST_F(ProjectHistoryTest, ARestoreNeitherRemovesNorRewritesWhatAPointLeftOut) {
             ProjectHistory history(_project);
             Capture(history);

@@ -402,4 +402,20 @@ namespace BECore::Tests {
         EXPECT_FALSE(ReadArtGenPng(Path(folder.PathOf("missing.png"))).has_value());
     }
 
+    TEST(ArtGenImageTest, APngIsNotWrittenThroughALinkAtTheTemporaryName) {
+        TestTempFolder folder("ArtGenImageLink");
+        const Path outside(folder.Write("outside.txt", "kept"));
+        const Path file(folder.PathOf("piece.png"));
+        CreateSymlink(Path(Format("{}.tmp", file.View())), outside);
+        ArtGenPixels pixels = MakePixels(3, 2);
+        SetPixel(pixels, 2, 1, {10, 20, 30, 200});
+
+        ASSERT_TRUE(WriteArtGenPng(file, pixels).has_value());
+
+        EXPECT_EQ(ReadFile(outside), "kept");
+        const auto loaded = ReadArtGenPng(file);
+        ASSERT_TRUE(loaded.has_value()) << loaded.error().c_str();
+        EXPECT_TRUE(loaded->rgba == pixels.rgba);
+    }
+
 }  // namespace BECore::Tests

@@ -253,12 +253,6 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadFile(secret), "## Key\nprivate\n");
         RemoveFileIfPresent(Notes());
 
-        const Path temporary(Format("{}{}", Notes().View(), kAtomicTempSuffix));
-        CreateSymlink(temporary, secret);
-        EXPECT_EQ(Write("A", "b").ErrorCode(), "notes_unreadable");
-        EXPECT_EQ(ReadFile(secret), "## Key\nprivate\n");
-        RemoveFileIfPresent(temporary);
-
         const String huge(kMaxNotesReadBytes + 1, 'x');
         WriteFile(Notes(), huge);
         EXPECT_EQ(Call("project_notes").ErrorCode(), "notes_unreadable");

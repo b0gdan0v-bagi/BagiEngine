@@ -110,6 +110,16 @@ namespace BECore::Tests {
         EXPECT_EQ(GetFile(path), "first");
     }
 
+    TEST_F(FileTest, CreateNewTakesALinkThatLeadsNowhereForAFile) {
+        const String target = _folder.PathOf("target.txt");
+        const String link = _folder.PathOf("link.txt");
+        CreateSymlink(Path(link), Path(target));
+
+        EXPECT_FALSE(File::Open(link, FileMode::CreateNew).has_value());
+
+        EXPECT_FALSE(GetFileInfo(target).has_value());
+    }
+
     TEST_F(FileTest, EmptyFileHasSizeZeroAndReadsNothing) {
         const String path = _folder.PathOf("empty.bin");
         PutFile(path, "");
@@ -234,7 +244,9 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(flushed.has_value()) << flushed.error();
         EXPECT_EQ(pipe.ReadAvailable(), "text");
+        const uint64_t before = FileSyncCount();
         EXPECT_FALSE(file->Sync().has_value());
+        EXPECT_EQ(FileSyncCount() - before, 1u) << "a failed sync is counted too";
     }
 #endif
 

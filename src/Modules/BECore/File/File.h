@@ -21,7 +21,7 @@ namespace BECore {
               Read,       ///< the file must exist
               Write,      ///< creates the file or truncates it
               Append,     ///< creates the file or appends to it
-              CreateNew)  ///< fails when the file exists; race-free only on Windows (SDL has no exclusive create): elsewhere two processes can both pass the check
+              CreateNew)  ///< creates the file and fails when the name is taken, by a link too (never followed); the create is exclusive
 
     CORE_ENUM(FileKind, uint8_t, File, Directory, Other)
 
@@ -82,6 +82,13 @@ namespace BECore {
         SDL_IOStream* _stream = nullptr;
     };
 
+    /**
+     * A new, empty file at @p path, open for writing, for a name the program chose itself (a temporary one): a file or a link that has the
+     * name is removed first, the link itself and never what it names, and the create is exclusive. A folder of that name stays and is an
+     * error. The folder above is not made.
+     */
+    [[nodiscard]] std::expected<File, String> CreateFreshFile(StringView path);
+
     /// How many times this process has called File::Sync, on any thread and failed calls included. It is never reset: a caller that asks
     /// whether some work went to the disk compares two readings.
     [[nodiscard]] uint64_t FileSyncCount() noexcept;
@@ -128,7 +135,7 @@ namespace BECore {
 
     /// What CopyFileTo does when @p to exists as a file
     CORE_ENUM(CopyMode, uint8_t,
-              Fail,       ///< an error; not race-free, like FileMode::CreateNew
+              Fail,       ///< an error; not race-free: the check and the copy are two steps
               Overwrite)  ///< the file is replaced in place (truncated, then written: a failed copy leaves a partial file)
 
     /**
@@ -225,7 +232,8 @@ namespace BECore {
 
     /**
      * Writes @p path so a reader sees the old file or the new one: the folder above is made, the bytes go to "<path>.tmp"
-     * (kAtomicTempSuffix), which is synced (File::Sync, for WriteDurability::Synced only), closed and renamed over the target. On a
+     * (kAtomicTempSuffix, made by CreateFreshFile: a link there is not written through), which is synced (File::Sync, for
+     * WriteDurability::Synced only), closed and renamed over the target. On a
      * failure after the temp file was opened it is removed and the first error is returned; the old target is untouched until the
      * rename succeeds.
      *
