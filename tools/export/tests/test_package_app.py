@@ -546,6 +546,37 @@ def test_chat_has_the_editor_open_the_chat_workspace(tmp_path):
     assert tools.had_platform_at_cook is False
 
 
+def chat_config_of(game: MacGame, out: Path) -> dict[str, str]:
+    return scenes.root_attributes((make(game, out, chat=True) / "BagiEngine.app/Contents" / CHAT_CONFIG).read_bytes())
+
+
+def test_chat_keeps_what_the_apps_editor_config_says_but_for_the_workspace(tmp_path):
+    game = MacGame(tmp_path)
+    write(game.engine_root / "config" / "EditorConfig.xml", '<root layout="Phone" workspace="Scene"/>')
+    write(game.app_root / "config" / "EditorConfig.xml",
+          '<!-- <root workspace="Comment"/> -->\n<root workspace="Agents" startDocument="map/first" layoutFolder="lab" />')
+
+    assert chat_config_of(game, tmp_path / "out") == {"workspace": "Chat", "startDocument": "map/first", "layoutFolder": "lab"}
+
+
+def test_chat_keeps_the_engines_editor_config_for_an_app_without_one(tmp_path):
+    game = MacGame(tmp_path)
+    write(game.engine_root / "config" / "EditorConfig.xml", '<root layout="Phone" workspace="Scene"/>')
+
+    assert chat_config_of(game, tmp_path / "out") == {"layout": "Phone", "workspace": "Chat"}
+
+
+@pytest.mark.parametrize("config", ["<notRoot/>", "<!-- <root/> -->"])
+def test_an_editor_config_chat_cannot_set_is_refused_before_anything_is_written(tmp_path, config):
+    game = MacGame(tmp_path)
+    write(game.app_root / "config" / "EditorConfig.xml", config)
+
+    with pytest.raises(PackageError, match="EditorConfig.xml has no <root>"):
+        make(game, tmp_path / "out", chat=True)
+
+    assert not (tmp_path / "out").exists()
+
+
 def test_without_chat_the_app_has_no_editor_config(tmp_path):
     out = make(MacGame(tmp_path), tmp_path / "out")
 
