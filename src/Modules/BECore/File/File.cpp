@@ -62,8 +62,10 @@ namespace BECore {
                 case FileMode::Append:
                     return "ab";
                 case FileMode::Write:
-                case FileMode::CreateNew:
                     return "wb";
+                case FileMode::CreateNew:
+                    // fopen's exclusive mode, to which a link is a file that exists, one that leads nowhere too
+                    return "wbx";
             }
             return "rb";
         }
@@ -226,6 +228,25 @@ namespace BECore {
             return {};
         }
 
+        /// Removes the file or the link at @p path, never what a link names; a folder stays, and the create that follows reports it.
+        /// Not RemoveFile, which follows a link to ask its kind and so refuses a link to a folder and one that leads nowhere
+        void RemoveFileOrLink(StringView path) {
+#ifdef _WIN32
+            const WideText wide{path};
+            const DWORD attributes = GetFileAttributesW(wide.Get());
+            if (attributes == INVALID_FILE_ATTRIBUTES) {
+                return;
+            }
+            if ((attributes & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+                DeleteFileW(wide.Get());
+            } else if ((attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+                RemoveDirectoryW(wide.Get());
+            }
+#else
+            ::unlink(CPath{path}.Get());
+#endif
+        }
+
         std::expected<void, String> WriteAtomically(StringView path, const void* data, size_t size, WriteDurability durability) {
             if (const StringView folder = FolderOf(path); !folder.empty()) {
                 if (auto made = CreateDirectories(folder); !made) {
@@ -234,7 +255,8 @@ namespace BECore {
             }
 
             const String tempPath = Format("{}{}", path, kAtomicTempSuffix);
-            auto file = File::Open(tempPath, FileMode::Write);
+            // Made anew: whoever made the folder (a downloaded project) can have put a link at the temp name
+            auto file = CreateFreshFile(tempPath);
             if (!file) {
                 // Nothing was created, so nothing is removed: the temp name may be somebody else's folder
                 return std::unexpected(std::move(file.error()));
@@ -361,12 +383,15 @@ namespace BECore {
             const DWORD share = mode == FileMode::Read ? kShare | FILE_SHARE_DELETE : kShare;
             // The right to append without the right to write makes Windows put every write at the end of the file
             constexpr DWORD kAppendAccess = FILE_GENERIC_WRITE & ~static_cast<DWORD>(FILE_WRITE_DATA);
-            const auto open = [&](DWORD access, DWORD disposition) { return CreateFileW(WideText(path).Get(), access, share, nullptr, disposition, FILE_ATTRIBUTE_NORMAL, nullptr); };
+            const auto open = [&](DWORD access, DWORD disposition, DWORD flags = FILE_ATTRIBUTE_NORMAL) {
+                return CreateFileW(WideText(path).Get(), access, share, nullptr, disposition, flags, nullptr);
+            };
             switch (mode) {
                 case FileMode::Write:
                     return open(GENERIC_WRITE, CREATE_ALWAYS);
                 case FileMode::CreateNew:
-                    return open(GENERIC_WRITE, CREATE_NEW);
+                    // Without the flag a link that leads nowhere is followed and its target made. Windows refuses the flag with CREATE_ALWAYS
+                    return open(GENERIC_WRITE, CREATE_NEW, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT);
                 case FileMode::Append:
                     return open(kAppendAccess, OPEN_ALWAYS);
                 case FileMode::Read:
@@ -592,6 +617,11 @@ namespace BECore {
             return std::unexpected(Failure("open", path));
         }
         return File{stream};
+    }
+
+    std::expected<File, String> CreateFreshFile(StringView path) {
+        RemoveFileOrLink(path);
+        return File::Open(path, FileMode::CreateNew);
     }
 
     std::expected<uint64_t, String> File::Size() const {

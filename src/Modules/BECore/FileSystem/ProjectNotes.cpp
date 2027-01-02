@@ -263,11 +263,6 @@ namespace BECore {
 
     std::expected<void, ControlError> WriteProjectNotes(const Path& folder, StringView notes) {
         const Path file = folder / kProjectNotesFile;
-        // WriteFileAtomically opens its temporary file through a link
-        const String temporary = Format("{}{}", file.View(), kAtomicTempSuffix);
-        if (IsSymbolicLink(temporary)) {
-            return Refuse(kNotesUnreadable, Format("{}{} is a symbolic link: remove it", kProjectNotesFile, kAtomicTempSuffix));
-        }
         if (const auto written = WriteFileAtomically(file.View(), notes); !written) {
             return Refuse(kWriteFailed, written.error());
         }

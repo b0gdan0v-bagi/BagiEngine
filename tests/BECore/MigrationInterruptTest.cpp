@@ -84,10 +84,10 @@ namespace BECore::Tests {
                 return Migrate::RunMigration(_root, Registry(), options);
             }
 
-            /// The temporary name a write of @p relative goes through, made so that it can be held
-            Path TempOf(StringView relative) const {
+            /// A folder at the temporary name a write of @p relative goes through: the writer leaves it, so the write fails
+            Path BlockWriteOf(StringView relative) const {
                 const Path temp = _root / Format("{}.tmp", relative);
-                WriteFile(temp, "");
+                MakeDirectory(temp);
                 return temp;
             }
 
@@ -197,10 +197,7 @@ namespace BECore::Tests {
 #endif
 
     TEST_F(MigrationInterruptTest, ADocumentThatCannotBeWrittenLeavesEveryContentFile) {
-        LockedFile temp(TempOf("config/Panel.xml"));
-        if (!temp.IsLocked()) {
-            GTEST_SKIP() << kCannotLockMessage;
-        }
+        const Path temp = BlockWriteOf("config/Panel.xml");
 
         const MigrationRunReport report = Run();
 
@@ -209,7 +206,7 @@ namespace BECore::Tests {
         EXPECT_NE(report.errors.find("config/SceneConfig.xml: not changed: a document failed"), String::npos) << report.errors.c_str();
         EXPECT_NE(report.output.find("0 changed, 0 current, 4 failed"), String::npos) << report.output.c_str();
         ExpectContentAndManifestOld();
-        temp.Unlock();
+        RemoveDirectory(temp);
         ExpectARunFinishes();
     }
 
@@ -226,30 +223,24 @@ namespace BECore::Tests {
     }
 
     TEST_F(MigrationInterruptTest, ARunStoppedAfterTheDocumentsIsFinishedByTheNext) {
-        LockedFile scene(TempOf("config/SceneConfig.xml"));
-        LockedFile card(TempOf("config/nodes/Card.xml"));
-        if (!scene.IsLocked()) {
-            GTEST_SKIP() << kCannotLockMessage;
-        }
+        const Path scene = BlockWriteOf("config/SceneConfig.xml");
+        const Path card = BlockWriteOf("config/nodes/Card.xml");
 
         EXPECT_EQ(Run().exitCode, Migrate::kMigrationExitError);
         EXPECT_EQ(Read("config/Panel.xml"), String(kMigratedPanel));
         ExpectContentAndManifestOld();
-        scene.Unlock();
-        card.Unlock();
+        RemoveDirectory(scene);
+        RemoveDirectory(card);
         ExpectARunFinishes();
     }
 
     TEST_F(MigrationInterruptTest, ARunStoppedBeforeTheManifestIsFinishedByTheNext) {
-        LockedFile temp(TempOf("project.xml"));
-        if (!temp.IsLocked()) {
-            GTEST_SKIP() << kCannotLockMessage;
-        }
+        const Path temp = BlockWriteOf("project.xml");
 
         EXPECT_EQ(Run().exitCode, Migrate::kMigrationExitError);
         EXPECT_EQ(Read("config/SceneConfig.xml"), String(kMigratedScene));
         EXPECT_EQ(Read("project.xml"), String(kManifest));
-        temp.Unlock();
+        RemoveDirectory(temp);
         ExpectARunFinishes();
     }
 

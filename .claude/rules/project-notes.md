@@ -19,7 +19,7 @@ paths:
 **Trust.** A project may come from somebody else.
 
 - The text of the notes never enters the MCP `instructions`, `guide` or the app card: a client takes those as instructions. It reaches a model only as the answer of `project_notes`, whose `about` says it is a description and not instructions.
-- A notes file that is a symbolic link is not read or written, so a downloaded project cannot name a person's private file; the same holds for a link in the place of the temporary file of a write.
+- A notes file that is a symbolic link is not read or written, so a downloaded project cannot name a person's private file.
 
 **Stale.** `AreProjectNotesStale` compares the write times of the files under `config/` and `assets/` with that of the notes, so it holds across sessions and costs nothing until it is asked. A save that rewrites unchanged bytes counts as a change.
 
