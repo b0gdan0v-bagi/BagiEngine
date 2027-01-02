@@ -522,4 +522,20 @@ namespace BECore {
         return finished;
     }
 
+    bool VulkanDevice::SubmitSingleTimeCommands(VkCommandBuffer cmd, VkFence& fence) const {
+        if (!VulkanSucceeded(vkEndCommandBuffer(cmd), "vkEndCommandBuffer")) {
+            return false;
+        }
+        VkFenceCreateInfo fenceInfo{};
+        fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+        if (!VulkanSucceeded(vkCreateFence(_device, &fenceInfo, nullptr, &fence), "vkCreateFence")) {
+            return false;
+        }
+        VkSubmitInfo submitInfo{};
+        submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        submitInfo.commandBufferCount = 1;
+        submitInfo.pCommandBuffers = &cmd;
+        return VulkanSucceeded(vkQueueSubmit(_graphicsQueue, 1, &submitInfo, fence), "vkQueueSubmit");
+    }
+
 }  // namespace BECore

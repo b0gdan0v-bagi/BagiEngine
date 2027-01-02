@@ -15,7 +15,6 @@ namespace BECore {
         // image gets a content and the layout it is sampled in as it is made. Nothing waits for the submit: the dependencies of the render
         // passes order what draws into the image or samples it afterwards, and the fence in @p handles keeps them alive until the clear has run
         bool SubmitClear(const VulkanDevice& vulkanDevice, VkCommandPool commandPool, VulkanGpuHandles& handles, VkExtent2D extent) {
-            const VkDevice device = vulkanDevice.GetDevice();
             handles.commandPool = commandPool;
             handles.commandBuffer = vulkanDevice.BeginSingleTimeCommands(commandPool);
             if (handles.commandBuffer == VK_NULL_HANDLE) {
@@ -32,20 +31,7 @@ namespace BECore {
             info.pClearValues = &clearValue;
             vkCmdBeginRenderPass(handles.commandBuffer, &info, VK_SUBPASS_CONTENTS_INLINE);
             vkCmdEndRenderPass(handles.commandBuffer);
-            if (!VulkanSucceeded(vkEndCommandBuffer(handles.commandBuffer), "vkEndCommandBuffer")) {
-                return false;
-            }
-
-            VkFenceCreateInfo fenceInfo{};
-            fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-            if (!VulkanSucceeded(vkCreateFence(device, &fenceInfo, nullptr, &handles.fence), "vkCreateFence")) {
-                return false;
-            }
-            VkSubmitInfo submitInfo{};
-            submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-            submitInfo.commandBufferCount = 1;
-            submitInfo.pCommandBuffers = &handles.commandBuffer;
-            return VulkanSucceeded(vkQueueSubmit(vulkanDevice.GetGraphicsQueue(), 1, &submitInfo, handles.fence), "vkQueueSubmit");
+            return vulkanDevice.SubmitSingleTimeCommands(handles.commandBuffer, handles.fence);
         }
 
         // False (logged) on a failed step; @p handles then holds what the steps before it made
