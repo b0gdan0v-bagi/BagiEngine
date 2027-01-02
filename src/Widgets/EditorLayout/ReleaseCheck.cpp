@@ -4,6 +4,7 @@
 #include <BECore/Config/ProgramConfig.h>
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
+#include <BECore/FileSystem/AppRelease.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Time/FrameWake.h>
@@ -94,7 +95,7 @@ namespace BECore {
 
     }  // namespace
 
-    std::expected<Optional<ReleaseOffer>, String> ParseReleaseAnswer(StringView text, uint64_t ownBuild) {
+    std::expected<Optional<ReleaseOffer>, String> ParseReleaseAnswer(StringView text, uint64_t ownBuild, StringView appVersion) {
         if (text.size() > kMaxReleaseAnswerBytes) {
             return std::unexpected(Format("the answer is over {} bytes", kMaxReleaseAnswerBytes));
         }
@@ -122,7 +123,9 @@ namespace BECore {
                 return std::unexpected(String("'build' of the answer is not a whole number above 0"));
             }
         }
-        const bool newer = ownBuild != 0 && offer.build != 0 ? offer.build > ownBuild : IsNewerThanEngine(*numbers);
+        const Optional<VersionNumbers> appNumbers = ParseVersion(appVersion);
+        const bool higherVersion = appNumbers ? *numbers > *appNumbers : IsNewerThanEngine(*numbers);
+        const bool newer = ownBuild != 0 && offer.build != 0 ? offer.build > ownBuild : higherVersion;
         if (!newer) {
             return Optional<ReleaseOffer>();
         }
@@ -148,6 +151,10 @@ namespace BECore {
         settings.Deserialize(*deserializer);
         deserializer->FinishLoad();
         LogDeserializeErrors(name.ToStringView(), *deserializer);
+        // Never the open project's: it is not the program
+        if (const Optional<AppRelease> release = FindAppRelease(configs.GetFileSystem().GetProgramRoots())) {
+            settings.appVersion = release->version;
+        }
         return settings;
     }
 
@@ -164,6 +171,7 @@ namespace BECore {
             return;
         }
         _ownBuild = settings->build;
+        _appVersion = settings->appVersion;
         const StringView address = settings->url;
         if (!address.starts_with(kSecureScheme) && !address.starts_with(kFileScheme)) {
             LogNoCheck("the url of ReleaseConfig.xml is neither https:// nor file://");
@@ -193,7 +201,7 @@ namespace BECore {
             LogNoCheck(answer->error());
             return;
         }
-        auto offer = ParseReleaseAnswer(**answer, _ownBuild);
+        auto offer = ParseReleaseAnswer(**answer, _ownBuild, _appVersion);
         if (!offer) {
             LogNoCheck(offer.error());
             return;

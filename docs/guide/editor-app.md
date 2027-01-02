@@ -123,7 +123,7 @@ The file at that address is one line of JSON:
 
 `version` has three numbers. `url` starts with `https://` and is the page you want people to open. `build` is optional: it is the number of the new package, so that you can publish a newer build of the same version. It stands in `content/platform/config/ReleaseConfig.xml` of that package (on a Mac inside `BagiEngine.app/Contents/Resources/`, where it is also the app's `CFBundleVersion`).
 
-When the file has a `build`, the program compares it with its own and offers only a higher one, whatever the version says. Without it `version` decides: it must be higher than the program's own. So a file with `version` and `url` alone works too.
+When the file has a `build`, the program compares it with its own and offers only a higher one, whatever the version says. Without it `version` decides: it must be higher than the version the app shows, which is its own when the app keeps a changelog and the engine's when it does not. So a file with `version` and `url` alone works too.
 
 For a newer release the program shows the menu **Update available** under the menu button, which gets a dot, and a short notice. Without an address it looks for nothing. The editor apps you download from the site already ask the site when they start.
 
