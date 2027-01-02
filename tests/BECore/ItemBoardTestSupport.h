@@ -8,6 +8,8 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <BECore/Time/FrameDemand.h>
+#include <BECore/Time/Time.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
@@ -98,6 +100,7 @@ namespace BECore::Tests {
             _board.Reset();
             _manager.Reset();
             CoreManager::GetRendererManager().SetRenderer({});
+            CoreManager::GetFrameDemand().Reset();
         }
 
         /// The authored nodes of the scene, the board and its zones
@@ -145,6 +148,25 @@ namespace BECore::Tests {
 
         void Update() {
             _manager->UpdateAll();
+        }
+
+        /// True when a loop that runs frames on demand still wants one after some frames of @p seconds in which only the scene could ask
+        [[nodiscard]] bool AsksForFrames(double seconds = 0.0) {
+            FrameDemand& demand = CoreManager::GetFrameDemand();
+            demand.Reset();
+            demand.Configure({.mode = FramePacingMode::OnDemand});
+            for (int frame = 0; frame <= FrameDemand::kSettleFrames + 1; ++frame) {
+                demand.BeginFrame(FrameDemand::Clock::now());
+                CoreManager::GetTime().Advance(seconds);
+                Update();
+                demand.EndFrame();
+            }
+            return WantsFrame();
+        }
+
+        /// True when what was asked for so far gives a frame, without one being run: what wakes a loop that sleeps
+        [[nodiscard]] static bool WantsFrame() {
+            return CoreManager::GetFrameDemand().Plan(FrameDemand::Clock::now(), {}).kind == FramePlanKind::Frame;
         }
 
         /// Draws once; the calls are in _renderer->calls

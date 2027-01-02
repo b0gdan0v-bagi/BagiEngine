@@ -955,6 +955,7 @@ The block shows the form only. `script_guide` with `type` gives a stub of each m
 - A node or component that is none, or of another scene, is `nil` in a result, and a list keeps no holes; a `NodeId` of another scene is a removed node instead. In a result table an integer beyond 2^53 is rounded and what is nested past 16 levels is left out.
 - `rope:SetPin("End", { node = "Hook" }, 0.5)` moves an end (`Start` or `End`) of a `RopeComponent` to the node `Hook` over that many seconds, 0 being at once; the pin takes the fields of `start` and `end`. Pinning a free end, or freeing one with an empty `node`, lays the rope anew.
 - `board:FindItemNode(7)` is the node an `ItemBoardComponent` shows for the item of that key, `nil` for a key it does not show.
+- `board:SetMotionHeld(true)` holds the moves and the state transitions of an `ItemBoardComponent` where they are, as under a menu, and `false` lets them go on from there.
 
 ## Switch off, play a clip, burst particles
 <!-- keywords: disable component, SetEnabled, play animation, clip finished, particles, burst -->

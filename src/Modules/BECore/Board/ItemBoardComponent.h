@@ -51,10 +51,10 @@ namespace BECore {
      * what is authored below the board on the same layer. At every update of its scene it places the items of a zone that changed or moved against it,
      * and makes an item anew whose instance was taken away. A sleeping board hides its items.
      *
-     * An item whose slot a view changes moves there as the first rule of `moves` for the two zones says, by the time of the scene's updates, and is
-     * drawn on layers raised by `flightLayer` on the way. A change the scene makes (a zone dragged, resized or written) is no move: it places a resting
-     * item at once and bends the way of a moving one. When a move lands, the member event `itemArrived` (ItemArrival) is emitted, with the board
-     * consistent, so a listener may publish the next view.
+     * An item whose slot a view changes moves there as the first rule of `moves` for the two zones says, by the time of the scene's updates unless
+     * SetMotionHeld() holds it, and is drawn on layers raised by `flightLayer` on the way. A change the scene makes (a zone dragged, resized or
+     * written) is no move: it places a resting item at once and bends the way of a moving one. When a move lands, the member event `itemArrived`
+     * (ItemArrival) is emitted, with the board consistent, so a listener may publish the next view.
      *
      * An item is in the view states its view and its marks (SetItemState()) name, as the ItemStatesComponent of its prefab says; a new instance is
      * in them without a transition.
@@ -99,6 +99,27 @@ namespace BECore {
 
         BE_CPP_ONLY("tools and tests: reads the scale back") [[nodiscard]] float GetDurationScale() const {
             return _durationScale;
+        }
+
+        /**
+         * @brief Holds the moves and the transitions of the states where they are, or lets them go on from there: an app's pause of the board alone, as
+         * under a menu
+         *
+         * While held no time reaches them and the board asks for no frames. What is in the air still counts as moving (IsMoving()) and no landing is
+         * reported.
+         *
+         * A view is applied as ever, and so is a mark of SetItemState(): what takes no time happens at once (a state with no duration, the switched
+         * values and the visibility of a state that starts, a view under a duration scale of zero), a move that begins stands at its start, an item
+         * sent elsewhere starts again from where it stands, and an instance whose key is gone stays visible while it waits for those moves. A change of
+         * the scene places a resting item and bends the way of a standing one, which keeps its share of the way.
+         *
+         * A duration scale of zero lands what already runs at the first update after the hold. FinishMoves() and a board that falls asleep land the
+         * moves all the same; neither ends the hold. A grab works as ever, and the way back of a released item stands at the drop point.
+         */
+        BE_FUNCTION void SetMotionHeld(bool held);
+
+        BE_CPP_ONLY("tools and tests: reads the hold back") [[nodiscard]] bool IsMotionHeld() const {
+            return _motionHeld;
         }
 
         /**
@@ -308,6 +329,8 @@ namespace BECore {
         void LandAll();
         void ReleaseLandedLeavers();
         void ReportArrivals();
+        /// Asks the loop for the next frame while a move or a transition runs that is not held
+        void AskForFrames() const;
         void SetLift(Item& item, int32_t lift) const;
         void ReportUnknownZone(PoolString zone, StringView consequence);
 
@@ -350,6 +373,7 @@ namespace BECore {
         Vector<ItemArrival> _arrivals;  // landed and not yet reported
         uint32_t _batch = 0;            // of the last view published
         float _durationScale = 1.0f;
+        bool _motionHeld = false;
         bool _reporting = false;
         ItemFaceIds _faceIds;
         HashMap<PoolString, UniquePtr<ItemStatePlan>> _statePlans;  // by prefab

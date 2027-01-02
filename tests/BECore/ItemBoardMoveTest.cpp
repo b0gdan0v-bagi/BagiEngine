@@ -4,7 +4,6 @@
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Scene/Components/TransformComponent.h>
-#include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/Time.h>
 #include <Common/AllocCheck.h>
 #include <Common/LogRecorder.h>
@@ -71,7 +70,6 @@ namespace BECore::Tests {
         void TearDown() override {
             ItemBoardTestBase::TearDown();
             CoreManager::GetTime().Reset();
-            CoreManager::GetFrameDemand().Reset();
         }
 
         StringView GetBoardNodes() const override {
@@ -348,27 +346,121 @@ namespace BECore::Tests {
     }
 
     TEST_F(ItemBoardMoveTest, AMovingBoardAsksForFramesUntilItHasLanded) {
-        FrameDemand& demand = CoreManager::GetFrameDemand();
-        demand.Reset();
-        demand.Configure({.mode = FramePacingMode::OnDemand});
-        const auto now = FrameDemand::Clock::now();
-        // True when the loop still wants a frame after some frames in which only the board could ask
-        const auto asksForFrames = [this, &demand, now] {
-            for (int frame = 0; frame <= FrameDemand::kSettleFrames + 1; ++frame) {
-                demand.BeginFrame(now);
-                Step(0.0);
-                demand.EndFrame();
-            }
-            return demand.Plan(now, {}).kind == FramePlanKind::Frame;
-        };
         Show({MakeBoardItem(1, "Hand"_intern, 0)});
-        EXPECT_FALSE(asksForFrames());
+        EXPECT_FALSE(AsksForFrames());
 
         Show({MakeBoardItem(1, "Discard"_intern, 0)});
-        EXPECT_TRUE(asksForFrames());
+        EXPECT_TRUE(AsksForFrames());
 
         _board->FinishMoves();
-        EXPECT_FALSE(asksForFrames());
+        EXPECT_FALSE(AsksForFrames());
+    }
+
+    TEST_F(ItemBoardMoveTest, AHeldMoveStandsAsksForNoFramesAndGoesOnFromThere) {
+        Arrivals arrivals(*_board);
+        Show({MakeBoardItem(1, "Hand"_intern, 0)});
+        Show({MakeBoardItem(1, "Discard"_intern, 0)});
+        Step(0.25);
+
+        _board->SetMotionHeld(true);
+
+        EXPECT_FALSE(AsksForFrames(0.25));
+        ExpectCentre(1, 105.0f, 105.0f);
+        EXPECT_FLOAT_EQ(HeightOf(1), 20.0f);
+        EXPECT_EQ(ItemNode(1).GetLayer(), 1);
+        EXPECT_TRUE(_board->IsMoving(1));
+        EXPECT_TRUE(arrivals.list.empty());
+
+        _board->SetMotionHeld(false);
+
+        EXPECT_TRUE(WantsFrame()) << "a loop that sleeps is woken by letting go";
+        Step(0.125);
+        ExpectCentre(1, 105.0f, 162.5f - 15.0f);
+        EXPECT_TRUE(_board->IsMoving(1));
+        Step(0.125);
+        ExpectCentre(1, 105.0f, 200.0f);
+        EXPECT_FALSE(_board->IsMoving());
+        EXPECT_EQ(arrivals.Keys(), (Vector<uint32_t>{1}));
+    }
+
+    TEST_F(ItemBoardMoveTest, AViewPublishedWhileTheMotionIsHeldBeginsMovesThatStand) {
+        Arrivals arrivals(*_board);
+        Show({MakeBoardItem(1, "Hand"_intern, 0), MakeBoardItem(2, "Discard"_intern, 1), MakeBoardItem(4, "Pile"_intern, 0)});
+        const IntrusivePtr<SceneNode> captured(&ItemNode(2));
+        Show({MakeBoardItem(1, "Discard"_intern, 0), MakeBoardItem(2, "Discard"_intern, 1), MakeBoardItem(4, "Pile"_intern, 0)});
+        Step(0.25);
+        _board->SetMotionHeld(true);
+
+        // 3 comes from the wall, no rule takes 4 from the pile to the side, and 2 leaves
+        Show({MakeBoardItem(1, "Discard"_intern, 0), ComingFrom(MakeBoardItem(3, "Hand"_intern, 0), "Wall"_intern), MakeBoardItem(4, "Side"_intern, 0)});
+
+        EXPECT_FALSE(AsksForFrames(0.25));
+        ExpectCentre(1, 105.0f, 105.0f);
+        ExpectCentre(3, 300.0f, 300.0f);
+        ExpectCentre(4, 410.0f, 100.0f);
+        EXPECT_FALSE(_board->IsMoving(4));
+        EXPECT_TRUE(captured->IsVisible());
+
+        // An item that stands and is sent elsewhere starts again from where it stands
+        Show({MakeBoardItem(1, "Hand"_intern, 1), MakeBoardItem(3, "Hand"_intern, 0), MakeBoardItem(4, "Side"_intern, 0)});
+
+        EXPECT_FALSE(AsksForFrames(0.25));
+        ExpectCentre(1, 105.0f, 105.0f);
+        EXPECT_TRUE(captured->IsVisible());
+        EXPECT_TRUE(arrivals.list.empty());
+
+        _board->SetMotionHeld(false);
+        Step(0.25);
+        ExpectCentre(1, 110.0f, 77.5f);
+        Step(0.25);
+        ExpectCentre(1, 115.0f, 50.0f);
+        ExpectCentre(3, 105.0f, 50.0f);
+        EXPECT_FALSE(_board->IsMoving());
+        EXPECT_FALSE(captured->IsVisible());
+        EXPECT_EQ(arrivals.Keys(), (Vector<uint32_t>{3, 1}));
+    }
+
+    TEST_F(ItemBoardMoveTest, FinishMovesAndSleepLandAHeldBoardAndTheHoldStays) {
+        Arrivals arrivals(*_board);
+        Show({MakeBoardItem(1, "Hand"_intern, 0)});
+        _board->SetMotionHeld(true);
+        Show({MakeBoardItem(1, "Discard"_intern, 0)});
+
+        _board->FinishMoves();
+
+        ExpectCentre(1, 105.0f, 200.0f);
+        EXPECT_EQ(arrivals.Keys(), (Vector<uint32_t>{1}));
+
+        Show({MakeBoardItem(1, "Hand"_intern, 0)});
+        Step(0.25);
+        ExpectCentre(1, 105.0f, 200.0f);
+        EXPECT_TRUE(_board->IsMoving(1));
+
+        _board->SetEnabled(false);
+
+        EXPECT_FALSE(_board->IsMoving());
+        EXPECT_EQ(arrivals.Keys(), (Vector<uint32_t>{1, 1}));
+        _board->SetEnabled(true);
+        EXPECT_TRUE(_board->IsMotionHeld());
+        ExpectCentre(1, 105.0f, 50.0f);
+    }
+
+    TEST_F(ItemBoardMoveTest, AnItemReleasedWhileTheMotionIsHeldStandsWhereItWasDropped) {
+        Show({MakeBoardItem(1, "Hand"_intern, 0)});
+        _board->SetMotionHeld(true);
+
+        ASSERT_TRUE(_board->GrabItem(1));
+        _board->CarryItem(1, {20.0f, 30.0f, 0.0f});
+        _board->ReleaseItem(1);
+
+        EXPECT_FALSE(AsksForFrames(0.25));
+        ExpectCentre(1, 125.0f, 80.0f);
+        EXPECT_TRUE(_board->IsMoving(1));
+
+        _board->SetMotionHeld(false);
+        Step(0.25);
+        Step(0.25);
+        ExpectCentre(1, 115.0f, 65.0f);
     }
 
     TEST_F(ItemBoardMoveTest, AWarmBoardRunsItsMovesWithoutAllocating) {
