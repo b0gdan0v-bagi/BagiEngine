@@ -5,13 +5,12 @@ import json
 import os
 import plistlib
 import shlex
-import subprocess
 import zipfile
 from pathlib import Path
 
 import pytest
 
-from export_support import TARGET, FakeGame, keep_changelog, tree, write
+from export_support import TARGET, FakeGame, commit, keep_changelog, tree, write
 
 import export
 import package_app
@@ -219,13 +218,38 @@ def test_a_malformed_app_version_is_refused_before_anything_is_written(tmp_path)
 def test_the_build_number_is_the_commit_count_and_1_outside_git(tmp_path):
     repo = tmp_path / "repo"
     (repo / "sub").mkdir(parents=True)
-    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
-    subprocess.run([*git, "init", "-q"], check=True)
-    for _ in range(2):
-        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "c"], check=True)
+    commit(repo, 2)
 
     assert package_app.commit_count(repo / "sub") == 2
     assert package_app.commit_count(tmp_path / "none") == 1
+
+
+def editor_builds(game: MacGame, out: Path) -> tuple[str, str]:
+    """The build of the editor's app as the site reads it and as the editor itself does."""
+    contents = make(game, out, release_url="https://example.com/latest.json") / "BagiEngine.app" / "Contents"
+    release = scenes.root_attributes((contents / "Resources/content/platform/config/ReleaseConfig.xml").read_bytes())
+    return plistlib.loads((contents / "Info.plist").read_bytes())["CFBundleVersion"], release["build"]
+
+
+def test_the_editors_build_grows_with_a_commit_of_the_app_or_of_the_engine(tmp_path):
+    game = MacGame(tmp_path)
+    commit(game.engine_root, 2)
+    commit(game.app_root, 3)
+
+    assert editor_builds(game, tmp_path / "out") == ("5", "5")
+
+    commit(game.app_root)
+    assert editor_builds(game, tmp_path / "out") == ("6", "6")
+
+    commit(game.engine_root)
+    assert editor_builds(game, tmp_path / "out") == ("7", "7")
+
+
+def test_one_repository_over_both_roots_counts_once_in_the_editors_build(tmp_path):
+    game = MacGame(tmp_path)
+    commit(game.project, 2)
+
+    assert editor_builds(game, tmp_path / "out") == ("2", "2")
 
 
 def test_search_paths_into_the_checkout_are_deleted_before_anything_is_signed(tmp_path):

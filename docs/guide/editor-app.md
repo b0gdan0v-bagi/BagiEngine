@@ -121,7 +121,7 @@ The file at that address is one line of JSON:
 {"version": "1.2.0", "url": "https://example.com/bagiengine/download", "build": 3502}
 ```
 
-`version` has three numbers. `url` starts with `https://` and is the page you want people to open. `build` is optional: it is the number of the new package, so that you can publish a newer build of the same version. It stands in `content/platform/config/ReleaseConfig.xml` of that package (on a Mac inside `BagiEngine.app/Contents/Resources/`, where it is also the app's `CFBundleVersion`).
+`version` has three numbers. `url` starts with `https://` and is the page you want people to open. `build` is optional: it is the number of the new package, so that you can publish a newer build of the same version. It stands in `content/platform/config/ReleaseConfig.xml` of that package (on a Mac inside `BagiEngine.app/Contents/Resources/`, where it is also the app's `CFBundleVersion`). The number counts the commits of the engine, plus those of your app when it has a git repository of its own. So commit a change of your app before you make the package, or the number does not move.
 
 When the file has a `build`, the program compares it with its own and offers only a higher one, whatever the version says. Without it `version` decides: it must be higher than the version the app shows, which is its own when the app keeps a changelog and the engine's when it does not. So a file with `version` and `url` alone works too.
 

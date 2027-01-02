@@ -2,6 +2,7 @@
 
 import json
 import struct
+import subprocess
 import sys
 from pathlib import Path
 
@@ -54,6 +55,15 @@ class FakeGame:
             "notices": str(self.notices),
             "libraries": [{"source": str(self.library), "name": "libfake.2.dylib"}],
         }))
+
+
+def commit(repo: Path, times: int = 1) -> None:
+    """Adds empty commits to the git repository at `repo`, which is made first when the folder is none."""
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+    if not (repo / ".git").exists():
+        subprocess.run([*git, "init", "-q"], check=True)
+    for _ in range(times):
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "c"], check=True)
 
 
 def keep_changelog(app_root: Path, version: str = "4.5.6\n") -> None:

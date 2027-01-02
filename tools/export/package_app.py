@@ -201,12 +201,30 @@ def changelog_version(manifest: Manifest) -> str | None:
 
 
 def commit_count(root: Path) -> int:
-    """CFBundleVersion: the number of commits of HEAD of the repository holding `root`, the rule of the APK's version code
-    (tools/mobile/apk_target.py). The site orders a page's apps by it and refuses one that is not a whole number above its newest,
-    so the dotted engine version cannot stand here. Outside a git checkout it is 1, which the site takes only on an empty page."""
+    """The number of commits of HEAD of the repository holding `root`, the rule of the APK's version code
+    (tools/mobile/apk_target.py), and of CFBundleVersion: the site orders a page's apps by it and refuses one that is not a whole
+    number above its newest, so the dotted engine version cannot stand there. Outside a git checkout it is 1, which the site takes
+    only on an empty page."""
     completed = subprocess.run(["git", "-C", str(root), "rev-list", "--count", "HEAD"], capture_output=True, text=True, check=False)
     count = completed.stdout.strip()
     return int(count) if completed.returncode == 0 and count.isdigit() and int(count) > 0 else 1
+
+
+def _repository(root: Path) -> bytes | None:
+    """The top folder of the git repository holding `root`, None outside git."""
+    completed = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, check=False)
+    return completed.stdout if completed.returncode == 0 else None
+
+
+def editor_build(manifest: Manifest, build_number: Callable[[Path], int] = commit_count) -> int:
+    """The build of the editor's package: the engine repository's count, plus the count of the app's repository when the app has
+    one of its own. So it grows when only the app changed, and stays above the engine's count alone, which published packages
+    of an app's editor may carry already."""
+    build = build_number(manifest.engine_root)
+    app = _repository(manifest.app_root)
+    if app is not None and app != _repository(manifest.engine_root):
+        build += build_number(manifest.app_root)
+    return build
 
 
 def info_plist(executable: str, version: str, build: int, *, name: str, bundle_id: str, documents_usage: str | None,
@@ -405,9 +423,9 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
     asks for a newer release. With `play` it is the app's own macOS app, named after its executable, and `release` ships cooked
     config. `chat` (the editor's app only) has the editor
     open the Chat workspace (nothing is connected); `archive_name` names the zip instead of the versioned default. `runner` runs the tools and the cook,
-    `otool` reads the binaries, `checkpoint` raises to give the export up, `build_number` gives CFBundleVersion from the root of the
-    app's repository (the engine's for the editor). `identity` names the certificate that signs, None signs ad hoc: the keychain
-    is never asked here. `manifest` takes the place of what `manifest_file` says, whose build folder stays protected, `bundle_id` that
+    `otool` reads the binaries, `checkpoint` raises to give the export up, `build_number` counts the commits of a root for
+    CFBundleVersion: the app root's for an app's own app, `editor_build` for the editor. `identity` names the certificate that
+    signs, None signs ad hoc: the keychain is never asked here. `manifest` takes the place of what `manifest_file` says, whose build folder stays protected, `bundle_id` that
     of the id the name gives, and `sources` are folders the output must keep clear of as of a content root. `web_player` (the
     editor's app only) is a packaged page of the player built with no project, which the app carries, and `android_player` (the
     editor's app only) writes the ready Android player it carries. `architecture` is the processor the target was built for, which
@@ -430,7 +448,7 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
     changelog_of_app = changelog_version(manifest)
     version = changelog_of_app or (app_version(manifest) if play else engine_version(manifest.engine_root))
     engine = engine_version(manifest.engine_root) if changelog_of_app else None
-    build = build_number(manifest.app_root if play else manifest.engine_root)
+    build = build_number(manifest.app_root) if play else editor_build(manifest, build_number)
     # Read before anything is written, so a game without a usable file is refused at once
     play_config = play_application_config(manifest) if play else b""
     # The editor's app of an app too: it runs the app's code, and macOS ends a program that uses a protected device without the text

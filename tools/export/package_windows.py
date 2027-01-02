@@ -98,9 +98,9 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
     """Makes `<out_dir>/BagiEngine/` and its zip from the manifest's target and returns `out_dir`, resolved.
 
     With `play` it is the app's own app instead: `<out_dir>/<target>/` and `<target>-windows-x64.zip`, and `release` ships cooked config.
-    `runner` runs the cook, `imports` reads the binaries, `checkpoint` raises to give the export up, `build_number` gives the
-    package's build from the engine's repository. `manifest` takes the place of what `manifest_file` says, whose build folder stays
-    protected; `build_folder` is where the build's executable lies when the manifest's is a copy of it; `sources` are folders the
+    `runner` runs the cook, `imports` reads the binaries, `checkpoint` raises to give the export up, `build_number` counts the
+    commits of a root for the editor's build (package_app.editor_build). `manifest` takes the place of what `manifest_file` says,
+    whose build folder stays protected; `build_folder` is where the build's executable lies when the manifest's is a copy of it; `sources` are folders the
     output must keep clear of as of a content root. Whatever fails or raises, a package that was in `out_dir` stays as it was."""
     if release_url is not None:
         package_app.check_release_url(release_url)
@@ -144,6 +144,6 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
             overlay.mkdir(parents=True)
             (overlay / package_app.APPLICATION_CONFIG_NAME).write_bytes(play_config)
         else:
-            package_app.write_platform(content, PLATFORM_CONFIG, release_url, build_number(manifest.engine_root))
+            package_app.write_platform(content, PLATFORM_CONFIG, release_url, package_app.editor_build(manifest, build_number))
         _zip(folder, partial / archive, checkpoint)
     return out
