@@ -38,6 +38,7 @@ def test_a_status_code_or_a_signal_is_a_crash_whatever_was_printed(loop, code):
 
 def test_another_code_is_a_failure_and_a_run_ended_by_the_limit_a_hang(loop):
     assert loop.verdict(1, f"{STARTED}\n{RESULT}\n", "vulkan") == loop.FAILED
+    assert loop.verdict(0xFFFFFFFF, STARTED, "vulkan") == loop.FAILED  # the app's `return -1` on Windows
     assert loop.verdict(None, STARTED, "vulkan") == loop.HANG
 
 

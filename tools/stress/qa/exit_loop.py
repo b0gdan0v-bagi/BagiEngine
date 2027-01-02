@@ -46,6 +46,7 @@ SCENE_ARGUMENTS = ("--stress-scene=cubes",)
 RUN_ARGUMENTS = (*SCENE_ARGUMENTS, "--stress-count=50", "--stress-warmup=5", "--stress-frames=20")
 LOAD_ARGUMENTS = (*SCENE_ARGUMENTS, "--stress-count=200000")  # no frame count: the runs do not end it
 FIRST_NTSTATUS_ERROR = 0xC0000000  # a Windows process that died of an exception exits with its status code
+FIRST_NEGATIVE_RETURN = 0xFFFF0000  # above it no status code: a small negative return of main, which Windows reports unsigned
 DEFAULT_TIMEOUT = 180.0  # only ends a hung run
 LOAD_POLL_SECONDS = 1.0
 PROGRESS_EVERY = 100
@@ -75,7 +76,7 @@ def verdict(exit_code: int | None, output: str, backend: str) -> str:
     """How a run ended; `exit_code` is None for a run the time limit ended. A negative code is a POSIX signal."""
     if exit_code is None:
         return HANG
-    if exit_code < 0 or exit_code >= FIRST_NTSTATUS_ERROR:
+    if exit_code < 0 or FIRST_NTSTATUS_ERROR <= exit_code < FIRST_NEGATIVE_RETURN:
         return CRASH
     if exit_code != 0:
         return FAILED
