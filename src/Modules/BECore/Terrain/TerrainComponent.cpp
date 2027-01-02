@@ -60,7 +60,7 @@ namespace BECore {
         _registration.Attach(GetNode().TryGetScene(), [this, &ahead](SceneSpatialSystem& system) { system.AddTerrain(*this, std::move(ahead), {}); });
     }
 
-    bool TerrainComponent::PrepareAttach(Scene& scene, const Mat4& world) {
+    bool TerrainComponent::PrepareAttach(Scene& scene, const SceneNode& /*node*/, const Mat4& world) {
         if (_ahead && !IsCurrent(*_ahead)) {
             _ahead.reset();
         }

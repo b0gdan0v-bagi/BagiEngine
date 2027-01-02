@@ -2,6 +2,7 @@
 
 #include <BECore/Math/Vec3.h>
 #include <BECore/PoolString/PoolString.h>
+#include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Types/Types.h>
@@ -16,6 +17,7 @@ namespace BECore {
     class PhysicsWorld2D;
     class PhysicsWorld3D;
     class TerrainComponent;
+    class TerrainShapeBuild3D;
 
     /**
      * @brief The base of a shape of a body: that of the RigidBodyComponent of its node, else of the nearest node above with one; without one, and
@@ -108,6 +110,8 @@ namespace BECore {
         /// The terrain the shape of @p node (this collider's node) is made from: null for every collider but a TerrainColliderComponent. The 3D sync
         /// compares it and its revision at every step
         BE_CPP_ONLY("engine: the 3D physics world builds the ground from it") [[nodiscard]] virtual const TerrainComponent* FindTerrain(const SceneNode& node) const;
+        /// The shape of that terrain that PrepareAttach() had made, handed over: null from then on, for every other collider and for one not prepared
+        BE_CPP_ONLY("engine: the 3D physics world takes it in its step") [[nodiscard]] virtual IntrusivePtr<TerrainShapeBuild3D> TakeTerrainAhead();
         /// True for a shape that only a 3D world makes: with no world to ask (a node file) its findings are those of a 3D one
         BE_CPP_ONLY("engine: the problem report asks which world the shape needs") [[nodiscard]] virtual bool IsThreeDimensionalOnly() const;
 

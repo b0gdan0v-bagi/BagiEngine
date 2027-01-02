@@ -1,5 +1,5 @@
-// What one terrain tile costs the main thread, by the side of its height map. The case prints one line per side; `.claude/rules/perf-project.md` ("terrain-tile") holds
-// the matching regexes. Run it in a Release build, from the build folder:
+// What one terrain tile costs the main thread, by the side of its height map: what it makes itself, and what is left of a tile that was prepared. The case prints one
+// line per side; `.claude/rules/perf-project.md` ("terrain-tile") holds the matching regexes. Run it in a Release build, from the build folder:
 // `BagiEngineTests --gtest_also_run_disabled_tests --gtest_filter=TerrainTileCostTest.DISABLED_*`
 
 // Jolt.h comes first: every other Jolt header relies on what it defines
@@ -7,9 +7,12 @@
 #include <Jolt/Jolt.h>
 // clang-format on
 #include <BECore/Physics/PhysicsSceneTestSupport3D.h>
+#include <BECore/Scene/NodePreparation.h>
 #include <BECore/Terrain/TerrainComponent.h>
 #include <BECore/Terrain/TerrainGeometry.h>
+#include <Common/Wait.h>
 #include <Physics/Components/TerrainColliderComponent.h>
+#include <TaskSystem/TaskManager.h>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -50,6 +53,13 @@ namespace BECore::Tests {
             return road;
         }
 
+        /// A static tile of @p size metres with a collider, and no ground yet
+        String TileXml(StringView name, float size) {
+            return Format(R"(<node name="{}"><components><component type="TransformComponent"/><component type="RigidBodyComponent" bodyType="Static"/>
+                <component type="TerrainComponent"><size x="{}" y="{}"/></component><component type="TerrainColliderComponent"/></components></node>)",
+                          name, size, size);
+        }
+
         /// The median over kRuns runs of @p body in milliseconds, each after an untimed @p prepare
         template <typename TPrepare, typename TBody>
         double MedianMillis(TPrepare&& prepare, TBody&& body) {
@@ -73,9 +83,7 @@ namespace BECore::Tests {
         for (const uint32_t side : kSides) {
             const float size = kMetresPerCell * static_cast<float>(side - 1);
             const Vector<uint8_t> bytes = MakeHills(side);
-            ASSERT_NO_FATAL_FAILURE(Load(Format(R"({}<node name="Land"><components><component type="TransformComponent"/><component type="RigidBodyComponent" bodyType="Static"/>
-                <component type="TerrainComponent"><size x="{}" y="{}"/></component><component type="TerrainColliderComponent"/></components></node>)",
-                                                kWorld3D, size, size)));
+            ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", kWorld3D, TileXml("Land", size))));
             Step();
             TerrainComponent& ground = Component<TerrainComponent>("Land");
 
@@ -112,7 +120,32 @@ namespace BECore::Tests {
             const double shapeMs = MedianMillis([&] { ASSERT_TRUE(ground.SetHeights(Vector<float>(carved.Samples().begin(), carved.Samples().end()), side).has_value()); }, [&] { Step(); });
             ASSERT_TRUE(Physics3D().GetState().colliders.Get(Component<TerrainColliderComponent>("Land")).shape != nullptr) << "side " << side;
 
-            std::printf("TerrainTileCost side=%u field_ms=%.3f strips_ms=%.3f meshes_ms=%.3f shape_ms=%.3f\n", side, fieldMs, stripsMs, meshesMs, shapeMs);
+            // The attach and the first step of a tile whose ground and shape are there. There is no renderer here, so its draw is not in it
+            IntrusivePtr<SceneNode> tile;
+            const double preparedMs = MedianMillis(
+                [&] {
+                    if (tile) {
+                        Main().RemoveNodeLater(*tile);
+                        Step();
+                    }
+                    XmlDeserializer reader;
+                    ASSERT_TRUE(reader.LoadFromString(TileXml("Ready", size)));
+                    tile = DeserializeNode(reader, "the prepared tile");
+                    ASSERT_TRUE(Require(Require(tile).GetComponent<TerrainComponent>()).SetHeights(Vector<float>(carved.Samples().begin(), carved.Samples().end()), side).has_value());
+                    ASSERT_TRUE(WaitUntil([&] {
+                        if (TaskScheduler* const scheduler = TaskManager::GetInstance().GetScheduler()) {
+                            scheduler->ProcessBackgroundSlices(TaskManager::GetInstance().GetFrameBudget());
+                        }
+                        return PrepareSubtree(Main(), *tile);
+                    }));
+                },
+                [&] {
+                    ASSERT_TRUE(Main().InsertNode(tile));
+                    Step();
+                });
+            ASSERT_TRUE(Physics3D().GetState().colliders.Get(Component<TerrainColliderComponent>("Ready")).shape != nullptr) << "side " << side;
+
+            std::printf("TerrainTileCost side=%u field_ms=%.3f strips_ms=%.3f meshes_ms=%.3f shape_ms=%.3f prepared_ms=%.3f\n", side, fieldMs, stripsMs, meshesMs, shapeMs, preparedMs);
         }
     }
 

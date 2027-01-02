@@ -13,12 +13,11 @@ Large ground as height maps: `HeightField` (the samples and the queries), `Terra
 
 ## Streamed tiles
 
-- **A tile is made ready before it goes in** (`PrepareAttach()`, asked by world streaming and, for an app that makes its nodes itself, by `PrepareSubtree()` of `Scene/NodePreparation.h`): its heights with the strips, its chunks and, where there is a camera and a GPU device, the meshes of the levels the camera asks for from where the tile will stand, uploaded. So its attach and its first draw make none of them on the main thread.
+- **A tile is made ready before it goes in** (`PrepareAttach()`, asked by world streaming and, for an app that makes its nodes itself, by `PrepareSubtree()` of `Scene/NodePreparation.h`): its heights with the strips, its chunks and, where there is a camera and a GPU device, the meshes of the levels the camera asks for from where the tile will stand, uploaded. So its attach and its first draw make none of them on the main thread. The shape of its collider is made ahead too ("Collider").
 - **The height map has to be in the resource cache** (or the ground to be `SetHeights()`'), else the attach does all the work itself.
 - **The attach takes only what it would make now:** a field of the ground written since, a height map dropped from the cache (`ReloadTerrainHeightMaps()`) or other `SetHeights()` end the preparation, and the attach makes the ground anew. A new renderer or device takes the uploaded meshes alone.
 - **Who cannot wait pays at the attach:** `LoadNow()`, the manual clock and a node nobody prepared.
-- The collider's shape is still made in the physics step after the attach.
-- **The cost grows with the square of the side** (the samples, not the metres). Keep a streamed tile at 257 samples a side or below and cut larger land into more tiles: from 513 the shape alone can take most of a frame at 60 fps on a desktop PC (the benchmark `terrain-tile`, `.claude/rules/perf-project.md`).
+- **The cost grows with the square of the side** (the samples, not the metres). Keep a streamed tile at 257 samples a side or below and cut larger land into more tiles: from 513 the shape alone can take most of a frame at 60 fps on a desktop PC (the benchmark `terrain-tile`, `.claude/rules/perf-project.md`), which a tile nobody prepared, a change of the ground in play and a single-thread build, where a shape is one slice, still pay.
 - `nodesPerFrame` does not spread the work of one tile: it is one node.
 
 ## The surface
@@ -34,6 +33,8 @@ A cell is two triangles split along the diagonal from (x, z) to (x + 1, z + 1), 
 - It stands where the tile is drawn: turns and scales of the body and the nodes are taken out, the collider's `offset` is not read.
 - A change of the terrain (its `GetRevision()`, a switch off, another component in its place) remakes the shape at the next step. A ground that is disabled or empty gives no shape and no error of the collider's.
 - It cannot be a `sensor` or the shape of a character.
+- **The shape of a prepared tile is made ahead** (`TerrainColliderComponent::PrepareAttach()`, `TerrainShapeBuild3D`) once its ground is there, in a scene with a 3D world, and the first step takes it if it is of the very `TerrainHeights` the tile has and for the scale of the world. Else the step makes it itself, also after any later change: a shape that came some steps later would make the physics depend on the speed of the machine. Both call `MakeTerrainShape3D()`, so the bits are the same.
+- **Only the builder of the world may be given the shape made ahead** (`SetTerrainAhead()`): a builder writes the name of its collider into the shape, and the preview of the debug draw and the pick, which has none, would take it off the live one.
 
 ## Strips
 

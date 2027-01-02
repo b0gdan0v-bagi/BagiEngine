@@ -1,5 +1,6 @@
 // The reflected state of the shipped demo scene: its hash as the proof that a replay repeats, and the changed-only write and the patch over its components
 
+#include <BECore/Control/ControlService.h>
 #include <BECore/Reflection/BinaryDeserializer.h>
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Reflection/Diff/ChangedFields.h>
@@ -67,6 +68,11 @@ namespace BECore::Demo::Tests {
 
     class DemoReflectionStateTest : public DemoSceneFixture {
     protected:
+        void TearDown() override {
+            DemoSceneFixture::TearDown();
+            CoreManager::GetControlService().SetManualClock(false);
+        }
+
         void ShowScene(PoolString scene) {
             BECore::Tests::Require(AppManager::GetInstance().GetActive()->Cast<DemoGame>()).SwitchScene(scene);
             ASSERT_EQ(GetScene().GetName(), scene);
@@ -113,6 +119,8 @@ namespace BECore::Demo::Tests {
 
     /// Each stress scene is shown, its count is asked for through the slider's action and the frames after it are hashed: the second play repeats the first
     TEST_F(DemoReflectionStateTest, AReplayOfTheStressScenesRepeatsTheStateHashes) {
+        // As a replay runs: on the real clock the world of `StressRide` takes the read of its tile whenever the pool has it
+        CoreManager::GetControlService().SetManualClock(true);
         const auto play = [this](Vector<uint64_t>& hashes) {
             if (_manager) {
                 DemoSceneFixture::TearDown();

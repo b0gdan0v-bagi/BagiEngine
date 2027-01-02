@@ -48,7 +48,7 @@ namespace BECore {
         void OnDetached() override;
         void CollectAssets(Vector<PoolString>& assets) const override;
         /// The heights, the strips and the meshes, of a height map in the resource cache or of SetHeights()
-        bool PrepareAttach(Scene& scene, const Mat4& world) override;
+        bool PrepareAttach(Scene& scene, const SceneNode& node, const Mat4& world) override;
         void OnPropertyWritten(StringView field) override;
         bool WantsInspectorWrites() const override {
             return true;

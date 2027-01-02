@@ -15,7 +15,7 @@ namespace BECore {
             bool prepared = true;
             const Mat4 world = PlaceBelow(above, node);
             for (const auto& component : node.GetComponents()) {
-                prepared = component->PrepareAttach(scene, world) && prepared;
+                prepared = component->PrepareAttach(scene, node, world) && prepared;
             }
             for (const auto& child : node.GetChildren()) {
                 prepared = PrepareComponents(scene, *child, world) && prepared;

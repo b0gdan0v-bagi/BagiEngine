@@ -26,6 +26,7 @@ namespace BECore {
             if (!modelPath.Empty()) {
                 builder.SetModel(LoadColliderModel3D(modelPath), modelPath, state.modelShapes);
             }
+            builder.SetTerrainAhead(component.TakeTerrainAhead());
             if (CheckOffset(component.GetOffset(), problems)) {
                 component.BuildShape(builder);
                 if (!builder.WasAsked()) {

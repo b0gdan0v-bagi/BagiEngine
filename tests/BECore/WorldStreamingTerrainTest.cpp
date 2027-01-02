@@ -12,6 +12,7 @@
 #include <Common/RecordingGpuDevice.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/ResourceDrain.h>
+#include <Physics/Components/TerrainColliderComponent.h>
 #include <Physics/PhysicsWorld3D.h>
 #include <gtest/gtest.h>
 
@@ -212,6 +213,21 @@ namespace BECore::Tests {
         ASSERT_TRUE(Require(Node("Cell 0").GetComponent<TerrainComponent>()).SetHeights(Vector<float>(9, 3.0f), 3).has_value());
         Frame();
         ExpectSolidGround(3.0f);
+    }
+
+    TEST_F(WorldStreamingTerrainTest, APieceGoesInWithTheShapeOfItsColliderForTheNextStepToTake) {
+        LoadWorld(0.0f, kWorld3D);
+        Add(kPlace, "nodes/world_land");
+
+        Settle();
+        ASSERT_EQ(Pieces(), "Cell 0");
+        const TerrainColliderComponent& collider = Require(Node("Cell 0").GetComponent<TerrainColliderComponent>());
+        EXPECT_TRUE(collider.GetTerrainAhead());
+        EXPECT_FALSE(RayHeight().has_value()) << "no step has been over it yet";
+
+        Frame();
+        EXPECT_FALSE(collider.GetTerrainAhead());
+        ExpectSolidGround(kHeight);
     }
 
     TEST_F(WorldStreamingTerrainTest, APieceWaitsForItsGroundAndItsFirstDrawMakesNoMesh) {

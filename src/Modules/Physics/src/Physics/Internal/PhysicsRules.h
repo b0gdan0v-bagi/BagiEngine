@@ -268,7 +268,9 @@ namespace BECore {
     /// The kind of world that simulates @p scene; None for a scene without a world component and for no scene (a node file)
     [[nodiscard]] PhysicsWorldKind FindWorldKind(const Scene* scene);
 
-    /// The units per metre of the world of the scene of @p node, the default one of the 2D world for a node of a scene without a world and of no scene
+    /// The units per metre of the world that simulates @p scene, the default one of the 2D world for a scene without a world and for no scene
+    [[nodiscard]] float FindUnitsPerMeter(const Scene* scene);
+    /// Those of the scene of @p node
     [[nodiscard]] float FindUnitsPerMeter(const SceneNode& node);
 
     /// Where a body of @p inputs stands, in metres; empty when that is farther than Box2D takes, or is not a number

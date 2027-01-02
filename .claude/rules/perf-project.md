@@ -658,7 +658,7 @@ Read by the skills `perf`, `perf-investigate` and `perf-render` and by the senti
     },
     {
       "name": "terrain-tile",
-      "about": "The main-thread cost of one terrain tile that goes into a scene and is first drawn (TerrainTileCostTest), by the samples along a side of its height map, 1 m apart: a line per side, medians of 7 runs. field_ms is HeightField::FromR16, strips_ms CarveTerrainStrips of a road across the tile, meshes_ms the chunk grid, bounds and full-resolution mesh of every chunk (the CPU side only: the upload to the GPU is not in it), shape_ms the physics step that makes the shape of the collider. On an Intel Core i7-13700K, Windows 11, windows-clang-release, with other loops running, two runs, ms as field / strips / meshes / shape: 129: 0.015 / 0.2 / 0.65 / 0.65; 257: 0.05 to 0.08 / 0.5 to 0.6 / 2.8 to 3.5 / 2.3 to 2.4; 513: 0.4 / 1.9 / 13.5 / 10.4; 1025: 1.7 / 6.5 to 7.4 / 50 to 57 / 42 to 49 (with every core busy a run was up to 2 times slower). gate false until a baseline shows the noise. The advice drawn from it: src/Modules/BECore/Terrain/CLAUDE.md, \"Streamed tiles\"",
+      "about": "The main-thread cost of one terrain tile that goes into a scene and is first drawn (TerrainTileCostTest), by the samples along a side of its height map, 1 m apart: a line per side, medians of 7 runs. field_ms is HeightField::FromR16, strips_ms CarveTerrainStrips of a road across the tile, meshes_ms the chunk grid, bounds and full-resolution mesh of every chunk (the CPU side only: the upload to the GPU is not in it), shape_ms the physics step that makes the shape of the collider, prepared_ms the attach and the first step of a tile that was prepared before it went in (PrepareSubtree(); no renderer, so no draw). On an Intel Core i7-13700K, Windows 11, windows-clang-release, with other loops running, two runs, ms as field / strips / meshes / shape: 129: 0.015 / 0.2 / 0.65 / 0.65; 257: 0.05 to 0.08 / 0.5 to 0.6 / 2.8 to 3.5 / 2.3 to 2.4; 513: 0.4 / 1.9 / 13.5 / 10.4; 1025: 1.7 / 6.5 to 7.4 / 50 to 57 / 42 to 49 (with every core busy a run was up to 2 times slower). gate false until a baseline shows the noise. The advice drawn from it: src/Modules/BECore/Terrain/CLAUDE.md, \"Streamed tiles\"",
       "fast": false,
       "command": ["{bin}/BagiEngineTests", "--gtest_also_run_disabled_tests", "--gtest_filter=TerrainTileCostTest.DISABLED_*"],
       "metrics": {
@@ -666,10 +666,12 @@ Read by the skills `perf`, `perf-investigate` and `perf-render` and by the senti
         "257_strips_ms": {"source": "regex", "pattern": "^TerrainTileCost side=257 field_ms=[0-9.]+ strips_ms=([0-9.]+)", "unit": "ms", "better": "lower", "gate": false},
         "257_meshes_ms": {"source": "regex", "pattern": "^TerrainTileCost side=257 field_ms=[0-9.]+ strips_ms=[0-9.]+ meshes_ms=([0-9.]+)", "unit": "ms", "better": "lower", "gate": false},
         "257_shape_ms": {"source": "regex", "pattern": "^TerrainTileCost side=257 field_ms=[0-9.]+ strips_ms=[0-9.]+ meshes_ms=[0-9.]+ shape_ms=([0-9.]+)", "unit": "ms", "better": "lower", "gate": false},
+        "257_prepared_ms": {"source": "regex", "pattern": "^TerrainTileCost side=257 .* prepared_ms=([0-9.]+)", "unit": "ms", "better": "lower", "gate": false},
         "1025_field_ms": {"source": "regex", "pattern": "^TerrainTileCost side=1025 field_ms=([0-9.]+)", "unit": "ms", "better": "lower", "gate": false},
         "1025_strips_ms": {"source": "regex", "pattern": "^TerrainTileCost side=1025 field_ms=[0-9.]+ strips_ms=([0-9.]+)", "unit": "ms", "better": "lower", "gate": false},
         "1025_meshes_ms": {"source": "regex", "pattern": "^TerrainTileCost side=1025 field_ms=[0-9.]+ strips_ms=[0-9.]+ meshes_ms=([0-9.]+)", "unit": "ms", "better": "lower", "gate": false},
-        "1025_shape_ms": {"source": "regex", "pattern": "^TerrainTileCost side=1025 field_ms=[0-9.]+ strips_ms=[0-9.]+ meshes_ms=[0-9.]+ shape_ms=([0-9.]+)", "unit": "ms", "better": "lower", "gate": false}
+        "1025_shape_ms": {"source": "regex", "pattern": "^TerrainTileCost side=1025 field_ms=[0-9.]+ strips_ms=[0-9.]+ meshes_ms=[0-9.]+ shape_ms=([0-9.]+)", "unit": "ms", "better": "lower", "gate": false},
+        "1025_prepared_ms": {"source": "regex", "pattern": "^TerrainTileCost side=1025 .* prepared_ms=([0-9.]+)", "unit": "ms", "better": "lower", "gate": false}
       }
     },
     {
