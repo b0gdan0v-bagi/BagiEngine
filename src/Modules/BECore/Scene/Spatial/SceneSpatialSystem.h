@@ -110,6 +110,16 @@ namespace BECore {
         /// Lets go of a preparation whose model will not be drawn, at once: when nobody else holds it, what was made ahead for it goes too
         void GiveUp(IntrusivePtr<ModelPreparation>& preparation);
 
+        /**
+         * @brief Gets the ground of a tile that will stand at @p placement ready ahead of its attach, as TerrainComponent::PrepareAttach() asks it:
+         * the heights, and with a camera and a GPU device the meshes of the levels the camera asks of it there, uploaded
+         *
+         * @p preparation is null at first and keeps what was made: AddTerrain() takes it, and dropping it gives up. @p start starts the build,
+         * once there is room for it among the others. Main thread; asked every update until true.
+         */
+        [[nodiscard]] bool PrepareTerrain(UniquePtr<TerrainPreparation>& preparation, const Vec3& placement, float lodDistance,
+                                          FunctionRef<IntrusivePtr<TerrainChunkBuild>(const Optional<TerrainView>& view)> start, PassKey<TerrainComponent>);
+
         /// What the last Fill() left; emptied by a renderer that leaves or takes another model or material, whose joints and material the instances
         /// point into. The billboard groups point into the emitters and are good until the next update of the scene only
         [[nodiscard]] const Scene3D& GetFilledScene() const {
@@ -194,7 +204,7 @@ namespace BECore {
         void RemoveWind(const WindComponent& component, PassKey<WindComponent>);
         void AddEmitter(ParticleEmitter3DComponent& component, PassKey<ParticleEmitter3DComponent>);
         void RemoveEmitter(ParticleEmitter3DComponent& component, PassKey<ParticleEmitter3DComponent>);
-        void AddTerrain(const TerrainComponent& component, PassKey<TerrainComponent>);
+        void AddTerrain(const TerrainComponent& component, UniquePtr<TerrainPreparation> ahead, PassKey<TerrainComponent>);
         void RemoveTerrain(const TerrainComponent& component, PassKey<TerrainComponent>);
         /// A terrain tile took another texture or material file
         void OnTerrainMaterialChanged(PassKey<TerrainComponent>);

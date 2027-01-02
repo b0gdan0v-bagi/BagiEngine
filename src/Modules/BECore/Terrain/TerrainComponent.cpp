@@ -50,10 +50,79 @@ namespace BECore {
 
     }  // namespace
 
+    TerrainComponent::TerrainComponent() = default;
+    TerrainComponent::~TerrainComponent() = default;
+
     void TerrainComponent::OnAttached() {
+        UniquePtr<TerrainPreparation> ahead = TakeAhead();
         Refresh();
         LoadMaterial();
-        _registration.Attach(GetNode().TryGetScene(), [this](SceneSpatialSystem& system) { system.AddTerrain(*this, {}); });
+        _registration.Attach(GetNode().TryGetScene(), [this, &ahead](SceneSpatialSystem& system) { system.AddTerrain(*this, std::move(ahead), {}); });
+    }
+
+    bool TerrainComponent::PrepareAttach(Scene& scene, const Mat4& world) {
+        if (_ahead && !IsCurrent(*_ahead)) {
+            _ahead.reset();
+        }
+        if (!_ahead) {
+            // Generated ground stays until another height map is named, also when its size changed
+            const bool isGroundKept = IsGroundMade() || (_isGenerated && _heightMap == _inputs.heightMap);
+            const IntrusivePtr<const HeightMapResource> heightMap = isGroundKept ? IntrusivePtr<const HeightMapResource>() : FindCachedHeightMap();
+            // With nothing to make the ground of, the attach does what there is to do, and says what is missing
+            if (!heightMap && !(IsGroundMade() && _heights)) {
+                return true;
+            }
+            _ahead = MakeUnique<Ahead>();
+            _ahead->inputs = MakeInputs();
+            _ahead->heightMap = heightMap;
+            if (!heightMap) {
+                _ahead->heights = _heights;
+            }
+        }
+        const auto start = [this](const Optional<TerrainView>& view) {
+            if (_ahead->heights) {
+                return TerrainChunkBuild::StartTile(_ahead->heights, _chunkCells, view);
+            }
+            // A copy: a piece given up may drop its height map from the cache while the build runs
+            const Span<const uint8_t> bytes = _ahead->heightMap->GetBytes();
+            return TerrainChunkBuild::StartGround({{bytes.begin(), bytes.end()}, _size, _minHeight, _maxHeight, _strips}, _chunkCells, view);
+        };
+        return scene.GetOrMakeSystem<SceneSpatialSystem>().PrepareTerrain(_ahead->ground, {world(0, 3), world(1, 3), world(2, 3)}, _lodDistance, start, {});
+    }
+
+    bool TerrainComponent::IsCurrent(const Ahead& ahead) const {
+        if (!HasInputs(ahead.inputs)) {
+            return false;
+        }
+        return ahead.heights ? ahead.heights == _heights : !IsGroundMade() && ahead.heightMap == FindCachedHeightMap();
+    }
+
+    UniquePtr<TerrainPreparation> TerrainComponent::TakeAhead() {
+        const UniquePtr<Ahead> ahead = std::move(_ahead);
+        if (!ahead || !ahead->ground || !IsCurrent(*ahead)) {
+            return {};
+        }
+        ahead->ground->TakeMade();
+        TerrainGround& ground = ahead->ground->GetGround();
+        if (!ground.heights) {
+            return {};
+        }
+        if (!ahead->heights) {
+            _samples = std::move(ground.samples);
+            _side = ground.side;
+            _heights = ground.heights;
+            _isGenerated = false;
+            _inputs = std::move(ahead->inputs);
+            ++_revision;
+        }
+        return std::move(ahead->ground);
+    }
+
+    IntrusivePtr<const TerrainHeights> TerrainComponent::FindHeightsAhead() const {
+        if (!_ahead || !_ahead->ground || !IsCurrent(*_ahead)) {
+            return {};
+        }
+        return _ahead->ground->GetGround().heights;
     }
 
     void TerrainComponent::OnDetached() {
@@ -89,11 +158,16 @@ namespace BECore {
         return {_heightMap, _size, _minHeight, _maxHeight, _chunkCells, _strips};
     }
 
+    bool TerrainComponent::HasInputs(const Inputs& inputs) const {
+        return _heightMap == inputs.heightMap && _size == inputs.size && _minHeight == inputs.minHeight && _maxHeight == inputs.maxHeight && _chunkCells == inputs.chunkCells &&
+               _strips == inputs.strips;
+    }
+
     void TerrainComponent::Refresh() {
-        const Inputs inputs = MakeInputs();
-        if (_revision != 0 && inputs == _inputs) {
+        if (IsGroundMade()) {
             return;
         }
+        const Inputs inputs = MakeInputs();
         const bool isNewFile = inputs.heightMap != _inputs.heightMap;
         const bool isFileStale = isNewFile || _samples.empty() || inputs.minHeight != _inputs.minHeight || inputs.maxHeight != _inputs.maxHeight;
         _inputs = inputs;
@@ -150,12 +224,19 @@ namespace BECore {
     }
 
     std::expected<HeightField, String> TerrainComponent::TakeHeightMap() const {
-        const IntrusivePtr<IResource> cached = CoreManager::GetResourceManager().GetCache().Get(_heightMap);
-        const HeightMapResource* const map = cached ? cached->Cast<HeightMapResource>() : nullptr;
-        if (map != nullptr && map->GetState() == ResourceState::Loaded) {
-            return MakeHeightField(map->GetBytes());
+        if (const IntrusivePtr<const HeightMapResource> cached = FindCachedHeightMap()) {
+            return MakeHeightField(cached->GetBytes());
         }
         return LoadHeightMap(CoreManager::GetFileSystem());
+    }
+
+    IntrusivePtr<const HeightMapResource> TerrainComponent::FindCachedHeightMap() const {
+        if (_heightMap.Empty()) {
+            return {};
+        }
+        const IntrusivePtr<IResource> cached = CoreManager::GetResourceManager().GetCache().Get(_heightMap);
+        const HeightMapResource* const map = cached ? cached->Cast<HeightMapResource>() : nullptr;
+        return IntrusivePtr<const HeightMapResource>(map != nullptr && map->GetState() == ResourceState::Loaded ? map : nullptr);
     }
 
     std::expected<HeightField, String> TerrainComponent::LoadHeightMap(const FileSystem& files) const {

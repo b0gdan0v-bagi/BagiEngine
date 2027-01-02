@@ -5,13 +5,9 @@
 #include <BECore/Terrain/TerrainChunkBuild.h>
 #include <BECore/Terrain/TerrainStrips.h>
 #include <BECore/TerrainDrawFixture.h>
-#include <BECore/Time/FrameDemand.h>
-#include <BECore/Time/Time.h>
 #include <Common/AllocCheck.h>
-#include <Common/HeldWorkers.h>
 #include <Common/Wait.h>
 #include <Events/RenderEvents.h>
-#include <TaskSystem/TaskManager.h>
 #include <cstring>
 #include <gtest/gtest.h>
 
@@ -20,13 +16,6 @@ namespace BECore::Tests {
     using namespace TerrainLand;
 
     namespace {
-
-        /// What the frame of the tasks runs of a background task in a build without threads; elsewhere the pool does
-        void RunSlices(TaskScheduler::Duration budget = TaskManager::GetInstance().GetFrameBudget()) {
-            if (TaskScheduler* const scheduler = TaskManager::GetInstance().GetScheduler()) {
-                scheduler->ProcessBackgroundSlices(budget);
-            }
-        }
 
         template <typename T>
         bool HasSameBytes(const Vector<T>& left, const Vector<T>& right) {
@@ -48,89 +37,7 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    /// On the real clock, where a draw may wait for meshes
-    class TerrainChunkBuildTest : public TerrainDrawFixture {
-    protected:
-        void SetUp() override {
-            TerrainDrawFixture::SetUp();
-            CoreManager::GetFrameDemand().Reset();
-        }
-
-        void TearDown() override {
-            _held.reset();
-            CoreManager::GetPlaySession().Reset();
-            CoreManager::GetControlService().SetManualClock(false);
-            TerrainDrawFixture::TearDown();
-            CoreManager::GetFrameDemand().Reset();
-            CoreManager::GetTime().Reset();
-        }
-
-        /// From here on no background task runs, until LetGo()
-        void HoldTasks() {
-#if !BE_SINGLE_THREAD
-            _held.emplace(*TaskManager::GetInstance().GetThreadPool(), true);
-            ASSERT_TRUE(_held->AllHeld());
-#endif
-        }
-
-        void LetGo() {
-            _held.reset();
-        }
-
-        /// The next frame, with no slice of a background task
-        const Vector<MeshInstance>& NextFill() {
-            CoreManager::GetTime().Advance(1.0 / 60);
-            return Fill();
-        }
-
-        /// Frames until @p done
-        template <typename TDone>
-        bool FillUntil(TDone&& done) {
-            return WaitUntil([&] {
-                RunSlices();
-                NextFill();
-                return done();
-            });
-        }
-
-        /// Whether the next fill asks for a frame after it
-        bool AsksForFrame() {
-            FrameDemand& demand = CoreManager::GetFrameDemand();
-            const FrameDemand::Clock::time_point now{};
-            demand.Reset();
-            demand.Configure({.mode = FramePacingMode::OnDemand});
-            for (int i = 0; i <= FrameDemand::kSettleFrames; ++i) {  // what a new loop owes
-                demand.BeginFrame(now);
-                demand.EndFrame();
-            }
-            demand.BeginFrame(now);
-            NextFill();
-            demand.EndFrame();
-            return demand.Plan(now, {}).kind == FramePlanKind::Frame;
-        }
-
-        bool SettleGround() {
-            return WaitUntil([&] {
-                RunSlices();
-                return !AsksForFrame();
-            });
-        }
-
-        void RaiseGround(StringView tile, float height) {
-            ASSERT_TRUE(Tile(tile).SetHeights(Vector<float>(size_t{kSide} * kSide, height), kSide).has_value());
-        }
-
-        /// The height of the ground a mesh of the west tile was made of: its box reaches down by the skirts only
-        static float GroundOf(const MeshInstance& instance) {
-            return Require(instance.mesh->GetBounds()).max.y;
-        }
-
-        void MoveEye(const Vec3& position) {
-            Require(Node("Eye").GetComponent<TransformComponent>()).SetPosition(position);
-        }
-
-        Optional<HeldWorkers> _held;
-    };
+    class TerrainChunkBuildTest : public TerrainPlayFixture {};
 
     TEST_F(TerrainChunkBuildTest, AMeshOfTheBackgroundIsThatOfACallAndTheNearestComesFirst) {
         constexpr uint32_t kChunkCells = 4;
@@ -354,7 +261,7 @@ namespace BECore::Tests {
 #if BE_SINGLE_THREAD
     TEST_F(TerrainChunkBuildTest, AFrameWithoutThreadsMakesNoMoreChunksThanItsBudget) {
         const auto heights = New<TerrainHeights>(MakeRoughGround(kSide));
-        const IntrusivePtr<TerrainChunkBuild> build = TerrainChunkBuild::StartTile(heights, 4, {{}, 10.0f});
+        const IntrusivePtr<TerrainChunkBuild> build = TerrainChunkBuild::StartTile(heights, 4, TerrainView{{}, 10.0f});
         EXPECT_EQ(build->FindMade(), nullptr) << "nothing runs in the call that asks";
 
         size_t made = 0;

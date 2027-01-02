@@ -10,6 +10,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/FunctionRef.h>
+#include <BECore/Utils/PassKey.h>
 #include <cstdint>
 
 namespace BECore {
@@ -46,18 +47,55 @@ namespace BECore {
         void TakeCut(TerrainCut made);
     };
 
+    class TerrainSets;
+
+    /**
+     * @brief The ground of a tile on its way into a scene: made in the background and uploaded before its component is attached
+     * (SceneSpatialSystem::PrepareTerrain())
+     *
+     * Main thread. Dropping it gives up, whether the scene is there still or not: its meshes go, and a build that runs stops before its next chunk.
+     */
+    class TerrainPreparation {
+    public:
+        TerrainPreparation(PassKey<TerrainSets>, TerrainSets& sets, const Vec3& placement, IntrusivePtr<TerrainChunkBuild> build);
+        ~TerrainPreparation();
+        TerrainPreparation(const TerrainPreparation&) = delete;
+        TerrainPreparation& operator=(const TerrainPreparation&) = delete;
+
+        /// The ground, whose samples are taken once; its heights are null while it is not made, and for a height map that does not read
+        [[nodiscard]] TerrainGround& GetGround() {
+            return _ground;
+        }
+        [[nodiscard]] const TerrainGround& GetGround() const {
+            return _ground;
+        }
+
+        /// Takes the ground and the cut once the build has made them; whether they are there
+        bool TakeMade();
+
+    private:
+        friend class TerrainSets;
+
+        TerrainSets* _sets;  // null once they are gone
+        Vec3 _placement;     // where the tile will stand
+        TerrainGround _ground;
+        TerrainChunkSet _set;
+        bool _isMade = false;
+    };
+
     /**
      * @brief The chunk meshes of the TerrainComponents of one scene (`Terrain/CLAUDE.md`, "Drawing")
      *
-     * A Fill() that may wait has the meshes made by TerrainChunkBuild and draws what is there meanwhile; any other makes each mesh it lacks itself.
-     * Meshes are let go when the tile leaves, when those of another revision of it take their place, or by Release(). None of them waits for the
-     * GPU: a frame in flight keeps the buffers it reads (IGpuBuffer). The instances of the last Fill() borrow the meshes, so they go at the same time.
+     * Takes the meshes of a prepared tile as it joins. A Fill() that may wait has the others made by TerrainChunkBuild and draws what is there
+     * meanwhile; any other makes each mesh it lacks itself. Meshes are let go when the tile leaves, when those of another revision of it take their
+     * place, or by Release(). None of them waits for the GPU: a frame in flight keeps the buffers it reads (IGpuBuffer). The instances of the last
+     * Fill() borrow the meshes, so they go at the same time.
      */
     class TerrainSets {
     public:
         /// The most bytes of background meshes uploaded in one frame, unless a single mesh is larger
         static constexpr size_t kMaxUploadBytesPerFrame = size_t{1} << 20;
-        /// Tiles whose meshes are on the way at once: more would only hold memory while they wait for their upload
+        /// Tiles whose meshes are on the way at once, and as many preparations beside them: more would only hold memory while they wait for their upload
         static constexpr size_t kMaxBuilds = 4;
 
         /// The device to draw on; null when nothing can be drawn
@@ -65,7 +103,13 @@ namespace BECore {
         /// Why something is not drawn, for the log
         using Report = FunctionRef<void(const String& reason)>;
 
-        void Add(const TerrainComponent& component);
+        TerrainSets() = default;
+        ~TerrainSets();
+        TerrainSets(const TerrainSets&) = delete;
+        TerrainSets& operator=(const TerrainSets&) = delete;
+
+        /// @p ahead, which may be null, is taken for the meshes of the tile when its ground is that of @p component
+        void Add(const TerrainComponent& component, UniquePtr<TerrainPreparation> ahead = {});
         void Remove(const TerrainComponent& component);
 
         /**
@@ -77,6 +121,16 @@ namespace BECore {
          * @return whether a later frame shows more than this one
          */
         bool Fill(const Vec3& eye, FindDevice findDevice, Report report, Vector<MeshInstance>& instances, Optional<uint64_t> waitFrame = {}, FrameCosts* costs = nullptr);
+
+        /// Whether another preparation may start now
+        [[nodiscard]] bool MayPrepare() const;
+        /// Takes @p build, which has started, for a tile that will stand at @p placement
+        [[nodiscard]] UniquePtr<TerrainPreparation> Prepare(IntrusivePtr<TerrainChunkBuild> build, const Vec3& placement);
+        /// Whether the ground is there, and with @p draws its meshes are uploaded; without it they are left out
+        [[nodiscard]] static bool IsPrepared(TerrainPreparation& preparation, bool draws);
+
+        /// Uploads what the builds of the tiles and of the preparations have made, the nearest to @p eye first, as far as the bytes of frame @p frame go
+        void Upload(const Vec3& eye, FindDevice findDevice, Report report, uint64_t frame);
 
         /// Whether a shown tile has ground to draw
         [[nodiscard]] bool ShowsDrawable() const;
@@ -101,16 +155,17 @@ namespace BECore {
             float distance = 0.0f;  // from the eye
         };
 
-        /// Uploads what the builds have made, the nearest first, as far as the bytes of frame @p frame go
-        void Upload(const Vec3& eye, FindDevice findDevice, Report report, uint64_t frame);
+        friend class TerrainPreparation;
+
         /// Starts builds of what _asks holds, the nearest first
         void StartBuilds(const Vec3& eye);
         void MakeMesh(IGpuDevice& device, const MeshData& data, TerrainChunkSet::Level& level, Report report);
 
-        Vector<Tile> _tiles;        // in the order their components registered
-        Vector<Ask> _asks;          // scratch of Fill()
-        uint64_t _uploadFrame = 0;  // of the last Upload()
-        size_t _uploadedBytes = 0;  // in that frame
+        Vector<Tile> _tiles;                        // in the order their components registered
+        Vector<TerrainPreparation*> _preparations;  // each takes itself out as it goes
+        Vector<Ask> _asks;                          // scratch of Fill()
+        uint64_t _uploadFrame = 0;                  // of the last Upload()
+        size_t _uploadedBytes = 0;                  // in that frame
     };
 
 }  // namespace BECore

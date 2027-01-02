@@ -28,7 +28,7 @@ namespace BECore {
               Reading,      ///< its node file is on the way
               Making,       ///< its nodes are being made, in no scene
               Preparing,    ///< its nodes are made and in no scene, its assets are on the way
-              Uploading,    ///< its assets are there, its models are on their way to the renderer
+              Uploading,    ///< its assets are there; its models and what its components make ahead are on their way
               Ready,        ///< it can go into the scene
               Adding,       ///< its node is in the scene, hidden, and its children are going in
               Shown,        ///< its node and children are in the scene
@@ -175,6 +175,8 @@ namespace BECore {
         bool LoadAssetsNow(size_t piece);
         /// Whether the renderer has the models of the piece, or never will ahead of the draw
         [[nodiscard]] bool PrepareModels(PieceRun& run);
+        /// Whether the components of the piece have made ahead what their attach needs (IComponent::PrepareAttach())
+        [[nodiscard]] bool PrepareNodes(PieceRun& run);
         /// Lets go of the models of a piece that will not be shown
         void GiveUpModels(PieceRun& run);
         /// Adds to run.paths what _named has and it does not

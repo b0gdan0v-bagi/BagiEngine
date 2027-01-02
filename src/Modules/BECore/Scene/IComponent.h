@@ -18,6 +18,7 @@ namespace BECore {
     class IDeserializer;
     class ISerializer;
     class JsonWriter;
+    class Mat4;
     struct OriginShift;
     class RunStateNotes;
     class Scene;
@@ -86,6 +87,18 @@ namespace BECore {
          * appended twice are ignored. The assets of `AssetRef` fields are found without it (CollectHardAssets, SceneReferences.h).
          */
         BE_CPP_ONLY("engine: streaming loads the assets of a piece first") virtual void CollectAssets(Vector<PoolString>& /*assets*/) const {}
+
+        /**
+         * @brief Does ahead and off the main thread what the attach and the first draw of this component would do in their frames; whether it is done
+         *
+         * Asked every update, until true, of a component whose node is in no scene and whose assets are loaded, by who will put the node into
+         * @p scene (PrepareSubtree()); @p world is where the node will stand there. The attach takes what was made only if it still is what the
+         * component asks for, and does the rest itself: also of a component nobody asked, or that was attached before this was true. Destroying
+         * the component gives up. A call that starts nothing allocates nothing.
+         */
+        BE_CPP_ONLY("engine: PrepareSubtree") virtual bool PrepareAttach(Scene& /*scene*/, const Mat4& /*world*/) {
+            return true;
+        }
 
         /**
          * @brief Adds to @p problems what is wrong with where this component stands, for a check of content (`content_validate`)

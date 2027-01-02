@@ -19,7 +19,9 @@
 namespace BECore {
 
     class FileSystem;
+    class HeightMapResource;
     class Scene;
+    class TerrainPreparation;
 
     /**
      * @brief One tile of ground: a height map over a rectangle centred on the node in X and Z (`Terrain/CLAUDE.md`)
@@ -33,8 +35,8 @@ namespace BECore {
     public:
         BE_POOLED_SINGLE_THREAD(TerrainComponent)
 
-        TerrainComponent() = default;
-        ~TerrainComponent() override = default;
+        TerrainComponent();
+        ~TerrainComponent() override;
 
         bool HasOnDraw() const override {
             return false;
@@ -45,6 +47,8 @@ namespace BECore {
         void OnAttached() override;
         void OnDetached() override;
         void CollectAssets(Vector<PoolString>& assets) const override;
+        /// The heights, the strips and the meshes, of a height map in the resource cache or of SetHeights()
+        bool PrepareAttach(Scene& scene, const Mat4& world) override;
         void OnPropertyWritten(StringView field) override;
         bool WantsInspectorWrites() const override {
             return true;
@@ -77,6 +81,10 @@ namespace BECore {
             return _heights;
         }
 
+        /// The object GetHeights() is once the tile is attached, if nothing the ground is made from changes until then; null while PrepareAttach() has
+        /// not made it, and when it has nothing to make it of
+        BE_CPP_ONLY("engine: what else is made of the ground ahead") [[nodiscard]] IntrusivePtr<const TerrainHeights> FindHeightsAhead() const;
+
         /// What the renderer draws the tile with. It prepares a material file at its first use
         BE_CPP_ONLY("engine: TerrainSets") [[nodiscard]] Material MakeMaterial() const;
 
@@ -104,11 +112,29 @@ namespace BECore {
             float maxHeight = 0.0f;
             uint32_t chunkCells = 0;
             Vector<TerrainStrip> strips;
+        };
 
-            [[nodiscard]] bool operator==(const Inputs&) const = default;
+        /// What PrepareAttach() has under way, and what it is made from
+        struct Ahead {
+            Inputs inputs;
+            IntrusivePtr<const HeightMapResource> heightMap;  // null for ground that was there
+            IntrusivePtr<const TerrainHeights> heights;       // that ground
+            UniquePtr<TerrainPreparation> ground;             // null until there is room for its build
         };
 
         [[nodiscard]] Inputs MakeInputs() const;
+        /// Whether the fields are still @p inputs
+        [[nodiscard]] bool HasInputs(const Inputs& inputs) const;
+        /// Whether an attach now would make what @p ahead is made of
+        [[nodiscard]] bool IsCurrent(const Ahead& ahead) const;
+        /// Ends the preparation. What it made becomes the ground of the tile if it is still that, and is then returned for its meshes
+        [[nodiscard]] UniquePtr<TerrainPreparation> TakeAhead();
+        /// Whether the ground is there and made of the fields as they are
+        [[nodiscard]] bool IsGroundMade() const {
+            return _revision != 0 && HasInputs(_inputs);
+        }
+        /// The height map in the resource cache, loaded; null without one
+        [[nodiscard]] IntrusivePtr<const HeightMapResource> FindCachedHeightMap() const;
         /// Makes the height field again when the fields it is made from differ from the last time
         void Refresh();
         /// Takes the samples of the file `_heightMap` names, none without a name or for one that does not read
@@ -129,6 +155,7 @@ namespace BECore {
         uint32_t _side = 0;
         IntrusivePtr<const TerrainHeights> _heights;  // as they are drawn and collided
         Inputs _inputs;
+        UniquePtr<Ahead> _ahead;                     // from PrepareAttach() to the attach
         MeshRendererComponent::LoadedPart _surface;  // of `_material`
         SpatialRegistration _registration;
         uint32_t _revision = 0;

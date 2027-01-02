@@ -1,6 +1,6 @@
 # Terrain (BECore)
 
-Large ground as height maps: `HeightField` (the samples and the queries), `TerrainStrips` (beds for roads), `TerrainShaping` and `TerrainPainting` (what writes a height map and a weight map), `TerrainGeometry` (chunk meshes and their levels of detail), `TerrainComponent` (a tile on a node, registered with `SceneSpatialSystem`), `TerrainSets` (the chunk meshes of a scene's tiles), `TerrainChunkBuild` (meshes made on a pool thread).
+Large ground as height maps: `HeightField` (the samples and the queries), `TerrainStrips` (beds for roads), `TerrainShaping` and `TerrainPainting` (what writes a height map and a weight map), `TerrainGeometry` (chunk meshes and their levels of detail), `TerrainComponent` (a tile on a node, registered with `SceneSpatialSystem`), `TerrainSets` (the chunk meshes of a scene's tiles), `TerrainChunkBuild` (the ground and the meshes made on a pool thread).
 
 ## A tile
 
@@ -13,8 +13,12 @@ Large ground as height maps: `HeightField` (the samples and the queries), `Terra
 
 ## Streamed tiles
 
-- **Only the file is read ahead.** The heights, the strips, the chunk meshes and the collider's shape are made on the main thread, in the frame the tile goes in or is first drawn.
-- **The cost grows with the square of the side** (the samples, not the metres), mostly meshes and shape. Keep a streamed tile at 257 samples a side or below and cut larger land into more tiles: from 513 one tile can take more than a frame at 60 fps on a desktop PC (the benchmark `terrain-tile`, `.claude/rules/perf-project.md`).
+- **A tile is made ready before it goes in** (`PrepareAttach()`, asked by world streaming and, for an app that makes its nodes itself, by `PrepareSubtree()` of `Scene/NodePreparation.h`): its heights with the strips, its chunks and, where there is a camera and a GPU device, the meshes of the levels the camera asks for from where the tile will stand, uploaded. So its attach and its first draw make none of them on the main thread.
+- **The height map has to be in the resource cache** (or the ground to be `SetHeights()`'), else the attach does all the work itself.
+- **The attach takes only what it would make now:** a field of the ground written since, a height map dropped from the cache (`ReloadTerrainHeightMaps()`) or other `SetHeights()` end the preparation, and the attach makes the ground anew. A new renderer or device takes the uploaded meshes alone.
+- **Who cannot wait pays at the attach:** `LoadNow()`, the manual clock and a node nobody prepared.
+- The collider's shape is still made in the physics step after the attach.
+- **The cost grows with the square of the side** (the samples, not the metres). Keep a streamed tile at 257 samples a side or below and cut larger land into more tiles: from 513 the shape alone can take most of a frame at 60 fps on a desktop PC (the benchmark `terrain-tile`, `.claude/rules/perf-project.md`).
 - `nodesPerFrame` does not spread the work of one tile: it is one node.
 
 ## The surface

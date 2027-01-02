@@ -1,11 +1,16 @@
 // Pieces of a streamed world with ground: its height map, material and texture are there before the piece goes in, and its collider follows
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Renderer/RendererManager.h>
+#include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Terrain/TerrainComponent.h>
 #include <BECore/WorldStreamingFixture.h>
 #include <Common/EvictProbe.h>
+#include <Common/HeldWorkers.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
+#include <Common/RecordingGpuDevice.h>
+#include <Common/RecordingRenderer.h>
 #include <Common/ResourceDrain.h>
 #include <Physics/PhysicsWorld3D.h>
 #include <gtest/gtest.h>
@@ -42,7 +47,9 @@ namespace BECore::Tests {
                 if (IsSkipped()) {
                     return;
                 }
+                _held.reset();
                 WorldStreamingFixture::TearDown();
+                CoreManager::GetRendererManager().SetRenderer({});
                 ResourceManager& resources = CoreManager::GetResourceManager();
                 EXPECT_TRUE(Drain(resources));
                 resources.ClearCache();
@@ -84,9 +91,58 @@ namespace BECore::Tests {
                 return CoreManager::GetResourceManager().GetCache().Contains(PoolString::Intern(path));
             }
 
+            /// A renderer with a GPU device, and a world with a camera beside it
+            void LoadSeenWorld() {
+                _renderer = New<RecordingRenderer>();
+                _device = New<RecordingGpuDevice>();
+                _renderer->SetGpuDevice(_device);
+                CoreManager::GetRendererManager().SetRenderer(_renderer);
+                LoadWorld(0.0f, R"(<node name="Eye"><components><component type="TransformComponent" y="5"/><component type="Camera3DComponent"/></components></node>)");
+            }
+
+            /// The node file `world_far_land`: ground of 4 x 4 chunks on a child far from the place of the piece, so that the camera asks levels
+            /// of it that it would not ask at the place
+            void WriteFarLand() const {
+                WriteBytes(_dir / "wide.r16", MakeFlatHeightMap(17, kHeight / 10.0f));
+                WriteFile(_dir / "nodes/world_far_land.xml",
+                          Format(R"(<node contentVersion="{}" name="Cell"><components><component type="TransformComponent" scaleX="1"/></components>)"
+                                 R"(<children><node name="Ground"><components><component type="TransformComponent" z="-40"/>)"
+                                 R"(<component type="TerrainComponent" heightMap="world_streaming/wide.r16" maxHeight="10" chunkCells="4" lodDistance="10"><size x="16" y="16"/></component>)"
+                                 R"(</components></node></children></node>)",
+                                 kContentVersion));
+            }
+
+            /// Frames until the height map is there and the ground made of it is on its way, on a pool that is held from then on
+            void HoldGround() {
+                ASSERT_TRUE(WaitUntil([&] {
+                    _held.emplace(*TaskManager::GetInstance().GetThreadPool(), true);
+                    Frame();
+                    if (Cached("world_streaming/wide.r16")) {
+                        return true;
+                    }
+                    _held.reset();
+                    return false;
+                }));
+                for (int i = 0; i < 3; ++i) {
+                    Frame();
+                }
+            }
+
+            const Vector<MeshInstance>& Draw() {
+                SceneSpatialSystem& spatial = Main().GetOrMakeSystem<SceneSpatialSystem>();
+                spatial.Fill(*_renderer);
+                return spatial.GetFilledScene().instances;
+            }
+
+            IntrusivePtr<RecordingRenderer> _renderer;
+            IntrusivePtr<RecordingGpuDevice> _device;
+            Optional<HeldWorkers> _held;
+
         private:
             EvictProbeSprite _ground{"WorldGround"};
         };
+
+        constexpr size_t kFarLandChunks = 16;
 
     }  // namespace
 
@@ -156,6 +212,65 @@ namespace BECore::Tests {
         ASSERT_TRUE(Require(Node("Cell 0").GetComponent<TerrainComponent>()).SetHeights(Vector<float>(9, 3.0f), 3).has_value());
         Frame();
         ExpectSolidGround(3.0f);
+    }
+
+    TEST_F(WorldStreamingTerrainTest, APieceWaitsForItsGroundAndItsFirstDrawMakesNoMesh) {
+        WriteFarLand();
+        LoadSeenWorld();
+        Add(kPlace, "nodes/world_far_land");
+
+        ASSERT_NO_FATAL_FAILURE(HoldGround());
+        EXPECT_EQ(Pieces(), "") << "the ground is held, and the frames did not wait for it";
+        EXPECT_EQ(World().GetPendingCount(), 1);
+
+        _held.reset();
+        Settle();
+        ASSERT_EQ(Pieces(), "Cell 0");
+        EXPECT_EQ(_loadsInScene, 0u);
+        EXPECT_EQ(_device->buffersCreated, 2 * kFarLandChunks) << "a vertex and an index buffer a chunk, before the first draw";
+        EXPECT_EQ(Draw().size(), kFarLandChunks);
+
+        // A level the camera asks where the tile really stands, and that was not prepared, would come now
+        {
+            HeldWorkers idle(*TaskManager::GetInstance().GetThreadPool(), true);
+        }
+        Frame();
+        EXPECT_EQ(Draw().size(), kFarLandChunks);
+        EXPECT_EQ(_device->buffersCreated, 2 * kFarLandChunks);
+    }
+
+    TEST_F(WorldStreamingTerrainTest, APieceDroppedWhileItsGroundIsMadeReleasesItsHeightMapAndUploadsNothing) {
+        WriteFarLand();
+        LoadSeenWorld();
+        Add(kPlace, "nodes/world_far_land");
+        ASSERT_NO_FATAL_FAILURE(HoldGround());
+
+        MoveFocus(static_cast<float>(kApart));
+        Frame();
+        Frame();
+        EXPECT_FALSE(Cached("world_streaming/wide.r16")) << "the build that waits for a worker does not hold it";
+
+        _held.reset();
+        SettleAndStep();
+        EXPECT_EQ(Pieces(), "");
+        EXPECT_EQ(_device->buffersCreated, 0u);
+    }
+
+    TEST_F(WorldStreamingTerrainTest, LoadNowAndTheManualClockShowTheGroundInTheSameCall) {
+        WriteFarLand();
+        LoadSeenWorld();
+        Add(kPlace, "nodes/world_far_land");
+        HeldWorkers held(*TaskManager::GetInstance().GetThreadPool(), true);
+
+        World().LoadNow();
+        EXPECT_EQ(Pieces(), "Cell 0");
+        EXPECT_EQ(Draw().size(), kFarLandChunks);
+
+        CoreManager::GetControlService().SetManualClock(true);
+        Add(0.0, "nodes/world_far_land");
+        Frame();
+        EXPECT_EQ(Pieces(), "Cell 0, Cell 1");
+        EXPECT_EQ(Draw().size(), 2 * kFarLandChunks);
     }
 
 }  // namespace BECore::Tests

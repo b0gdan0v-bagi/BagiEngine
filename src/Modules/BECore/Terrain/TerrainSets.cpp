@@ -50,8 +50,67 @@ namespace BECore {
         levels.resize(cut.bounds.size() * (size_t{cut.grid.maxLevel} + 1));
     }
 
-    void TerrainSets::Add(const TerrainComponent& component) {
-        _tiles.emplace_back().component = &component;
+    TerrainPreparation::TerrainPreparation(PassKey<TerrainSets>, TerrainSets& sets, const Vec3& placement, IntrusivePtr<TerrainChunkBuild> build) : _sets(&sets), _placement(placement) {
+        _set.build = std::move(build);
+        sets._preparations.push_back(this);
+    }
+
+    TerrainPreparation::~TerrainPreparation() {
+        if (_sets != nullptr) {
+            Vector<TerrainPreparation*>& others = _sets->_preparations;
+            others.erase(std::remove(others.begin(), others.end(), this), others.end());
+        }
+    }
+
+    bool TerrainPreparation::TakeMade() {
+        if (_isMade || !_set.build) {
+            return _isMade;
+        }
+        if (Optional<TerrainCut> cut = _set.build->TakeCut()) {
+            _isMade = true;
+            _ground = _set.build->TakeGround();
+            _set.heights = _ground.heights;
+            _set.TakeCut(std::move(*cut));
+            if (_set.build->IsOver()) {
+                _set.build.Reset();
+            }
+        }
+        return _isMade;
+    }
+
+    TerrainSets::~TerrainSets() {
+        for (TerrainPreparation* const preparation : _preparations) {
+            preparation->_sets = nullptr;
+        }
+    }
+
+    void TerrainSets::Add(const TerrainComponent& component, UniquePtr<TerrainPreparation> ahead) {
+        Tile& tile = _tiles.emplace_back();
+        tile.component = &component;
+        // Meshes another scene prepared are of a renderer this one may not know
+        if (ahead && ahead->_sets == this && ahead->_set.heights && ahead->_set.heights == component.GetHeights()) {
+            tile.shown = std::move(ahead->_set);
+            tile.shown.revision = component.GetRevision();
+        }
+    }
+
+    bool TerrainSets::MayPrepare() const {
+        return static_cast<size_t>(std::count_if(_preparations.begin(), _preparations.end(), [](const TerrainPreparation* preparation) { return static_cast<bool>(preparation->_set.build); })) <
+               kMaxBuilds;
+    }
+
+    UniquePtr<TerrainPreparation> TerrainSets::Prepare(IntrusivePtr<TerrainChunkBuild> build, const Vec3& placement) {
+        return MakeUnique<TerrainPreparation>(PassKey<TerrainSets>{}, *this, placement, std::move(build));
+    }
+
+    bool TerrainSets::IsPrepared(TerrainPreparation& preparation, bool draws) {
+        if (!preparation.TakeMade()) {
+            return false;
+        }
+        if (!draws) {
+            preparation._set.build.Reset();
+        }
+        return !preparation._set.build;
     }
 
     void TerrainSets::Remove(const TerrainComponent& component) {
@@ -145,6 +204,17 @@ namespace BECore {
         while (true) {
             TerrainChunkSet* set = nullptr;
             float distance = 0.0f;
+            const auto consider = [&set, &distance, &eye](TerrainChunkSet& candidate, const Vec3& placement) {
+                const TerrainChunkLevel* const made = candidate.build->FindMade();
+                if (made == nullptr) {
+                    return;
+                }
+                const float away = TerrainChunkDistance(candidate.cut.bounds[made->chunk], eye - placement);
+                if (set == nullptr || away < distance) {
+                    set = &candidate;
+                    distance = away;
+                }
+            };
             for (Tile& tile : _tiles) {
                 for (TerrainChunkSet* const candidate : {&tile.shown, &tile.next}) {
                     if (!candidate->build) {
@@ -153,15 +223,12 @@ namespace BECore {
                     if (Optional<TerrainCut> cut = candidate->build->TakeCut()) {
                         candidate->TakeCut(std::move(*cut));
                     }
-                    const TerrainChunkLevel* const made = candidate->build->FindMade();
-                    if (made == nullptr) {
-                        continue;
-                    }
-                    const float away = TerrainChunkDistance(candidate->cut.bounds[made->chunk], eye - tile.component->GetPlacement());
-                    if (set == nullptr || away < distance) {
-                        set = candidate;
-                        distance = away;
-                    }
+                    consider(*candidate, tile.component->GetPlacement());
+                }
+            }
+            for (TerrainPreparation* const preparation : _preparations) {
+                if (preparation->TakeMade() && preparation->_set.build) {
+                    consider(preparation->_set, preparation->_placement);
                 }
             }
             if (set == nullptr) {
@@ -210,7 +277,7 @@ namespace BECore {
                 const TerrainComponent& component = *tile.component;
                 tile.next.heights = component.GetHeights();
                 tile.next.revision = component.GetRevision();
-                tile.next.build = TerrainChunkBuild::StartTile(tile.next.heights, component._chunkCells, {eye - component.GetPlacement(), component._lodDistance});
+                tile.next.build = TerrainChunkBuild::StartTile(tile.next.heights, component._chunkCells, TerrainView{eye - component.GetPlacement(), component._lodDistance});
                 continue;
             }
             Vector<TerrainChunkLevel> chunks;
@@ -237,13 +304,19 @@ namespace BECore {
     }
 
     bool TerrainSets::HoldsMeshes() const {
-        return std::any_of(_tiles.begin(), _tiles.end(), [](const Tile& tile) { return !tile.shown.IsEmpty(); });
+        return !_preparations.empty() || std::any_of(_tiles.begin(), _tiles.end(), [](const Tile& tile) { return !tile.shown.IsEmpty(); });
     }
 
     void TerrainSets::Release() {
         for (Tile& tile : _tiles) {
             tile.shown = {};
             tile.next = {};
+        }
+        // What a build goes on making is of no device; the first draw makes what was uploaded again
+        for (TerrainPreparation* const preparation : _preparations) {
+            for (TerrainChunkSet::Level& level : preparation->_set.levels) {
+                level = {};
+            }
         }
     }
 

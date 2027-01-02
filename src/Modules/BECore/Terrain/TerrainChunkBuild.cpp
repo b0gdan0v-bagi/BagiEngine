@@ -7,7 +7,8 @@
 namespace BECore {
 
     IntrusivePtr<TerrainChunkBuild> TerrainChunkBuild::StartChunks(IntrusivePtr<const TerrainHeights> heights, const TerrainChunkGrid& grid, Vector<TerrainChunkLevel> chunks) {
-        IntrusivePtr<TerrainChunkBuild> build = New<TerrainChunkBuild>(PassKey<TerrainChunkBuild>{}, std::move(heights));
+        IntrusivePtr<TerrainChunkBuild> build = New<TerrainChunkBuild>(PassKey<TerrainChunkBuild>{});
+        build->_heights = std::move(heights);
         build->_grid = grid;
         build->_meshes.resize(chunks.size());
         build->_chunks = std::move(chunks);
@@ -16,8 +17,19 @@ namespace BECore {
         return Run(std::move(build));
     }
 
-    IntrusivePtr<TerrainChunkBuild> TerrainChunkBuild::StartTile(IntrusivePtr<const TerrainHeights> heights, uint32_t chunkCells, const TerrainView& view) {
-        IntrusivePtr<TerrainChunkBuild> build = New<TerrainChunkBuild>(PassKey<TerrainChunkBuild>{}, std::move(heights));
+    IntrusivePtr<TerrainChunkBuild> TerrainChunkBuild::StartTile(IntrusivePtr<const TerrainHeights> heights, uint32_t chunkCells, const Optional<TerrainView>& view) {
+        IntrusivePtr<TerrainChunkBuild> build = New<TerrainChunkBuild>(PassKey<TerrainChunkBuild>{});
+        build->_heights = std::move(heights);
+        build->_isWholeTile = true;
+        build->_chunkCells = chunkCells;
+        build->_view = view;
+        return Run(std::move(build));
+    }
+
+    IntrusivePtr<TerrainChunkBuild> TerrainChunkBuild::StartGround(TerrainSource source, uint32_t chunkCells, const Optional<TerrainView>& view) {
+        IntrusivePtr<TerrainChunkBuild> build = New<TerrainChunkBuild>(PassKey<TerrainChunkBuild>{});
+        build->_source = std::move(source);
+        build->_isWholeTile = true;
         build->_chunkCells = chunkCells;
         build->_view = view;
         return Run(std::move(build));
@@ -34,6 +46,12 @@ namespace BECore {
         }
         _isCutTaken = true;
         return std::move(_cut);
+    }
+
+    TerrainGround TerrainChunkBuild::TakeGround() {
+        ASSERT(_isCutTaken);
+        // The build goes on reading the heights
+        return {std::move(_samples), _side, _heights};
     }
 
     const TerrainChunkLevel* TerrainChunkBuild::FindMade() const {
@@ -58,12 +76,27 @@ namespace BECore {
         return GetRefCount() == 1;
     }
 
+    void TerrainChunkBuild::MakeGround() {
+        BE_MEM_TAG(Resource);
+        const std::expected<HeightField, String> field = HeightField::FromR16({_source->heightMap.data(), _source->heightMap.size()}, _source->size, _source->minHeight, _source->maxHeight);
+        if (field) {
+            _samples.assign(field->Samples().begin(), field->Samples().end());
+            _side = field->Side();
+            _heights = New<TerrainHeights>(CarveTerrainStrips(*field, {_source->strips.data(), _source->strips.size()}));
+        }
+        _source.reset();
+    }
+
     void TerrainChunkBuild::CutTile() {
         BE_MEM_TAG(Resource);
-        _cut = CutTerrain(_heights->GetField(), _chunkCells);
-        _grid = _cut.grid;
-        _chunks = SelectTerrainChunks(_cut, *_view);
-        _meshes.resize(_chunks.size());
+        if (_heights) {
+            _cut = CutTerrain(_heights->GetField(), _chunkCells);
+            _grid = _cut.grid;
+            if (_view) {
+                _chunks = SelectTerrainChunks(_cut, *_view);
+                _meshes.resize(_chunks.size());
+            }
+        }
         _isCut.store(true, std::memory_order_release);
     }
 
@@ -80,7 +113,11 @@ namespace BECore {
         if (build->IsAbandoned()) {
             co_return;
         }
-        if (build->_view) {
+        if (build->_source) {
+            build->MakeGround();
+            co_await YieldIfNeeded();
+        }
+        if (build->_isWholeTile) {
             build->CutTile();
         }
         for (size_t i = 0; i < build->_chunks.size(); ++i) {

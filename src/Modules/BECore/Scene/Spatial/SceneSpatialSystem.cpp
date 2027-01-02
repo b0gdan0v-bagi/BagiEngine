@@ -909,9 +909,33 @@ namespace BECore {
         return count;
     }
 
-    void SceneSpatialSystem::AddTerrain(const TerrainComponent& component, PassKey<TerrainComponent>) {
+    bool SceneSpatialSystem::PrepareTerrain(UniquePtr<TerrainPreparation>& preparation, const Vec3& placement, float lodDistance,
+                                            FunctionRef<IntrusivePtr<TerrainChunkBuild>(const Optional<TerrainView>& view)> start, PassKey<TerrainComponent>) {
+        if (_cleanedUp) {
+            return true;
+        }
+        const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer();
+        IGpuDevice* const device = renderer ? renderer->GetGpuDevice() : nullptr;
+        if (device != nullptr) {
+            TakeRenderer(*renderer);
+        }
+        const Optional<Camera3D> camera = FindViewCamera();
+        if (!preparation) {
+            if (!_terrainSets.MayPrepare()) {
+                return false;
+            }
+            const bool isSeen = device != nullptr && camera;
+            preparation = _terrainSets.Prepare(start(isSeen ? Optional<TerrainView>({camera->position - placement, lodDistance}) : std::nullopt), placement);
+        }
+        if (device != nullptr) {
+            _terrainSets.Upload(camera ? camera->position : placement, [device] { return device; }, [this](const String& reason) { Report(reason); }, CoreManager::GetTime().GetFrameCount());
+        }
+        return TerrainSets::IsPrepared(*preparation, device != nullptr);
+    }
+
+    void SceneSpatialSystem::AddTerrain(const TerrainComponent& component, UniquePtr<TerrainPreparation> ahead, PassKey<TerrainComponent>) {
         _terrains.push_back(&component);
-        _terrainSets.Add(component);
+        _terrainSets.Add(component, std::move(ahead));
     }
 
     void SceneSpatialSystem::RemoveTerrain(const TerrainComponent& component, PassKey<TerrainComponent>) {
