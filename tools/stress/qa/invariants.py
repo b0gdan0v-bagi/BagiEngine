@@ -25,7 +25,7 @@ RESET_METHOD = "reset"
 PERFORM_ACTION = "perform_action"
 RMLUI_SCENE = "rmlui"
 # A headless game draws no 3D, so a walk of the 3D scenes would not test their picture: no move goes to them
-SCENES_IN_3D = frozenset({"cube", "cubes", "crowd", "vegetation", "terrain"})
+SCENES_IN_3D = frozenset({"cube", "cubes", "crowd", "vegetation", "terrain", "ride"})
 # Kind `click`: the runner makes a `click` move with `session.call` and follows it with a `step`, which the wheel and the reload need before they show
 CLICK_KIND = "click"
 WHEEL_METHOD = "wheel_at"

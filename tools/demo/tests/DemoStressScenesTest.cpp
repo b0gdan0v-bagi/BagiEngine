@@ -1,15 +1,18 @@
 #include <Apps/AppText.h>
 #include <Apps/IControllableApp.h>
+#include <BECore/Control/ControlService.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Reflection/Diff/ReflectedCompare.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Spatial/ModelScatterComponent.h>
+#include <BECore/Scene/Streaming/WorldStreamingComponent.h>
 #include <BECore/UI/UIDropdown.h>
 #include <BECore/UI/UISliderComponent.h>
 #include <BECore/UI/UIStrings.h>
 #include <BECore/UI/UITextComponent.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
+#include <Common/ScopedContentMount.h>
 #include <Demo/DemoGame.h>
 #include <Events/InputEvents.h>
 #include <Physics/PhysicsSimulation.h>
@@ -45,6 +48,11 @@ namespace BECore::Demo::Tests {
     class DemoStressScenesTest : public DemoSceneFixture {
     protected:
         void SetUp() override {
+            // The tile of `StressRide` is a node file the world reads while it runs; on the manual clock it reads in the update, so that no read
+            // is under way when the layer goes
+            _config.emplace(MountPoints::config, DemoRoot() / "config");
+            ASSERT_TRUE(_config->IsMounted());
+            CoreManager::GetControlService().SetManualClock(true);
             auto strings = XmlConfig::Create();
             const Path file = DemoRoot() / "config" / "UIStrings.xml";
             ASSERT_TRUE(strings.LoadFromFile(file)) << file.CStr();
@@ -68,6 +76,8 @@ namespace BECore::Demo::Tests {
         void TearDown() override {
             DemoSceneFixture::TearDown();
             CoreManager::GetUIStrings().Clear();
+            CoreManager::GetControlService().SetManualClock(false);
+            _config.reset();
         }
 
         DemoGame& Game() const {
@@ -92,7 +102,7 @@ namespace BECore::Demo::Tests {
         }
 
         /// What the shown stress scene with a count holds: sprites, nodes, labels, balls, RmlUi documents, the cubes (the instances of a frame drawn now, less the floor)
-        /// or the characters or tiles under `Field`
+        /// or the characters or tiles under `Field`, the pieces of the ride
         size_t Built() {
             const SceneNode& field = *BECore::Tests::FindNodeBelow(GetScene().GetRootNode(), kFieldNode);
             const PoolString name = GetScene().GetName();
@@ -104,6 +114,9 @@ namespace BECore::Demo::Tests {
             }
             if (name == Stress::StressNames::crowd || name == Stress::StressNames::terrain) {
                 return field.GetChildren().size();
+            }
+            if (name == Stress::StressNames::ride) {
+                return field.GetComponent<WorldStreamingComponent>()->GetPieces().size();
             }
             if (name == Stress::StressNames::vegetation) {
                 size_t plants = 0;
@@ -163,6 +176,8 @@ namespace BECore::Demo::Tests {
             ASSERT_NO_FATAL_FAILURE(ClickOn(Switcher(), scene.CStr()));
             Update();
         }
+
+        Optional<BECore::Tests::ScopedContentLayer> _config;
     };
 
     TEST_F(DemoStressScenesTest, EveryStressSceneOfTheFileHasItsRowItsStateTheDropdownAndThePanel) {
@@ -386,8 +401,8 @@ namespace BECore::Demo::Tests {
     }
 
     TEST_F(DemoStressScenesTest, TheSliderAndSetCountChangeTheBuiltCountOfTheScenesIn3D) {
-        for (const PoolString scene :
-             Vector<PoolString>{Stress::StressNames::cubes, Stress::StressNames::crowd, Stress::StressNames::physics3d, Stress::StressNames::vegetation, Stress::StressNames::terrain}) {
+        for (const PoolString scene : Vector<PoolString>{Stress::StressNames::cubes, Stress::StressNames::crowd, Stress::StressNames::physics3d, Stress::StressNames::vegetation,
+                                                         Stress::StressNames::terrain, Stress::StressNames::ride}) {
             SCOPED_TRACE(scene.CStr());
             ASSERT_NO_FATAL_FAILURE(Show(scene));
             const DemoStressScene& row = *DemoStressNames::Find(scene);
@@ -496,7 +511,7 @@ namespace BECore::Demo::Tests {
         const BECore::Tests::LogRecorder log;
         for (int visit = 0; visit < 2; ++visit) {
             for (const PoolString scene : Vector<PoolString>{Stress::StressNames::cube, Stress::StressNames::cubes, Stress::StressNames::crowd, Stress::StressNames::physics3d,
-                                                             Stress::StressNames::vegetation, Stress::StressNames::terrain}) {
+                                                             Stress::StressNames::vegetation, Stress::StressNames::terrain, Stress::StressNames::ride}) {
                 SCOPED_TRACE(scene.CStr());
                 ASSERT_NO_FATAL_FAILURE(Show(scene));
                 Draw();
@@ -505,14 +520,15 @@ namespace BECore::Demo::Tests {
         }
         LogEvent::Flush();
 
-        EXPECT_EQ(log.Count(LogLevel::Error, {"cannot draw in 3D"}), 6u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"cannot draw in 3D"}), 7u);
         EXPECT_EQ(log.Count(LogLevel::Error, {"Scene 'StressCube': cannot draw in 3D"}), 1u);
         EXPECT_EQ(log.Count(LogLevel::Error, {"StressCubesComponent: cannot draw in 3D"}), 1u);
         EXPECT_EQ(log.Count(LogLevel::Error, {"Scene 'StressCrowd': cannot draw in 3D"}), 1u);
         EXPECT_EQ(log.Count(LogLevel::Error, {"Scene 'StressPhysics3D': cannot draw in 3D"}), 1u) << "its meshes are on in the demo's copy";
         EXPECT_EQ(log.Count(LogLevel::Error, {"Scene 'StressVegetation': cannot draw in 3D"}), 1u);
         EXPECT_EQ(log.Count(LogLevel::Error, {"Scene 'StressTerrain': cannot draw in 3D"}), 1u);
-        EXPECT_EQ(log.Count(LogLevel::Error, {}), 6u) << "no other error";
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Scene 'StressRide': cannot draw in 3D"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {}), 7u) << "no other error";
         EXPECT_EQ(log.Count(LogLevel::Warning, {}), 0u);
     }
 

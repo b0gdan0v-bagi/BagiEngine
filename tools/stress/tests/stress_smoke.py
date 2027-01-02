@@ -3,7 +3,7 @@
 `--part` runs one of them: `headless` (the headless scenarios and the editor cycle) or a GPU backend (its hidden-window scenarios; 77
 when the machine has none of them). Without it everything runs.
 
-Starts the app in a fresh process per scene (sprites 500, entities 500, ui 200, cube, physics 100, physics3d 100, cubes 9, crowd 9, vegetation 500, terrain 9), `--headless --control --manual-clock`, and drives
+Starts the app in a fresh process per scene (sprites 500, entities 500, ui 200, cube, physics 100, physics3d 100, cubes 9, crowd 9, vegetation 500, terrain 9, ride 16), `--headless --control --manual-clock`, and drives
 it over the control API: the state, `set_count` shown in the next frame (`frame_stats` draw calls and the `Stress objects` counter),
 the bad values, screenshots that are not flat, `set_language` rewording the `ui` scene, `set_scene`, `ui_tree`, the scene methods on the `sprites` scene and the `set_window` step of smoke.py
 on the `ui` scene (its Screen canvas must follow the simulated window), and a log with no Warning or Error. The `rmlui` scenario probes `get_state.scenes`
@@ -79,6 +79,11 @@ VEGETATION_NO_3D = "Scene 'StressVegetation': cannot draw in 3D"
 TERRAIN_COUNT = 9
 TERRAIN_FLAGS = ["--stress-scene=terrain", f"--stress-count={TERRAIN_COUNT}"]
 TERRAIN_NO_3D = "Scene 'StressTerrain': cannot draw in 3D"
+RIDE_COUNT = 16
+RIDE_FLAGS = ["--stress-scene=ride", f"--stress-count={RIDE_COUNT}"]
+RIDE_NO_3D = "Scene 'StressRide': cannot draw in 3D"
+RIDE_STOPS = 5  # the places of a ride whose draws are compared
+RIDE_STOP_FRAMES = 20  # between two of them: 50 m, so that chunks change their level
 VEGETATION_SWAY_STEPS = 30  # frames of the game clock after which the wind has visibly moved the plants
 RMLUI_COUNTER_PREFIX = "Stress rmlui "
 RMLUI_STEPS = 30  # RmlUi scrolls a wheel step smoothly over the frames of the game clock that follow
@@ -365,6 +370,37 @@ def scenario_gpu_terrain(client: BagiControlClient) -> None:
     client.call("step", {"frames": STEADY_FRAMES})
     later = last_frame(client)
     check((later["drawCalls"], later["primitives"]) == (frame["drawCalls"], frame["primitives"]), f"the draws of a still terrain changed: {frame} then {later}")
+
+
+def scenario_ride(client: BagiControlClient) -> None:
+    """The streamed tiles without 3D: one line, no error, however many frames run, and nothing drawn."""
+    check_state(client, "ride", RIDE_COUNT)
+    client.call("step", {"frames": STEADY_FRAMES})
+    check(last_frame(client)["drawCalls"] == 0, "the ride scene drew something without 3D")
+    check_no_errors(client)
+
+
+def scenario_gpu_ride(client: BagiControlClient) -> None:
+    """The camera rides over the tiles, and a ride that starts again draws the same at the same places."""
+    check_state(client, "ride", RIDE_COUNT)
+
+    def ride() -> list[tuple[int, int, int]]:
+        # An equal count changes nothing, so it goes by another one; no frame sees that
+        for count in (RIDE_COUNT + 1, RIDE_COUNT):
+            client.call("perform_action", {"type": "set_count", "count": count})
+        draws = []
+        for _ in range(RIDE_STOPS):
+            client.call("step", {"frames": RIDE_STOP_FRAMES})
+            frame = last_frame(client)
+            draws.append((frame["drawCalls"], frame["primitives"], frame["triangles"]))
+        return draws
+
+    first = ride()
+    check(all(draw_calls > 0 for draw_calls, _, _ in first), f"the ride drew nothing at one of its places: {first}")
+    check(len(set(first)) > 1, f"the ride draws the same at every place, so the camera stands: {first}")
+    check_not_flat(client, "the ride")
+    again = ride()
+    check(again == first, f"the same ride drew {first} and then {again}")
 
 
 def share_of_color(image: object, color: tuple[int, ...], tolerance: int) -> float:
@@ -919,6 +955,7 @@ GPU_SCENARIOS: list[tuple[str, str, list[str], Callable[..., None]]] = [
     ("vulkan crowd", "vulkan", CROWD_FLAGS, scenario_gpu_crowd),
     ("vulkan vegetation", "vulkan", VEGETATION_FLAGS, scenario_gpu_vegetation),
     ("vulkan terrain", "vulkan", TERRAIN_FLAGS, scenario_gpu_terrain),
+    ("vulkan ride", "vulkan", RIDE_FLAGS, scenario_gpu_ride),
     ("vulkan editor", "vulkan", GPU_EDITOR_FLAGS, scenario_gpu_editor),
     ("sdl-gpu-api batched", "sdl-gpu-api", GPU_SPRITES_FLAGS, GPU_BATCHED),
     ("sdl-gpu-api unbatched", "sdl-gpu-api", GPU_UNBATCHED_FLAGS, GPU_UNBATCHED),
@@ -927,6 +964,7 @@ GPU_SCENARIOS: list[tuple[str, str, list[str], Callable[..., None]]] = [
     ("sdl-gpu-api crowd", "sdl-gpu-api", CROWD_FLAGS, scenario_gpu_crowd),
     ("sdl-gpu-api vegetation", "sdl-gpu-api", VEGETATION_FLAGS, scenario_gpu_vegetation),
     ("sdl-gpu-api terrain", "sdl-gpu-api", TERRAIN_FLAGS, scenario_gpu_terrain),
+    ("sdl-gpu-api ride", "sdl-gpu-api", RIDE_FLAGS, scenario_gpu_ride),
     ("sdl-gpu-api editor", "sdl-gpu-api", GPU_EDITOR_FLAGS, scenario_gpu_editor),
 ]
 
@@ -936,7 +974,7 @@ GPU_BACKENDS = list(dict.fromkeys(backend for _, backend, _, _ in GPU_SCENARIOS)
 
 
 # What the log of a headless scenario holds exactly once. These lines are below Warning, which `log_since` does not answer
-NO_3D_LINES = {scenario_cube: (CUBE_NO_3D,), scenario_cubes: (CUBES_NO_3D,), scenario_crowd: (CROWD_NO_3D,), scenario_vegetation: (VEGETATION_NO_3D,), scenario_terrain: (TERRAIN_NO_3D,)}
+NO_3D_LINES = {scenario_cube: (CUBE_NO_3D,), scenario_cubes: (CUBES_NO_3D,), scenario_crowd: (CROWD_NO_3D,), scenario_vegetation: (VEGETATION_NO_3D,), scenario_terrain: (TERRAIN_NO_3D,), scenario_ride: (RIDE_NO_3D,)}
 
 
 class BackendUnavailable(Exception):
@@ -956,6 +994,7 @@ SCENARIOS: list[tuple[str, list[str], Callable[..., None]]] = [  # `editor` take
     ("crowd", CROWD_FLAGS, scenario_crowd),
     ("vegetation", VEGETATION_FLAGS, scenario_vegetation),
     ("terrain", TERRAIN_FLAGS, scenario_terrain),
+    ("ride", RIDE_FLAGS, scenario_ride),
     ("scenes", ["--stress-scene=sprites", f"--stress-count={SPRITES_COUNT}"], scenario_scenes),
     ("reflection", ["--stress-scene=sprites", f"--stress-count={REFLECTION_COUNT}"], scenario_reflection),
     ("rmlui", ["--stress-scene=sprites", f"--stress-count={RMLUI_COUNT}"], scenario_rmlui),

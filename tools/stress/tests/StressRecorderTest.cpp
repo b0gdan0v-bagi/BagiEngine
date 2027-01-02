@@ -93,6 +93,7 @@ namespace BECore::Stress::Tests {
                                          "waitMsP50",
                                          "warmup",
                                          "workMs",
+                                         "workMsMax",
                                          "workMsP50",
                                          "workMsP99",
                                          "world"};
@@ -146,6 +147,7 @@ namespace BECore::Stress::Tests {
         const StressSummary hundred = RecorderOf(100).Summarize();
         EXPECT_EQ(hundred.workMsP50, 50.0) << "ceil(50) = 50: the 50th value, not the 51st";
         EXPECT_EQ(hundred.workMsP99, 99.0);
+        EXPECT_EQ(hundred.workMsMax, 100.0);
         const StressSummary hundredAndOne = RecorderOf(101).Summarize();
         EXPECT_EQ(hundredAndOne.workMsP50, 51.0) << "ceil(50.5) = 51";
         EXPECT_EQ(hundredAndOne.workMsP99, 100.0) << "ceil(99.99) = 100";
@@ -538,6 +540,7 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(GetParamBool(parsed.Root(), "allocTracking"), Optional(false));
         EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "workMsP50").value_or(0.0), 50.0);
         EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "workMsP99").value_or(0.0), 99.0);
+        EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "workMsMax").value_or(0.0), 100.0);
         EXPECT_DOUBLE_EQ(GetParamNumber(parsed.Root(), "workMs").value_or(0.0), 50.5);
     }
 

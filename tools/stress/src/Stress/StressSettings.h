@@ -12,9 +12,9 @@ namespace BECore::Stress {
 
     /// `RmlUi` exists only in a build with the RmlUi host (STRESS_WITH_RMLUI, set by tools/stress/CMakeLists.txt); an `#if` cannot sit inside the macro's arguments
 #ifdef STRESS_WITH_RMLUI
-    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Physics, Cubes, Crowd, Physics3D, Vegetation, Terrain, RmlUi)
+    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Physics, Cubes, Crowd, Physics3D, Vegetation, Terrain, Ride, RmlUi)
 #else
-    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Physics, Cubes, Crowd, Physics3D, Vegetation, Terrain)
+    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Physics, Cubes, Crowd, Physics3D, Vegetation, Terrain, Ride)
 #endif
     /// Which time the ramp holds to its budget: `work` is the frame without the Present stage, `cpu` the whole CPU frame, `frame` the interval from the
     /// frame before, which is what a vsynced display shows (CLAUDE.md, "Fixed mode")
@@ -148,7 +148,7 @@ namespace BECore::Stress {
      *
      * | Flag | Value |
      * |------|-------|
-     * | --stress-scene= | sprites, entities, ui, cube, physics, cubes, crowd, physics3d, vegetation, terrain, rmlui only with STRESS_WITH_RMLUI (any case) |
+     * | --stress-scene= | sprites, entities, ui, cube, physics, cubes, crowd, physics3d, vegetation, terrain, ride, rmlui only with STRESS_WITH_RMLUI (any case) |
      * | --stress-count= | 1..kMaxCount |
      * | --stress-frames= | 1..kMaxFrames |
      * | --stress-warmup= | 0..kMaxFrames |
@@ -195,6 +195,9 @@ namespace BECore::Stress {
 
     /// A scene whose objects are bodies of a physics world: a run of it measures only once the pile has reached the state to measure (StressContext::IsReadyToMeasure)
     [[nodiscard]] bool IsPhysicsScene(StressScene scene);
+
+    /// A scene that a run measures only once it says so (StressContext::SetReadyToMeasure): a physics scene, and `ride`, whose world has to be loaded
+    [[nodiscard]] bool HasReadyState(StressScene scene);
 
     /// A scene whose load is 3D alone, with a shadow map: without 3D there is nothing to measure
     [[nodiscard]] bool IsLoadIn3D(StressScene scene);

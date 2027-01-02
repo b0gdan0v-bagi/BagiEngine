@@ -39,31 +39,38 @@ namespace BECore::Tests {
     };
 
     /**
-     * Adds an existing folder as a layer of the engine's `assets` mount while the object lives, so the resource loaders find what it holds under
-     * `assets/`; the layers of before come back on destruction. The core services must be up.
+     * Adds an existing folder as a layer of a mount of the engine while the object lives, so that what it holds is found under that mount; the layers
+     * of before come back on destruction. The core services must be up.
      */
-    class ScopedAssetsLayer {
+    class ScopedContentLayer {
     public:
-        explicit ScopedAssetsLayer(const Path& folder) : _previous(CoreManager::GetFileSystem().GetMountLayers(MountPoints::assets)) {
-            _mounted = CoreManager::GetFileSystem().Mount(MountPoints::assets, folder);
+        ScopedContentLayer(PoolString mountPoint, const Path& folder) : _mountPoint(mountPoint), _previous(CoreManager::GetFileSystem().GetMountLayers(mountPoint)) {
+            _mounted = CoreManager::GetFileSystem().Mount(_mountPoint, folder);
         }
-        ~ScopedAssetsLayer() {
+        ~ScopedContentLayer() {
             FileSystem& engine = CoreManager::GetFileSystem();
-            engine.Unmount(MountPoints::assets);
+            engine.Unmount(_mountPoint);
             for (const Path& layer : _previous) {
-                engine.Mount(MountPoints::assets, layer);
+                engine.Mount(_mountPoint, layer);
             }
         }
-        ScopedAssetsLayer(const ScopedAssetsLayer&) = delete;
-        ScopedAssetsLayer& operator=(const ScopedAssetsLayer&) = delete;
+        ScopedContentLayer(const ScopedContentLayer&) = delete;
+        ScopedContentLayer& operator=(const ScopedContentLayer&) = delete;
 
         [[nodiscard]] bool IsMounted() const {
             return _mounted;
         }
 
     private:
+        PoolString _mountPoint;
         Vector<Path> _previous;
         bool _mounted = false;
+    };
+
+    /// A ScopedContentLayer of `assets`, where the resource loaders look
+    class ScopedAssetsLayer : public ScopedContentLayer {
+    public:
+        explicit ScopedAssetsLayer(const Path& folder) : ScopedContentLayer(MountPoints::assets, folder) {}
     };
 
 }  // namespace BECore::Tests
