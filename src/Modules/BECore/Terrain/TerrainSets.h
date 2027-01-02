@@ -14,14 +14,14 @@ namespace BECore {
 
     class FrameCosts;
     class IGpuDevice;
-    class IRenderer;
     class TerrainComponent;
 
     /**
      * @brief The chunk meshes of the TerrainComponents of one scene (`Terrain/CLAUDE.md`, "Drawing")
      *
-     * A mesh is made at the first Fill() that asks its chunk for its level, and kept until the tile leaves or takes another revision, or Release().
-     * A frame in flight may still draw it, so it is destroyed only after IRenderer::WaitIdle(): by the next Fill(), or by the caller of Release().
+     * A mesh is made at the first Fill() that asks its chunk for its level, and let go when the tile leaves, by the Fill() that finds another
+     * revision of it, or by Release(). None of them waits for the GPU: a frame in flight keeps the buffers it reads (IGpuBuffer). The instances
+     * of the last Fill() borrow the meshes, so they go at the same time.
      */
     class TerrainSets {
     public:
@@ -36,15 +36,15 @@ namespace BECore {
         /// Appends an instance for each chunk of every shown tile to @p instances, at the level its distance from @p eye asks. A call that
         /// finds its meshes made allocates nothing. @p eye is not read without a device. @p costs, when not null, is given the tile each chunk
         /// is of
-        void Fill(IRenderer& renderer, const Vec3& eye, FindDevice findDevice, Report report, Vector<MeshInstance>& instances, FrameCosts* costs = nullptr);
+        void Fill(const Vec3& eye, FindDevice findDevice, Report report, Vector<MeshInstance>& instances, FrameCosts* costs = nullptr);
 
         /// Whether a shown tile has ground to draw
         [[nodiscard]] bool ShowsDrawable() const;
 
-        /// Whether there may be meshes a frame in flight draws from
+        /// Whether there are meshes to let go of
         [[nodiscard]] bool HoldsMeshes() const;
 
-        /// Lets go of every mesh; the next Fill() makes them again. The GPU must be idle
+        /// Lets go of every mesh; the next Fill() makes them again
         void Release();
 
     private:
@@ -62,12 +62,12 @@ namespace BECore {
             uint32_t revision = 0;  // of the component, as cut; 0: not cut
         };
 
-        /// Cuts the tile into the chunks of its height field, moving the meshes of the last cut to `_retired`
-        void Cut(Tile& tile);
-        void Retire(Tile& tile);
+        /// Cuts a tile that is not cut into the chunks of its height field
+        static void Cut(Tile& tile);
+        /// Undoes Cut(), letting go of the meshes
+        static void Drop(Tile& tile);
 
-        Vector<Tile> _tiles;                  // in the order their components registered
-        Vector<IntrusivePtr<Mesh>> _retired;  // no tile draws them any more, a frame in flight may
+        Vector<Tile> _tiles;  // in the order their components registered
     };
 
 }  // namespace BECore

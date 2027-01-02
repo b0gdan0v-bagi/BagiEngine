@@ -1,7 +1,6 @@
 #include "TerrainSets.h"
 
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
-#include <BECore/Renderer/IRenderer.h>
 #include <BECore/Scene/Spatial/FrameCostSources.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Terrain/TerrainComponent.h>
@@ -23,23 +22,16 @@ namespace BECore {
     void TerrainSets::Remove(const TerrainComponent& component) {
         const auto found = std::find_if(_tiles.begin(), _tiles.end(), [&component](const Tile& tile) { return tile.component == &component; });
         if (found != _tiles.end()) {
-            Retire(*found);
             _tiles.erase(found);
         }
     }
 
-    void TerrainSets::Fill(IRenderer& renderer, const Vec3& eye, FindDevice findDevice, Report report, Vector<MeshInstance>& instances, FrameCosts* costs) {
-        for (Tile& tile : _tiles) {
-            if (tile.revision != 0 && tile.revision != tile.component->GetRevision()) {
-                Retire(tile);
-            }
-        }
-        if (!_retired.empty()) {
-            renderer.WaitIdle();
-            _retired.clear();
-        }
+    void TerrainSets::Fill(const Vec3& eye, FindDevice findDevice, Report report, Vector<MeshInstance>& instances, FrameCosts* costs) {
         for (Tile& tile : _tiles) {
             const TerrainComponent& component = *tile.component;
+            if (tile.revision != 0 && tile.revision != component.GetRevision()) {
+                Drop(tile);
+            }
             const HeightField& field = component.GetHeightField();
             if (field.IsEmpty() || !SceneSpatialSystem::IsShown(component)) {
                 continue;
@@ -89,14 +81,13 @@ namespace BECore {
     }
 
     bool TerrainSets::HoldsMeshes() const {
-        return !_retired.empty() || std::any_of(_tiles.begin(), _tiles.end(), [](const Tile& tile) { return tile.revision != 0; });
+        return std::any_of(_tiles.begin(), _tiles.end(), [](const Tile& tile) { return tile.revision != 0; });
     }
 
     void TerrainSets::Release() {
         for (Tile& tile : _tiles) {
-            Retire(tile);
+            Drop(tile);
         }
-        _retired.clear();
     }
 
     void TerrainSets::Cut(Tile& tile) {
@@ -112,12 +103,7 @@ namespace BECore {
         tile.revision = tile.component->GetRevision();
     }
 
-    void TerrainSets::Retire(Tile& tile) {
-        for (Level& level : tile.levels) {
-            if (level.mesh) {
-                _retired.push_back(std::move(level.mesh));
-            }
-        }
+    void TerrainSets::Drop(Tile& tile) {
         tile.levels.clear();
         tile.bounds.clear();
         tile.revision = 0;

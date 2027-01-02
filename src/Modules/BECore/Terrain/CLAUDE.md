@@ -66,7 +66,7 @@ A skirt is not enough between two tiles: a bed lowers coarse vertices of its own
 
 `SceneSpatialSystem` draws a tile as one instance per chunk, so shadows, fog, environment and culling are those of any mesh. `lodDistance` is measured from the camera to the box of a chunk's samples.
 
-- A mesh is made at the first use of a chunk at a level and kept until the tile leaves or its `GetRevision()` moves (`TerrainSets`), so a moving camera builds meshes the first time it brings a level to a chunk.
+- A mesh is made at the first use of a chunk at a level and kept until the tile leaves or its `GetRevision()` moves (`TerrainSets`), so a moving camera builds meshes the first time it brings a level to a chunk. Letting go of them waits for nothing: the GPU device keeps a released buffer for the frames that read it (`IGpuBuffer`).
 - `material` is that of a mesh renderer (`Scene/Spatial/CLAUDE.md`, "Materials"); u and v run from 0 to 1 over the whole tile.
 - A terrain tile is picked only where it has a collider, as a shape that draws nothing: without a click target of its own it covers none behind it.
 

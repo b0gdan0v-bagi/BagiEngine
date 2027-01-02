@@ -320,7 +320,7 @@ namespace BECore {
         };
         const auto report = [this](const String& reason) { Report(reason); };
         _scatter.Fill(renderer, findDrawDevice, takeModel, report, _scene3D.instanceSets, costs, levelSkip);
-        _terrainSets.Fill(renderer, _scene3D.camera.position, findDrawDevice, report, _scene3D.instances, costs);
+        _terrainSets.Fill(_scene3D.camera.position, findDrawDevice, report, _scene3D.instances, costs);
         DropUnused(renderer);
         if (_scene3D.instances.empty() && _scene3D.instanceSets.empty() && _scene3D.billboardGroups.empty()) {
             return false;

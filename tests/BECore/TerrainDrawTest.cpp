@@ -164,23 +164,29 @@ namespace BECore::Tests {
         EXPECT_EQ(_device->buffersCreated, buffers);
     }
 
-    TEST_F(TerrainDrawTest, ATileThatLeavesOrChangesLetsItsMeshesGoAfterTheGpuAndTheOtherKeepsItsOwn) {
-        Fill();
+    TEST_F(TerrainDrawTest, ATileThatLeavesOrChangesLetsItsMeshesGoWithoutAWaitAndTheOtherKeepsItsOwn) {
+        const Vector<MeshInstance>& instances = Fill();
+        const IntrusivePtr<IGpuBuffer> west(&instances.front().mesh->GetVertexBuffer());
+        const IntrusivePtr<IGpuBuffer> eastVertices(&instances.back().mesh->GetVertexBuffer());
+        const IntrusivePtr<IGpuBuffer> eastIndices(&instances.back().mesh->GetIndexBuffer());
         const Vector<const Mesh*> before = Meshes();
         const uint32_t buffers = _device->buffersCreated;
 
         Node("East").RemoveComponent("TerrainComponent"_intern);
         EXPECT_TRUE(System().GetFilledScene().instances.empty()) << "they borrow what has left";
+        EXPECT_EQ(eastVertices->GetRefCount(), 1) << "only the test holds it";
+        EXPECT_EQ(eastIndices->GetRefCount(), 1);
         Fill();
 
         EXPECT_EQ(Meshes(), Vector<const Mesh*>(before.begin(), before.begin() + kChunks));
         EXPECT_EQ(_device->buffersCreated, buffers);
-        EXPECT_EQ(_renderer->waitIdleCalls, 1u);
+        EXPECT_GT(west->GetRefCount(), 1);
 
         ASSERT_TRUE(Tile("West").SetHeights(Vector<float>(size_t{kSide} * kSide, 1.0f), kSide).has_value());
         EXPECT_EQ(Fill().size(), kChunks);
         EXPECT_GT(_device->buffersCreated, buffers);
-        EXPECT_EQ(_renderer->waitIdleCalls, 2u);
+        EXPECT_EQ(west->GetRefCount(), 1);
+        EXPECT_EQ(_renderer->waitIdleCalls, 0u);
     }
 
     TEST_F(TerrainDrawTest, AHiddenTileKeepsItsMeshesAndAResetDeviceTakesThem) {
