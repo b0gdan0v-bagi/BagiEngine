@@ -1,6 +1,7 @@
 #include "SurfacePicture.h"
 
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Resource/DataTexturePath.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 
@@ -20,7 +21,11 @@ namespace BECore {
 
     }  // namespace
 
-    SurfacePicture LoadSurfacePicture(PoolString spriteId, PoolString texturePath, StringView owner) {
+    PoolString TextureKeyOf(PoolString path, TexelContent content) {
+        return content == TexelContent::Data ? PoolString::Intern(StringView(DataTexturePath(path.ToStringView()))) : path;
+    }
+
+    SurfacePicture LoadSurfacePicture(PoolString spriteId, PoolString texturePath, StringView owner, TexelContent content) {
         PoolString path = texturePath;
         Rect source{};
         if (!spriteId.Empty()) {
@@ -35,7 +40,7 @@ namespace BECore {
         if (path.Empty()) {
             return picture;
         }
-        picture.texture = CoreManager::GetResourceManager().Load<ITexture>(path.ToStringView());
+        picture.texture = CoreManager::GetResourceManager().Load<ITexture>(TextureKeyOf(path, content).ToStringView());
         if (!picture.texture) {
             LOG_ERROR("{}: failed to load texture '{}'", owner, path.ToStringView());
             return picture;

@@ -20,6 +20,12 @@ namespace BECore {
             return static_cast<uint8_t>((uint32_t{a} * b + kByteMaxValue / 2) / kByteMaxValue);
         }
 
+        /// What the picture of the slot @p name holds: the surface maps of these names are numbers, in any shader's material
+        TexelContent ContentOfSlot(PoolString name) {
+            const bool data = name == SurfaceTextureNames::normalMap || name == SurfaceTextureNames::metallicRoughnessMap || name == SurfaceTextureNames::occlusionMap;
+            return data ? TexelContent::Data : TexelContent::Color;
+        }
+
     }  // namespace
 
     ResourceState MaterialResource::GetState() const {
@@ -42,7 +48,7 @@ namespace BECore {
     void MaterialResource::CollectAssets(Vector<PoolString>& assets) const {
         const TextureLibrary& library = CoreManager::GetTextureLibrary();
         for (const MaterialTexture& texture : _asset.textures) {
-            assets.push_back(library.FindTexturePath(texture.spriteId, texture.texturePath));
+            assets.push_back(TextureKeyOf(library.FindTexturePath(texture.spriteId, texture.texturePath), ContentOfSlot(texture.name)));
         }
     }
 
@@ -97,7 +103,7 @@ namespace BECore {
             }
             const String owner = Format("Material '{}'", _path.ToStringView());
             const TextureWrapping wrap = slot.spriteId.Empty() ? TextureWrapping{slot.wrapU, slot.wrapV} : TextureWrapping{};
-            _pictures.push_back({slot.name, LoadSurfacePicture(slot.spriteId, slot.texturePath, owner), wrap});
+            _pictures.push_back({slot.name, LoadSurfacePicture(slot.spriteId, slot.texturePath, owner, ContentOfSlot(slot.name)), wrap});
         }
     }
 
