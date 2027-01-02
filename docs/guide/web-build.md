@@ -143,7 +143,7 @@ The zip names the build the edits were made on, so the tool can tell your change
 
 ## 7. Saves in the browser
 
-An app that saves ([A save](save-game.md)) writes into a folder that the page keeps in the browser's IndexedDB, and it is loaded again at the next visit. They are the site's data: clearing the data of the site clears the saves, and two tabs of one address share them. The headless browser reported `persistent` for the state of the folder. The control API of a page, which is how a script plays a page, is a later page of this guide.
+An app that saves ([A save](save-game.md)) writes into a folder that the page keeps in the browser's IndexedDB, and it is loaded again at the next visit. They are the site's data: clearing the data of the site clears the saves. Of two tabs of one address only the first one writes them; the second keeps nothing it saves. The headless browser reported `persistent` for the state of the folder. The control API of a page, which is how a script plays a page, is a later page of this guide.
 
 Putting a page on a server for other people is a separate step that the owner of the repository keeps, and this guide does not describe it.
 

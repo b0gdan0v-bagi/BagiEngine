@@ -144,6 +144,7 @@ namespace BECore::Tests {
     TEST_F(SaveStorageTest, DesktopHasNoPersistentDirectoryAndNoState) {
         EXPECT_TRUE(PersistentSaveDirectory().Empty());
         EXPECT_EQ(GetSaveStorageState(), SaveStorageState::NotApplicable);
+        EXPECT_FALSE(IsSaveStorageHeldByAnotherTab());
     }
 #endif
 

@@ -17,7 +17,7 @@ The files the browser build links or packs in (`cmake/BagiWeb.cmake`), and `lice
 |------|------------|
 | `shell.html` | The page around the wasm (`--shell-file`): canvas, WebGL test, loading bar, error messages, fullscreen, `window.bagiWebPost` (the match upload and the telemetry), "Report a problem" where the host takes reports (`tools/web/CLAUDE.md`, "Problem reports"), crashes kept for the next load (`Telemetry/CLAUDE.md`, "Crash reports") |
 | `licenses/` | Copies of the licence texts of the Emscripten SDK for a page's third-party notices (`README.md` inside); not packed into a page |
-| `kept_folder.js` | The machinery that keeps a folder of the page in IndexedDB (`--pre-js`, first of the scripts that use it): "`kept_folder.js`" |
+| `kept_folder.js` | The machinery that keeps a folder of the page in IndexedDB (`--pre-js`, first of the scripts that use it): "`kept_folder.js` and `saves.js`" |
 | `streamed.js` | The downloads of the files a page does not preload (`--pre-js`): `tools/web/CLAUDE.md`, "Streamed folders" |
 | `webgpu_device.js` | The WebGPU device asked for before `main()` (`--pre-js`, only with `ENGINE_WITH_WEBGPU`): "`webgpu_device.js`" |
 | `project_pack.js` | The project of a page built with none, downloaded from beside it (`--pre-js`, only where the target asks): "A packed project" |
@@ -25,26 +25,9 @@ The files the browser build links or packs in (`cmake/BagiWeb.cmake`), and `lice
 | `edits_package.js` | The writer of the edits package of an editor page (`--pre-js`, only in a build with the editor, before `edits.js`): the files of the layer in, the bytes of the zip out; byte for byte `tools/webedit/edits_package.py`'s. "`edits_package.js`" |
 | `edits.js` | The edit layer of an editor page (`--pre-js`, only in a build with the editor, after `edits_package.js`): a folder of the page kept in IndexedDB that the editors write into above the shipped content, and its export as a zip. The C++ side is `src/Modules/BECore/FileSystem/EditLayer.*` (`FileSystem/CLAUDE.md`, "Content overlay") |
 
-## `kept_folder.js`
+## `kept_folder.js` and `saves.js`
 
-One factory, `bagiKeptFolder.create({label, runDependencyId, folderName})`, for every folder of the page that IndexedDB keeps; `saves.js` is its first user. It is plain top-level code, not a module: the one name `bagiKeptFolder` is what the next `--pre-js` file reads (`cmake/BagiWeb.cmake` links it before them, `check_bagi_web.cmake` checks the order), and it is `null` in a pthread worker and without a `window`, where its users do nothing. It names no folder: the user passes the directory to `begin(directory)`, which may run in a `preRun` function or later from an asynchronous step that holds a run dependency of its own.
-
-**Why IDBFS:** it is Emscripten's own IndexedDB-backed file system, so `SaveGameService` needs no web branch: it goes through the file layer like on every platform. It copies the whole folder between memory and IndexedDB by timestamp (`FS.syncfs`), which suits a handful of small files, not a large data set. The database is named after the mount point.
-
-**The rules of the script:**
-
-- **Load before the start.** `begin` makes the folder, mounts IDBFS, holds the start with `addRunDependency` and runs `FS.syncfs(true)`; `main()` runs after the answer, so the app's first `Initialize` sees the stored files. Any failure (no `indexedDB`, refused or blocked, a read error, no `FS`/`IDBFS` in the build) or **no answer within `kLoadTimeoutMs`** releases the start with the plain in-memory folder: the state is `"memory"`, the files are gone at reload, the start is never stopped. After the time-out a late answer is ignored and the mount is never written again (a late load would overwrite what the app wrote meanwhile; the files a late load already restored stay). `beginInMemory(directory, reason)` is the plain folder without ever asking IndexedDB, for a user that cannot name its database.
-- **The object:** `state` (`"persistent"` or `"memory"`; `"memory"` until the load is answered), `markDirty()`, `flush(callback)` (`callback(null)` or `callback(message)`), `settled` and `whenSettled(callback)` (the first load is over; the callback gets the state, once, also when it was over already), `directory`, and `addPreRun` (appends to `Module.preRun`, which is an array, a function or absent).
-- **Writes:** `markDirty()` is a debounce (`kFlushDelayMs`) with an upper bound (`kFlushMaxWaitMs`) from the first call of a burst; one `FS.syncfs(false)` at a time, **and no two folders of the page sync together** (every sync, a load too, waits for the one before it in a queue the factory shares: `FS.syncfs` walks every IDBFS mount, and Emscripten logs `2 FS.syncfs operations in flight` as an error line when two overlap, which the smoke's check (4) fails on; a load that timed out while it waited is never started), a change during it makes exactly one more after it; a failed sync (quota, closed database) is reported once with `console.warn` (until one succeeds) and tried again by the next `markDirty()` or a flush. `pagehide` and `visibilitychange` to `hidden` flush at once, best effort: IDBFS needs several asynchronous steps, and in headless Chrome a write followed at once by a navigation away did not reach IndexedDB (the debounced flush did), so a write made in the last `kFlushDelayMs` before the tab closes can be lost. A sync that never answers blocks the later ones, of the other folder too (that folder then times out into `"memory"`).
-- **Main thread only:** the build has no `PROXY_TO_PTHREAD`, so the app and the mount are on the main thread.
-
-## `saves.js`
-
-`/bagi/saves` on `kept_folder.js`: `Module.bagiSaves` is the contract with C++ and with the smoke: `state`, `markDirty()`, `flush(callback)`, as above. A module linked without `saves.js` has no such object and reads as not remembered. The directory is `kWebSaveDirectory` of `SaveStorage.h` (a test keeps the two equal).
-
-**Limits:** the quota is the browser's (per site); clearing the site data clears the saves; a private window or a browser that refuses IndexedDB (Firefox private mode) gives `"memory"`; Safari may evict the data of a site not visited for a week; two tabs of one origin share the database, the last flush wins and a tab sees the other's writes only after a reload.
-
-`tools/web/tests/test_saves_js.py` runs both files under node with a fake `FS` and timers (the rules above are its cases); the real reload round trip is check (8) of the browser smoke.
+Their contract, the lock on the save folder (one tab of an origin writes it), the reasons and the limits: `.claude/rules/web-kept-folder.md`, loaded with these scripts, `edits.js`, their test and `BECore/Save/SaveStorage.*`.
 
 ## `webgpu_device.js`
 

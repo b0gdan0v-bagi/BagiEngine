@@ -28,6 +28,13 @@ namespace BECore {
             }) != 0;
         }
 
+        bool PageSavesAreHeldElsewhere() {
+            return EM_ASM_INT({
+                var saves = Module.bagiSaves;
+                return saves && saves.heldByAnotherTab ? 1 : 0;
+            }) != 0;
+        }
+
         bool PageLoadedProjectPack() {
             return EM_ASM_INT({
                 return Module.bagiProjectPack ? 1 : 0;
@@ -61,6 +68,15 @@ namespace BECore {
         return PageSavesArePersistent() ? SaveStorageState::Persistent : SaveStorageState::NotRemembered;
 #else
         return SaveStorageState::NotApplicable;
+#endif
+    }
+
+    bool IsSaveStorageHeldByAnotherTab() {
+#ifdef __EMSCRIPTEN__
+        CheckOwner();
+        return PageSavesAreHeldElsewhere();
+#else
+        return false;
 #endif
     }
 

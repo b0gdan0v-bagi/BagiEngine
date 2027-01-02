@@ -17,6 +17,7 @@ from pathlib import Path
 ENGINE_DIR = Path(__file__).resolve().parents[3]
 SAVES_FILE = ENGINE_DIR / "web" / "saves.js"
 KEPT_FOLDER_FILE = ENGINE_DIR / "web" / "kept_folder.js"
+EDITS_FILE = ENGINE_DIR / "web" / "edits.js"
 STORAGE_HEADER = ENGINE_DIR / "src" / "Modules" / "BECore" / "Save" / "SaveStorage.h"
 NODE = shutil.which("node")
 
@@ -33,18 +34,49 @@ def named_number(source: str, name: str) -> int:
 
 # A world of fakes. The page is booted by hand (boot() runs Module.preRun the way emcc does); the start of the game is "no run
 # dependency left". Timers run on a virtual clock (advance). FS.syncfs only records the call: the case answers it (settle).
+# navigator is the world's own, without locks unless a case asks for them (node has real ones, which must never be reached);
+# a case with locks answers every request and query by hand, and the fake answers at once, with no microtask in between.
 NODE_PRELUDE = r"""
 const assert = require("assert");
 const fs = require("fs");
 const source = fs.readFileSync(process.argv[2], "utf8");
 const DELAY = %(delay)d, MAX_WAIT = %(max_wait)d, TIMEOUT = %(timeout)d;
+const LOCK_ANSWER = %(lock_answer)d, LOCK_WAIT = %(lock_wait)d;
+const LOCK_NAME = "bagi-kept-folder:/bagi/saves";
 
 function load(options) {
     options = options || {};
     const world = {
         now: 0, timers: [], nextTimer: 1, deps: new Set(), removed: 0, warnings: [], mkdirs: [], mounts: [], syncs: [],
         windowListeners: {}, documentListeners: {}, document: {visibilityState: "visible"},
+        lockCalls: [], queries: [], controllers: [], idbSyncs: [],
     };
+    const locks = {
+        request(name, second, third) {
+            if (options.requestThrows) { throw new Error("request threw"); }
+            const call = {name, options: third ? second : {}, callback: third || second, onReject: null};
+            call.grant = () => call.callback({name});
+            world.lockCalls.push(call);
+            return {catch(fn) { call.onReject = fn; }};
+        },
+        query() {
+            const query = {};
+            world.queries.push(query);
+            return {then(fn) {
+                query.answer = (names) => fn({held: names.map((name) => ({name}))});
+                return {catch(onReject) { query.fail = onReject; }};
+            }};
+        },
+    };
+    if (options.noQuery) { delete locks.query; }
+    const navigator_ = options.noNavigator ? undefined : options.locks ? {locks} : {};
+    class AbortController_ {
+        constructor() {
+            this.signal = {aborted: false};
+            world.controllers.push(this);
+        }
+        abort() { this.signal.aborted = true; }
+    }
     world.Module = options.preRun === undefined ? {} : {preRun: options.preRun};
     world.FS = {
         mkdirTree(path) { world.mkdirs.push(path); },
@@ -54,7 +86,10 @@ function load(options) {
             world.syncs.push({populate, callback});
         },
     };
-    world.IDBFS = {name: "IDBFS"};
+    world.IDBFS = {
+        mount(mount) { return {node: mount}; },
+        syncfs(mount, populate, callback) { world.idbSyncs.push({mount, populate, callback}); },
+    };
     world.setTimeout = (fn, ms) => {
         const id = world.nextTimer++;
         world.timers.push({id, at: world.now + ms, fn});
@@ -77,16 +112,16 @@ function load(options) {
     world.document.addEventListener = listen(world.documentListeners);
     const console_ = {warn: (text) => world.warnings.push(String(text))};
     new Function("Module", "window", "document", "FS", "IDBFS", "indexedDB", "addRunDependency", "removeRunDependency",
-                 "setTimeout", "clearTimeout", "ENVIRONMENT_IS_PTHREAD", "console", source)(
+                 "setTimeout", "clearTimeout", "ENVIRONMENT_IS_PTHREAD", "console", "navigator", "AbortController", source)(
         world.Module, world.window, world.document, options.noFS ? undefined : world.FS, options.noIDBFS ? undefined : world.IDBFS,
         options.noIndexedDB ? undefined : {}, (id) => { world.deps.add(id); },
         (id) => { world.removed++; world.deps.delete(id); }, world.setTimeout, world.clearTimeout,
-        options.pthread ? true : undefined, console_);
+        options.pthread ? true : undefined, console_, navigator_, options.noAbortController ? undefined : AbortController_);
     world.boot = () => {
         const list = world.Module.preRun;
         while (list && list.length) { list.shift()(); }
     };
-    world.fire = (table, type) => (table[type] || []).forEach((fn) => fn());
+    world.fire = (table, type, event) => (table[type] || []).forEach((fn) => fn(event));
     world.saves = () => world.Module.bagiSaves;
     // The page comes up with the stored files loaded: persistent, the start released
     world.bootPersistent = () => {
@@ -96,6 +131,48 @@ function load(options) {
         world.syncs.length = 0;
     };
     world.writes = () => world.syncs.filter((call) => !call.populate);
+    world.folderRequests = () => world.lockCalls.filter((call) => call.name === LOCK_NAME);
+    world.markers = () => world.lockCalls.filter((call) => call.name !== LOCK_NAME);
+    // The lock is granted at once and the stored files loaded
+    world.bootOwner = () => {
+        world.boot();
+        world.folderRequests()[0].grant();
+        world.syncs[0].callback(null);
+        assert.strictEqual(world.saves().state, "persistent");
+        world.syncs.length = 0;
+    };
+    // The lock is taken and stays so: the stored files loaded, the folder never written
+    world.bootSecondTab = () => {
+        world.boot();
+        world.folderRequests()[0].callback(null);
+        world.advance(LOCK_WAIT);
+        world.syncs[0].callback(null);
+        world.syncs.length = 0;
+    };
+    // Asks everything that could write, and lets every timer run out
+    world.assertNeverWrites = () => {
+        const results = [];
+        const writes = world.writes().length;
+        world.saves().markDirty();
+        world.saves().flush((error) => results.push(error));
+        world.advance(MAX_WAIT * 2);
+        world.document.visibilityState = "hidden";
+        world.fire(world.windowListeners, "pagehide");
+        world.fire(world.documentListeners, "visibilitychange");
+        assert.strictEqual(world.writes().length, writes, "no write");
+        assert.strictEqual(results.length, 1);
+        assert.ok(results[0], "flush reports an error");
+        assert.strictEqual(world.saves().state, "memory");
+    };
+    // What the walk of another folder's FS.syncfs does with the save folder's mount: true when it reaches IDBFS
+    world.walkReaches = (populate) => {
+        const before = world.idbSyncs.length;
+        let answers = 0;
+        world.mounts[0].type.syncfs(world.mounts[0], populate, (error) => { assert.ok(!error); ++answers; });
+        const reached = world.idbSyncs.length > before;
+        assert.strictEqual(answers, reached ? 0 : 1, "a skipped mount is answered at once");
+        return reached;
+    };
     return world;
 }
 (() => {
@@ -110,6 +187,8 @@ class SavesJsTest(unittest.TestCase):
             "delay": named_number(self.script, "kFlushDelayMs"),
             "max_wait": named_number(self.script, "kFlushMaxWaitMs"),
             "timeout": named_number(self.script, "kLoadTimeoutMs"),
+            "lock_answer": named_number(self.script, "kLockAnswerTimeoutMs"),
+            "lock_wait": named_number(self.script, "kLockWaitMs"),
         }
 
     def run_node(self, cases: str):
@@ -150,7 +229,8 @@ class SavesJsTest(unittest.TestCase):
             w.boot();
             assert.deepStrictEqual(w.mkdirs, ["/bagi/saves"]);
             assert.strictEqual(w.mounts.length, 1);
-            assert.strictEqual(w.mounts[0].type, w.IDBFS);
+            assert.notStrictEqual(w.mounts[0].type, w.IDBFS, "a type of its own");
+            assert.deepStrictEqual(w.mounts[0].type.mount(w.mounts[0]), {node: w.mounts[0]}, "which mounts as IDBFS does");
             assert.strictEqual(w.mounts[0].path, "/bagi/saves");
             assert.strictEqual(w.syncs.length, 1);
             assert.strictEqual(w.syncs[0].populate, true);
@@ -482,6 +562,304 @@ class SavesJsTest(unittest.TestCase):
             assert.ok(results[0]);
             assert.strictEqual(w.syncs.length, 0);
         """)
+
+    # one tab writes the save folder (navigator.locks)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_l_the_first_tab_asks_for_the_lock_before_the_load_and_keeps_it(self):
+        self.run_node(r"""
+            const w = load({locks: true});
+            w.boot();
+            assert.strictEqual(w.deps.size, 1, "the start waits");
+            assert.strictEqual(w.lockCalls.length, 1);
+            assert.strictEqual(w.lockCalls[0].name, LOCK_NAME);
+            assert.deepStrictEqual(w.lockCalls[0].options, {ifAvailable: true});
+            assert.strictEqual(w.syncs.length, 0, "no load before the answer");
+            w.advance(LOCK_ANSWER - 1);
+            assert.ok(w.lockCalls[0].grant() instanceof Promise, "held for as long as the page lives");
+            assert.strictEqual(w.syncs.length, 1);
+            assert.strictEqual(w.syncs[0].populate, true);
+            assert.strictEqual(w.markers().length, 1);
+            assert.ok(w.markers()[0].grant() instanceof Promise);
+            assert.ok(w.lockCalls.every((call) => call.onReject), "no request is left to reject unhandled");
+            w.advance(TIMEOUT - 1);
+            assert.strictEqual(w.deps.size, 1, "the load's time-out starts with the load");
+            w.syncs[0].callback(null);
+            assert.strictEqual(w.deps.size, 0);
+            assert.strictEqual(w.saves().state, "persistent");
+            assert.strictEqual(w.saves().heldByAnotherTab, false);
+            w.saves().markDirty();
+            w.advance(DELAY);
+            assert.strictEqual(w.writes().length, 1);
+            assert.strictEqual(w.walkReaches(false), true);
+            assert.deepStrictEqual(w.warnings, []);
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_l_a_second_tab_loads_the_files_and_never_writes_them(self):
+        self.run_node(r"""
+            const w = load({locks: true});
+            w.boot();
+            assert.strictEqual(w.folderRequests()[0].callback(null), undefined);
+            const waiting = w.folderRequests()[1];
+            assert.strictEqual(waiting.options.ifAvailable, undefined, "the two options cannot be combined");
+            assert.strictEqual(waiting.options.signal, w.controllers[0].signal);
+            w.advance(LOCK_WAIT - 1);
+            assert.strictEqual(w.syncs.length, 0, "a reload's old lock is waited for");
+            assert.strictEqual(waiting.options.signal.aborted, false);
+            w.advance(1);
+            assert.strictEqual(waiting.options.signal.aborted, true);
+            assert.strictEqual(w.syncs.length, 1, "the load does not wait for the rejection");
+            assert.strictEqual(w.syncs[0].populate, true);
+            waiting.onReject(new Error("AbortError"));
+            assert.strictEqual(w.syncs.length, 1);
+            w.syncs[0].callback(null);
+            assert.strictEqual(w.deps.size, 0, "the start is released");
+            assert.strictEqual(w.removed, 1);
+            assert.strictEqual(w.saves().state, "memory");
+            assert.strictEqual(w.saves().heldByAnotherTab, true);
+            assert.strictEqual(w.warnings.length, 1);
+            assert.ok(w.warnings[0].includes("another tab"));
+            assert.strictEqual(w.windowListeners.pagehide, undefined);
+            assert.strictEqual(w.documentListeners.visibilitychange, undefined);
+            assert.strictEqual(w.markers().length, 0);
+            w.assertNeverWrites();
+            assert.strictEqual(w.warnings.length, 1);
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_l_a_second_tab_stays_so_when_the_lock_comes_free_and_gives_it_back(self):
+        self.run_node(r"""
+            const w = load({locks: true});
+            w.bootSecondTab();
+            assert.strictEqual(w.folderRequests()[1].grant(), undefined, "released at once, so the next tab can write");
+            assert.strictEqual(w.saves().heldByAnotherTab, true);
+            assert.strictEqual(w.markers().length, 0);
+            w.assertNeverWrites();
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_l_a_reload_that_asks_before_the_old_lock_is_gone_becomes_the_owner(self):
+        self.run_node(r"""
+            const w = load({locks: true});
+            w.boot();
+            w.folderRequests()[0].callback(null);
+            w.advance(LOCK_WAIT - 1);
+            assert.strictEqual(w.syncs.length, 0);
+            assert.ok(w.folderRequests()[1].grant() instanceof Promise);
+            assert.strictEqual(w.syncs.length, 1, "the load starts with the grant: it reads fresh files");
+            w.syncs[0].callback(null);
+            w.advance(LOCK_WAIT * 3);
+            assert.strictEqual(w.controllers[0].signal.aborted, false);
+            assert.strictEqual(w.saves().state, "persistent");
+            assert.strictEqual(w.saves().heldByAnotherTab, false);
+            assert.strictEqual(w.markers().length, 1);
+            assert.deepStrictEqual(w.warnings, []);
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_l_a_refused_second_request_or_no_abort_controller_is_a_second_tab(self):
+        self.run_node(r"""
+            for (const how of ["rejects", "throws", "noAbortController"]) {
+                const options = {locks: true, noAbortController: how === "noAbortController"};
+                const w = load(options);
+                w.boot();
+                if (how === "throws") { options.requestThrows = true; }
+                w.folderRequests()[0].callback(null);
+                if (how === "rejects") { w.folderRequests()[1].onReject(new Error("no")); }
+                assert.strictEqual(w.syncs.length, 1, how + ": held at once");
+                assert.strictEqual(w.saves().heldByAnotherTab, true, how);
+                w.syncs[0].callback(null);
+                assert.strictEqual(w.deps.size, 0, how);
+                w.assertNeverWrites();
+            }
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_l_without_the_lock_api_the_page_loads_at_boot_and_writes(self):
+        self.run_node(r"""
+            for (const options of [{noNavigator: true}, {}]) {
+                const w = load(options);
+                w.bootPersistent();
+                assert.strictEqual(w.saves().heldByAnotherTab, false);
+                w.saves().markDirty();
+                w.advance(DELAY);
+                assert.strictEqual(w.writes().length, 1);
+            }
+            const w = load({locks: true, noIndexedDB: true});
+            w.boot();
+            assert.strictEqual(w.lockCalls.length, 0, "nothing is stored: no lock");
+            assert.strictEqual(w.deps.size, 0);
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_l_a_lock_request_that_fails_or_stays_silent_writes_as_without_locks(self):
+        self.run_node(r"""
+            for (const how of ["throws", "rejects", "silent"]) {
+                const w = load({locks: true, requestThrows: how === "throws"});
+                w.boot();
+                if (how === "rejects") { w.folderRequests()[0].onReject(new Error("SecurityError")); }
+                if (how === "silent") {
+                    w.advance(LOCK_ANSWER - 1);
+                    assert.strictEqual(w.syncs.length, 0);
+                    w.advance(1);
+                }
+                assert.strictEqual(w.syncs.length, 1, how);
+                w.syncs[0].callback(null);
+                assert.strictEqual(w.deps.size, 0, how);
+                assert.strictEqual(w.removed, 1, how);
+                assert.strictEqual(w.saves().state, "persistent", how);
+                assert.strictEqual(w.saves().heldByAnotherTab, false, how);
+            }
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_l_a_grant_after_the_time_out_of_the_first_request_is_held(self):
+        self.run_node(r"""
+            const w = load({locks: true});
+            w.boot();
+            w.advance(LOCK_ANSWER);
+            w.syncs[0].callback(null);
+            assert.ok(w.folderRequests()[0].grant() instanceof Promise);
+            assert.strictEqual(w.syncs.length, 1, "no second load");
+            assert.strictEqual(w.markers().length, 1);
+            assert.strictEqual(w.saves().state, "persistent");
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_l_a_refusal_after_the_time_out_of_the_first_request_stops_the_writes(self):
+        self.run_node(r"""
+            for (const loaded of [false, true]) {
+                const w = load({locks: true});
+                w.boot();
+                w.advance(LOCK_ANSWER);
+                const results = [];
+                if (loaded) {
+                    w.syncs[0].callback(null);
+                    w.saves().flush();
+                    w.saves().flush((error) => results.push(error));   // waits for the write in flight
+                }
+                w.folderRequests()[0].callback(null);
+                assert.strictEqual(w.folderRequests().length, 1, "no second request");
+                w.advance(1);
+                if (loaded) {
+                    assert.strictEqual(results.length, 1, "a waiting flush is answered");
+                    assert.ok(results[0]);
+                    w.writes()[0].callback(null);
+                } else {
+                    w.syncs[0].callback(null);
+                    assert.strictEqual(w.deps.size, 0);
+                }
+                assert.strictEqual(w.saves().heldByAnotherTab, true);
+                assert.strictEqual(w.warnings.length, 1);
+                w.assertNeverWrites();
+            }
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_l_another_folder_writes_neither_a_held_folder_nor_one_whose_load_timed_out(self):
+        self.run_node(r"""
+            const held = load({locks: true});
+            held.bootSecondTab();
+            assert.strictEqual(held.walkReaches(false), false);
+            assert.strictEqual(held.walkReaches(true), true, "a load goes through");
+
+            const late = load();
+            late.boot();
+            assert.strictEqual(late.walkReaches(false), false, "not before the load is answered");
+            late.advance(TIMEOUT);
+            assert.strictEqual(late.walkReaches(false), false, "an empty folder would delete the stored files");
+
+            const owner = load();
+            owner.bootPersistent();
+            assert.strictEqual(owner.walkReaches(false), true);
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_l_a_write_that_waited_for_another_folder_is_not_made_by_a_folder_taken_away(self):
+        self.script += "\nModule.kept = bagiKeptFolder;\n"
+        self.run_node(r"""
+            const w = load({locks: true});
+            w.boot();
+            w.advance(LOCK_ANSWER);
+            w.syncs[0].callback(null);
+            const other = w.Module.kept.create({label: "other", runDependencyId: "other-dep", folderName: "other folder"});
+            other.begin("/other");
+            w.syncs[1].callback(null);
+            other.markDirty();
+            w.advance(DELAY);
+            const results = [];
+            w.saves().flush((error) => results.push(error));
+            assert.strictEqual(w.writes().length, 1, "the other folder's write");
+            w.folderRequests()[0].callback(null);
+            w.writes()[0].callback(null);
+            assert.strictEqual(w.writes().length, 1);
+            assert.strictEqual(results.length, 1);
+            assert.ok(results[0]);
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_l_restored_from_the_cache_with_its_lock_the_page_writes_again_after_the_answer(self):
+        self.run_node(r"""
+            const w = load({locks: true});
+            w.bootOwner();
+            w.fire(w.windowListeners, "pageshow", {persisted: false});
+            assert.strictEqual(w.queries.length, 0, "a plain load asks nothing");
+            w.saves().markDirty();
+            w.fire(w.windowListeners, "pageshow", {persisted: true});
+            const results = [];
+            w.saves().flush((error) => results.push(error));
+            w.saves().markDirty();
+            w.advance(MAX_WAIT * 2);
+            assert.strictEqual(w.writes().length, 0, "nothing is written before the answer");
+            assert.strictEqual(w.walkReaches(false), false);
+            w.queries[0].answer([LOCK_NAME, w.markers()[0].name]);
+            assert.strictEqual(w.writes().length, 1);
+            w.writes()[0].callback(null);
+            assert.deepStrictEqual(results, [null]);
+            assert.strictEqual(w.saves().state, "persistent");
+            assert.strictEqual(w.saves().heldByAnotherTab, false);
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_l_restored_from_the_cache_without_its_lock_the_page_stops_writing(self):
+        self.run_node(r"""
+            for (const how of ["no marker", "query rejects", "no query"]) {
+                const w = load({locks: true, noQuery: how === "no query"});
+                w.bootOwner();
+                w.saves().markDirty();
+                const results = [];
+                w.fire(w.windowListeners, "pageshow", {persisted: true});
+                w.saves().flush((error) => results.push(error));
+                if (how === "no marker") { w.queries[0].answer([LOCK_NAME]); }   // another page's folder lock
+                if (how === "query rejects") { w.queries[0].fail(new Error("no")); }
+                w.advance(1);
+                assert.strictEqual(results.length, 1, how);
+                assert.ok(results[0], how);
+                assert.strictEqual(w.saves().heldByAnotherTab, true, how);
+                assert.strictEqual(w.warnings.length, 1, how);
+                assert.strictEqual(w.walkReaches(false), false, how);
+                w.assertNeverWrites();
+            }
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_l_a_folder_without_the_option_asks_for_no_lock(self):
+        self.script += "\nModule.kept = bagiKeptFolder;\n"
+        self.run_node(r"""
+            const w = load({locks: true});
+            const other = w.Module.kept.create({label: "other", runDependencyId: "other-dep", folderName: "other folder"});
+            other.begin("/other");
+            assert.strictEqual(w.lockCalls.length, 0);
+            assert.strictEqual(w.mounts[0].type, w.IDBFS);
+            assert.strictEqual(w.syncs.length, 1, "loaded at once");
+            assert.strictEqual(other.heldByAnotherTab, false);
+        """)
+
+    def test_l_the_edit_layer_takes_no_lock(self):
+        call = re.search(r"bagiKeptFolder\.create\(\{(.*?)\}\)", EDITS_FILE.read_text(encoding="utf-8"), re.DOTALL)
+        self.assertIsNotNone(call)
+        self.assertNotIn("exclusive", call.group(1))
 
 
 if __name__ == "__main__":

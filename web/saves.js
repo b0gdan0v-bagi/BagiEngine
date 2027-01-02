@@ -3,10 +3,10 @@
  *
  * Linked with --pre-js after web/kept_folder.js, which holds the machinery (the load before main() and its time-out, the debounced
  * write, the flush when the tab goes away; the rules are in its header), and with -lidbfs.js (cmake/BagiWeb.cmake). The C++ side is
- * src/Modules/BECore/Save/SaveStorage.cpp; the contract, the limits and the reasons are in web/CLAUDE.md.
+ * src/Modules/BECore/Save/SaveStorage.cpp; the contract, the limits and the reasons are in .claude/rules/web-kept-folder.md.
  *
- * Module.bagiSaves is the contract with the game: state ("persistent" or "memory"), markDirty() (the folder changed: write it to
- * IndexedDB soon) and flush(callback) (write it now).
+ * Module.bagiSaves is the contract with the game: state ("persistent" or "memory"), heldByAnotherTab (another tab writes the
+ * folder, this one never does), markDirty() (the folder changed: write it to IndexedDB soon) and flush(callback) (write it now).
  *
  * Checked by tools/web/tests/test_saves_js.py (node, fake FS and timers). It names no game.
  */
@@ -22,11 +22,16 @@
     var kSaveDirectory = "/bagi/saves";
     var kRunDependencyId = "bagi-saves";
 
-    var folder = bagiKeptFolder.create({label: "saves", runDependencyId: kRunDependencyId, folderName: "save folder"});
+    var folder = bagiKeptFolder.create({
+        label: "saves", runDependencyId: kRunDependencyId, folderName: "save folder", exclusive: true
+    });
 
     Module.bagiSaves = {
         get state() {
             return folder.state;
+        },
+        get heldByAnotherTab() {
+            return folder.heldByAnotherTab;
         },
         markDirty: folder.markDirty,
         flush: folder.flush
