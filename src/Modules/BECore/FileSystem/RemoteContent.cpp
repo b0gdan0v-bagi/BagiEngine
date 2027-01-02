@@ -5,6 +5,7 @@
 #include <BECore/File/Path.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/Resource/DataTexturePath.h>
 #include <EASTL/algorithm.h>
 #include <TaskSystem/TaskManager.h>
 
@@ -106,7 +107,7 @@ namespace BECore {
                 }
             }
         };
-        const StringView text = path.ToStringView();
+        const StringView text = TextureFilePath(path.ToStringView());  // the data texture of a picture reads the picture
         holdListed(text);
         holdListed(Format("{}{}", text, kCookedPictureExtension));
         const StringView config = MountPoints::config.View();

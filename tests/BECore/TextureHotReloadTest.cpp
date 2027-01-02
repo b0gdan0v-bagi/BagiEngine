@@ -5,6 +5,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/MipChain.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <BECore/Resource/DataTexturePath.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureHotReload.h>
 #include <Common/EngineEnvironment.h>
@@ -358,6 +359,50 @@ namespace BECore::Tests {
         EXPECT_EQ(LoadPicture().Get(), texture.Get());
         EXPECT_FLOAT_EQ(texture->GetWidth(), static_cast<float>(kNewSide));
         ExpectDrawn(*texture, kGreen);
+    }
+
+    TEST_F(TextureFileWatchTest, AChangeReachesAFileThatIsCachedOnlyAsData) {
+        const ResourceHandle<ITexture> data = _manager.Load<ITexture>(DataTexturePath(kPicturePath).c_str());
+        ASSERT_TRUE(data);
+        EXPECT_TRUE(_hotReload->Takes(kPicturePath)) << "an eviction would take the texture from its holders";
+
+        Write(kNewSide, kNewSide, kGreen);
+        Deliver();
+        EXPECT_FLOAT_EQ(data->GetWidth(), static_cast<float>(kNewSide));
+
+        Write(kOldWidth, kOldHeight, kRed);
+        DeliverPath(FileOf("picture.png").Parent());
+        EXPECT_FLOAT_EQ(data->GetWidth(), static_cast<float>(kOldWidth));
+        EXPECT_EQ(_manager.GetCache().GetCount(), 1u) << "no colour texture was made on the way";
+    }
+
+    TEST_F(TextureFileWatchTest, APendingDataRequestIsTakenAndReadsTheChangedFile) {
+        const AsyncHandle<ITexture> request = _manager.Request<ITexture>(DataTexturePath(kPicturePath).c_str());
+        ASSERT_TRUE(WaitUntil([this] { return _manager.GetDecodedCount() > 0; }));
+
+        Write(kNewSide, kNewSide, kGreen);
+        EXPECT_TRUE(_hotReload->Takes(kPicturePath));
+        EXPECT_TRUE(_hotReload->Reload(kPicturePath));
+        ASSERT_TRUE(FinishRequests());
+
+        ASSERT_TRUE(request.IsReady());
+        EXPECT_FLOAT_EQ(request.Get()->GetWidth(), static_cast<float>(kNewSide));
+    }
+
+    TEST_F(TextureHotReloadTest, EvictingAFileDropsItsDataTextureToo) {
+        const TestTempFolder folder("texture_evict_data");
+        const ScopedContentMount mount(folder.Root());
+        const String path = WritePicture(folder, "picture.png", kNewSide, kNewSide, kRed);
+        const String data = DataTexturePath(path);
+        ASSERT_TRUE(_manager.Load<ITexture>(path.c_str()));
+        ASSERT_TRUE(_manager.Load<ITexture>(data.c_str()));
+
+        EXPECT_TRUE(_manager.Evict(path.c_str()));
+        EXPECT_EQ(_manager.GetCache().GetCount(), 0u);
+
+        ASSERT_TRUE(_manager.Load<ITexture>(data.c_str()));
+        EXPECT_TRUE(_manager.Evict(path.c_str())) << "cached as data alone";
+        EXPECT_EQ(_manager.GetCache().GetCount(), 0u);
     }
 
     TEST_F(TextureFileWatchTest, APendingRequestIsTakenAndReadsTheChangedFile) {
