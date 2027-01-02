@@ -22,7 +22,11 @@ the loads of the `sprites` scene (`tools/stress/src/Stress/CLAUDE.md`; `--churn`
 `--physics-threads` of the `physics` scene, and `--physics-shape` and `--physics-floor` of `physics3d`, and `--decals` of `cubes` and `--terrain-layers` of `terrain`, are passed only when given and checked by the
 app too. A run of `physics` or `physics3d` is stepped further: its scene is measured only once it is ready, which the ramp waits for at every step.
 
-`--scene cubes`, `crowd`, `vegetation` and `terrain` are 3D, so they take `--backend vulkan` or `sdl-gpu-api` and are refused on the others (`--no-shadow` passes
+`--real-clock` leaves the app alone on its own clock: no `--manual-clock` and no steps, the script waits for the app to print its line and quit
+(`--timeout`). `--scene ride` is refused without it: on the manual clock the streaming shows every piece in the update that wants it, so a run there
+would measure another path.
+
+`--scene cubes`, `crowd`, `vegetation`, `terrain` and `ride` are 3D, so they take `--backend vulkan` or `sdl-gpu-api` and are refused on the others (`--no-shadow` passes
 `--stress-no-shadow`, `--no-culling` passes `--stress-no-culling`, `--lod` of `crowd` passes `--stress-lod`, `--post tonemap,bloom,...|all|depth|normals|motion` passes
 `--stress-post=<it>`, the steps of the post chain the 3D scenes draw through; the app checks the order and the implied tonemap; `--ao low|medium|high` passes
 `--stress-ao=<it>`, their ambient occlusion). An app that finds no 3D on a backend that should have it quits without a line, which is an error with its words.
@@ -40,8 +44,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "control"))
 from bagi_control_client import ConnectionClosed, ControlError  # noqa: E402
 from app_process import BACKEND_UNAVAILABLE_MARKER, AppLaunchError, AppProcess, build_app_command, free_port  # noqa: E402
 
-SCENES = ("sprites", "entities", "ui", "physics", "cubes", "crowd", "physics3d", "vegetation", "terrain")
-SCENES_3D = ("cubes", "crowd", "vegetation", "terrain")
+SCENES = ("sprites", "entities", "ui", "physics", "cubes", "crowd", "physics3d", "vegetation", "terrain", "ride")
+SCENES_3D = ("cubes", "crowd", "vegetation", "terrain", "ride")
+REAL_CLOCK_SCENES = ("ride",)  # measured with `--real-clock` only
+STEPPED_SCENES = tuple(scene for scene in SCENES if scene not in REAL_CLOCK_SCENES)
+STEPPED_SCENES_3D = tuple(scene for scene in SCENES_3D if scene not in REAL_CLOCK_SCENES)
 BACKENDS = ("software", "sdl-gpu", "sdl-gpu-api", "vulkan")
 BACKENDS_3D = ("sdl-gpu-api", "vulkan")
 NO_3D_MARKER = "no measurement without 3D"  # the refusal of StressRunComponent
@@ -145,8 +152,8 @@ def stress_flags(args: argparse.Namespace) -> list[str]:
 def app_command(exe: Path, port: int, args: argparse.Namespace) -> list[str]:
     """The software renderer is the headless run; a GPU backend needs a window, hidden so that nothing shows on the screen."""
     if args.backend == DEFAULT_BACKEND:
-        return build_app_command(exe, port, extra=["--draw-steps", *stress_flags(args)])
-    return build_app_command(exe, port, headless=False, extra=["--hidden-window", f"--backend={args.backend}", *stress_flags(args)])
+        return build_app_command(exe, port, manual_clock=not args.real_clock, extra=["--draw-steps", *stress_flags(args)])
+    return build_app_command(exe, port, headless=False, manual_clock=not args.real_clock, extra=["--hidden-window", f"--backend={args.backend}", *stress_flags(args)])
 
 
 def logged_line(log_path: Path, marker: str) -> str | None:
@@ -195,7 +202,45 @@ def fail(app: AppProcess, reason: str) -> StressRunError:
     return StressRunError(f"{reason}\n--- app log (tail) ---\n{app.log_tail()}")
 
 
+def line_of_ended_app(app: AppProcess) -> str:
+    """The line of an app that quit by itself; its exit code and the line are checked."""
+    exit_code = app.stop(EXIT_WAIT_SECONDS)
+    if exit_code != 0:
+        raise fail(app, f"the app ended with exit code {exit_code}")
+    line = read_line(app.log_path)
+    if line is None:
+        refusal = logged_line(app.log_path, NO_3D_MARKER)
+        if refusal is not None:
+            raise NoThreeD(refusal)
+        raise fail(app, "the app quit without a JSON line")
+    try:
+        json.loads(line)
+    except ValueError as error:
+        raise fail(app, f"the app's last JSON line does not parse ({error}): {line[:200]}") from error
+    return line
+
+
+def run_on_real_clock(args: argparse.Namespace) -> str:
+    """Nobody connects to the app: it runs, measures and quits by itself."""
+    exe = Path(args.exe).resolve()
+    with AppProcess(app_command(exe, free_port(), args), cwd=exe.parent) as app:
+        app.wait_for_exit(args.timeout)
+        if app.exit_code is None:
+            app.stop(0)
+            raise StressRunError(f"the app did not quit in {args.timeout:g} s\n--- app log (tail) ---\n{app.log_tail()}")
+        if app.exit_code != 0:
+            reason = unavailable_reason(app.log_path)
+            if reason is not None:
+                raise BackendUnavailable(reason)
+        return line_of_ended_app(app)
+
+
 def run(args: argparse.Namespace) -> str:
+    """One run of the app on the clock `args` asks for; its line."""
+    return run_on_real_clock(args) if args.real_clock else run_stepped(args)
+
+
+def run_stepped(args: argparse.Namespace) -> str:
     exe = Path(args.exe).resolve()
     port = free_port()
     bound = step_bound(args)
@@ -228,20 +273,7 @@ def run(args: argparse.Namespace) -> str:
                     print(f"stress_frames: the step answered with a control error: {error}", file=sys.stderr)
         finally:
             client.close()
-        exit_code = app.stop(EXIT_WAIT_SECONDS)
-        if exit_code != 0:
-            raise fail(app, f"the app ended with exit code {exit_code}")
-        line = read_line(app.log_path)
-        if line is None:
-            refusal = logged_line(app.log_path, NO_3D_MARKER)
-            if refusal is not None:
-                raise NoThreeD(refusal)
-            raise fail(app, "the app quit without a JSON line")
-        try:
-            json.loads(line)
-        except ValueError as error:
-            raise fail(app, f"the app's last JSON line does not parse ({error}): {line[:200]}") from error
-        return line
+        return line_of_ended_app(app)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -274,6 +306,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--lod", action="store_true", help="show the figure of the crowd scene with its levels of detail (--stress-lod)")
     parser.add_argument("--post", type=post_list, help="draw a 3D scene through these steps of the post chain: tonemap,bloom,fxaa,lut,vignette,dof,taa,motionblur,ssr or all, or a view: depth, normals, motion (--stress-post)")
     parser.add_argument("--ao", choices=AO_QUALITIES, help="draw a 3D scene with an ambient occlusion of this quality (--stress-ao)")
+    parser.add_argument("--real-clock", action="store_true", help=f"let the app run on its own clock instead of stepping it; {', '.join(REAL_CLOCK_SCENES)} is measured only so")
     parser.add_argument("--chunk", type=int, default=DEFAULT_CHUNK, help=f"frames per step (default {DEFAULT_CHUNK})")
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_SECONDS, help=f"seconds the whole run may take (default {DEFAULT_TIMEOUT_SECONDS:g})")
     parser.add_argument("--trace", help="record a Chrome trace into this file (a profile build)")
@@ -282,6 +315,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("--chunk, --frames and --count must be at least 1, --warmup at least 0 and --timeout positive")
     if args.scene in SCENES_3D and args.backend not in BACKENDS_3D:
         parser.error(f"--scene {args.scene} is 3D and --backend {args.backend} has none: take --backend {' or '.join(BACKENDS_3D)}")
+    if args.scene in REAL_CLOCK_SCENES and not args.real_clock:
+        parser.error(f"--scene {args.scene} is measured with --real-clock: on the manual clock its world is loaded in the update that wants it")
     return args
 
 

@@ -627,6 +627,36 @@ Read by the skills `perf`, `perf-investigate` and `perf-render` and by the senti
       }
     },
     {
+      "name": "stress-ride-vulkan",
+      "about": "The long frames of a streamed world: BagiStress ride on Vulkan, a camera over a world of 1024 tiles of 256 m with a collider each, which brings and drops about 110 tiles in 1500 frames after 120 of warm-up, in a hidden window and on the real clock, since on the manual one the streaming shows every piece in the same call; skipped where the backend or a display is missing. Read work_ms_max and work_ms_p99; nothing gates, as no count of a run on the real clock is exact (tools/stress/src/Stress/CLAUDE.md, The ride scene). Before the work of terrain-open-world (2027-01-02, Apple M4 Pro, macOS, three runs beside other builds, load 9; p50 / p99 / max of work_ms): 1.81 / 17.4 / 48.2, 1.77 / 16.6 / 33.2, 1.65 / 15.2 / 49.2; 151 allocations a frame in macos-profile (a release build counts none and says 0)",
+      "fast": false,
+      "command": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "ride", "--count", "1024", "--frames", "1500", "--real-clock", "--backend", "vulkan"],
+      "traceCommand": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "ride", "--count", "1024", "--frames", "1500", "--real-clock", "--backend", "vulkan", "--trace", "{trace}"],
+      "metrics": {
+        "work_ms_p50": {"source": "json", "key": "workMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "work_ms_p99": {"source": "json", "key": "workMsP99", "unit": "ms/frame", "better": "lower", "gate": false},
+        "work_ms_max": {"source": "json", "key": "workMsMax", "unit": "ms", "better": "lower", "gate": false},
+        "update_ms_p50": {"source": "json", "key": "updateMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "draw_ms_p50": {"source": "json", "key": "drawMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "allocs_per_frame": {"source": "json", "key": "allocsPerFrame", "unit": "per frame", "better": "lower", "gate": false}
+      }
+    },
+    {
+      "name": "stress-ride-sdl-gpu-api",
+      "about": "stress-ride-vulkan on the SDL GPU API (Metal on macOS). Before the work of terrain-open-world (2027-01-02, Apple M4 Pro, macOS, three runs beside other builds, load 9; p50 / p99 / max of work_ms): 0.78 / 6.8 / 12.1, 0.82 / 8.6 / 27.0, 0.77 / 8.3 / 15.6; 98 allocations a frame in macos-profile",
+      "fast": false,
+      "command": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "ride", "--count", "1024", "--frames", "1500", "--real-clock", "--backend", "sdl-gpu-api"],
+      "traceCommand": ["{python}", "{engine}/tools/perf/stress_frames.py", "--exe", "{bin}/BagiStress", "--scene", "ride", "--count", "1024", "--frames", "1500", "--real-clock", "--backend", "sdl-gpu-api", "--trace", "{trace}"],
+      "metrics": {
+        "work_ms_p50": {"source": "json", "key": "workMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "work_ms_p99": {"source": "json", "key": "workMsP99", "unit": "ms/frame", "better": "lower", "gate": false},
+        "work_ms_max": {"source": "json", "key": "workMsMax", "unit": "ms", "better": "lower", "gate": false},
+        "update_ms_p50": {"source": "json", "key": "updateMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "draw_ms_p50": {"source": "json", "key": "drawMsP50", "unit": "ms/frame", "better": "lower", "gate": false},
+        "allocs_per_frame": {"source": "json", "key": "allocsPerFrame", "unit": "per frame", "better": "lower", "gate": false}
+      }
+    },
+    {
       "name": "terrain-tile",
       "about": "The main-thread cost of one terrain tile that goes into a scene and is first drawn (TerrainTileCostTest), by the samples along a side of its height map, 1 m apart: a line per side, medians of 7 runs. field_ms is HeightField::FromR16, strips_ms CarveTerrainStrips of a road across the tile, meshes_ms the chunk grid, bounds and full-resolution mesh of every chunk (the CPU side only: the upload to the GPU is not in it), shape_ms the physics step that makes the shape of the collider. On an Intel Core i7-13700K, Windows 11, windows-clang-release, with other loops running, two runs, ms as field / strips / meshes / shape: 129: 0.015 / 0.2 / 0.65 / 0.65; 257: 0.05 to 0.08 / 0.5 to 0.6 / 2.8 to 3.5 / 2.3 to 2.4; 513: 0.4 / 1.9 / 13.5 / 10.4; 1025: 1.7 / 6.5 to 7.4 / 50 to 57 / 42 to 49 (with every core busy a run was up to 2 times slower). gate false until a baseline shows the noise. The advice drawn from it: src/Modules/BECore/Terrain/CLAUDE.md, \"Streamed tiles\"",
       "fast": false,

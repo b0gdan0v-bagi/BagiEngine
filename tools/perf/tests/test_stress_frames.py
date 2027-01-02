@@ -90,7 +90,16 @@ def test_the_levels_of_detail_of_the_crowd_are_asked_for():
     assert "--stress-lod" not in stress_frames.stress_flags(make_args("--scene=crowd", "--backend=vulkan"))
 
 
-@pytest.mark.parametrize("scene", ["cubes", "crowd", "vegetation", "terrain"])
+def test_the_ride_is_refused_on_the_manual_clock_and_every_other_scene_keeps_it(capsys):
+    with pytest.raises(SystemExit):
+        make_args("--scene=ride", "--backend=vulkan")
+    assert "--real-clock" in capsys.readouterr().err
+    ride = stress_frames.app_command(Path("BagiStress"), 7000, make_args("--scene=ride", "--backend=vulkan", "--real-clock"))
+    assert "--manual-clock" not in ride and "--stress-scene=ride" in ride and "--hidden-window" in ride
+    assert "--manual-clock" in stress_frames.app_command(Path("BagiStress"), 7000, make_args("--scene=terrain", "--backend=vulkan"))
+
+
+@pytest.mark.parametrize("scene", ["cubes", "crowd", "vegetation", "terrain", "ride"])
 @pytest.mark.parametrize("backend", ["software", "sdl-gpu"])
 def test_a_3d_scene_is_refused_on_a_backend_without_3d(scene, backend, capsys):
     with pytest.raises(SystemExit):
@@ -206,6 +215,31 @@ def test_a_game_that_never_quits_ends_at_the_step_bound(fake_stress_exe):
     result = run_script(fake_stress_exe, "--frames", "10", "--warmup", "0", "--chunk", "400", env={"FAKE_STRESS_MODE": "never"})
     assert result.returncode == 1 and result.stdout == ""
     assert "did not quit in 800 stepped frames" in result.stderr
+
+
+def test_a_run_on_the_real_clock_waits_for_the_line_and_the_end(fake_stress_exe):
+    result = run_script(fake_stress_exe, "--scene", "ride", "--backend", "vulkan", "--real-clock", "--frames", "50")
+    assert result.returncode == 0, result.stderr
+    flags = json.loads(result.stdout)["flags"]
+    assert "--stress-scene=ride" in flags and "--manual-clock" not in flags
+
+
+def test_a_run_on_the_real_clock_that_never_quits_ends_at_the_time_limit(fake_stress_exe):
+    result = run_script(fake_stress_exe, "--real-clock", "--timeout", "1", env={"FAKE_STRESS_MODE": "never"})
+    assert result.returncode == 1 and result.stdout == ""
+    assert "did not quit in 1 s" in result.stderr
+
+
+def test_a_missing_backend_is_a_skip_on_the_real_clock_too(fake_stress_exe):
+    result = run_script(fake_stress_exe, "--real-clock", "--backend", "vulkan", env={"FAKE_STRESS_MODE": "unavailable"})
+    assert result.returncode == stress_frames.EXIT_SKIPPED
+    assert result.stdout.startswith("skip: Backend 'vulkan' is not available")
+
+
+def test_a_crash_on_the_real_clock_is_an_error_even_with_a_line(fake_stress_exe):
+    result = run_script(fake_stress_exe, "--real-clock", env={"FAKE_STRESS_MODE": "crash"})
+    assert result.returncode == 1 and result.stdout == ""
+    assert "exit code 4" in result.stderr
 
 
 def test_a_gpu_backend_is_passed_to_the_game(fake_stress_exe):
