@@ -144,7 +144,7 @@ The writer saw one thing worth saying about the file: the profile of the test (a
 
 ## In the browser
 
-An app in the browser calls `SaveGameService::Initialize(PersistentSaveDirectory())` and nothing else changes. The page keeps the folder in the browser's **IndexedDB**, loads it before the app starts and writes it back soon after every save, so the files survive a reload. They are the site's data: clearing the site data clears the saves, and two tabs of one site share them. `GetSaveStorageState()` says whether a save is remembered (`Persistent`) or lives in memory only (`NotRemembered`, gone at reload); an app that wants to warn the player reads it after the start. The engine shows nothing itself.
+An app in the browser calls `SaveGameService::Initialize(PersistentSaveDirectory())` and nothing else changes. The page keeps the folder in the browser's **IndexedDB**, loads it before the app starts and writes it back soon after every save, so the files survive a reload. They are the site's data: clearing the site data clears the saves. When the page is open in two tabs, only the first one writes them, so that one tab cannot undo the saves of the other: the second reads what was stored when it opened and keeps nothing (a browser without Web Locks, as over plain http, lets both write, and the last write wins). `GetSaveStorageState()` says whether a save is remembered (`Persistent`) or lives in memory only (`NotRemembered`, gone at reload), and `IsSaveStorageHeldByAnotherTab()` says whether another tab is the reason; an app that wants to warn the player reads them after the start. The engine shows nothing itself.
 
 ## What you did
 

@@ -14,7 +14,7 @@ Two layers in one class:
 | File | Holds |
 |------|-------|
 | `SaveGame.h` | `SaveGameService`, `SaveSchema {game, version, minVersion}`, `SaveInfo {game, version}`, `SaveErrorKind` (`CORE_ENUM`), `SaveError {kind, detail}`, the constants `kSaveMountPoint`, `SaveMount::point` (the `PoolString` the service mounts), `kSaveExtension`, `kSaveTempExtension`, `kMaxSlotNameLength`; the thin templates `Save(slot, schema, const State&)` and `Load(slot, schema, State&)` |
-| `SaveStorage.{h,cpp}` | `kWebSaveDirectory`, `SaveStorageState` (`CORE_ENUM`), `PersistentSaveDirectory()`, `GetSaveStorageState()`, `NotifySaveChanged()`, `SetSaveChangedHandler()` (test seam): the browser's side of the folder, see "In the browser" |
+| `SaveStorage.{h,cpp}` | `kWebSaveDirectory`, `SaveStorageState` (`CORE_ENUM`), `PersistentSaveDirectory()`, `GetSaveStorageState()`, `IsSaveStorageHeldByAnotherTab()`, `NotifySaveChanged()`, `SetSaveChangedHandler()` (test seam): the browser's side of the folder, see "In the browser" |
 | `SaveGame.cpp` | the implementation (the non-template `Save` / `Load` / `Peek` take `FunctionRef` callbacks, so the binary serializer stays out of the header) |
 | `ScriptStore.{h,cpp}` | `ScriptStore`, `ScriptStoreLimits`, `ScriptStoreRefusal` (`CORE_ENUM`), `ScriptStoreValue`, `ScriptStoreLocation`, `ResolveScriptStoreLocation()`: the values scripts keep, see "The script store" |
 
@@ -57,12 +57,13 @@ save
 
 ## In the browser
 
-An app calls `SaveGameService::Initialize(PersistentSaveDirectory())`: the path is `kWebSaveDirectory` (`/bagi/saves`) in a browser build and **empty elsewhere** (an app that gets an empty path keeps its own real folder; desktop is unchanged). The service mounts it as `saves` like any folder. The page half is `web/saves.js` (`web/CLAUDE.md`): it mounts IndexedDB (IDBFS) on that path and loads it **before** `main()`, so the first `Initialize` already sees the files; if IndexedDB is refused or silent the folder stays plain memory.
+An app calls `SaveGameService::Initialize(PersistentSaveDirectory())`: the path is `kWebSaveDirectory` (`/bagi/saves`) in a browser build and **empty elsewhere** (an app that gets an empty path keeps its own real folder; desktop is unchanged). The service mounts it as `saves` like any folder. The page half is `web/saves.js` (`.claude/rules/web-kept-folder.md`): it mounts IndexedDB (IDBFS) on that path and loads it **before** `main()`, so the first `Initialize` already sees the files; if IndexedDB is refused or silent the folder stays plain memory.
 
 - **`GetSaveStorageState()`** says what the page made of it: `Persistent`, `NotRemembered` (memory only: gone at reload; also a page without `saves.js`), `NotApplicable` (desktop). An app that wants to warn the player reads it after the start; the engine shows nothing.
+- **One tab writes.** A second tab of the page loads the stored files and keeps nothing it writes there: slots, sound levels, script values and telemetry alike. It reads as `NotRemembered`, and `IsSaveStorageHeldByAnotherTab()` tells that reason from the others.
 - **`NotifySaveChanged()`** is called by `WriteSlot` and `Delete` after a **success** only. In the browser it asks the page to flush the folder to IndexedDB soon (a debounced sync, also at once when the tab is hidden); it cannot run inside the write, the sync is a timer callback after it, so the rename of a save still holds. Elsewhere the default does nothing. An app that writes into the folder by other means calls it itself.
 - **Main thread only** (asserted in the browser): the build has no `PROXY_TO_PTHREAD`, so the app and the mount are on the browser's main thread. A write from a worker thread is forwarded to it by the syscall layer and would reach the mount, but only the main thread is supported, like the rest of the service.
-- **Where the data is:** the site's IndexedDB. Clearing the site data clears the saves; one origin's tabs share it (a tab does not see another's writes until reload, and the last flush wins); the quota is the browser's, a failed flush is logged once and retried by the next change. The slot limit (16 MiB) is the only limit the engine adds.
+- **Where the data is:** the site's IndexedDB. Clearing the site data clears the saves; one origin's tabs share it (a tab does not see another's writes until reload; only in a browser without `navigator.locks` do two of them write, and the last flush wins); the quota is the browser's, a failed flush is logged once and retried by the next change. The slot limit (16 MiB) is the only limit the engine adds.
 
 ## What a consumer does with a refused save
 

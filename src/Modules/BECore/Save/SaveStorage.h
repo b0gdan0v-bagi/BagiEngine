@@ -16,7 +16,8 @@ namespace BECore {
      *
      * NotApplicable: the platform keeps the folder itself (a desktop build); nothing to ask. Persistent: a browser build whose
      * page mounted the folder on IndexedDB. NotRemembered: a browser build whose saves live in memory only and are gone at the
-     * next reload (IndexedDB refused or did not answer in time, or the page has no web/saves.js).
+     * next reload (IndexedDB refused or did not answer in time, another tab of the page writes the folder, or the page has no
+     * web/saves.js).
      */
     CORE_ENUM(SaveStorageState, uint8_t, NotApplicable, Persistent, NotRemembered)
 
@@ -33,6 +34,15 @@ namespace BECore {
      * A browser build asks the page (Module.bagiSaves.state); a page without it reads as NotRemembered. Main thread only.
      */
     [[nodiscard]] SaveStorageState GetSaveStorageState();
+
+    /**
+     * @brief Whether another tab of the page writes the save folder, so that this one never does.
+     *
+     * GetSaveStorageState() then answers NotRemembered, and the files are those stored when this tab started. It can turn true
+     * after the start: a page restored from the back/forward cache may have lost the folder. False in a page without
+     * web/saves.js and outside a browser build. Main thread only.
+     */
+    [[nodiscard]] bool IsSaveStorageHeldByAnotherTab();
 
     /// Whether the project of the page came as a pack beside it (web/project_pack.js). False outside a browser build. Main thread only.
     [[nodiscard]] bool IsProjectFromPagePack();
