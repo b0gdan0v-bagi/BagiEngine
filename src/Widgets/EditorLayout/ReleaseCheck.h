@@ -18,6 +18,9 @@ namespace BECore {
         BE_REFLECT_FIELD String url;
         /// The build of this package; 0 when unknown
         BE_REFLECT_FIELD uint64_t build = 0;
+        /// The `changelog/version.txt` of the program's content roots (FindAppRelease), empty for a program without one: its version is the
+        /// engine's. Not reflected: a package's file does not choose what the program is compared as
+        String appVersion;
     };
 
     /// A release above the running program
@@ -31,8 +34,8 @@ namespace BECore {
 
     /// Reads an answer `{"version": "MAJOR.MINOR.PATCH", "url": "https://...", "build": <n>}`, `build` optional: none for a release that is
     /// not newer than this program, the reason for a text that is no such answer. @p ownBuild is 0 when this program's build is unknown;
-    /// when both builds are known they decide, else the version does
-    [[nodiscard]] std::expected<Optional<ReleaseOffer>, String> ParseReleaseAnswer(StringView text, uint64_t ownBuild);
+    /// when both builds are known they decide, else the version does: against @p appVersion, and against the engine's when that is empty
+    [[nodiscard]] std::expected<Optional<ReleaseOffer>, String> ParseReleaseAnswer(StringView text, uint64_t ownBuild, StringView appVersion);
 
     /// `ReleaseConfig.xml`; none without that config. While a project is open the program's file is read (OpenProgramConfig), never the project's
     [[nodiscard]] Optional<ReleaseSettings> ReadReleaseSettings(const ConfigManager& configs);
@@ -92,6 +95,7 @@ namespace BECore {
         UniquePtr<IReleaseServices> _services;
         Optional<ReleaseOffer> _offer;
         String _address;
+        String _appVersion;
         uint64_t _ownBuild = 0;
         bool _started = false;
         bool _waiting = false;

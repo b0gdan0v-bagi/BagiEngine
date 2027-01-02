@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from export_support import TARGET, FakeGame, keep_changelog, tree, write
+from export_support import TARGET, FakeGame, commit, keep_changelog, tree, write
 
 import export
 import package_windows
@@ -124,6 +124,17 @@ def test_a_release_address_is_written_into_the_platform_layer(tmp_path):
     config = out / "BagiEngine" / "content" / "platform" / "config" / "ReleaseConfig.xml"
     assert '<root url="https://example.com/latest.json?a=1&amp;b=2" build="42"/>' in config.read_text(encoding="utf-8")
     assert roots == [game.engine_root]
+
+
+def test_the_editors_build_counts_the_app_repository_as_the_macos_package_does(tmp_path):
+    game = WindowsGame(tmp_path)
+    commit(game.engine_root, 2)
+    commit(game.app_root, 3)
+
+    out = make(game, tmp_path / "out", release_url="https://example.com/latest.json")
+
+    config = out / "BagiEngine" / "content" / "platform" / "config" / "ReleaseConfig.xml"
+    assert scenes.root_attributes(config.read_bytes())["build"] == "5"
 
 
 @pytest.mark.parametrize("name", [

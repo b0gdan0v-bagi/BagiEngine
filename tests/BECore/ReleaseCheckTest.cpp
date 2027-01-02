@@ -1,4 +1,5 @@
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/FileSystem/AppRelease.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/ReleaseServicesProbe.h>
@@ -67,13 +68,13 @@ namespace BECore::Tests {
 
     TEST_F(ReleaseCheckTest, OnlyANewerVersionWithAnHttpsLinkIsAnOffer) {
         for (const String& version : {NextPatch(), Format("{}.0.0", kEngineVersionMajor + 1)}) {
-            const auto offer = ParseReleaseAnswer(Answer(version), 0);
+            const auto offer = ParseReleaseAnswer(Answer(version), 0, "");
             ASSERT_TRUE(offer.has_value() && offer->has_value()) << version.c_str();
             EXPECT_EQ((*offer)->version, version);
             EXPECT_EQ(StringView((*offer)->url), kLink);
         }
         for (const StringView version : {kEngineVersion, StringView("0.0.0")}) {
-            const auto offer = ParseReleaseAnswer(Answer(version), 0);
+            const auto offer = ParseReleaseAnswer(Answer(version), 0, "");
             ASSERT_TRUE(offer.has_value()) << offer.error().c_str();
             EXPECT_FALSE(offer->has_value());
         }
@@ -98,7 +99,7 @@ namespace BECore::Tests {
             tooLong,
         };
         for (const String& text : refused) {
-            EXPECT_FALSE(ParseReleaseAnswer(text, 0).has_value()) << text.substr(0, 100).c_str();
+            EXPECT_FALSE(ParseReleaseAnswer(text, 0, "").has_value()) << text.substr(0, 100).c_str();
         }
     }
 
@@ -106,12 +107,12 @@ namespace BECore::Tests {
         constexpr uint64_t kOwnBuild = 100;
         const String running(kEngineVersion.data(), kEngineVersion.size());
 
-        const auto higher = ParseReleaseAnswer(BuildAnswer(running, "101"), kOwnBuild);
+        const auto higher = ParseReleaseAnswer(BuildAnswer(running, "101"), kOwnBuild, "");
         ASSERT_TRUE(higher.has_value() && higher->has_value());
         EXPECT_EQ((*higher)->build, 101u);
 
         for (const String& text : {BuildAnswer(NextPatch(), "100"), BuildAnswer(NextPatch(), "99")}) {
-            const auto offer = ParseReleaseAnswer(text, kOwnBuild);
+            const auto offer = ParseReleaseAnswer(text, kOwnBuild, "");
             ASSERT_TRUE(offer.has_value()) << offer.error().c_str();
             EXPECT_FALSE(offer->has_value()) << text.c_str();
         }
@@ -122,19 +123,74 @@ namespace BECore::Tests {
         constexpr uint64_t kOwnBuild = 100;
         const Pair<String, uint64_t> offered[] = {{Answer(NextPatch()), kOwnBuild}, {BuildAnswer(NextPatch(), "1"), 0}};
         for (const auto& [text, ownBuild] : offered) {
-            const auto offer = ParseReleaseAnswer(text, ownBuild);
+            const auto offer = ParseReleaseAnswer(text, ownBuild, "");
             EXPECT_TRUE(offer.has_value() && offer->has_value()) << text.c_str();
         }
         const Pair<String, uint64_t> notOffered[] = {{Answer(running), kOwnBuild}, {BuildAnswer(running, "101"), 0}};
         for (const auto& [text, ownBuild] : notOffered) {
-            const auto offer = ParseReleaseAnswer(text, ownBuild);
+            const auto offer = ParseReleaseAnswer(text, ownBuild, "");
             EXPECT_TRUE(offer.has_value() && !offer->has_value()) << text.c_str();
         }
     }
 
+    TEST_F(ReleaseCheckTest, AnAppsOwnVersionTakesThePlaceOfTheEngines) {
+        constexpr StringView kAppVersion = "0.3.0";
+        static_assert(kEngineVersionMajor > 0, "the app's version has to be below the engine's");
+        constexpr uint64_t kOwnBuild = 100;
+
+        const Pair<String, uint64_t> offered[] = {{Answer("0.4.0"), 0}, {Answer("0.4.0"), kOwnBuild}, {BuildAnswer("0.4.0", "101"), 0}};
+        for (const auto& [text, ownBuild] : offered) {
+            const auto offer = ParseReleaseAnswer(text, ownBuild, kAppVersion);
+            EXPECT_TRUE(offer.has_value() && offer->has_value()) << text.c_str();
+        }
+        for (const StringView version : {kAppVersion, StringView("0.2.9")}) {
+            for (const auto& [text, ownBuild] : {Pair<String, uint64_t>{Answer(version), kOwnBuild}, {BuildAnswer(version, "101"), 0}}) {
+                const auto offer = ParseReleaseAnswer(text, ownBuild, kAppVersion);
+                EXPECT_TRUE(offer.has_value() && !offer->has_value()) << text.c_str();
+            }
+        }
+    }
+
+    TEST_F(ReleaseCheckTest, TheAppsVersionOfTheSettingsReachesTheComparison) {
+        ReleaseSettings settings = Settings();
+        settings.appVersion = "0.3.0";
+        Check().Start(settings);
+        _services->answer = Answer("0.4.0");
+        Check().Update();
+        EXPECT_NE(Check().GetOffer(), nullptr);
+    }
+
+    TEST_F(ReleaseCheckTest, TheAppsVersionIsTheProgramsAndNeverTheProjects) {
+        const auto read = [](bool apps) {
+            const TestTempFolder folder("release_app_version");
+            const Path program = folder.Root() / "app";
+            const Path project = folder.Root() / "project";
+            MakeDirectory(program / "config");
+            WriteFile(program / "config" / "ReleaseConfig.xml", Format(R"(<root url="{}"/>)", kAddress));
+            if (apps) {
+                WriteFile(program / kAppVersionFile, "0.3.0\n");
+            }
+            WriteFile(project / kAppVersionFile, "7.0.0\n");
+            FileSystem files;
+            files.AddContentRoot(program);
+            EXPECT_TRUE(files.SetProjectFolder(project).has_value());
+            files.Initialize();
+            ConfigManager configs{files};
+            configs.Initialize();
+            return ReadReleaseSettings(configs);
+        };
+
+        const Optional<ReleaseSettings> withVersion = read(true);
+        ASSERT_TRUE(withVersion.has_value());
+        EXPECT_EQ(withVersion->appVersion, "0.3.0");
+        const Optional<ReleaseSettings> withoutVersion = read(false);
+        ASSERT_TRUE(withoutVersion.has_value());
+        EXPECT_TRUE(withoutVersion->appVersion.empty()) << withoutVersion->appVersion.c_str();
+    }
+
     TEST_F(ReleaseCheckTest, AnAnswerWithABuildThatIsNoPositiveWholeNumberIsRefused) {
         for (const StringView build : {StringView(R"("101")"), StringView("101.5"), StringView("-1"), StringView("0"), StringView("null")}) {
-            EXPECT_FALSE(ParseReleaseAnswer(BuildAnswer(NextPatch(), build), 0).has_value()) << String(build.data(), build.size()).c_str();
+            EXPECT_FALSE(ParseReleaseAnswer(BuildAnswer(NextPatch(), build), 0, "").has_value()) << String(build.data(), build.size()).c_str();
         }
     }
 

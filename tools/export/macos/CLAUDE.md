@@ -10,6 +10,13 @@ An app is built for one processor, `--arch` (`ARCHITECTURES` of `package_app.py`
 - `MINIMUM_SYSTEM` holds for both (floating `std::from_chars`), and only some Intel Macs run that macOS.
 - Never give an `x86_64` build the `--release-url` of an `arm64` page: its self-update would offer the `arm64` app.
 
+## Versions in `Info.plist`
+
+- `CFBundleShortVersionString`, which people see: the engine version in the editor's app, the app's own `version` of the manifest (`VERSION` of `be_add_app_executable`, default the engine's) in an app's macOS app. An app with a changelog gives both apps its own version and `BagiEngineVersion` the engine's (`tools/changelog/CLAUDE.md`, "An app's changelog").
+- `CFBundleVersion` is a count of commits of HEAD (`git rev-list --count`), the rule of the APK's version code (`tools/mobile/apk_target.py`). The site orders a page's apps by it, refuses one that is not a whole number above its newest and names the file after it, so a dotted version is refused (422). Outside a git checkout it is 1.
+- An app's own app counts its app's repository.
+- The editor's app counts the engine's repository, plus the app's when `app_root` is in a git repository of its own (`editor_build`), so a commit of the app alone moves it. The Windows editor's `ReleaseConfig.xml` takes the same number, since one answer file serves both packages. It must never fall below what was released: the site refuses a lower number and an installed editor compares it, and the builds already released counted the engine's repository alone, which this sum is never below.
+
 ## The editor app's name
 
 An app whose editor ships as a download gives it a name and an id in `<app root>/macos/editor.json` (`editor_identity.py`): `{"name": "Field Lab", "bundleId": "com.example.fieldlab"}`. The name is the bundle's, the zip's and `CFBundleName`; without the file the app is `BagiEngine.app`. An app's own app (`--play`) does not read it.

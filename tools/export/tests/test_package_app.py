@@ -5,13 +5,12 @@ import json
 import os
 import plistlib
 import shlex
-import subprocess
 import zipfile
 from pathlib import Path
 
 import pytest
 
-from export_support import TARGET, FakeGame, keep_changelog, tree, write
+from export_support import TARGET, FakeGame, commit, keep_changelog, tree, write
 
 import export
 import package_app
@@ -219,13 +218,38 @@ def test_a_malformed_app_version_is_refused_before_anything_is_written(tmp_path)
 def test_the_build_number_is_the_commit_count_and_1_outside_git(tmp_path):
     repo = tmp_path / "repo"
     (repo / "sub").mkdir(parents=True)
-    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
-    subprocess.run([*git, "init", "-q"], check=True)
-    for _ in range(2):
-        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "c"], check=True)
+    commit(repo, 2)
 
     assert package_app.commit_count(repo / "sub") == 2
     assert package_app.commit_count(tmp_path / "none") == 1
+
+
+def editor_builds(game: MacGame, out: Path) -> tuple[str, str]:
+    """The build of the editor's app as the site reads it and as the editor itself does."""
+    contents = make(game, out, release_url="https://example.com/latest.json") / "BagiEngine.app" / "Contents"
+    release = scenes.root_attributes((contents / "Resources/content/platform/config/ReleaseConfig.xml").read_bytes())
+    return plistlib.loads((contents / "Info.plist").read_bytes())["CFBundleVersion"], release["build"]
+
+
+def test_the_editors_build_grows_with_a_commit_of_the_app_or_of_the_engine(tmp_path):
+    game = MacGame(tmp_path)
+    commit(game.engine_root, 2)
+    commit(game.app_root, 3)
+
+    assert editor_builds(game, tmp_path / "out") == ("5", "5")
+
+    commit(game.app_root)
+    assert editor_builds(game, tmp_path / "out") == ("6", "6")
+
+    commit(game.engine_root)
+    assert editor_builds(game, tmp_path / "out") == ("7", "7")
+
+
+def test_one_repository_over_both_roots_counts_once_in_the_editors_build(tmp_path):
+    game = MacGame(tmp_path)
+    commit(game.project, 2)
+
+    assert editor_builds(game, tmp_path / "out") == ("2", "2")
 
 
 def test_search_paths_into_the_checkout_are_deleted_before_anything_is_signed(tmp_path):
@@ -520,6 +544,37 @@ def test_chat_has_the_editor_open_the_chat_workspace(tmp_path):
     assert files_of(out / "BagiEngine.app/Contents") == files_of(plain / "BagiEngine.app/Contents") | {CHAT_CONFIG}
     # The cook reads the content without the platform layer, which holds the file
     assert tools.had_platform_at_cook is False
+
+
+def chat_config_of(game: MacGame, out: Path) -> dict[str, str]:
+    return scenes.root_attributes((make(game, out, chat=True) / "BagiEngine.app/Contents" / CHAT_CONFIG).read_bytes())
+
+
+def test_chat_keeps_what_the_apps_editor_config_says_but_for_the_workspace(tmp_path):
+    game = MacGame(tmp_path)
+    write(game.engine_root / "config" / "EditorConfig.xml", '<root layout="Phone" workspace="Scene"/>')
+    write(game.app_root / "config" / "EditorConfig.xml",
+          '<!-- <root workspace="Comment"/> -->\n<root workspace="Agents" startDocument="map/first" layoutFolder="lab" />')
+
+    assert chat_config_of(game, tmp_path / "out") == {"workspace": "Chat", "startDocument": "map/first", "layoutFolder": "lab"}
+
+
+def test_chat_keeps_the_engines_editor_config_for_an_app_without_one(tmp_path):
+    game = MacGame(tmp_path)
+    write(game.engine_root / "config" / "EditorConfig.xml", '<root layout="Phone" workspace="Scene"/>')
+
+    assert chat_config_of(game, tmp_path / "out") == {"layout": "Phone", "workspace": "Chat"}
+
+
+@pytest.mark.parametrize("config", ["<notRoot/>", "<!-- <root/> -->"])
+def test_an_editor_config_chat_cannot_set_is_refused_before_anything_is_written(tmp_path, config):
+    game = MacGame(tmp_path)
+    write(game.app_root / "config" / "EditorConfig.xml", config)
+
+    with pytest.raises(PackageError, match="EditorConfig.xml has no <root>"):
+        make(game, tmp_path / "out", chat=True)
+
+    assert not (tmp_path / "out").exists()
 
 
 def test_without_chat_the_app_has_no_editor_config(tmp_path):

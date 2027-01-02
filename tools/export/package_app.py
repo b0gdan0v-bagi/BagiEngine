@@ -72,10 +72,10 @@ PLAY_MODE = "Play"
 # The editor reads it and asks its address for a newer release (src/Widgets/EditorLayout/AppUpdate/CLAUDE.md)
 RELEASE_CONFIG_NAME = "ReleaseConfig.xml"
 RELEASE_SCHEMES = ("https://", "file://")
-# The product's switch of the editor's layout and first workspace (src/Widgets/EditorLayout/CLAUDE.md); the platform layer replaces
-# the engine's file of this name
+# The product's switch of the editor's layout and first workspace (src/Widgets/EditorLayout/CLAUDE.md)
 EDITOR_CONFIG_NAME = "EditorConfig.xml"
-EDITOR_CONFIG_TEXT = '<?xml version="1.0"?>\n<root workspace="Chat"/>\n'
+CHAT_WORKSPACE = "Chat"
+EDITOR_CONFIG_TEXT = f'<?xml version="1.0"?>\n<root workspace="{CHAT_WORKSPACE}"/>\n'
 # What every Mac has; every other library of the program travels in the bundle
 SYSTEM_PREFIXES = ("/usr/lib/", "/System/Library/")
 # Paths the loader resolves from the file that asks
@@ -174,6 +174,19 @@ def play_config_of(source: Path, overlay_folder: Path) -> bytes:
     return text
 
 
+def chat_editor_config(manifest: Manifest) -> bytes:
+    """`EditorConfig.xml` of the editor's app with `--chat`: the file the program would read, with the Chat workspace and the rest
+    kept, since the platform layer replaces it whole."""
+    sources = (root / "config" / EDITOR_CONFIG_NAME for root in (manifest.app_root, manifest.engine_root))
+    source = next((path for path in sources if path.is_file()), None)
+    if source is None:
+        return EDITOR_CONFIG_TEXT.encode()
+    text = scenes.set_root_attributes(source.read_bytes(), {"workspace": CHAT_WORKSPACE})
+    if text is None:
+        raise PackageError(f"{source} has no <root> element")
+    return text
+
+
 def app_icon(app_root: Path) -> Path:
     own = app_root / MACOS_FOLDER / ICON_FILE
     return own if own.is_file() else DEFAULT_ICON
@@ -201,12 +214,30 @@ def changelog_version(manifest: Manifest) -> str | None:
 
 
 def commit_count(root: Path) -> int:
-    """CFBundleVersion: the number of commits of HEAD of the repository holding `root`, the rule of the APK's version code
-    (tools/mobile/apk_target.py). The site orders a page's apps by it and refuses one that is not a whole number above its newest,
-    so the dotted engine version cannot stand here. Outside a git checkout it is 1, which the site takes only on an empty page."""
+    """The number of commits of HEAD of the repository holding `root`, the rule of the APK's version code
+    (tools/mobile/apk_target.py), and of CFBundleVersion: the site orders a page's apps by it and refuses one that is not a whole
+    number above its newest, so the dotted engine version cannot stand there. Outside a git checkout it is 1, which the site takes
+    only on an empty page."""
     completed = subprocess.run(["git", "-C", str(root), "rev-list", "--count", "HEAD"], capture_output=True, text=True, check=False)
     count = completed.stdout.strip()
     return int(count) if completed.returncode == 0 and count.isdigit() and int(count) > 0 else 1
+
+
+def _repository(root: Path) -> bytes | None:
+    """The top folder of the git repository holding `root`, None outside git."""
+    completed = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, check=False)
+    return completed.stdout if completed.returncode == 0 else None
+
+
+def editor_build(manifest: Manifest, build_number: Callable[[Path], int] = commit_count) -> int:
+    """The build of the editor's package: the engine repository's count, plus the count of the app's repository when the app has
+    one of its own. So it grows when only the app changed, and stays above the engine's count alone, which published packages
+    of an app's editor may carry already."""
+    build = build_number(manifest.engine_root)
+    app = _repository(manifest.app_root)
+    if app is not None and app != _repository(manifest.engine_root):
+        build += build_number(manifest.app_root)
+    return build
 
 
 def info_plist(executable: str, version: str, build: int, *, name: str, bundle_id: str, documents_usage: str | None,
@@ -382,15 +413,15 @@ def release_config_text(url: str, build: int | None = None) -> str:
     return f'<?xml version="1.0"?>\n<root url="{html.escape(url)}"{own}/>\n'
 
 
-def write_platform(content: Path, overlay: Path, release_url: str | None, build: int, chat: bool = False) -> None:
+def write_platform(content: Path, overlay: Path, release_url: str | None, build: int, editor_config: bytes | None = None) -> None:
     """Makes the platform layer of the packaged `content`: the files of `overlay`, with an address the release config, which carries
-    `build`, and with `chat` the editor config that opens the Chat workspace."""
+    `build`, and `editor_config` as its editor config."""
     config = content / PLATFORM_FOLDER / "config"
     shutil.copytree(overlay, config, copy_function=shutil.copyfile)
     if release_url is not None:
         (config / RELEASE_CONFIG_NAME).write_text(release_config_text(release_url, build), encoding="utf-8")
-    if chat:
-        (config / EDITOR_CONFIG_NAME).write_text(EDITOR_CONFIG_TEXT, encoding="utf-8")
+    if editor_config is not None:
+        (config / EDITOR_CONFIG_NAME).write_bytes(editor_config)
 
 
 def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Runner, otool: Otool = otool_output,
@@ -405,9 +436,9 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
     asks for a newer release. With `play` it is the app's own macOS app, named after its executable, and `release` ships cooked
     config. `chat` (the editor's app only) has the editor
     open the Chat workspace (nothing is connected); `archive_name` names the zip instead of the versioned default. `runner` runs the tools and the cook,
-    `otool` reads the binaries, `checkpoint` raises to give the export up, `build_number` gives CFBundleVersion from the root of the
-    app's repository (the engine's for the editor). `identity` names the certificate that signs, None signs ad hoc: the keychain
-    is never asked here. `manifest` takes the place of what `manifest_file` says, whose build folder stays protected, `bundle_id` that
+    `otool` reads the binaries, `checkpoint` raises to give the export up, `build_number` counts the commits of a root for
+    CFBundleVersion: the app root's for an app's own app, `editor_build` for the editor. `identity` names the certificate that
+    signs, None signs ad hoc: the keychain is never asked here. `manifest` takes the place of what `manifest_file` says, whose build folder stays protected, `bundle_id` that
     of the id the name gives, and `sources` are folders the output must keep clear of as of a content root. `web_player` (the
     editor's app only) is a packaged page of the player built with no project, which the app carries, and `android_player` (the
     editor's app only) writes the ready Android player it carries. `architecture` is the processor the target was built for, which
@@ -430,9 +461,10 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
     changelog_of_app = changelog_version(manifest)
     version = changelog_of_app or (app_version(manifest) if play else engine_version(manifest.engine_root))
     engine = engine_version(manifest.engine_root) if changelog_of_app else None
-    build = build_number(manifest.app_root if play else manifest.engine_root)
+    build = build_number(manifest.app_root) if play else editor_build(manifest, build_number)
     # Read before anything is written, so a game without a usable file is refused at once
     play_config = play_application_config(manifest) if play else b""
+    chat_config = chat_editor_config(manifest) if chat else None
     # The editor's app of an app too: it runs the app's code, and macOS ends a program that uses a protected device without the text
     usage = app_permissions.read(manifest.app_root).usage
     own = None if play else editor_identity.read(manifest.app_root)
@@ -466,7 +498,7 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
             overlay.mkdir(parents=True)
             (overlay / APPLICATION_CONFIG_NAME).write_bytes(play_config)
         else:
-            write_platform(content, PLATFORM_CONFIG, release_url, build, chat)
+            write_platform(content, PLATFORM_CONFIG, release_url, build, chat_config)
         _sign(app, runner, signer)
         if runner(["codesign", "--verify", "--deep", "--strict", str(app)], partial) != 0:
             raise PackageError(f"the signature of {bundle} does not verify")
