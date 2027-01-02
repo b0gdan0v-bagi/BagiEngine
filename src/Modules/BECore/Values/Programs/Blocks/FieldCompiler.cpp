@@ -1,0 +1,269 @@
+#include "FieldCompiler.h"
+
+#include <BECore/Memory/ScratchArena.h>
+#include <BECore/Values/Programs/Blocks/FieldCompilerImpl.h>
+#include <BECore/Values/Programs/ExprParser.h>
+#include <cmath>
+#include <numbers>
+
+namespace BECore {
+
+    namespace FieldTyping {
+
+        namespace {
+
+            constexpr StringView kPi = "pi";
+
+            [[nodiscard]] StringView TextOf(const ExprNode& node) {
+                return {node.text.data(), node.text.size()};
+            }
+
+        }  // namespace
+
+        std::unexpected<ProgramError> Fail(const ExprNode& at, String message) {
+            return std::unexpected(ProgramError{std::move(message), at.column});
+        }
+
+        StringView Described(const Part& part) {
+            switch (part.shape) {
+                case FieldShape::Scalar:
+                    return "a number";
+                case FieldShape::Vector:
+                    return "a vector";
+                case FieldShape::SymTensor:
+                    return "a symmetric tensor";
+                case FieldShape::Matrix:
+                    return "a matrix";
+            }
+            return "a value";
+        }
+
+        Part Number(BlockNodeId node) {
+            return {.shape = FieldShape::Scalar, .nodes = {node}};
+        }
+
+        Typer::Typer(const ExprAst& ast, const FieldLanguage& language, BlockGraph& graph) : _ast(ast), _language(language), _graph(graph) {
+            for (size_t index = 0; index < language.variables.size(); ++index) {
+                _variableInputs.push_back(static_cast<uint32_t>(_inputs.size()));
+                for (size_t component = 0; component < ComponentCount(language.variables[index].shape); ++component) {
+                    _inputs.push_back({{FieldSourceKind::Variable, static_cast<uint16_t>(index)}, static_cast<uint8_t>(component)});
+                }
+            }
+        }
+
+        PartResult Typer::Run() {
+            _parts.reserve(_ast.nodes.size());
+            for (const ExprNode& node : _ast.nodes) {
+                const PartResult part = Type(node);
+                if (!part.has_value()) {
+                    return part;
+                }
+                _parts.push_back(*part);
+            }
+            return _parts[_ast.root];
+        }
+
+        PartResult Typer::Type(const ExprNode& node) {
+            switch (node.kind) {
+                case ExprNodeKind::Number: {
+                    const Optional<double> value = StringUtils::ParseNumber<double>(TextOf(node));
+                    if (!value || !std::isfinite(*value)) {
+                        return Fail(node, Format("the number '{}' is out of the range of a double", TextOf(node)));
+                    }
+                    return Number(_graph.Const(*value));
+                }
+                case ExprNodeKind::Name:
+                    return Name(node);
+                case ExprNodeKind::Member:
+                    return Component(_parts[node.first], TextOf(node), node.column);
+                case ExprNodeKind::Unary:
+                    return Unary(node);
+                case ExprNodeKind::Binary:
+                    return Binary(node);
+                case ExprNodeKind::Call:
+                    return Call(node);
+                case ExprNodeKind::Bool:
+                    return Fail(node, "expected a number or a vector, found a bool");
+                case ExprNodeKind::String:
+                    return Fail(node, "expected a number or a vector, found a string");
+                case ExprNodeKind::Index:
+                    return Fail(node, "a field formula has no indexes: a component is written with a dot");
+            }
+            return Fail(node, "this is no part of a field formula");
+        }
+
+        Optional<Part> Typer::Lookup(StringView name) {
+            for (size_t index = 0; index < _language.variables.size(); ++index) {
+                if (_language.variables[index].name == name) {
+                    Part part{.shape = _language.variables[index].shape};
+                    for (size_t component = 0; component < part.Components(); ++component) {
+                        part.nodes[component] = _graph.Input(_variableInputs[index] + static_cast<uint32_t>(component));
+                    }
+                    return part;
+                }
+            }
+            for (const CompileConstant& constant : _language.constants) {
+                if (constant.name == name) {
+                    return Number(_graph.Const(constant.value));
+                }
+            }
+            if (name == kPi) {
+                return Number(_graph.Const(std::numbers::pi));
+            }
+            return {};
+        }
+
+        PartResult Typer::Name(const ExprNode& node) {
+            const StringView name = TextOf(node);
+            if (const Optional<Part> part = Lookup(name)) {
+                return *part;
+            }
+            // `m.x` arrives as one dotted name
+            const size_t dot = name.rfind('.');
+            if (dot != StringView::npos) {
+                if (const Optional<Part> base = Lookup(name.substr(0, dot))) {
+                    return Component(*base, name.substr(dot + 1), node.column + static_cast<uint32_t>(dot));
+                }
+            }
+            return Fail(node, Format("unknown name '{}': expected a variable, a constant or pi", name));
+        }
+
+        PartResult Typer::Component(const Part& base, StringView member, uint32_t column) {
+            constexpr Array<StringView, kAxes> kAxisNames{"x", "y", "z"};
+            if (base.shape == FieldShape::Vector) {
+                for (size_t axis = 0; axis < kAxes; ++axis) {
+                    if (member == kAxisNames[axis]) {
+                        return Number(base.nodes[axis]);
+                    }
+                }
+            }
+            return std::unexpected(ProgramError{Format("expected a component x, y or z of a vector, found '.{}' of {}", member, Described(base)), column});
+        }
+
+        PartResult Typer::Unary(const ExprNode& node) {
+            Part part = _parts[node.first];
+            if (node.operation != ProgramOperation::Neg) {
+                return Fail(node, Format("'{}' is no operation of a field formula", OperatorSymbol(node.operation)));
+            }
+            for (size_t component = 0; component < part.Components(); ++component) {
+                part.nodes[component] = _graph.Apply(BlockOp::Neg, part.nodes[component]);
+            }
+            return part;
+        }
+
+        Part Typer::Componentwise(BlockOp op, const Part& left, const Part& right) {
+            Part result{.shape = left.shape == FieldShape::Scalar ? right.shape : left.shape};
+            for (size_t component = 0; component < result.Components(); ++component) {
+                result.nodes[component] = _graph.Apply(op, left.At(component), right.At(component));
+            }
+            return result;
+        }
+
+        PartResult Typer::Binary(const ExprNode& node) {
+            const Part& left = _parts[node.first];
+            const Part& right = _parts[node.second];
+            const StringView symbol = OperatorSymbol(node.operation);
+            switch (node.operation) {
+                case ProgramOperation::Add:
+                case ProgramOperation::Sub:
+                    if (left.shape != right.shape) {
+                        return Fail(node, Format("'{}' takes two values of one shape, found {} and {}", symbol, Described(left), Described(right)));
+                    }
+                    return Componentwise(node.operation == ProgramOperation::Add ? BlockOp::Add : BlockOp::Sub, left, right);
+                case ProgramOperation::Mul:
+                    if (left.shape != FieldShape::Scalar && right.shape != FieldShape::Scalar) {
+                        return Fail(node, Format("'*' takes a number on one side at least, found {} and {}: dot and cross multiply vectors", Described(left), Described(right)));
+                    }
+                    return Componentwise(BlockOp::Mul, left, right);
+                case ProgramOperation::Div:
+                    if (right.shape != FieldShape::Scalar) {
+                        return Fail(node, Format("'/' divides by a number, found {}", Described(right)));
+                    }
+                    return Componentwise(BlockOp::Div, left, right);
+                default:
+                    return Fail(node, Format("'{}' is no operation of a field formula", symbol));
+            }
+        }
+
+    }  // namespace FieldTyping
+
+    namespace {
+
+        [[nodiscard]] std::unexpected<ProgramError> Refuse(String message) {
+            return std::unexpected(ProgramError{std::move(message), 0});
+        }
+
+        /// The first name of the language that a formula could read in two ways
+        [[nodiscard]] Optional<String> CollisionIn(const FieldLanguage& language) {
+            ArenaVector<StringView> names;
+            names.push_back("pi");
+            const auto taken = [&](StringView name) { return FieldTyping::IsFieldFunction(name) || std::find(names.begin(), names.end(), name) != names.end(); };
+            const auto claim = [&](StringView name) -> bool {
+                if (taken(name)) {
+                    return false;
+                }
+                names.push_back(name);
+                return true;
+            };
+            for (const FieldVariable& variable : language.variables) {
+                if (!claim(variable.name)) {
+                    return Format("the language names '{}' twice, or as a function or pi", variable.name);
+                }
+            }
+            for (const CompileConstant& constant : language.constants) {
+                if (!claim(constant.name)) {
+                    return Format("the language names '{}' twice, or as a function or pi", constant.name);
+                }
+            }
+            // Operators of one name differ by their argument
+            for (size_t index = 0; index < language.operators.size(); ++index) {
+                const FieldOperator& call = language.operators[index];
+                bool repeated = taken(call.name);
+                for (size_t before = 0; before < index; ++before) {
+                    repeated = repeated || (language.operators[before].name == call.name && language.operators[before].argument == call.argument);
+                }
+                if (repeated) {
+                    return Format("the language names '{}' twice, or as a function or pi", call.name);
+                }
+            }
+            return {};
+        }
+
+    }  // namespace
+
+    std::expected<FieldProgram, ProgramError> CompileField(const FieldLanguage& language, const FieldRequest& request) {
+        // The tree of the parser and the typer's lists are on the scratch arena: nothing of them outlives this scope
+        const ScratchScope scope;
+        constexpr size_t kMaxSources = std::numeric_limits<uint16_t>::max();
+        if (language.variables.size() > kMaxSources || language.operators.size() > kMaxSources) {
+            return Refuse(Format("the language has more than {} variables or operators", kMaxSources));
+        }
+        if (Optional<String> collision = CollisionIn(language)) {
+            return Refuse(std::move(*collision));
+        }
+        const std::expected<ExprAst, ProgramError> ast = ParseExpression(request.text);
+        if (!ast.has_value()) {
+            return std::unexpected(ast.error());
+        }
+
+        BlockGraph graph;
+        FieldTyping::Typer typer(*ast, language, graph);
+        const FieldTyping::PartResult value = typer.Run();
+        if (!value.has_value()) {
+            return std::unexpected(value.error());
+        }
+        if (value->shape != request.result) {
+            return Refuse(Format("expected {} as the result, found {}", FieldTyping::Described({.shape = request.result}), FieldTyping::Described(*value)));
+        }
+        if (graph.Overflowed()) {
+            return Refuse(Format("the formula is too large: it needs more than {} operations", BlockGraph::kMaxNodes));
+        }
+
+        Optional<BlockProgram> program = BlockProgram::Lower(graph, Span<const BlockNodeId>(value->nodes.data(), value->Components()));
+        if (!program) {
+            return Refuse(Format("the formula is too large: its program needs more than {} registers or {} instructions", BlockProgram::kMaxRegisters, BlockProgram::kMaxInstructions));
+        }
+        return FieldProgram(std::move(*program), typer.Inputs(), request.result);
+    }
+
+}  // namespace BECore

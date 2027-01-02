@@ -36,3 +36,12 @@ Operations on `double` built as a graph and run over a block of cells at a time,
 - **Components:** a vector is x y z, a symmetric tensor xx yy zz yz xz xy (the Voigt order), a matrix row by row.
 - **Frame.** `FieldFrame` is one thread's registers on the scratch arena. It computes a list of at most a block of cells, and place `i` of a result is cell `i` of the list.
 - **Threads.** The engine starts none, as `BECore` is below `TaskSystem`: the host splits the cells, each thread with a frame of the shared program. A result is of one cell alone, so neither the split nor the block size changes a bit; sums are the host's, in cell order.
+
+## The language
+
+`FieldCompiler.h` compiles a text against a `FieldLanguage`. The parser is the scalar language's (`ParseExpression`, its limits); typing is the folder's own, and the scalar checker is not used.
+
+- Every number is a `double`: `1/2` is 0.5.
+- Names are the language's variables and constants, and `pi`. `m.x` arrives from the parser as one name and is split at the last dot. No name of the language may be that of a function, of `pi` or of another one.
+- A value has a `FieldShape`. `+ -` take one shape, `*` a number and any shape, `/` divides any shape by a number. Components of a vector are `.x .y .z`.
+- Vectors: `vec3`, `dot`, `cross`, `length`, `normalize` (zero for a zero vector, as the scalar language).
