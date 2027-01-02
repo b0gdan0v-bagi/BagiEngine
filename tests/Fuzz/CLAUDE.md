@@ -47,6 +47,7 @@ Library `BagiFuzzTargets`: one plain function per kind of untrusted input, `void
 | `ScenarioFile` | the reader of a scenario file of a project, and the judge of its expectations |
 | `TerminalOutput` | `TerminalScreen` over libvterm: what a program prints into a chat's terminal |
 | `SheetReport` | the placeholders of a report template and `ParseSymbol` |
+| `FieldFormula` | `CompileField`, its unit check and a run of what compiles |
 
 Not covered: the sockets and threads of the transports (`tools/rooms/hostile.py` over real sockets), `LoadFromFile` of both readers (a path is not a byte input), image assets (vendored decoders), the editor's user files, the other control methods (`ui_*`, `screenshot`, the profiler: they need a scene, renderer or profiler), and the pool of interned strings, which never frees.
 

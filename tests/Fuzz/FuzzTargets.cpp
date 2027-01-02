@@ -45,6 +45,7 @@ namespace BECore::Fuzz {
             {"ScenarioFile", &FuzzScenarioFile, "scenario", 2},
             {"TerminalOutput", &FuzzTerminalOutput, "terminal_output", 5},
             {"SheetReport", &FuzzSheetReport, "sheet_report", 2},
+            {"FieldFormula", &FuzzFieldFormula, "field_formula", 2},
         };
         return targets;
     }

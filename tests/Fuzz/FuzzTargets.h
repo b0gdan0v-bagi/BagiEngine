@@ -175,6 +175,9 @@ namespace BECore::Fuzz {
     /// FillSheetReport in both formats and ParseSymbol over the same text: a refusal says why and stays bounded, a text with no placeholder comes back as it is
     void FuzzSheetReport(const uint8_t* data, size_t size);
 
+    /// CompileField over a language of every shape, with and without derivatives and a unit: a refusal says why, and a program that compiles runs on a cell
+    void FuzzFieldFormula(const uint8_t* data, size_t size);
+
     /// The app FuzzStateDump reads dumps of
     inline constexpr StringView kFuzzDumpApp = "FuzzApp";
 

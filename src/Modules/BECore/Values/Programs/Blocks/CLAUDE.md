@@ -68,3 +68,7 @@ A variable and an operator of a language state the SI unit of their data, and a 
 ## Notation
 
 `FieldNotation.h` sets a field formula as a tree of `Values/Notation` (`../../Notation/CLAUDE.md`, "Field formulas"). The host gives the symbol of each name and, when it writes an operator its own way, that fragment.
+
+## Tests
+
+`tests/BECore/Block*Test.cpp` and `Field*Test.cpp`; hostile text is the fuzz target `FieldFormula` (`tests/Fuzz/CLAUDE.md`); `ValueBenchTest.Blocks` times a program against the same C++.

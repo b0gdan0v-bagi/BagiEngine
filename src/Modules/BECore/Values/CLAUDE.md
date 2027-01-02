@@ -64,7 +64,7 @@ Use it for heavy formulas (`Vec3` and up, tables, long expressions, list loops) 
 - **A formula over a registered type is not as fast as hand-written C++, not even as generated code**: each operation is an indirect call over register images, which the compiler cannot inline because the app registers at run time. A toy mask formula is about 22 times plain C++ in the interpreter and 10 times as generated code.
 - In a list loop the interpreter is about 40 times a vectorised plain loop per element, generated code 5 to 9 times. A script costs about 10 times the same C++.
 
-Use a program for data that is content and a formula the app cannot compile in; do not put one in a loop that runs per cell: a rule applied to every cell is an operation written in C++ and called once.
+Use a program for data that is content and a formula the app cannot compile in; do not put one in a loop that runs per cell. A formula over many cells is a block program (`Programs/Blocks/CLAUDE.md`), whose cost of entry is paid once a block, and a rule the app knows as it compiles is C++ called once.
 
 ## Calculation sheets
 

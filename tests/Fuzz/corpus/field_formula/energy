@@ -1,0 +1,1 @@
+-K * pow(dot(m, u), 2) + K * ddot(e, strain()) + trace(T) * K
