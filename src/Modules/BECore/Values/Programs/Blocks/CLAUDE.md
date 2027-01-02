@@ -27,3 +27,12 @@ Operations on `double` built as a graph and run over a block of cells at a time,
 - **Registers** are an array the caller owns and fills: one program runs on several threads at once, each with its own array, and `Run` allocates nothing.
 - **Reuse.** A register is taken again after the last read of its value, which keeps a block in the cache. A constant's is never taken (the constants are filled once for many blocks) and neither is an output's (read after the run). An instruction may write a register it reads: cell `i` of the target is written after cell `i` of every operand is read.
 - **Inputs** have their registers before any instruction is placed: all of them are loaded before `Run`, so a register an earlier instruction writes would lose an input that is read later. After its last read an input's register is taken like any other, so the host loads the inputs again for every block.
+
+## Field programs
+
+`FieldLanguage.h` is what a formula over a field may name, `FieldProgram.h` a program that knows its sources and the frame that runs it.
+
+- **Bindings.** Component `c` of cell `i` is `data[(index ? index[i] : i) * stride + c]`: a stride of 0 is one value for every cell, `index` a region per cell. So a host binds its arrays as they lie, structures included, and a source the program does not read may stay empty.
+- **Components:** a vector is x y z, a symmetric tensor xx yy zz yz xz xy (the Voigt order), a matrix row by row.
+- **Frame.** `FieldFrame` is one thread's registers on the scratch arena. It computes a list of at most a block of cells, and place `i` of a result is cell `i` of the list.
+- **Threads.** The engine starts none, as `BECore` is below `TaskSystem`: the host splits the cells, each thread with a frame of the shared program. A result is of one cell alone, so neither the split nor the block size changes a bit; sums are the host's, in cell order.
