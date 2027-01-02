@@ -22,7 +22,8 @@ namespace BECore {
 
     public:
         FileSink() = default;
-        /// The writer's destructor writes the buffered lines and closes the file
+        /// The writer's destructor writes the buffered lines and closes the file. The program destroys no sink: there the tail of a run reaches
+        /// the file only through FlushLogsEvent
         ~FileSink() override = default;
 
         void Initialize() override;

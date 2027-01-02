@@ -66,7 +66,7 @@ An app starts in Play mode by shipping its own `config/ApplicationConfig.xml` wi
 
 Logic reads input and writes state; render only reads state. Do not draw from `SceneUpdateEvent` handlers and do not change app state from `OnDraw()`.
 
-After the present and `Logger::FlushOnMainThread()` come `ControlService::EndFrame()` (frame end hooks, control calls waiting for frames), then `FrameArena::Advance()` (`Memory/CLAUDE.md`, "Frame arena") and the profiler's frame mark.
+After the present and `Logger::FlushOnMainThread()` come `ControlService::EndFrame()` (frame end hooks, control calls waiting for frames), `CoreManager::EndDemandedFrame`, a second `FlushOnMainThread()` for what those logged, then `FrameArena::Advance()` (`Memory/CLAUDE.md`, "Frame arena") and the profiler's frame mark.
 
 On the manual clock (`--manual-clock`) a frame runs only when a `step` or another deferred control call asks for one. It is a Stepped frame of the pause, so app logic cannot tell the clocks apart except that `deltaTime` is what the client asked for.
 

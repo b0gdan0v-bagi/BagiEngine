@@ -5,7 +5,8 @@
 
 On demand, a scene nobody touches comes to rest: between two `status` requests only the frames those requests cause run, and the log says that the flag
 reached the program. A bad value of the flag does not start. The good run may not log a warning or an error. What a sleeping loop does when something
-wakes it is held by `FrameLoopTest`. A line logged by a running program is in its `engine.log` once the loop has gone round. Exit code: 0 passed, 1 failed, 77 skipped (no executable).
+wakes it is held by `FrameLoopTest`. A line logged by a running program is in its `engine.log` once the loop has gone round, and a clean
+exit leaves `App stopped` as the last line of that file. Exit code: 0 passed, 1 failed, 77 skipped (no executable).
 """
 
 import argparse
@@ -26,6 +27,7 @@ ON_DEMAND = "--frames=on-demand"
 BAD_FLAG = "--frames=sometimes"
 REFUSAL = "Frame pacing:"
 ON_DEMAND_LINE = "Frame pacing: on demand"
+STOPPED_LINE = "App stopped"
 CONNECTED_LINE = "a client connected"  # the last line the good run logs before `quit`
 
 SETTLE_TIMEOUT = 60.0  # ends a hung program only
@@ -54,7 +56,7 @@ def launch(exe: Path, port: int, flag: str, cwd: Path) -> AppProcess:
 
 
 def play(exe: Path) -> None:
-    """One fresh program on demand: it comes to rest, its `engine.log` is up to date, `quit`, a clean exit and a log with no problems."""
+    """One fresh program on demand: it comes to rest, its `engine.log` is up to date, `quit`, a clean exit, a whole `engine.log` and no problems in the log."""
     # A working folder of its own: `engine.log` lands there, not in bin/, which every program started there truncates
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         with launch(exe, port := free_port(), ON_DEMAND, Path(folder)) as process:
@@ -69,6 +71,8 @@ def play(exe: Path) -> None:
                     client.close()
                 code = process.stop(DEFAULT_SHUTDOWN_TIMEOUT)
                 check(code == 0, process.exit_report("the program"))
+                last = (Path(folder) / "engine.log").read_text(errors="replace").rstrip("\n").rsplit("\n", 1)[-1]
+                check(last.endswith(f"] {STOPPED_LINE}"), f"engine.log of the program that exited does not end with '{STOPPED_LINE}': {last!r}")
                 problems = process.log_problems()
                 check(not problems, "the log has problems:\n" + "\n".join(problems))
                 check(ON_DEMAND_LINE in process.log_path.read_text(errors="replace"), f"the log has no line '{ON_DEMAND_LINE}'")

@@ -131,6 +131,19 @@ namespace BECore::Tests {
         EXPECT_TRUE(ViewOf(ReadAll(file)).ends_with("] flushed line\n"));
     }
 
+    // The program destroys no sink, so this is the only way a line of it gets to the file
+    TEST_F(FileSinkFileTest, LoggedLineIsInTheFileOfALiveSinkAfterAMainThreadFlush) {
+        const String file = _folder.PathOf("sink.log");
+        const auto manager = MakeManager(file, false);
+        LOG_WARNING("a line of a live sink");
+
+        ASSERT_TRUE(Logger::FlushOnMainThread());
+
+        const String text = ReadAll(file);
+        EXPECT_NE(text.find("] a line of a live sink\n"), String::npos) << text;
+        ExpectNoAllocations([] { Logger::FlushOnMainThread(); });  // a quiet frame
+    }
+
     TEST_F(FileSinkFileTest, LineIsNotLostWhenTheSinkIsDestroyed) {
         const String file = _folder.PathOf("sink.log");
         {
