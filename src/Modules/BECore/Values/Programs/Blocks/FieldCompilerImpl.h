@@ -15,6 +15,7 @@
 namespace BECore::FieldTyping {
 
     inline constexpr size_t kAxes = 3;
+    inline constexpr StringView kPi = "pi";
 
     /// The place among the components of a tensor of @p shape of its row @p row and its column @p column
     [[nodiscard]] constexpr size_t TensorPlace(FieldShape shape, size_t row, size_t column) {

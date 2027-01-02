@@ -34,4 +34,19 @@
 - **A number literal has no dimension**, so a length or a coefficient with a unit is a named input, where the check can see it. **A written zero** is the exception: it agrees with any dimension in `+ -`, comparisons, `min max clamp` and `select`, and so does what is made of zeros alone, since zero is zero in every unit.
 - **A construct without a row above is refused by name** (vectors, texts, `%`, `at`, `ByLevel`, lists, app operations, members, indexes): passing it through would report a formula as checked that was not.
 
-Tests: `tests/BECore/UnitTest.cpp`, `tests/BECore/UnitCheckTest.cpp`.
+## Field formulas
+
+`CheckFieldDimensions` is the same walk for a formula over a field (`../Programs/Blocks/`), against the dimension the result has to be. The rules above hold, and:
+
+| Construct | Rule |
+|-----------|------|
+| a component, `.x` or `m.x` | kept |
+| `vec3` | one dimension |
+| `dot`, `cross`, `ddot` | the dimensions multiply |
+| `length`, `trace` | kept |
+| `normalize` | any in, none out |
+| a call of the host's operator | what the language gives it |
+
+Data is in SI, so no factor is involved. A written zero as the whole formula agrees with the dimension asked.
+
+Tests: `tests/BECore/UnitTest.cpp`, `tests/BECore/UnitCheckTest.cpp`, `tests/BECore/FieldUnitTest.cpp`.

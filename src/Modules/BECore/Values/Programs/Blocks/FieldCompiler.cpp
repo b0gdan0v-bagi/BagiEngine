@@ -3,6 +3,7 @@
 #include <BECore/Memory/ScratchArena.h>
 #include <BECore/Values/Programs/Blocks/FieldCompilerImpl.h>
 #include <BECore/Values/Programs/ExprParser.h>
+#include <BECore/Values/Units/UnitCheck.h>
 #include <cmath>
 #include <numbers>
 
@@ -11,8 +12,6 @@ namespace BECore {
     namespace FieldTyping {
 
         namespace {
-
-            constexpr StringView kPi = "pi";
 
             /// The place of the component @p member of a value of @p shape, when it has such a one
             [[nodiscard]] Optional<size_t> ComponentPlace(FieldShape shape, StringView member) {
@@ -288,7 +287,7 @@ namespace BECore {
         /// The first name of the language that a formula could read in two ways
         [[nodiscard]] Optional<String> CollisionIn(const FieldLanguage& language) {
             ArenaVector<StringView> names;
-            names.push_back("pi");
+            names.push_back(FieldTyping::kPi);
             const auto taken = [&](StringView name) { return FieldTyping::IsFieldFunction(name) || std::find(names.begin(), names.end(), name) != names.end(); };
             const auto claim = [&](StringView name) -> bool {
                 if (taken(name)) {
@@ -350,6 +349,31 @@ namespace BECore {
             return source.kind == FieldSourceKind::Variable ? language.variables[source.index].shape : language.operators[source.index].shape;
         }
 
+        /// What keeps the units of a typed formula from giving @p expected, when something does
+        [[nodiscard]] Optional<ProgramError> UnitFaultIn(const FieldLanguage& language, const ExprAst& ast, const Dimension& expected) {
+            const auto name = [&](StringView asked) -> Optional<Dimension> {
+                for (const FieldVariable& variable : language.variables) {
+                    if (variable.name == asked) {
+                        return variable.dimension;
+                    }
+                }
+                const auto isAsked = [&](const CompileConstant& constant) { return constant.name == asked; };
+                if (asked == FieldTyping::kPi || std::any_of(language.constants.begin(), language.constants.end(), isAsked)) {
+                    return Dimension{};
+                }
+                return {};
+            };
+            const auto called = [&](StringView asked, StringView argument) -> Optional<Dimension> {
+                for (const FieldOperator& call : language.operators) {
+                    if (call.name == asked && call.argument == argument) {
+                        return call.dimension;
+                    }
+                }
+                return {};
+            };
+            return CheckFieldDimensions(ast, expected, name, called);
+        }
+
         /// The input of the graph that stands for a component of @p source, a source of the language: each has one
         [[nodiscard]] uint32_t InputOf(Span<const FieldInput> inputs, FieldSource source, size_t component) {
             const auto stands = [&](const FieldInput& input) { return input.source == source && input.component == component; };
@@ -398,6 +422,11 @@ namespace BECore {
         }
         if (value->isBool || value->shape != request.result) {
             return Refuse(Format("expected {} as the result, found {}", FieldTyping::Described({.shape = request.result}), FieldTyping::Described(*value)));
+        }
+        if (request.dimension) {
+            if (Optional<ProgramError> fault = UnitFaultIn(language, *ast, *request.dimension)) {
+                return std::unexpected(std::move(*fault));
+            }
         }
         // The value and its derivatives are lowered together, so what they have in common is computed once
         ArenaVector<BlockNodeId> outputs(value->nodes.begin(), value->nodes.begin() + value->Components());

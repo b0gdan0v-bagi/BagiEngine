@@ -60,3 +60,7 @@ A program gives the same bits in a cell whatever the thread count and the block 
 - **Operators** are what the host computes from a stored field: `name(field)` or `name()`, the argument a variable's name and never a formula, which would take a second pass over all cells. Each is a source of its own, bound as a variable is; the host computes one only when `FieldProgram::Reads` it. What a row and a column of a matrix operator mean is that operator's contract.
 - A bool comes from `true`, `false`, a comparison of numbers, `== !=` of numbers or of bools, and `&& || !`. It is the condition of `select`, and no result and no operand of arithmetic.
 - `min max clamp abs floor ceil round sqrt pow exp log log10 sin cos tan asin acos atan atan2` take numbers; `lerp` two values of one shape and a number weight; `select` a bool and two values of one shape. Each means what the scalar language's means for `double`, with one difference: `pow(x, n)` with a literal integer `n` from 0 to 16 is written out as multiplications, so its last bits may differ from `pow`'s and its derivative asks no `log`.
+
+## Units
+
+A variable and an operator of a language state the SI unit of their data, and a constant has none. `FieldRequest::dimension` names what the formula has to give and turns the check on (`../../Units/CLAUDE.md`, "Field formulas"); without it nothing is checked, since a host may have no units to state.

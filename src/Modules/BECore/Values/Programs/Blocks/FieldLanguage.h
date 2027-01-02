@@ -3,6 +3,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Values/Programs/CompileOptions.h>
+#include <BECore/Values/Units/Dimension.h>
 #include <cstddef>
 #include <cstdint>
 
@@ -32,6 +33,8 @@ namespace BECore {
     struct FieldVariable {
         StringView name;
         FieldShape shape = FieldShape::Scalar;
+        /// The unit of the data, which is in SI
+        Dimension dimension{};
     };
 
     /// A quantity the host computes in C++ from a stored field: `name(argument)`, where argument is the name of a variable, and `name()` when it
@@ -40,6 +43,8 @@ namespace BECore {
         StringView name;
         StringView argument;
         FieldShape shape = FieldShape::Scalar;
+        /// The unit of what the host computes, in SI
+        Dimension dimension{};
     };
 
     /**

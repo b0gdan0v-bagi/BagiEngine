@@ -21,6 +21,8 @@ namespace BECore {
          * nine partials.
          */
         Span<const FieldSource> derivatives;
+        /// The unit the formula has to give. Set, its units are checked (`Units/CLAUDE.md`, a constant of the language has none); unset, nothing is
+        Optional<Dimension> dimension;
     };
 
     /**
