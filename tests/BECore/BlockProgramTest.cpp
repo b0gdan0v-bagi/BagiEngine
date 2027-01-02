@@ -168,6 +168,13 @@ namespace BECore::Tests {
             ASSERT_TRUE(program.has_value());
             reused += program->Code().size() + program->Inputs().size() + program->Constants().size() - program->RegisterCount();
 
+            // A target over an operand would take the vectorised loop of the operation away
+            for (const BlockInstruction& instruction : program->Code()) {
+                for (size_t i = 0; i < BlockOpArity(instruction.op); ++i) {
+                    ASSERT_NE(instruction.target, instruction.operands[i]);
+                }
+            }
+
             // Each node computed alone, into a column of its own
             Vector<Vector<double>> alone(graph.Size(), Vector<double>(kCells, 0.0));
             for (BlockNodeId id = 0; id < graph.Size(); ++id) {

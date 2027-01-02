@@ -22,7 +22,7 @@ namespace BECore {
     /**
      * Writes `target[i]`, for each of @p count cells, from `first[i]`, `second[i]` and `third[i]`, of which BlockOpArity(op) are read. The one
      * definition of an operation: a program runs it and the graph folds with it, so a folded value has the bits of a run one. @p target may be
-     * one of the operands. Input and Const are no operation.
+     * one of the operands, but the compiled loop then runs one cell at a time. Input and Const are no operation.
      */
     void RunBlockOp(BlockOp op, double* target, const double* first, const double* second, const double* third, size_t count);
 

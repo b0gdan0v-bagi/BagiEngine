@@ -68,7 +68,10 @@ namespace BECore {
                 return std::nullopt;
             }
             BlockInstruction instruction{.op = node.op};
-            // Released before the target is taken: an instruction may write a register it reads, cell by cell
+            // The target is taken before the operands are released, so it is none of them and RunBlockOp runs vectorised
+            if (!take(id)) {
+                return std::nullopt;
+            }
             for (size_t i = 0; i < arity; ++i) {
                 const BlockNodeId operand = node.operands[i];
                 instruction.operands[i] = registers[operand];
@@ -77,9 +80,6 @@ namespace BECore {
                     // An operand read twice is released once
                     lastReader[operand] = kNoReader;
                 }
-            }
-            if (!take(id)) {
-                return std::nullopt;
             }
             instruction.target = registers[id];
             program._code.push_back(instruction);
