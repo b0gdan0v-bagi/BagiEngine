@@ -198,7 +198,7 @@ def test_every_state_is_shown_the_newest_run_first(game, alive):
     assert (never["startedAt"], never["threads"], never["tables"], never["log"], never["report"]) == (None, None, [], [], None)
 
 
-@pytest.mark.parametrize("text", ["{", "[]", '{"state": "sleeping"}', "[" * 100_000])
+@pytest.mark.parametrize("text", ["{", "[]", '{"state": "sleeping"}', "[" * 100_000], ids=["cut off", "not an object", "unknown state", "nested too deep"])
 def test_a_run_with_a_damaged_state_is_shown_with_an_error(game, text):
     folder = written_run("task-20260101-000000", text, log="started\n")
     run, = listed(game)["runs"]

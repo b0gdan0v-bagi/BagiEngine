@@ -125,7 +125,7 @@ def run_scenario(
     if folder is None:
         return result
     try:
-        _measure(exe, eval_scenarios.expand_tmp(item, str(folder)), agent, folder, timeouts, result, repository)
+        _measure(exe, eval_scenarios.expand_tmp(item, folder.as_posix()), agent, folder, timeouts, result, repository)
     except (RunnerError, AppLaunchError, eval_scenarios.EvalScenarioError, ControlError, ConnectionClosed, OSError, ValueError) as error:
         result.passed = False
         result.error = str(error)
@@ -151,7 +151,7 @@ def validate_scenario(
     if folder is None:
         result.error = scratch.error
         return result
-    expanded = eval_scenarios.expand_tmp(item, str(folder))
+    expanded = eval_scenarios.expand_tmp(item, folder.as_posix())
     try:
         with EditorSession(exe, expanded, folder, timeouts, wait_for_mcp=False, repository=repository) as session:
             eval_scenarios.run_setup(session.client, expanded)
@@ -221,7 +221,7 @@ class EditorSession:
         environment = {**os.environ, EDITOR_DIR_VARIABLE: str(self.editor_dir)}
         for attempt in range(2):  # free_port() frees the port before the editor binds it: once more when someone took it meanwhile
             port = free_port()
-            flags = [*EDITOR_FLAGS, f"{OVERLAY_FLAG}{self.overlay}", *([f"{PROJECT_FLAG}{self.project_dir}"] if self.item.project else []), *self.item.flags]
+            flags = [*EDITOR_FLAGS, f"{OVERLAY_FLAG}{self.overlay.as_posix()}", *([f"{PROJECT_FLAG}{self.project_dir.as_posix()}"] if self.item.project else []), *self.item.flags]
             command = build_app_command(self.exe, port, headless=True, manual_clock=False, extra=flags)
             self._process = AppProcess(command, cwd=self.exe.parent, env=environment)
             self._process.start()

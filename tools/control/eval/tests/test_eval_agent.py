@@ -13,10 +13,12 @@ from eval_agent import AgentSettings
 
 TOKEN = "s3cret-token-value"
 URL = "http://127.0.0.1:5555/mcp"
+MCP_CONFIG = Path("/scratch/mcp.json")
+CUSTOM_CONFIG = Path("/c.json")
 
 
 def build(settings=None, prompt="Put a red square in the scene.", url=URL):
-    return eval_agent.build_command(settings or AgentSettings(), prompt, Path("/scratch/mcp.json"), url)
+    return eval_agent.build_command(settings or AgentSettings(), prompt, MCP_CONFIG, url)
 
 
 # --- the command ---
@@ -27,7 +29,7 @@ def test_the_default_command_limits_the_agent_to_the_editors_mcp_and_holds_no_to
     command = build(settings)
 
     assert command[:3] == ["claude", "-p", "--output-format"]
-    assert command[command.index("--mcp-config") + 1] == "/scratch/mcp.json"
+    assert command[command.index("--mcp-config") + 1] == str(MCP_CONFIG)
     assert command[command.index("--tools") + 1] == ""
     assert command[command.index("--allowedTools") + 1] == "mcp__ed"
     assert command[command.index("--model") + 1] == "sonnet"
@@ -41,7 +43,7 @@ def test_the_default_command_limits_the_agent_to_the_editors_mcp_and_holds_no_to
 def test_the_project_command_differs_from_the_default_one_flag_by_flag():
     settings = AgentSettings(model="sonnet", max_budget_usd=0.5, server_name="ed")
     default = build(settings)
-    command = eval_agent.build_command(settings, "Put a red square in the scene.", Path("/scratch/mcp.json"), URL, in_project=True)
+    command = eval_agent.build_command(settings, "Put a red square in the scene.", MCP_CONFIG, URL, in_project=True)
 
     for gone in ("--mcp-config", "--strict-mcp-config", "--tools", "--setting-sources"):
         assert gone in default
@@ -56,22 +58,22 @@ def test_the_project_command_differs_from_the_default_one_flag_by_flag():
 
 def test_a_custom_command_is_the_same_in_a_project():
     settings = AgentSettings(command_template="agent {mcp_config} -- {prompt}")
-    assert eval_agent.build_command(settings, "p", Path("/c.json"), URL, in_project=True) == ["agent", "/c.json", "--", "p"]
+    assert eval_agent.build_command(settings, "p", CUSTOM_CONFIG, URL, in_project=True) == ["agent", str(CUSTOM_CONFIG), "--", "p"]
 
 
 def test_a_folder_run_gets_the_hint_once_in_its_one_system_prompt_before_the_cannot_rule():
-    command = eval_agent.build_command(AgentSettings(), "p", Path("/c.json"), URL, in_project=True, hint="THE HINT")
+    command = eval_agent.build_command(AgentSettings(), "p", CUSTOM_CONFIG, URL, in_project=True, hint="THE HINT")
 
     assert command.count("--append-system-prompt") == 1
     assert command[command.index("--append-system-prompt") + 1] == f"THE HINT {eval_agent.CANNOT_RULE}"
-    without = eval_agent.build_command(AgentSettings(), "p", Path("/c.json"), URL, in_project=True)
+    without = eval_agent.build_command(AgentSettings(), "p", CUSTOM_CONFIG, URL, in_project=True)
     assert without[without.index("--append-system-prompt") + 1] == eval_agent.CANNOT_RULE
 
 
 def test_the_default_and_a_custom_command_take_no_hint():
-    assert build() == eval_agent.build_command(AgentSettings(), "Put a red square in the scene.", Path("/scratch/mcp.json"), URL, hint="THE HINT")
+    assert build() == eval_agent.build_command(AgentSettings(), "Put a red square in the scene.", MCP_CONFIG, URL, hint="THE HINT")
     custom = AgentSettings(command_template="agent {prompt}")
-    assert eval_agent.build_command(custom, "p", Path("/c.json"), URL, in_project=True, hint="THE HINT") == ["agent", "p"]
+    assert eval_agent.build_command(custom, "p", CUSTOM_CONFIG, URL, in_project=True, hint="THE HINT") == ["agent", "p"]
 
 
 # --- the hint, read from the editor's header ---
@@ -132,7 +134,7 @@ def test_a_custom_command_is_split_and_gets_its_placeholders_inside_arguments():
 
     command = build(settings, prompt=prompt)
 
-    assert command == ["python3", "agent.py", f"--url={URL}", "--cfg", "/scratch/mcp.json", "--model", "m1", "--", prompt]
+    assert command == ["python3", "agent.py", f"--url={URL}", "--cfg", str(MCP_CONFIG), "--model", "m1", "--", prompt]
 
 
 def test_a_placeholder_in_the_prompt_is_not_expanded_again():
