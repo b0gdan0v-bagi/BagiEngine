@@ -34,7 +34,8 @@ namespace BECore {
         FieldShape shape = FieldShape::Scalar;
     };
 
-    /// A quantity the host computes in C++ from a stored field: `name(argument)`, and `name()` when argument is empty
+    /// A quantity the host computes in C++ from a stored field: `name(argument)`, where argument is the name of a variable, and `name()` when it
+    /// is empty
     struct FieldOperator {
         StringView name;
         StringView argument;

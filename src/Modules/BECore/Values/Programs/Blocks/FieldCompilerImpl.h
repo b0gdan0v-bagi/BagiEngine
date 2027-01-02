@@ -16,6 +16,19 @@ namespace BECore::FieldTyping {
 
     inline constexpr size_t kAxes = 3;
 
+    /// The place among the components of a tensor of @p shape of its row @p row and its column @p column
+    [[nodiscard]] constexpr size_t TensorPlace(FieldShape shape, size_t row, size_t column) {
+        if (shape == FieldShape::Matrix) {
+            return row * kAxes + column;
+        }
+        // The Voigt order: the diagonal, then the pairs that leave out x, y and z
+        return row == column ? row : 2 * kAxes - row - column;
+    }
+
+    [[nodiscard]] inline StringView TextOf(const ExprNode& node) {
+        return {node.text.data(), node.text.size()};
+    }
+
     /// A typed node of a formula: the nodes of its components in the graph
     struct Part {
         /// A bool is a scalar of 0 or 1
@@ -25,6 +38,10 @@ namespace BECore::FieldTyping {
 
         [[nodiscard]] bool IsNumber() const {
             return !isBool && shape == FieldShape::Scalar;
+        }
+
+        [[nodiscard]] bool IsTensor() const {
+            return shape == FieldShape::SymTensor || shape == FieldShape::Matrix;
         }
 
         [[nodiscard]] size_t Components() const {
@@ -69,6 +86,8 @@ namespace BECore::FieldTyping {
         [[nodiscard]] PartResult Type(const ExprNode& node);
         [[nodiscard]] PartResult Name(const ExprNode& node);
         [[nodiscard]] Optional<Part> Lookup(StringView name);
+        /// The value of a source of @p shape, whose components are the inputs from @p first on
+        [[nodiscard]] Part Stored(FieldShape shape, uint32_t first);
         /// The component of @p base that @p member names, at the column @p column of the dot
         [[nodiscard]] PartResult Component(const Part& base, StringView member, uint32_t column);
         [[nodiscard]] PartResult Unary(const ExprNode& node);
@@ -80,6 +99,11 @@ namespace BECore::FieldTyping {
 
         // FieldCompilerCalls.cpp
         [[nodiscard]] PartResult Call(const ExprNode& node);
+        /// A call of no function of the language: an operator of the host's
+        [[nodiscard]] PartResult Operator(const ExprNode& node);
+        [[nodiscard]] Part Trace(const Part& tensor);
+        /// The sum of `a_ij b_ij` over all nine, of two tensors of one shape
+        [[nodiscard]] Part DoubleDot(const Part& first, const Part& second);
         [[nodiscard]] Part Dot(const Part& first, const Part& second);
         [[nodiscard]] Part Cross(const Part& first, const Part& second);
         [[nodiscard]] Part Normalize(const Part& vector);
@@ -93,6 +117,8 @@ namespace BECore::FieldTyping {
         ArenaVector<FieldInput> _inputs;
         /// The place in _inputs of the first component of each variable
         ArenaVector<uint32_t> _variableInputs;
+        /// The same of each operator
+        ArenaVector<uint32_t> _operatorInputs;
     };
 
 }  // namespace BECore::FieldTyping

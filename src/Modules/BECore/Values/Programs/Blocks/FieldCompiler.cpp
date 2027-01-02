@@ -14,8 +14,35 @@ namespace BECore {
 
             constexpr StringView kPi = "pi";
 
-            [[nodiscard]] StringView TextOf(const ExprNode& node) {
-                return {node.text.data(), node.text.size()};
+            /// The place of the component @p member of a value of @p shape, when it has such a one
+            [[nodiscard]] Optional<size_t> ComponentPlace(FieldShape shape, StringView member) {
+                constexpr StringView kAxisNames = "xyz";
+                // A tensor's component is its row and its column
+                const size_t letters = shape == FieldShape::Vector ? 1 : 2;
+                if (shape == FieldShape::Scalar || member.size() != letters) {
+                    return {};
+                }
+                const size_t row = kAxisNames.find(member.front());
+                const size_t column = kAxisNames.find(member.back());
+                if (row == StringView::npos || column == StringView::npos) {
+                    return {};
+                }
+                return shape == FieldShape::Vector ? row : TensorPlace(shape, row, column);
+            }
+
+            /// What a message says was expected after the dot
+            [[nodiscard]] StringView ComponentNames(FieldShape shape) {
+                switch (shape) {
+                    case FieldShape::Scalar:
+                        return "a component of a vector or a tensor";
+                    case FieldShape::Vector:
+                        return "a component x, y or z";
+                    case FieldShape::SymTensor:
+                        return "a component xx, yy, zz, yz, xz or xy";
+                    case FieldShape::Matrix:
+                        return "a component by row and column, as xy";
+                }
+                return "a component";
             }
 
         }  // namespace
@@ -50,12 +77,26 @@ namespace BECore {
         }
 
         Typer::Typer(const ExprAst& ast, const FieldLanguage& language, BlockGraph& graph) : _ast(ast), _language(language), _graph(graph) {
-            for (size_t index = 0; index < language.variables.size(); ++index) {
-                _variableInputs.push_back(static_cast<uint32_t>(_inputs.size()));
-                for (size_t component = 0; component < ComponentCount(language.variables[index].shape); ++component) {
-                    _inputs.push_back({{FieldSourceKind::Variable, static_cast<uint16_t>(index)}, static_cast<uint8_t>(component)});
+            const auto add = [&](FieldSource source, FieldShape shape, ArenaVector<uint32_t>& firsts) {
+                firsts.push_back(static_cast<uint32_t>(_inputs.size()));
+                for (size_t component = 0; component < ComponentCount(shape); ++component) {
+                    _inputs.push_back({source, static_cast<uint8_t>(component)});
                 }
+            };
+            for (size_t index = 0; index < language.variables.size(); ++index) {
+                add({FieldSourceKind::Variable, static_cast<uint16_t>(index)}, language.variables[index].shape, _variableInputs);
             }
+            for (size_t index = 0; index < language.operators.size(); ++index) {
+                add({FieldSourceKind::Operator, static_cast<uint16_t>(index)}, language.operators[index].shape, _operatorInputs);
+            }
+        }
+
+        Part Typer::Stored(FieldShape shape, uint32_t first) {
+            Part part{.shape = shape};
+            for (size_t component = 0; component < part.Components(); ++component) {
+                part.nodes[component] = _graph.Input(first + static_cast<uint32_t>(component));
+            }
+            return part;
         }
 
         PartResult Typer::Run() {
@@ -102,11 +143,7 @@ namespace BECore {
         Optional<Part> Typer::Lookup(StringView name) {
             for (size_t index = 0; index < _language.variables.size(); ++index) {
                 if (_language.variables[index].name == name) {
-                    Part part{.shape = _language.variables[index].shape};
-                    for (size_t component = 0; component < part.Components(); ++component) {
-                        part.nodes[component] = _graph.Input(_variableInputs[index] + static_cast<uint32_t>(component));
-                    }
-                    return part;
+                    return Stored(_language.variables[index].shape, _variableInputs[index]);
                 }
             }
             for (const CompileConstant& constant : _language.constants) {
@@ -136,15 +173,10 @@ namespace BECore {
         }
 
         PartResult Typer::Component(const Part& base, StringView member, uint32_t column) {
-            constexpr Array<StringView, kAxes> kAxisNames{"x", "y", "z"};
-            if (base.shape == FieldShape::Vector) {
-                for (size_t axis = 0; axis < kAxes; ++axis) {
-                    if (member == kAxisNames[axis]) {
-                        return Number(base.nodes[axis]);
-                    }
-                }
+            if (const Optional<size_t> place = ComponentPlace(base.shape, member)) {
+                return Number(base.nodes[*place]);
             }
-            return std::unexpected(ProgramError{Format("expected a component x, y or z of a vector, found '.{}' of {}", member, Described(base)), column});
+            return std::unexpected(ProgramError{Format("expected {}, found '.{}' of {}", ComponentNames(base.shape), member, Described(base)), column});
         }
 
         PartResult Typer::Unary(const ExprNode& node) {
@@ -229,7 +261,7 @@ namespace BECore {
             switch (node.operation) {
                 case ProgramOperation::Mul:
                     if (left.shape != FieldShape::Scalar && right.shape != FieldShape::Scalar) {
-                        return Fail(node, Format("'*' takes a number on one side at least, found {} and {}: dot and cross multiply vectors", Described(left), Described(right)));
+                        return Fail(node, Format("'*' takes a number on one side at least, found {} and {}: dot and cross multiply vectors, ddot tensors", Described(left), Described(right)));
                     }
                     return Componentwise(BlockOp::Mul, left, right);
                 case ProgramOperation::Div:
@@ -289,6 +321,17 @@ namespace BECore {
             return {};
         }
 
+        /// An operator reads a stored field by its name, so one whose argument is no variable could not be called
+        [[nodiscard]] Optional<String> UnknownArgumentIn(const FieldLanguage& language) {
+            for (const FieldOperator& call : language.operators) {
+                const auto isArgument = [&](const FieldVariable& variable) { return variable.name == call.argument; };
+                if (!call.argument.empty() && std::none_of(language.variables.begin(), language.variables.end(), isArgument)) {
+                    return Format("the operator '{}' takes '{}', which is no variable of the language", call.name, call.argument);
+                }
+            }
+            return {};
+        }
+
         /// What keeps the derivatives of @p request from being given, when something does
         [[nodiscard]] Optional<String> DerivativeFaultIn(const FieldLanguage& language, const FieldRequest& request) {
             if (!request.derivatives.empty() && request.result != FieldShape::Scalar) {
@@ -307,14 +350,21 @@ namespace BECore {
             return source.kind == FieldSourceKind::Variable ? language.variables[source.index].shape : language.operators[source.index].shape;
         }
 
-        /// The input of the graph that stands for a component of @p source; none for a source that no formula can read
-        [[nodiscard]] Optional<uint32_t> InputOf(Span<const FieldInput> inputs, FieldSource source, size_t component) {
-            for (size_t index = 0; index < inputs.size(); ++index) {
-                if (inputs[index].source == source && inputs[index].component == component) {
-                    return static_cast<uint32_t>(index);
-                }
-            }
-            return {};
+        /// The input of the graph that stands for a component of @p source, a source of the language: each has one
+        [[nodiscard]] uint32_t InputOf(Span<const FieldInput> inputs, FieldSource source, size_t component) {
+            const auto stands = [&](const FieldInput& input) { return input.source == source && input.component == component; };
+            const auto found = std::find_if(inputs.begin(), inputs.end(), stands);
+            ASSERT(found != inputs.end());
+            return static_cast<uint32_t>(found - inputs.begin());
+        }
+
+        /// The derivative by one component of a source of @p shape, as FieldRequest::derivatives states it
+        [[nodiscard]] BlockNodeId DerivativeBy(BlockGraph& graph, BlockNodeId value, uint32_t input, FieldShape shape, size_t component) {
+            const BlockNodeId partial = graph.Derivative(value, input);
+            // A stored off-diagonal of a symmetric tensor stands for two of the nine, which share its partial
+            const bool shared = shape == FieldShape::SymTensor && component >= FieldTyping::kAxes;
+            constexpr double kShare = 0.5;
+            return shared ? graph.Apply(BlockOp::Mul, partial, graph.Const(kShare)) : partial;
         }
 
     }  // namespace
@@ -328,6 +378,9 @@ namespace BECore {
         }
         if (Optional<String> collision = CollisionIn(language)) {
             return Refuse(std::move(*collision));
+        }
+        if (Optional<String> fault = UnknownArgumentIn(language)) {
+            return Refuse(std::move(*fault));
         }
         if (Optional<String> fault = DerivativeFaultIn(language, request)) {
             return Refuse(std::move(*fault));
@@ -353,8 +406,7 @@ namespace BECore {
             const FieldShape shape = ShapeOf(language, source);
             derivatives.push_back(shape);
             for (size_t component = 0; component < ComponentCount(shape); ++component) {
-                const Optional<uint32_t> input = InputOf(typer.Inputs(), source, component);
-                outputs.push_back(input ? graph.Derivative(value->nodes[0], *input) : graph.Const(0.0));
+                outputs.push_back(DerivativeBy(graph, value->nodes[0], InputOf(typer.Inputs(), source, component), shape, component));
             }
         }
         if (graph.Overflowed()) {

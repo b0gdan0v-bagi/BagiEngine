@@ -41,6 +41,8 @@ Operations on `double` built as a graph and run over a block of cells at a time,
 
 `FieldRequest::derivatives` lists sources. Beside the value of a formula that is a number the program then gives the partial derivative by every component of each, in the shape of the source, 0 where the formula does not depend on it; the value and the derivatives are one program, so a common part is computed once.
 
+A derivative by a symmetric tensor `e` is the conjugate tensor `s`, with `dw = sum over all nine of s_ij de_ij`: a diagonal component is the partial, an off-diagonal one **half** the partial by the stored component, which stands for two. So of a strain energy `s` is the stress. By a matrix it is the nine partials.
+
 The engine gives partials only, and the host composes the field of an energy density `w`: `H = -1/(mu0 Ms) (dw/dm + the adjoint of each operator applied to dw/d(op))`.
 
 A program gives the same bits in a cell whatever the thread count and the block size. Across platforms it need not: the transcendental functions are the platform's libm.
@@ -51,7 +53,10 @@ A program gives the same bits in a cell whatever the thread count and the block 
 
 - Every number is a `double`: `1/2` is 0.5.
 - Names are the language's variables and constants, and `pi`. `m.x` arrives from the parser as one name and is split at the last dot. No name of the language may be that of a function, of `pi` or of another one.
-- A value has a `FieldShape`. `+ -` take one shape, `*` a number and any shape, `/` divides any shape by a number. Components of a vector are `.x .y .z`.
+- A value has a `FieldShape`. `+ -` take one shape, `*` a number and any shape, `/` divides any shape by a number.
+- Components: `.x .y .z` of a vector; `.xx .yy .zz .yz .xz .xy` of a symmetric tensor, which takes `.zy .zx .yx` for the same stored ones; all nine of a matrix, row then column.
 - Vectors: `vec3`, `dot`, `cross`, `length`, `normalize` (zero for a zero vector, as the scalar language).
+- Tensors: `trace`, and `ddot(a, b)`, the sum of `a_ij b_ij` over all nine of two tensors of one shape, so an off-diagonal of a symmetric one counts twice.
+- **Operators** are what the host computes from a stored field: `name(field)` or `name()`, the argument a variable's name and never a formula, which would take a second pass over all cells. Each is a source of its own, bound as a variable is; the host computes one only when `FieldProgram::Reads` it. What a row and a column of a matrix operator mean is that operator's contract.
 - A bool comes from `true`, `false`, a comparison of numbers, `== !=` of numbers or of bools, and `&& || !`. It is the condition of `select`, and no result and no operand of arithmetic.
 - `min max clamp abs floor ceil round sqrt pow exp log log10 sin cos tan asin acos atan atan2` take numbers; `lerp` two values of one shape and a number weight; `select` a bool and two values of one shape. Each means what the scalar language's means for `double`, with one difference: `pow(x, n)` with a literal integer `n` from 0 to 16 is written out as multiplications, so its last bits may differ from `pow`'s and its derivative asks no `log`.

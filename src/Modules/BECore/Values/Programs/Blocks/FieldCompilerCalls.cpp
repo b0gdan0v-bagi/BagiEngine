@@ -5,7 +5,7 @@ namespace BECore::FieldTyping {
     namespace {
 
         /// How a function types its arguments; Unary and Binary are the operation of their row on numbers
-        CORE_ENUM(FieldFunction, uint8_t, Unary, Binary, Clamp, Pow, Lerp, Select, Vec3, Dot, Cross, Length, Normalize)
+        CORE_ENUM(FieldFunction, uint8_t, Unary, Binary, Clamp, Pow, Lerp, Select, Vec3, Dot, Cross, Length, Normalize, Trace, DoubleDot)
 
         struct FunctionRow {
             StringView name;
@@ -42,6 +42,8 @@ namespace BECore::FieldTyping {
             {"cross", FieldFunction::Cross, 2},
             {"length", FieldFunction::Length, 1},
             {"normalize", FieldFunction::Normalize, 1},
+            {"trace", FieldFunction::Trace, 1},
+            {"ddot", FieldFunction::DoubleDot, 2},
         };
 
         /// The largest literal exponent of `pow` that is written out
@@ -63,10 +65,10 @@ namespace BECore::FieldTyping {
     }
 
     PartResult Typer::Call(const ExprNode& node) {
-        const StringView name{node.text.data(), node.text.size()};
+        const StringView name = TextOf(node);
         const FunctionRow* const row = FindFunction(name);
         if (row == nullptr) {
-            return Fail(node, Format("unknown function '{}'", name));
+            return Operator(node);
         }
         if (node.argumentCount != row->arity) {
             return Fail(node, Format("'{}' takes {} arguments, found {}", name, row->arity, node.argumentCount));
@@ -76,8 +78,9 @@ namespace BECore::FieldTyping {
         /// The refusal of an argument of another type, at the argument
         const auto refuse = [&](size_t place, StringView expected) { return Fail(argumentNode(place), Format("'{}' takes {}, found {}", name, expected, Described(argument(place)))); };
 
-        // What every argument has to be; lerp and select, whose arguments differ, check their own
-        if (row->function != FieldFunction::Lerp && row->function != FieldFunction::Select) {
+        // What every argument has to be; the functions whose arguments may be of several shapes check their own
+        const bool checksItsOwn = row->function == FieldFunction::Lerp || row->function == FieldFunction::Select || row->function == FieldFunction::Trace || row->function == FieldFunction::DoubleDot;
+        if (!checksItsOwn) {
             const bool vectors = row->function == FieldFunction::Dot || row->function == FieldFunction::Cross || row->function == FieldFunction::Length || row->function == FieldFunction::Normalize;
             for (size_t place = 0; place < row->arity; ++place) {
                 if (argument(place).isBool || argument(place).shape != (vectors ? FieldShape::Vector : FieldShape::Scalar)) {
@@ -143,8 +146,63 @@ namespace BECore::FieldTyping {
                 return Number(_graph.Apply(BlockOp::Sqrt, Dot(argument(0), argument(0)).nodes[0]));
             case FieldFunction::Normalize:
                 return Normalize(argument(0));
+            case FieldFunction::Trace:
+                if (!argument(0).IsTensor()) {
+                    return refuse(0, "a tensor");
+                }
+                return Trace(argument(0));
+            case FieldFunction::DoubleDot:
+                if (!argument(0).IsTensor()) {
+                    return refuse(0, "two tensors of one shape");
+                }
+                if (argument(1).shape != argument(0).shape) {
+                    return refuse(1, "two tensors of one shape");
+                }
+                return DoubleDot(argument(0), argument(1));
         }
         return Fail(node, Format("unknown function '{}'", name));
+    }
+
+    PartResult Typer::Operator(const ExprNode& node) {
+        const StringView name = TextOf(node);
+        // The argument is a stored field by its name, never a formula: the operator is the host's C++ over that array
+        const ExprNode* const only = node.argumentCount == 1 ? &_ast[_ast.arguments[node.firstArgument]] : nullptr;
+        const StringView given = only != nullptr && only->kind == ExprNodeKind::Name ? TextOf(*only) : StringView{};
+
+        String forms;
+        for (size_t index = 0; index < _language.operators.size(); ++index) {
+            const FieldOperator& call = _language.operators[index];
+            if (call.name != name) {
+                continue;
+            }
+            if (call.argument.empty() ? node.argumentCount == 0 : call.argument == given) {
+                return Stored(call.shape, _operatorInputs[index]);
+            }
+            forms += Format("{}{}({})", forms.empty() ? "" : " or ", name, call.argument);
+        }
+        if (forms.empty()) {
+            return Fail(node, Format("unknown function '{}'", name));
+        }
+        return Fail(only != nullptr ? *only : node, Format("expected {}: an operator takes the name of its field or nothing", forms));
+    }
+
+    Part Typer::Trace(const Part& tensor) {
+        BlockNodeId sum = _graph.Const(0.0);
+        for (size_t axis = 0; axis < kAxes; ++axis) {
+            sum = _graph.Apply(BlockOp::Add, sum, tensor.nodes[TensorPlace(tensor.shape, axis, axis)]);
+        }
+        return Number(sum);
+    }
+
+    Part Typer::DoubleDot(const Part& first, const Part& second) {
+        BlockNodeId sum = _graph.Const(0.0);
+        for (size_t row = 0; row < kAxes; ++row) {
+            for (size_t column = 0; column < kAxes; ++column) {
+                const size_t place = TensorPlace(first.shape, row, column);
+                sum = _graph.Apply(BlockOp::Add, sum, _graph.Apply(BlockOp::Mul, first.nodes[place], second.nodes[place]));
+            }
+        }
+        return Number(sum);
     }
 
     Part Typer::Power(const Part& base, const Part& exponent, const ExprNode& exponentNode) {

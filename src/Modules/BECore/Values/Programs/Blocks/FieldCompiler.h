@@ -15,6 +15,10 @@ namespace BECore {
         /**
          * The sources by which the program gives the partial derivatives of the result beside it, in this order, each in the shape of its source
          * and 0 where the result does not depend on it. Only a result that is a number has them. Read while the formula compiles, never kept.
+         *
+         * By a symmetric tensor `e` it is the conjugate tensor `s`, with `dw = sum over all nine of s_ij de_ij`: a diagonal component is the
+         * partial, an off-diagonal one half the partial by the stored component, so of a strain energy it is the stress. By a matrix it is the
+         * nine partials.
          */
         Span<const FieldSource> derivatives;
     };
