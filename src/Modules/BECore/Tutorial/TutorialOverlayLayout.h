@@ -17,6 +17,8 @@ namespace BECore {
         Optional<Rect> target;
         /// The step writes a target, found or not
         bool targetWritten = false;
+        /// A rect the plate does not cover where that can be helped, not clipped
+        Optional<Rect> keepClear;
         bool dim = false;
         Vec2 plateSize;
         /// The side of the frame that is tried first
@@ -33,9 +35,12 @@ namespace BECore {
      * @brief Where the parts of the screen over a tutorial step go
      *
      * A target counts as far as it is on the output; with no area left there it is no target. **Dim:** with a target on the output, the output around its frame; for a step that writes no target, the
-     * whole output; for a written target that is not there, nothing, because the player has to find the thing. **Plate:** no larger than the safe rect and inside it: at the bottom centre with no
-     * target; else on `plateSide` of the frame, or on the first other side (below, above, right, left), where it fits `gap` away; with no such side against the safe edge farthest from the centre of
-     * the target, where it may cover it. **Arrow:** between the frame and a plate beside it, its tip on the frame; none when there is no room for it.
+     * whole output; for a written target that is not there, nothing, because the player has to find the thing. **Plate:** no larger than the safe rect and inside it. `keepClear` counts as far as it
+     * is on the output and gets no padding. With no target the plate is at the bottom centre; when it would cover `keepClear` there, against the first safe edge (below, above, right, left) where it
+     * does not, and at the bottom when every edge covers it. With a target it goes on `plateSide` of the frame, or on the first other side (below, above, right, left), where it fits `gap` away. On a
+     * side where it would cover `keepClear` it goes `gap` past that rect, still centred on the frame across, and the side fails when it does not fit there. With every side failing, `keepClear` is not
+     * looked at and the sides are tried again; with no side even then the plate goes against the safe edge farthest from the centre of the target, where it may cover it. **Arrow:** between the frame
+     * and a plate beside it, its tip on the frame; for a plate moved past `keepClear` it is as much longer and crosses that rect. None when the gap has no room for it.
      */
     struct TutorialOverlayLayout {
         static constexpr size_t kMaxDimRects = 4;
