@@ -243,6 +243,10 @@ namespace BECore {
         void Report(const String& reason);
         /// The colour table strip at @p path, loaded when the path is not the one held (also when that load failed: no retry until it changes); empty for no path or a strip that cannot be had
         [[nodiscard]] IntrusivePtr<ITexture> FindLut(IRenderer& renderer, PoolString path);
+        /// TerrainSets::Fill() of this frame: its number when the ground may be drawn with the meshes it has while others are made in the background.
+        /// Empty where the picture must not depend on how fast that goes (the manual clock) or has to show what was asked at once (the scenes are
+        /// edited, a shot with an eye of its own)
+        [[nodiscard]] Optional<uint64_t> FindGroundWaitFrame() const;
         /// The view camera of the pass and the settings it brings, or the eye of a shot; @p camera is the first shown one, or null
         void FillCamera(IRenderer& renderer, const Camera3DComponent* camera);
         void FillMeshRenderers(ScatterSets::FindDevice findDrawDevice, FrameCosts* costs);

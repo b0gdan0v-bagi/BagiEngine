@@ -1,5 +1,6 @@
 #include "SceneSpatialSystem.h"
 
+#include <BECore/Control/ControlService.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/UIInput.h>
@@ -320,7 +321,9 @@ namespace BECore {
         };
         const auto report = [this](const String& reason) { Report(reason); };
         _scatter.Fill(renderer, findDrawDevice, takeModel, report, _scene3D.instanceSets, costs, levelSkip);
-        _terrainSets.Fill(_scene3D.camera.position, findDrawDevice, report, _scene3D.instances, costs);
+        if (_terrainSets.Fill(_scene3D.camera.position, findDrawDevice, report, _scene3D.instances, FindGroundWaitFrame(), costs)) {
+            CoreManager::GetFrameDemand().Need(AnimationFrameClass::FiniteEffect);
+        }
         DropUnused(renderer);
         if (_scene3D.instances.empty() && _scene3D.instanceSets.empty() && _scene3D.billboardGroups.empty()) {
             return false;
@@ -333,6 +336,13 @@ namespace BECore {
         // Last, on the filled picture alone: the components keep what they ask for, so a higher level shows it again at the next fill
         ApplyRenderQuality(CoreManager::GetRenderQuality().GetLimits(), _scene3D);
         return true;
+    }
+
+    Optional<uint64_t> SceneSpatialSystem::FindGroundWaitFrame() const {
+        if (CoreManager::GetControlService().IsManualClock() || CoreManager::GetPlaySession().IsEditing() || _scene.GetShotOverride().eye) {
+            return {};
+        }
+        return CoreManager::GetTime().GetFrameCount();
     }
 
     void SceneSpatialSystem::FillCamera(IRenderer& renderer, const Camera3DComponent* camera) {

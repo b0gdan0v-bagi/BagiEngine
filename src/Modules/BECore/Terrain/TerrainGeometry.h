@@ -17,11 +17,33 @@ namespace BECore {
         uint32_t maxLevel = 0;  ///< at level l a chunk takes every 2^l-th sample; at this one it is a single quad
     };
 
+    /// A tile cut into its chunks
+    struct TerrainCut {
+        TerrainChunkGrid grid;
+        Vector<Aabb> bounds;  ///< TerrainChunkBounds() of each chunk, row by row
+    };
+
+    /// One mesh of a tile: a chunk, counted as TerrainCut::bounds, at a level
+    struct TerrainChunkLevel {
+        size_t chunk = 0;
+        uint32_t level = 0;
+
+        [[nodiscard]] bool operator==(const TerrainChunkLevel&) const = default;
+    };
+
+    /// Where a tile is seen from, which says what levels its chunks are drawn at
+    struct TerrainView {
+        Vec3 eye;  ///< in the space of the tile
+        float lodDistance = 0.0f;
+    };
+
     /// @p chunkCells is rounded down to a power of two and kept between kMinTerrainChunkCells and the cells of the tile. Zero chunks for an empty field
     [[nodiscard]] TerrainChunkGrid MakeTerrainChunkGrid(const HeightField& field, uint32_t chunkCells);
 
     /// The box around the samples of a chunk, in the space of the tile
     [[nodiscard]] Aabb TerrainChunkBounds(const HeightField& field, const TerrainChunkGrid& grid, uint32_t column, uint32_t row);
+
+    [[nodiscard]] TerrainCut CutTerrain(const HeightField& field, uint32_t chunkCells);
 
     /**
      * @brief The mesh of one chunk, in the space of the tile, with u and v running from 0 to 1 over the whole tile
@@ -34,7 +56,15 @@ namespace BECore {
      */
     [[nodiscard]] MeshData MakeTerrainChunk(const HeightField& field, const TerrainChunkGrid& grid, uint32_t column, uint32_t row, uint32_t level);
 
+    [[nodiscard]] MeshData MakeTerrainChunk(const HeightField& field, const TerrainChunkGrid& grid, const TerrainChunkLevel& chunk);
+
+    /// From @p point to the nearest point of the chunk's box, 0 inside it
+    [[nodiscard]] float TerrainChunkDistance(const Aabb& bounds, const Vec3& point);
+
     /// Level 0 nearer than @p lodDistance to the chunk's box, one more for each doubling of the distance, up to @p maxLevel. No distance is always 0
     [[nodiscard]] uint32_t SelectTerrainLevel(const Aabb& bounds, const Vec3& point, float lodDistance, uint32_t maxLevel);
+
+    /// Every chunk of a tile at the level @p view asks, the nearest first
+    [[nodiscard]] Vector<TerrainChunkLevel> SelectTerrainChunks(const TerrainCut& cut, const TerrainView& view);
 
 }  // namespace BECore

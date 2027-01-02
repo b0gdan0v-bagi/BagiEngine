@@ -138,12 +138,12 @@ namespace BECore {
     }
 
     void TerrainComponent::BuildField() {
-        _field = {};
+        _heights.Reset();
         if (_samples.empty()) {
             return;
         }
         if (std::expected<HeightField, String> field = HeightField::FromSamples(_samples, _side, _size)) {
-            _field = CarveTerrainStrips(*field, {_strips.data(), _strips.size()});
+            _heights = New<TerrainHeights>(CarveTerrainStrips(*field, {_strips.data(), _strips.size()}));
         } else {
             LOG_ERROR("TerrainComponent: {}", field.error());
         }
@@ -187,6 +187,11 @@ namespace BECore {
         return {};
     }
 
+    const HeightField& TerrainComponent::GetHeightField() const {
+        static const HeightField kNoGround;
+        return _heights ? _heights->GetField() : kNoGround;
+    }
+
     Vec3 TerrainComponent::GetPlacement() const {
         const SceneNode* const node = TryGetNode();
         if (node == nullptr) {
@@ -198,13 +203,13 @@ namespace BECore {
 
     Optional<float> TerrainComponent::GetHeightAt(float x, float z) const {
         const Vec3 origin = GetPlacement();
-        const Optional<float> height = _field.HeightAt(x - origin.x, z - origin.z);
+        const Optional<float> height = GetHeightField().HeightAt(x - origin.x, z - origin.z);
         return height ? Optional<float>(origin.y + *height) : std::nullopt;
     }
 
     Optional<Vec3> TerrainComponent::GetNormalAt(float x, float z) const {
         const Vec3 origin = GetPlacement();
-        return _field.NormalAt(x - origin.x, z - origin.z);
+        return GetHeightField().NormalAt(x - origin.x, z - origin.z);
     }
 
     void TerrainComponent::ReportProblems(const SceneNode& node, ComponentProblems& problems) const {

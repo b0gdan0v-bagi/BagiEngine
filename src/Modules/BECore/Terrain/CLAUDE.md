@@ -1,6 +1,6 @@
 # Terrain (BECore)
 
-Large ground as height maps: `HeightField` (the samples and the queries), `TerrainStrips` (beds for roads), `TerrainShaping` and `TerrainPainting` (what writes a height map and a weight map), `TerrainGeometry` (chunk meshes and their levels of detail), `TerrainComponent` (a tile on a node, registered with `SceneSpatialSystem`), `TerrainSets` (the chunk meshes of a scene's tiles).
+Large ground as height maps: `HeightField` (the samples and the queries), `TerrainStrips` (beds for roads), `TerrainShaping` and `TerrainPainting` (what writes a height map and a weight map), `TerrainGeometry` (chunk meshes and their levels of detail), `TerrainComponent` (a tile on a node, registered with `SceneSpatialSystem`), `TerrainSets` (the chunk meshes of a scene's tiles), `TerrainChunkBuild` (meshes made on a pool thread).
 
 ## A tile
 
@@ -66,7 +66,10 @@ A skirt is not enough between two tiles: a bed lowers coarse vertices of its own
 
 `SceneSpatialSystem` draws a tile as one instance per chunk, so shadows, fog, environment and culling are those of any mesh. `lodDistance` is measured from the camera to the box of a chunk's samples.
 
-- A mesh is made at the first use of a chunk at a level and kept until the tile leaves or its `GetRevision()` moves (`TerrainSets`), so a moving camera builds meshes the first time it brings a level to a chunk. Letting go of them waits for nothing: the GPU device keeps a released buffer for the frames that read it (`IGpuBuffer`).
+- A mesh is made at the first use of a chunk at a level and kept until the tile leaves or its ground changes (`TerrainSets`). Letting go of them waits for nothing: the GPU device keeps a released buffer for the frames that read it (`IGpuBuffer`).
+- **While the app plays, a draw does not wait for meshes:** they are made on the pool (`TerrainChunkBuild`) and uploaded a bounded number of bytes a frame, the nearest first. A chunk that takes another level keeps the nearest one it has until then. A tile whose ground changed keeps all its old chunks and goes over in one frame, since chunks of two grounds side by side have gaps no skirt closes; a ground that changes at every frame shows each time a build is through. So the picture may be a few frames behind `GetHeightField()` and the collider. A chunk with no mesh at all is made in the draw: a hole is worse than a long frame.
+- **Everything is made in the draw** on the manual clock, while the scenes are edited and for a shot with an eye of its own (`SceneSpatialSystem::FindGroundWaitFrame()`): a replay must not depend on the speed of the machine, and a screenshot after an edit shows the edit.
+- **The samples a tile is drawn with are never written again** (`TerrainHeights`): a change makes another object, so a pool thread reads the one it was given.
 - `material` is that of a mesh renderer (`Scene/Spatial/CLAUDE.md`, "Materials"); u and v run from 0 to 1 over the whole tile.
 - A terrain tile is picked only where it has a collider, as a shape that draws nothing: without a click target of its own it covers none behind it.
 

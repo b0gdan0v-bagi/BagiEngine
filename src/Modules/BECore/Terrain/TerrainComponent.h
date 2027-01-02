@@ -10,6 +10,7 @@
 #include <BECore/Scene/Spatial/MeshRendererComponent.h>
 #include <BECore/Scene/Spatial/SpatialRegistration.h>
 #include <BECore/Terrain/HeightField.h>
+#include <BECore/Terrain/TerrainHeights.h>
 #include <BECore/Terrain/TerrainStrips.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
@@ -69,8 +70,11 @@ namespace BECore {
         BE_CPP_ONLY("engine: TerrainSets") [[nodiscard]] Vec3 GetPlacement() const;
 
         /// The samples as they are drawn and collided, around the placement; empty without any
-        BE_CPP_ONLY("a call carries no HeightField") [[nodiscard]] const HeightField& GetHeightField() const {
-            return _field;
+        BE_CPP_ONLY("a call carries no HeightField") [[nodiscard]] const HeightField& GetHeightField() const;
+
+        /// The object GetHeightField() is of, which a pool thread may go on reading whatever the tile does; null without ground
+        BE_CPP_ONLY("engine: TerrainSets") [[nodiscard]] const IntrusivePtr<const TerrainHeights>& GetHeights() const {
+            return _heights;
         }
 
         /// What the renderer draws the tile with. It prepares a material file at its first use
@@ -112,7 +116,7 @@ namespace BECore {
         /// Replaces the samples with those of @p loaded; none, and a logged error, when it holds one
         void TakeSamples(const std::expected<HeightField, String>& loaded);
         void LoadMaterial();
-        /// Makes `_field` of the samples held under `_strips`, empty when the samples or `_size` make none
+        /// Makes `_heights` of the samples held under `_strips`, null when the samples or `_size` make none
         void BuildField();
         /// The field of the height map as the resource cache has it, else of its file
         [[nodiscard]] std::expected<HeightField, String> TakeHeightMap() const;
@@ -123,7 +127,7 @@ namespace BECore {
 
         Vector<float> _samples;  // of the height map, or of SetHeights()
         uint32_t _side = 0;
-        HeightField _field;
+        IntrusivePtr<const TerrainHeights> _heights;  // as they are drawn and collided
         Inputs _inputs;
         MeshRendererComponent::LoadedPart _surface;  // of `_material`
         SpatialRegistration _registration;
