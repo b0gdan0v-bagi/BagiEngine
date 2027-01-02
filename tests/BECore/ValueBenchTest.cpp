@@ -15,6 +15,7 @@
 #include <BECore/Values/Effects/EffectCompiler.h>
 #include <BECore/Values/Effects/EffectRunner.h>
 #include <BECore/Values/Effects/WriteTargets.h>
+#include <BECore/Values/Programs/Blocks/FieldCompiler.h>
 #include <BECore/Values/Programs/Interpreter.h>
 #include <BECore/Values/Programs/Native/NativePrograms.h>
 #include <BECore/Values/Programs/Opcode.h>
@@ -946,6 +947,92 @@ namespace BECore::Tests {
             });
         }
 
+        /// The uniaxial anisotropy over a 64x64x4 grid, energy and field: plain C++ against a block program. A "get" is a cell
+        void BenchBlocks() {
+            constexpr size_t kCells = size_t{64} * 64 * 4;
+            constexpr size_t kAxes = 3;
+            constexpr double kAnisotropy = 5.0e5;
+            constexpr double kMagnetization = 8.0e5;
+            constexpr double kMu0 = 1.25663706212e-6;
+            constexpr double kFieldPerDerivative = -1.0 / (kMu0 * kMagnetization);
+            constexpr double kAxis[kAxes] = {0.0, 0.6, 0.8};
+            constexpr double kTolerance = 1e-9;
+
+            bool printing = false;
+            const uint64_t iterations = Iterations(printing);
+            const uint64_t passes = std::max<uint64_t>(iterations / kCells, 1);
+
+            Vector<double> magnetization(kCells * kAxes);
+            Vector<size_t> cells(kCells);
+            for (size_t cell = 0; cell < kCells; ++cell) {
+                cells[cell] = cell;
+                const double angle = static_cast<double>(cell) * 0.001;
+                magnetization[cell * kAxes] = std::cos(angle);
+                magnetization[cell * kAxes + 1] = std::sin(angle);
+                magnetization[cell * kAxes + 2] = 0.0;
+            }
+
+            const FieldVariable variables[] = {{"m", FieldShape::Vector}, {"u", FieldShape::Vector}, {"K1", FieldShape::Scalar}};
+            const FieldLanguage language{.variables = variables};
+            const FieldSource derivatives[] = {{FieldSourceKind::Variable, 0}};
+            const auto program = CompileField(language, {.text = "-K1 * pow(dot(m, u), 2)", .derivatives = derivatives});
+            ASSERT_TRUE(program.has_value()) << program.error().message.data();
+            const FieldBinding bindings[] = {{magnetization.data(), kAxes, nullptr}, {kAxis, 0, nullptr}, {&kAnisotropy, 0, nullptr}};
+
+            Vector<double> plainEnergy(kCells);
+            Vector<double> plainField(kCells * kAxes);
+            Vector<double> programEnergy(kCells);
+            Vector<double> programField(kCells * kAxes);
+            const auto plain = [&] {
+                for (size_t cell = 0; cell < kCells; ++cell) {
+                    const double* m = magnetization.data() + cell * kAxes;
+                    const double projection = m[0] * kAxis[0] + m[1] * kAxis[1] + m[2] * kAxis[2];
+                    plainEnergy[cell] = -kAnisotropy * projection * projection;
+                    for (size_t axis = 0; axis < kAxes; ++axis) {
+                        plainField[cell * kAxes + axis] = kFieldPerDerivative * (-2.0 * kAnisotropy * projection * kAxis[axis]);
+                    }
+                }
+            };
+            const auto blocks = [&] {
+                ScratchScope scope;
+                FieldFrame frame(*program, scope);
+                for (size_t first = 0; first < kCells; first += kDefaultBlockCells) {
+                    const size_t count = std::min(kDefaultBlockCells, kCells - first);
+                    frame.Run({.variables = bindings}, Span<const size_t>(cells.data() + first, count));
+                    for (size_t place = 0; place < count; ++place) {
+                        programEnergy[first + place] = frame.Value(0)[place];
+                    }
+                    for (size_t axis = 0; axis < kAxes; ++axis) {
+                        const Span<const double> derivative = frame.Derivative(0, axis);
+                        for (size_t place = 0; place < count; ++place) {
+                            programField[(first + place) * kAxes + axis] = kFieldPerDerivative * derivative[place];
+                        }
+                    }
+                }
+            };
+            const auto time = [&](const char* name, const auto& pass) {
+                const auto start = std::chrono::steady_clock::now();
+                for (uint64_t index = 0; index < passes; ++index) {
+                    pass();
+                    Escape(std::bit_cast<uint64_t>(plainEnergy[index % kCells] + programEnergy[index % kCells]));
+                }
+                const auto elapsed = std::chrono::steady_clock::now() - start;
+                if (printing) {
+                    const double nanos = std::chrono::duration<double>(elapsed).count() * kNanosPerSecond / static_cast<double>(passes * kCells);
+                    std::printf("ValueBench %s ns_per_get=%.3f\n", name, nanos);
+                }
+            };
+            time("blocks_plain", plain);
+            time("blocks_program", blocks);
+
+            for (size_t cell = 0; cell < kCells; ++cell) {
+                ASSERT_NEAR(programEnergy[cell], plainEnergy[cell], kTolerance * kAnisotropy) << cell;
+                for (size_t axis = 0; axis < kAxes; ++axis) {
+                    ASSERT_NEAR(programField[cell * kAxes + axis], plainField[cell * kAxes + axis], kTolerance * kMagnetization) << cell;
+                }
+            }
+        }
+
     }  // namespace
 
     TEST(ValueBenchTest, Int32) {
@@ -986,6 +1073,10 @@ namespace BECore::Tests {
 
     TEST(ValueBenchTest, Lists) {
         BenchLists();
+    }
+
+    TEST(ValueBenchTest, Blocks) {
+        BenchBlocks();
     }
 
 }  // namespace BECore::Tests

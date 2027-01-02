@@ -1,0 +1,1 @@
+select(t > 0 && m.x < 1, normalize(cross(m, u)) * sin(pi * t), vec3(grad(m).xy, e.zx, mu0))

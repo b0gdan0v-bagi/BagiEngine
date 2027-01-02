@@ -37,13 +37,40 @@ namespace BECore {
             }
         }
 
+        /// What a function of field formulas alone does with the units of its arguments
+        CORE_ENUM(FieldRule, uint8_t, Joined, Product, Kept, None)
+
+        struct FieldRuleRow {
+            StringView name;
+            FieldRule rule = FieldRule::None;
+            uint32_t arity = 0;
+        };
+
+        constexpr FieldRuleRow kFieldRules[] = {
+            {"vec3", FieldRule::Joined, 3}, {"dot", FieldRule::Product, 2}, {"cross", FieldRule::Product, 2},  {"ddot", FieldRule::Product, 2},
+            {"length", FieldRule::Kept, 1}, {"trace", FieldRule::Kept, 1},  {"normalize", FieldRule::None, 1},
+        };
+
+        const FieldRuleRow* FindFieldRule(StringView name) {
+            for (const FieldRuleRow& row : kFieldRules) {
+                if (row.name == name) {
+                    return &row;
+                }
+            }
+            return nullptr;
+        }
+
+        using OperatorLookup = FunctionRef<Optional<Dimension>(StringView name, StringView argument)>;
+
         class DimensionCheck {
         public:
             using Result = std::expected<Measure, ProgramError>;
 
-            DimensionCheck(const ExprAst& ast, FunctionRef<Optional<Dimension>(StringView)> lookup) : _ast(ast), _lookup(lookup) {}
+            /// @p operators is given for a field formula alone, and turns its rules on
+            DimensionCheck(const ExprAst& ast, FunctionRef<Optional<Dimension>(StringView)> lookup, const OperatorLookup* operators = nullptr) : _ast(ast), _lookup(lookup), _operators(operators) {}
 
-            std::expected<Dimension, ProgramError> Check() {
+            /// The measure of the root
+            Result Check() {
                 // Calls first: the arguments of a function with no rule would otherwise be blamed before the function is
                 for (const ExprNode& node : _ast.nodes) {
                     if (node.kind == ExprNodeKind::Call) {
@@ -60,7 +87,7 @@ namespace BECore {
                     }
                     _measures.push_back(*measure);
                 }
-                return _measures[_ast.root].dimension;
+                return _measures[_ast.root];
             }
 
         private:
@@ -68,8 +95,35 @@ namespace BECore {
                 return std::unexpected(ProgramError{std::move(message), column});
             }
 
-            static Optional<ProgramError> RefuseCall(const ExprNode& node) {
+            /// The dimension of the call when it is of an operator of a field formula's host
+            [[nodiscard]] Optional<Dimension> OperatorOf(const ExprNode& node) const {
+                if (_operators == nullptr || node.argumentCount > 1) {
+                    return std::nullopt;
+                }
+                StringView argument;
+                if (node.argumentCount == 1) {
+                    const ExprNode& given = _ast[Argument(node, 0)];
+                    if (given.kind != ExprNodeKind::Name) {
+                        return std::nullopt;
+                    }
+                    argument = given.text;
+                }
+                return (*_operators)(node.text, argument);
+            }
+
+            [[nodiscard]] Optional<ProgramError> RefuseCall(const ExprNode& node) const {
                 const StringView name{node.text};
+                if (_operators != nullptr) {
+                    if (const FieldRuleRow* row = FindFieldRule(name)) {
+                        if (node.argumentCount == row->arity) {
+                            return std::nullopt;
+                        }
+                        return ProgramError{Format("'{}' takes {} arguments", name, row->arity), node.column};
+                    }
+                    if (OperatorOf(node)) {
+                        return std::nullopt;
+                    }
+                }
                 const ExprFunction* function = FindExprFunction(name);
                 if (function == nullptr || !HasRule(*function)) {
                     return ProgramError{Format("'{}' has no unit rule: a calculation with units cannot call it", name), node.column};
@@ -120,7 +174,12 @@ namespace BECore {
                     case ExprNodeKind::Bool:
                         return Measure{};
                     case ExprNodeKind::Name: {
-                        const Optional<Dimension> dimension = _lookup(node.text);
+                        const StringView name{node.text};
+                        Optional<Dimension> dimension = _lookup(name);
+                        // `m.x` arrives as one dotted name, and a component has the unit of its variable
+                        if (!dimension && _operators != nullptr && name.rfind('.') != StringView::npos) {
+                            dimension = _lookup(name.substr(0, name.rfind('.')));
+                        }
                         if (!dimension) {
                             return Fail(node.column, Format("unknown name '{}'", StringView{node.text}));
                         }
@@ -138,6 +197,9 @@ namespace BECore {
                     case ExprNodeKind::String:
                         return Fail(node.column, "a text has no unit rule: a calculation with units cannot use it");
                     case ExprNodeKind::Member:
+                        if (_operators != nullptr) {
+                            return _measures[node.first];
+                        }
                         return Fail(node.column, Format("'.{}' has no unit rule: a calculation with units cannot read a member", StringView{node.text}));
                     case ExprNodeKind::Index:
                         return Fail(node.column, "'[]' has no unit rule: a calculation with units cannot index");
@@ -184,7 +246,44 @@ namespace BECore {
                 }
             }
 
+            Result MeasureFieldRule(const ExprNode& node, const FieldRuleRow& row) const {
+                Measure measure = _measures[Argument(node, 0)];
+                const String what = Format("'{}'", row.name);
+                switch (row.rule) {
+                    case FieldRule::Joined:
+                        for (uint32_t i = 1; i < node.argumentCount; ++i) {
+                            const ExprNodeId next = Argument(node, i);
+                            const Result agreed = Agree(measure, _measures[next], _ast[next].column, what);
+                            if (!agreed) {
+                                return agreed;
+                            }
+                            measure = *agreed;
+                        }
+                        return measure;
+                    case FieldRule::Product: {
+                        const Optional<Dimension> product = MultiplyDimensions(measure.dimension, _measures[Argument(node, 1)].dimension);
+                        if (!product) {
+                            return Fail(node.column, Format("{} gives a unit whose powers are out of range", what));
+                        }
+                        return Measure{*product};
+                    }
+                    case FieldRule::Kept:
+                        return measure;
+                    case FieldRule::None:
+                        return Measure{};
+                }
+                return Fail(node.column, "no unit rule");
+            }
+
             Result MeasureCall(const ExprNode& node) const {
+                if (_operators != nullptr) {
+                    if (const FieldRuleRow* row = FindFieldRule(node.text)) {
+                        return MeasureFieldRule(node, *row);
+                    }
+                    if (const Optional<Dimension> dimension = OperatorOf(node)) {
+                        return Measure{*dimension};
+                    }
+                }
                 // `RefuseCall` has checked the name and the count of arguments
                 const ExprFunction& function = *FindExprFunction(node.text);
                 const String what = Format("'{}'", function.name);
@@ -278,13 +377,30 @@ namespace BECore {
 
             const ExprAst& _ast;
             FunctionRef<Optional<Dimension>(StringView)> _lookup;
+            const OperatorLookup* _operators = nullptr;
             SmallVector<Measure, 64> _measures;
         };
 
     }  // namespace
 
     std::expected<Dimension, ProgramError> CheckDimensions(const ExprAst& ast, FunctionRef<Optional<Dimension>(StringView)> lookup) {
-        return DimensionCheck{ast, lookup}.Check();
+        const DimensionCheck::Result measure = DimensionCheck{ast, lookup}.Check();
+        if (!measure) {
+            return std::unexpected(measure.error());
+        }
+        return measure->dimension;
+    }
+
+    Optional<ProgramError> CheckFieldDimensions(const ExprAst& ast, const Dimension& expected, FunctionRef<Optional<Dimension>(StringView)> lookup,
+                                                FunctionRef<Optional<Dimension>(StringView name, StringView argument)> operators) {
+        const DimensionCheck::Result measure = DimensionCheck{ast, lookup, &operators}.Check();
+        if (!measure) {
+            return measure.error();
+        }
+        if (!measure->isZero && measure->dimension != expected) {
+            return ProgramError{Format("the formula has to give {}, found {}", Describe(expected), Describe(measure->dimension)), 0};
+        }
+        return std::nullopt;
     }
 
 }  // namespace BECore

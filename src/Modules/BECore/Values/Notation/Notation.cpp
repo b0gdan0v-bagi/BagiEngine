@@ -40,6 +40,8 @@ namespace BECore {
                     return Binding::Sum;
                 case NotationSign::Dot:
                 case NotationSign::Slash:
+                case NotationSign::Cross:
+                case NotationSign::DoubleDot:
                     return Binding::Product;
                 case NotationSign::Negate:
                 case NotationSign::Not:
@@ -149,10 +151,44 @@ namespace BECore {
             return function.name;
         }
 
+        /// The sign a function of a field formula that multiplies two vectors or tensors is set with
+        Optional<NotationSign> PairSignOf(StringView function) {
+            if (function == "dot") {
+                return NotationSign::Dot;
+            }
+            if (function == "cross") {
+                return NotationSign::Cross;
+            }
+            if (function == "ddot") {
+                return NotationSign::DoubleDot;
+            }
+            return std::nullopt;
+        }
+
+        /// @p base with the component @p member in its subscript; nullopt for what is no symbol
+        Optional<NotationNode> WithComponent(NotationNode base, StringView member) {
+            if (base.kind != NotationKind::Symbol || base.hasComponent) {
+                return std::nullopt;
+            }
+            if (!base.subscript.empty()) {
+                base.subscript.push_back(',');
+            }
+            base.subscript.append(member.data(), member.size());
+            base.hasComponent = true;
+            return base;
+        }
+
+        /// What `BuildFieldNotation` is given beside the names
+        struct FieldCalls {
+            FunctionRef<bool(StringView)> isName;
+            FunctionRef<Optional<NotationNode>(StringView, StringView)> operatorCall;
+        };
+
         /// Recurses by the tree of the formula, so the height `ExprLimits` allows bounds the stack
         class NotationBuilder {
         public:
-            NotationBuilder(const ExprAst& ast, FunctionRef<NotationNode(StringView)> name) : _ast(ast), _name(name) {}
+            /// @p field is given for a field formula alone, and turns its notation on
+            NotationBuilder(const ExprAst& ast, FunctionRef<NotationNode(StringView)> name, const FieldCalls* field = nullptr) : _ast(ast), _name(name), _field(field) {}
 
             Optional<NotationNode> Build(ExprNodeId id) const {
                 const ExprNode& node = _ast[id];
@@ -163,9 +199,15 @@ namespace BECore {
                         return MakeLeaf(NotationKind::Word, node.boolValue ? "true" : "false");
                     case ExprNodeKind::Name: {
                         const StringView name{node.text};
-                        // A dotted path reads a member
-                        if (name.find('.') != StringView::npos) {
-                            return std::nullopt;
+                        // A dotted path reads a member, which only a field formula has as a component
+                        const size_t dot = name.rfind('.');
+                        if (dot != StringView::npos) {
+                            if (_field == nullptr) {
+                                return std::nullopt;
+                            }
+                            if (!_field->isName(name)) {
+                                return WithComponent(_name(name.substr(0, dot)), name.substr(dot + 1));
+                            }
                         }
                         return name == "pi" ? NameSymbol(name) : _name(name);
                     }
@@ -175,8 +217,14 @@ namespace BECore {
                         return BuildBinary(node);
                     case ExprNodeKind::Call:
                         return BuildCall(node);
+                    case ExprNodeKind::Member: {
+                        if (_field == nullptr) {
+                            return std::nullopt;
+                        }
+                        Optional<NotationNode> base = Build(node.first);
+                        return base ? WithComponent(std::move(*base), node.text) : std::nullopt;
+                    }
                     case ExprNodeKind::String:
-                    case ExprNodeKind::Member:
                     case ExprNodeKind::Index:
                         return std::nullopt;
                 }
@@ -184,6 +232,12 @@ namespace BECore {
             }
 
         private:
+            /// Whether the node is set as two operands and a sign of `PairSignOf`
+            [[nodiscard]] bool IsPair(ExprNodeId id) const {
+                const ExprNode& node = _ast[id];
+                return _field != nullptr && node.kind == ExprNodeKind::Call && PairSignOf(node.text).has_value();
+            }
+
             Optional<NotationNode> BuildUnary(const ExprNode& node) const {
                 Optional<NotationNode> operand = Build(node.first);
                 if (!operand) {
@@ -192,7 +246,7 @@ namespace BECore {
                 const bool negates = node.operation == ProgramOperation::Neg;
                 // A minus before a product is the minus of the product, a `not` takes only what follows it
                 const bool looser = BindingOf(*operand) < (negates ? Binding::Product : Binding::Unary);
-                const bool parentheses = looser || StartsWithMinus(*operand);
+                const bool parentheses = looser || StartsWithMinus(*operand) || IsPair(node.first);
                 return MakeNode(NotationKind::Row, MakeSign(negates ? NotationSign::Negate : NotationSign::Not), Parenthesized(std::move(*operand), parentheses));
             }
 
@@ -213,13 +267,70 @@ namespace BECore {
                 const Binding leftBinding = BindingOf(*left);
                 const Binding rightBinding = BindingOf(*right);
                 const bool chains = binding == Binding::Comparison;
-                const bool leftParentheses = leftBinding < binding || (chains && leftBinding == binding);
+                // `a · b` of a `dot` reads as a product of numbers, so beside another factor it keeps its parentheses
+                const bool product = *sign == NotationSign::Dot;
+                const bool leftParentheses = leftBinding < binding || (chains && leftBinding == binding) || (product && IsPair(node.first));
                 const bool rightParentheses = rightBinding < binding || (chains && rightBinding == binding) || StartsWithMinus(*right)  //
-                                              || (*sign == NotationSign::Minus && rightBinding == Binding::Sum);
+                                              || (*sign == NotationSign::Minus && rightBinding == Binding::Sum) || (product && IsPair(node.second));
                 return MakeNode(NotationKind::Row, Parenthesized(std::move(*left), leftParentheses), MakeSign(*sign), Parenthesized(std::move(*right), rightParentheses));
             }
 
+            /// An operand of `dot`, `cross` or `ddot`: a product beside their sign would not say what is multiplied first
+            static NotationNode PairOperand(NotationNode operand, bool isRight) {
+                const bool needed = BindingOf(operand) <= Binding::Product || (isRight && StartsWithMinus(operand));
+                return Parenthesized(std::move(operand), needed);
+            }
+
+            Optional<NotationNode> BuildPair(const ExprNode& node, NotationSign sign) const {
+                Optional<NotationNode> left = Build(_ast.arguments[node.firstArgument]);
+                Optional<NotationNode> right = Build(_ast.arguments[node.firstArgument + 1]);
+                if (!left || !right) {
+                    return std::nullopt;
+                }
+                return MakeNode(NotationKind::Row, PairOperand(std::move(*left), false), MakeSign(sign), PairOperand(std::move(*right), true));
+            }
+
+            [[nodiscard]] Optional<NotationNode> BuildOperator(const ExprNode& node) const {
+                StringView argument;
+                if (node.argumentCount == 1) {
+                    const ExprNode& given = _ast[_ast.arguments[node.firstArgument]];
+                    if (given.kind != ExprNodeKind::Name) {
+                        return std::nullopt;
+                    }
+                    argument = given.text;
+                } else if (node.argumentCount != 0) {
+                    return std::nullopt;
+                }
+                return _field->operatorCall(node.text, argument);
+            }
+
+            /// `trace`, which the scalar language has no function for
+            Optional<NotationNode> BuildTrace(const ExprNode& node) const {
+                Optional<NotationNode> tensor = Build(_ast.arguments[node.firstArgument]);
+                if (!tensor) {
+                    return std::nullopt;
+                }
+                NotationNode call = MakeLeaf(NotationKind::Function, "tr");
+                call.children.push_back(std::move(*tensor));
+                return call;
+            }
+
             Optional<NotationNode> BuildCall(const ExprNode& node) const {
+                if (_field != nullptr) {
+                    const StringView name{node.text};
+                    if (const Optional<NotationSign> sign = PairSignOf(name)) {
+                        return node.argumentCount == 2 ? BuildPair(node, *sign) : std::nullopt;
+                    }
+                    if (name == "trace") {
+                        return node.argumentCount == 1 ? BuildTrace(node) : std::nullopt;
+                    }
+                    if (name == "vec3") {
+                        return std::nullopt;
+                    }
+                    if (Optional<NotationNode> called = BuildOperator(node)) {
+                        return called;
+                    }
+                }
                 const ExprFunction* function = FindExprFunction(node.text);
                 if (function == nullptr || node.argumentCount != function->arity) {
                     return std::nullopt;
@@ -262,6 +373,7 @@ namespace BECore {
 
             const ExprAst& _ast;
             FunctionRef<NotationNode(StringView)> _name;
+            const FieldCalls* _field = nullptr;
         };
 
         NotationNode UnitSymbolNode(const UnitFactor& factor) {
@@ -383,6 +495,15 @@ namespace BECore {
             return std::nullopt;
         }
         return NotationBuilder(ast, name).Build(ast.root);
+    }
+
+    Optional<NotationNode> BuildFieldNotation(const ExprAst& ast, FunctionRef<NotationNode(StringView)> name, FunctionRef<bool(StringView)> isName,
+                                              FunctionRef<Optional<NotationNode>(StringView name, StringView argument)> operatorCall) {
+        if (ast.nodes.empty()) {
+            return std::nullopt;
+        }
+        const FieldCalls field{isName, operatorCall};
+        return NotationBuilder(ast, name, &field).Build(ast.root);
     }
 
 }  // namespace BECore

@@ -123,6 +123,7 @@ be_add_native_programs(BagiEngineTests GENERATOR BagiNativeProgramsTool)
 # interpreter's two instructions do not (Lerp of a large float: -inf against -1.7e38)
 set_source_files_properties(
     "${CMAKE_CURRENT_SOURCE_DIR}/BECore/ProgramInterpreterTest.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/BECore/BlockProgramTest.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/BECore/ValueProgramLoadTest.cpp"
     PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/fp:precise,-ffp-contract=off>"
 )

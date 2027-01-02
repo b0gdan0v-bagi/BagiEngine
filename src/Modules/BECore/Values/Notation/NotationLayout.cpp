@@ -266,6 +266,12 @@ namespace BECore {
                     case NotationSign::GreaterEqual:
                         glyph = "≥";
                         break;
+                    case NotationSign::Cross:
+                        glyph = "×";
+                        break;
+                    case NotationSign::DoubleDot:
+                        glyph = ":";
+                        break;
                 }
                 Extent extent;
                 const Mark mark = Here();
