@@ -304,6 +304,30 @@ namespace BECore::Tests {
         ExpectPlain(1, {105.0f, 50.0f});
     }
 
+    TEST_F(ItemBoardStateTest, AHeldBoardBlendsNoStateAndGoesOnFromThereWhenLetGo) {
+        Show({MakeBoardItem(1, "Hand"_intern, 0), MakeBoardItem(2, "Hand"_intern, 1)});
+        Show({InStates(MakeBoardItem(1, "Hand"_intern, 0), {"selected"_intern}), MakeBoardItem(2, "Hand"_intern, 1)});
+        Step(0.25);
+
+        _board->SetMotionHeld(true);
+        _board->SetItemState(2, "selected"_intern, true);
+
+        // What switches takes no time
+        EXPECT_EQ(LabelOf(ItemNode(2)).label, "chosen"_intern);
+        EXPECT_FALSE(AsksForFrames(0.25));
+        ExpectColor(ItemNode(1), 100, 50, 0);
+        ExpectCentre(1, 105.0f, 46.0f);
+        ExpectColor(ItemNode(2), 0, 0, 0);
+        ExpectCentre(2, 115.0f, 50.0f);
+
+        _board->SetMotionHeld(false);
+
+        EXPECT_TRUE(WantsFrame());
+        Step(0.25);
+        ExpectColor(ItemNode(1), 200, 100, 0);
+        ExpectColor(ItemNode(2), 100, 50, 0);
+    }
+
     TEST_F(ItemBoardStateTest, WhatAStateCannotApplyIsReportedOnceForItsPrefabAndTheRestApplies) {
         LogRecorder log;
         const BoardView view = MakeBoardView({InStates(MakeBoardItem(1, "Hand"_intern, 0, {}, "Broken"_intern), {"selected"_intern, "asleep"_intern}),

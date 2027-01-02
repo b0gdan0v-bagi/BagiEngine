@@ -50,10 +50,6 @@ namespace BECore {
             }
         }
 
-        void NeedFrames() {
-            CoreManager::GetFrameDemand().Need(AnimationFrameClass::FiniteEffect);
-        }
-
     }  // namespace
 
     void ItemBoardComponent::Show(const BoardView& view) {
@@ -76,6 +72,12 @@ namespace BECore {
         _durationScale = std::isfinite(scale) && scale > 0.0f ? scale : 0.0f;
     }
 
+    void ItemBoardComponent::SetMotionHeld(bool held) {
+        _motionHeld = held;
+        // The loop may be asleep, and without a frame no update would come to move anything
+        AskForFrames();
+    }
+
     void ItemBoardComponent::SetItemState(uint32_t key, PoolString name, bool marked) {
         if (FindShown(key) == nullptr) {
             return;
@@ -95,9 +97,7 @@ namespace BECore {
         EnterStates(handle, item, !IsEnabled() || _durationScale <= 0.0f);
         WriteRoot(item);
         ShowNodes(item);
-        if (item.inTransition) {
-            NeedFrames();
-        }
+        AskForFrames();
     }
 
     bool ItemBoardComponent::IsMoving(uint32_t key) const {
@@ -155,9 +155,7 @@ namespace BECore {
         }
         SetLift(item, item.move ? _flightLayer : 0);
         WriteRoot(item);
-        if (item.move) {
-            NeedFrames();
-        }
+        AskForFrames();
     }
 
     bool ItemBoardComponent::IsGrabbed(uint32_t key) const {
@@ -417,15 +415,15 @@ namespace BECore {
         // A scene that updates is not being edited
         EndPreview();
         CatchUp();
-        if (!_moving.empty()) {
-            StepMoves(event.deltaTime);
-            ReleaseLandedLeavers();
-        }
-        if (!_blending.empty()) {
-            StepStates(event.deltaTime);
-        }
-        if (!_moving.empty() || !_blending.empty()) {
-            NeedFrames();
+        if (!_motionHeld) {
+            if (!_moving.empty()) {
+                StepMoves(event.deltaTime);
+                ReleaseLandedLeavers();
+            }
+            if (!_blending.empty()) {
+                StepStates(event.deltaTime);
+            }
+            AskForFrames();
         }
         // Last: a listener may do anything with the board
         ReportArrivals();
@@ -470,9 +468,7 @@ namespace BECore {
         PlaceItems(published, mayMove);
         ReleaseLandedLeavers();
         OrderItems();
-        if (!_moving.empty() || !_blending.empty()) {
-            NeedFrames();
-        }
+        AskForFrames();
     }
 
     void ItemBoardComponent::CollectEntries() {
@@ -779,6 +775,12 @@ namespace BECore {
         }
         _arrivals.clear();
         _reporting = false;
+    }
+
+    void ItemBoardComponent::AskForFrames() const {
+        if (!_motionHeld && (!_moving.empty() || !_blending.empty())) {
+            CoreManager::GetFrameDemand().Need(AnimationFrameClass::FiniteEffect);
+        }
     }
 
     void ItemBoardComponent::SetLift(Item& item, int32_t lift) const {

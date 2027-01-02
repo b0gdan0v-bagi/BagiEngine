@@ -72,6 +72,7 @@ METHODS = {
     "ItemBoardComponent::FinishMoves": EDITS,
     "ItemBoardComponent::SetDurationScale": NO_EDIT,
     "ItemBoardComponent::SetItemState": NO_EDIT,
+    "ItemBoardComponent::SetMotionHeld": NO_EDIT,
     "ItemBoardComponent::Show": EDITS,
     "OriginShiftComponent::GetOrigin": NO_EDIT,
     "OriginShiftComponent::ToPlace": NO_EDIT,

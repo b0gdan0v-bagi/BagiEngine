@@ -158,6 +158,7 @@ Things to rely on:
 - An item that a view takes away stays until the moves of that view have landed, so a captured piece waits under the one that takes it.
 - The board reports a landing with the event `itemArrived`, and `IsMoving()` says whether anything is on its way.
 - `SetDurationScale()` multiplies every duration: an app's animation speed. `FinishMoves()` lands everything at once, for a reset or a load.
+- A menu over the table can hold the board. After `SetMotionHeld(true)` every move and every change of a state stands where it is, and the board asks for no frames. `SetMotionHeld(false)` lets it all go on from there. A binding calls it as `board.SetMotionHeld`, a script as `board:SetMotionHeld(true)`.
 
 ## How an item looks
 

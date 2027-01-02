@@ -21,6 +21,7 @@ A move is data: the board's `moves` are rules (`ItemMoves.h`) of two zones, and 
 
 - **Only a view moves an item** (and the end of a grab). What the scene changed (a zone dragged, resized, flipped or written, a woken board, another prefab of the board) places a resting item at once and moves the target of a moving one, which keeps its time. So `Show()` first catches up with the scene: a layout the app writes right before it flies nothing.
 - **Moves are the board's own run-time state**, not tweens: stepped by the scene's update (so a pause holds them), retargeted in place, asking the loop for frames while any runs. `SetDurationScale()` is the speed of these and of the transitions of the states.
+- **`SetMotionHeld()` is an app's pause of the board alone** (a menu over the table): a huge duration scale would keep the board asking for frames, and falling asleep lands everything.
 - **A new item may come from somewhere** (`BoardViewItem::from`, `fromIndex`): a draw from a wall, a tile out of a hidden hand, where the former key is gone.
 - **An item in the air** has `flightLayer` added to the layers of all its nodes, so its parts keep their order; its shadow falls over the resting items only as far as the lift takes it above their layer.
 - **A key that is gone leaves late** when its view begins moves: the instance stays in its place of the draw order, so a captured piece waits under the one that takes it. Its key is free at once.
@@ -80,7 +81,7 @@ A face is data: `ItemFaceComponent` on a node of the item prefab turns the `face
 
 A bindings document (`Bindings/CLAUDE.md`) is all that stands between a model and its board: the model holds the `BoardView` in a reflected field and has an event member that says it changed, the document calls `board.Show` with the field on that event and in the `enter` of a machine for the first view.
 
-- The board's `itemArrived` and the events of the gestures are sources; `SetItemState`, `SetDurationScale` and `FinishMoves` can be called. A key is of a type no formula computes, so its argument is a whole field, such as `event.key`.
+- The board's `itemArrived` and the events of the gestures are sources; `SetItemState`, `SetDurationScale`, `SetMotionHeld` and `FinishMoves` can be called. A key is of a type no formula computes, so its argument is a whole field, such as `event.key`.
 - The model keeps the view out of the files (`IComponent::IsFieldSaved`): it is what the model publishes, not what a scene is authored with.
 
 ## Seeing the state

@@ -9,7 +9,6 @@
 #include <BECore/Format/Format.h>
 #include <BECore/ItemBoardTestSupport.h>
 #include <BECore/Reflection/XmlDeserializer.h>
-#include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/Time.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/LogRecorder.h>
@@ -58,6 +57,8 @@ namespace BECore::Tests {
     <binding on="gestures.cancelled" when="event.action == 'board.play'" call="model.Hear" args="'cancelled', event.key"/>
     <binding on="ActionEvent" when="event.action == 'Rush'" call="board.SetDurationScale" args="0.5"/>
     <binding on="ActionEvent" when="event.action == 'Settle'" call="board.FinishMoves"/>
+    <binding on="ActionEvent" when="event.action == 'Pause'" call="board.SetMotionHeld" args="true"/>
+    <binding on="ActionEvent" when="event.action == 'Resume'" call="board.SetMotionHeld" args="false"/>
   </bindings>
   <machines>
     <machine id="table" initial="dealt"><states>
@@ -82,7 +83,6 @@ namespace BECore::Tests {
             EngineEnvironment::UseSceneManager({});
             ItemBoardTestBase::TearDown();
             CoreManager::GetTime().Reset();
-            CoreManager::GetFrameDemand().Reset();
         }
 
         StringView GetBoardNodes() const override {
@@ -169,6 +169,17 @@ namespace BECore::Tests {
         LogEvent::Flush();
         EXPECT_EQ(log.Count(LogLevel::Warning, {"board.xml"}), 0u);
         EXPECT_EQ(log.Count(LogLevel::Error, {}), 0u);
+    }
+
+    TEST_F(ItemBoardControlTest, ABindingsDocumentHoldsTheMotionOfTheBoardAndLetsItGo) {
+        ASSERT_NO_FATAL_FAILURE(Wire());
+        Update();
+
+        InputEvents::ActionEvent::Emit("Pause"_intern);
+        EXPECT_TRUE(_board->IsMotionHeld());
+
+        InputEvents::ActionEvent::Emit("Resume"_intern);
+        EXPECT_FALSE(_board->IsMotionHeld());
     }
 
     TEST_F(ItemBoardControlTest, TheStateTellsWhereTheZonesAreAndHowEveryItemShownStands) {
