@@ -35,9 +35,9 @@ namespace BECore {
             if (const BlockImage* blocks = std::get_if<BlockImage>(&read)) {
                 return VulkanTextureUpload::Upload(backend, path, *blocks);
             }
-            // The bytes are R,G,B,A in memory, which is what VK_FORMAT_R8G8B8A8_SRGB reads
+            // The bytes are R,G,B,A in memory, which is what both RGBA8 formats of VulkanTextureUpload read
             const RgbaLevels& rgba = std::get<RgbaLevels>(read);
-            return VulkanTextureUpload::Upload(backend, path, rgba.image.pixels.data(), rgba.chain, TexelContent::Color);
+            return VulkanTextureUpload::Upload(backend, path, rgba.image.pixels.data(), rgba.chain, rgba.chain.GetContent());
         });
     }
 

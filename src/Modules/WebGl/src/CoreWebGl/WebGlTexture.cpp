@@ -146,8 +146,7 @@ namespace BECore {
 
     bool WebGlTexture::Remake(IRenderer& renderer, uint32_t maxSide, const uint8_t* rgba, const MipChain& chain) {
         BE_PROFILE_SCOPE("WebGlTexture::Remake");
-        // Only a file texture is made again, and a file holds colours
-        return _handles && Take(Upload(renderer, maxSide, rgba, chain, TexelContent::Color));
+        return _handles && Take(Upload(renderer, maxSide, rgba, chain, chain.GetContent()));
     }
 
     bool WebGlTexture::Remake(IRenderer& renderer, uint32_t maxSide, const BlockImage& blocks) {

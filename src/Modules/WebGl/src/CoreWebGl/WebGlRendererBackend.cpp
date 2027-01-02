@@ -635,7 +635,7 @@ void main() {
         if (!_context) {
             return {};
         }
-        return WebGlTexture::Create(*this, _objects, _maxTextureSide, path, rgba, chain, TexelContent::Color);
+        return WebGlTexture::Create(*this, _objects, _maxTextureSide, path, rgba, chain, chain.GetContent());
     }
 
     IntrusivePtr<ITexture> WebGlRendererBackend::CreateFileTexture(PoolString path, const BlockImage& blocks) {

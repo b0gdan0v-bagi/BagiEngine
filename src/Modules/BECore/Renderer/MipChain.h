@@ -16,7 +16,8 @@ namespace BECore {
      * (TexelContent::Data) is averaged as the bytes are, each channel alone. Colour has straight alpha and is averaged in linear light (the
      * bytes are sRGB) and weighted by alpha, the alpha as it is. A texel that comes out with alpha 0 takes
      * the colour of the neighbours that have alpha, so filtering straight alpha makes no fringe. Level 0 stays the caller's: it is neither
-     * kept nor changed. The static functions are also what a backend without mipmaps of its own chooses a level with.
+     * kept nor changed. The chain remembers what it was built for, and a backend makes the texture of it: levels taken ready are colour,
+     * the cooked files they come from being so. The static functions are also what a backend without mipmaps of its own chooses a level with.
      */
     class MipChain {
     public:
@@ -58,6 +59,11 @@ namespace BECore {
         /// Takes levels that are built already: @p levels holds levels 1 to @p levelCount - 1, packed as GetPixels() gives them
         MipChain(uint32_t width, uint32_t height, uint32_t levelCount, Vector<uint8_t> levels);
 
+        /// What the levels were averaged as, and so what the texture of this chain is sampled as
+        [[nodiscard]] TexelContent GetContent() const {
+            return _content;
+        }
+
         /// Level 0 included
         [[nodiscard]] uint32_t GetLevelCount() const {
             return _levelCount;
@@ -83,6 +89,7 @@ namespace BECore {
         uint32_t _width = 0;
         uint32_t _height = 0;
         uint32_t _levelCount = 1;
+        TexelContent _content = TexelContent::Color;
         Vector<uint8_t> _pixels;
     };
 

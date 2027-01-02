@@ -26,15 +26,21 @@ namespace BECore {
     /// What a load takes of a picture, asked on the main thread before any file is read
     struct TextureLoadOptions {
         TextureMips mips;
-        bool useCooked = true;                     ///< false: the picture is read even when a cooked file lies beside it
-        Optional<TextureBlockFormat> blockFormat;  ///< what the backend samples; none: a cooked file is read as RGBA8
+        bool useCooked = true;                       ///< false: the picture is read even when a cooked file lies beside it
+        Optional<TextureBlockFormat> blockFormat;    ///< what the backend samples; none: a cooked file is read as RGBA8
+        TexelContent content = TexelContent::Color;  ///< Data: the levels are averaged as numbers and no cooked file is read
     };
 
-    /// Main thread: what TextureLibrary says about @p path, for a backend that samples @p blockFormat
+    /**
+     * @brief Main thread: what TextureLibrary says about the file of @p path, for a backend that samples @p blockFormat
+     *
+     * The key of a data texture (BECore/Resource/DataTexturePath.h) asks for data, read from the picture: a cooked file holds levels
+     * averaged as colour, in blocks the backends sample as sRGB.
+     */
     [[nodiscard]] TextureLoadOptions MakeTextureLoadOptions(PoolString path, Optional<TextureBlockFormat> blockFormat = std::nullopt);
 
     /**
-     * @brief Resolves @p path and reads the texture: from the cooked file beside the picture (CoreSDL/CookedTexture.h) while its source key
+     * @brief Resolves the file of @p path and reads the texture: from the cooked file beside the picture (CoreSDL/CookedTexture.h) while its source key
      * is that of the picture's bytes, else from the picture, the levels of which are built here
      *
      * A cooked file that is stale or does not read is a warning in the log, and the picture is read. Any thread. The error is a line for a

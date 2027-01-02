@@ -6,6 +6,7 @@
 #include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/ITexture.h>
+#include <BECore/Resource/DataTexturePath.h>
 #include <BECore/Resource/IResourceLoader.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Time/FrameDemand.h>
@@ -297,7 +298,7 @@ namespace BECore {
     }
 
     IResourceLoader* ResourceManager::FindLoaderForPath(StringView path) const {
-        const StringView name = PathFilenameAnySeparator(path);
+        const StringView name = PathFilenameAnySeparator(TextureFilePath(path));
         for (size_t dot = name.find('.'); dot != StringView::npos; dot = name.find('.', dot + 1)) {
             if (auto* loader = FindLoader(name.substr(dot))) {
                 return loader;
