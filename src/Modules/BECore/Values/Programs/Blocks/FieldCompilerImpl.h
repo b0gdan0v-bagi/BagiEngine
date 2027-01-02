@@ -18,8 +18,14 @@ namespace BECore::FieldTyping {
 
     /// A typed node of a formula: the nodes of its components in the graph
     struct Part {
+        /// A bool is a scalar of 0 or 1
+        bool isBool = false;
         FieldShape shape = FieldShape::Scalar;
         Array<BlockNodeId, kMaxFieldComponents> nodes{};
+
+        [[nodiscard]] bool IsNumber() const {
+            return !isBool && shape == FieldShape::Scalar;
+        }
 
         [[nodiscard]] size_t Components() const {
             return ComponentCount(shape);
@@ -39,6 +45,7 @@ namespace BECore::FieldTyping {
     [[nodiscard]] StringView Described(const Part& part);
 
     [[nodiscard]] Part Number(BlockNodeId node);
+    [[nodiscard]] Part Boolean(BlockNodeId node);
 
     /// Whether @p name is a function of the language, which no variable, constant or operator may be called
     [[nodiscard]] bool IsFieldFunction(StringView name);
@@ -66,6 +73,8 @@ namespace BECore::FieldTyping {
         [[nodiscard]] PartResult Component(const Part& base, StringView member, uint32_t column);
         [[nodiscard]] PartResult Unary(const ExprNode& node);
         [[nodiscard]] PartResult Binary(const ExprNode& node);
+        /// `+ - * /`, whose operands are no bools
+        [[nodiscard]] PartResult Arithmetic(const ExprNode& node, const Part& left, const Part& right);
         /// The operation on two parts component by component, a number serving every component of the other
         [[nodiscard]] Part Componentwise(BlockOp op, const Part& left, const Part& right);
 
@@ -74,6 +83,8 @@ namespace BECore::FieldTyping {
         [[nodiscard]] Part Dot(const Part& first, const Part& second);
         [[nodiscard]] Part Cross(const Part& first, const Part& second);
         [[nodiscard]] Part Normalize(const Part& vector);
+        /// `pow` with a literal integer exponent as multiplications, any other as the operation
+        [[nodiscard]] Part Power(const Part& base, const Part& exponent, const ExprNode& exponentNode);
 
         const ExprAst& _ast;
         const FieldLanguage& _language;

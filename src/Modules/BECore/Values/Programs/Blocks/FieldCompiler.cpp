@@ -25,6 +25,9 @@ namespace BECore {
         }
 
         StringView Described(const Part& part) {
+            if (part.isBool) {
+                return "a bool";
+            }
             switch (part.shape) {
                 case FieldShape::Scalar:
                     return "a number";
@@ -40,6 +43,10 @@ namespace BECore {
 
         Part Number(BlockNodeId node) {
             return {.shape = FieldShape::Scalar, .nodes = {node}};
+        }
+
+        Part Boolean(BlockNodeId node) {
+            return {.isBool = true, .nodes = {node}};
         }
 
         Typer::Typer(const ExprAst& ast, const FieldLanguage& language, BlockGraph& graph) : _ast(ast), _language(language), _graph(graph) {
@@ -83,7 +90,7 @@ namespace BECore {
                 case ExprNodeKind::Call:
                     return Call(node);
                 case ExprNodeKind::Bool:
-                    return Fail(node, "expected a number or a vector, found a bool");
+                    return Boolean(_graph.Const(node.boolValue ? 1.0 : 0.0));
                 case ExprNodeKind::String:
                     return Fail(node, "expected a number or a vector, found a string");
                 case ExprNodeKind::Index:
@@ -142,8 +149,14 @@ namespace BECore {
 
         PartResult Typer::Unary(const ExprNode& node) {
             Part part = _parts[node.first];
-            if (node.operation != ProgramOperation::Neg) {
-                return Fail(node, Format("'{}' is no operation of a field formula", OperatorSymbol(node.operation)));
+            if (node.operation == ProgramOperation::Not) {
+                if (!part.isBool) {
+                    return Fail(node, Format("'!' takes a bool, found {}", Described(part)));
+                }
+                return Boolean(_graph.Apply(BlockOp::Not, part.nodes[0]));
+            }
+            if (part.isBool) {
+                return Fail(node, "'-' takes no bool");
             }
             for (size_t component = 0; component < part.Components(); ++component) {
                 part.nodes[component] = _graph.Apply(BlockOp::Neg, part.nodes[component]);
@@ -163,13 +176,57 @@ namespace BECore {
             const Part& left = _parts[node.first];
             const Part& right = _parts[node.second];
             const StringView symbol = OperatorSymbol(node.operation);
+            const auto compare = [&](BlockOp op) -> PartResult {
+                if (!left.IsNumber() || !right.IsNumber()) {
+                    return Fail(node, Format("'{}' compares two numbers, found {} and {}", symbol, Described(left), Described(right)));
+                }
+                return Boolean(_graph.Apply(op, left.nodes[0], right.nodes[0]));
+            };
+            const auto equal = [&](BlockOp op) -> PartResult {
+                if (left.isBool != right.isBool || left.shape != FieldShape::Scalar || right.shape != FieldShape::Scalar) {
+                    return Fail(node, Format("'{}' compares two numbers or two bools, found {} and {}", symbol, Described(left), Described(right)));
+                }
+                return Boolean(_graph.Apply(op, left.nodes[0], right.nodes[0]));
+            };
+            const auto logic = [&](BlockOp op) -> PartResult {
+                if (!left.isBool || !right.isBool) {
+                    return Fail(node, Format("'{}' takes two bools, found {} and {}", symbol, Described(left), Described(right)));
+                }
+                return Boolean(_graph.Apply(op, left.nodes[0], right.nodes[0]));
+            };
             switch (node.operation) {
                 case ProgramOperation::Add:
                 case ProgramOperation::Sub:
-                    if (left.shape != right.shape) {
-                        return Fail(node, Format("'{}' takes two values of one shape, found {} and {}", symbol, Described(left), Described(right)));
-                    }
-                    return Componentwise(node.operation == ProgramOperation::Add ? BlockOp::Add : BlockOp::Sub, left, right);
+                case ProgramOperation::Mul:
+                case ProgramOperation::Div:
+                    return Arithmetic(node, left, right);
+                case ProgramOperation::Lt:
+                    return compare(BlockOp::Lt);
+                case ProgramOperation::Le:
+                    return compare(BlockOp::Le);
+                case ProgramOperation::Gt:
+                    return compare(BlockOp::Gt);
+                case ProgramOperation::Ge:
+                    return compare(BlockOp::Ge);
+                case ProgramOperation::Eq:
+                    return equal(BlockOp::Eq);
+                case ProgramOperation::Ne:
+                    return equal(BlockOp::Ne);
+                case ProgramOperation::And:
+                    return logic(BlockOp::And);
+                case ProgramOperation::Or:
+                    return logic(BlockOp::Or);
+                default:
+                    return Fail(node, Format("'{}' is no operation of a field formula", symbol));
+            }
+        }
+
+        PartResult Typer::Arithmetic(const ExprNode& node, const Part& left, const Part& right) {
+            const StringView symbol = OperatorSymbol(node.operation);
+            if (left.isBool || right.isBool) {
+                return Fail(node, Format("'{}' takes no bool, found {} and {}", symbol, Described(left), Described(right)));
+            }
+            switch (node.operation) {
                 case ProgramOperation::Mul:
                     if (left.shape != FieldShape::Scalar && right.shape != FieldShape::Scalar) {
                         return Fail(node, Format("'*' takes a number on one side at least, found {} and {}: dot and cross multiply vectors", Described(left), Described(right)));
@@ -181,7 +238,10 @@ namespace BECore {
                     }
                     return Componentwise(BlockOp::Div, left, right);
                 default:
-                    return Fail(node, Format("'{}' is no operation of a field formula", symbol));
+                    if (left.shape != right.shape) {
+                        return Fail(node, Format("'{}' takes two values of one shape, found {} and {}", symbol, Described(left), Described(right)));
+                    }
+                    return Componentwise(node.operation == ProgramOperation::Add ? BlockOp::Add : BlockOp::Sub, left, right);
             }
         }
 
@@ -252,7 +312,7 @@ namespace BECore {
         if (!value.has_value()) {
             return std::unexpected(value.error());
         }
-        if (value->shape != request.result) {
+        if (value->isBool || value->shape != request.result) {
             return Refuse(Format("expected {} as the result, found {}", FieldTyping::Described({.shape = request.result}), FieldTyping::Described(*value)));
         }
         if (graph.Overflowed()) {
