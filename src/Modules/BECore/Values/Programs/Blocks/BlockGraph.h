@@ -68,6 +68,9 @@ namespace BECore {
             return _nodes.size();
         }
 
+        /// A flag per node of the graph: set on the @p roots and on every node they are computed from
+        [[nodiscard]] Vector<uint8_t> Reachable(Span<const BlockNodeId> roots) const;
+
     private:
         using Operands = Array<BlockNodeId, kMaxBlockOperands>;
 

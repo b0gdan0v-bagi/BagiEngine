@@ -237,6 +237,24 @@ namespace BECore {
         return _nodes[node];
     }
 
+    Vector<uint8_t> BlockGraph::Reachable(Span<const BlockNodeId> roots) const {
+        Vector<uint8_t> reached(_nodes.size(), 0);
+        for (const BlockNodeId root : roots) {
+            ASSERT(root < _nodes.size());
+            reached[root] = 1;
+        }
+        // From the last to the first: every reader of a node is marked before the node is reached
+        for (size_t id = _nodes.size(); id-- > 0;) {
+            if (reached[id] == 0) {
+                continue;
+            }
+            for (size_t i = 0; i < BlockOpArity(_nodes[id].op); ++i) {
+                reached[_nodes[id].operands[i]] = 1;
+            }
+        }
+        return reached;
+    }
+
     bool BlockGraph::IsConst(BlockNodeId node) const {
         return (*this)[node].op == BlockOp::Const;
     }
