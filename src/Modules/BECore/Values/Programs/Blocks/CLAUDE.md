@@ -37,6 +37,14 @@ Operations on `double` built as a graph and run over a block of cells at a time,
 - **Frame.** `FieldFrame` is one thread's registers on the scratch arena. It computes a list of at most a block of cells, and place `i` of a result is cell `i` of the list.
 - **Threads.** The engine starts none, as `BECore` is below `TaskSystem`: the host splits the cells, each thread with a frame of the shared program. A result is of one cell alone, so neither the split nor the block size changes a bit; sums are the host's, in cell order.
 
+## Derivative requests
+
+`FieldRequest::derivatives` lists sources. Beside the value of a formula that is a number the program then gives the partial derivative by every component of each, in the shape of the source, 0 where the formula does not depend on it; the value and the derivatives are one program, so a common part is computed once.
+
+The engine gives partials only, and the host composes the field of an energy density `w`: `H = -1/(mu0 Ms) (dw/dm + the adjoint of each operator applied to dw/d(op))`.
+
+A program gives the same bits in a cell whatever the thread count and the block size. Across platforms it need not: the transcendental functions are the platform's libm.
+
 ## The language
 
 `FieldCompiler.h` compiles a text against a `FieldLanguage`. The parser is the scalar language's (`ParseExpression`, its limits); typing is the folder's own, and the scalar checker is not used.

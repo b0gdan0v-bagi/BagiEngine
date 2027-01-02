@@ -12,6 +12,11 @@ namespace BECore {
         StringView text;
         /// The shape the formula has to give
         FieldShape result = FieldShape::Scalar;
+        /**
+         * The sources by which the program gives the partial derivatives of the result beside it, in this order, each in the shape of its source
+         * and 0 where the result does not depend on it. Only a result that is a number has them. Read while the formula compiles, never kept.
+         */
+        Span<const FieldSource> derivatives;
     };
 
     /**

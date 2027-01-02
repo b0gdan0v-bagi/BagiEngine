@@ -289,10 +289,38 @@ namespace BECore {
             return {};
         }
 
+        /// What keeps the derivatives of @p request from being given, when something does
+        [[nodiscard]] Optional<String> DerivativeFaultIn(const FieldLanguage& language, const FieldRequest& request) {
+            if (!request.derivatives.empty() && request.result != FieldShape::Scalar) {
+                return Format("derivatives are those of a number, but {} is asked as the result", FieldTyping::Described({.shape = request.result}));
+            }
+            for (const FieldSource source : request.derivatives) {
+                const size_t count = source.kind == FieldSourceKind::Variable ? language.variables.size() : language.operators.size();
+                if (source.index >= count) {
+                    return Format("a derivative is asked by the source {}, but the language has {} of its kind", source.index, count);
+                }
+            }
+            return {};
+        }
+
+        [[nodiscard]] FieldShape ShapeOf(const FieldLanguage& language, FieldSource source) {
+            return source.kind == FieldSourceKind::Variable ? language.variables[source.index].shape : language.operators[source.index].shape;
+        }
+
+        /// The input of the graph that stands for a component of @p source; none for a source that no formula can read
+        [[nodiscard]] Optional<uint32_t> InputOf(Span<const FieldInput> inputs, FieldSource source, size_t component) {
+            for (size_t index = 0; index < inputs.size(); ++index) {
+                if (inputs[index].source == source && inputs[index].component == component) {
+                    return static_cast<uint32_t>(index);
+                }
+            }
+            return {};
+        }
+
     }  // namespace
 
     std::expected<FieldProgram, ProgramError> CompileField(const FieldLanguage& language, const FieldRequest& request) {
-        // The tree of the parser and the typer's lists are on the scratch arena: nothing of them outlives this scope
+        // The tree of the parser, the typer's lists and the outputs are on the scratch arena: nothing of them outlives this scope
         const ScratchScope scope;
         constexpr size_t kMaxSources = std::numeric_limits<uint16_t>::max();
         if (language.variables.size() > kMaxSources || language.operators.size() > kMaxSources) {
@@ -300,6 +328,9 @@ namespace BECore {
         }
         if (Optional<String> collision = CollisionIn(language)) {
             return Refuse(std::move(*collision));
+        }
+        if (Optional<String> fault = DerivativeFaultIn(language, request)) {
+            return Refuse(std::move(*fault));
         }
         const std::expected<ExprAst, ProgramError> ast = ParseExpression(request.text);
         if (!ast.has_value()) {
@@ -315,15 +346,26 @@ namespace BECore {
         if (value->isBool || value->shape != request.result) {
             return Refuse(Format("expected {} as the result, found {}", FieldTyping::Described({.shape = request.result}), FieldTyping::Described(*value)));
         }
+        // The value and its derivatives are lowered together, so what they have in common is computed once
+        ArenaVector<BlockNodeId> outputs(value->nodes.begin(), value->nodes.begin() + value->Components());
+        ArenaVector<FieldShape> derivatives;
+        for (const FieldSource source : request.derivatives) {
+            const FieldShape shape = ShapeOf(language, source);
+            derivatives.push_back(shape);
+            for (size_t component = 0; component < ComponentCount(shape); ++component) {
+                const Optional<uint32_t> input = InputOf(typer.Inputs(), source, component);
+                outputs.push_back(input ? graph.Derivative(value->nodes[0], *input) : graph.Const(0.0));
+            }
+        }
         if (graph.Overflowed()) {
             return Refuse(Format("the formula is too large: it needs more than {} operations", BlockGraph::kMaxNodes));
         }
 
-        Optional<BlockProgram> program = BlockProgram::Lower(graph, Span<const BlockNodeId>(value->nodes.data(), value->Components()));
+        Optional<BlockProgram> program = BlockProgram::Lower(graph, Span<const BlockNodeId>(outputs.data(), outputs.size()));
         if (!program) {
             return Refuse(Format("the formula is too large: its program needs more than {} registers or {} instructions", BlockProgram::kMaxRegisters, BlockProgram::kMaxInstructions));
         }
-        return FieldProgram(std::move(*program), typer.Inputs(), request.result);
+        return FieldProgram(std::move(*program), typer.Inputs(), request.result, Span<const FieldShape>(derivatives.data(), derivatives.size()));
     }
 
 }  // namespace BECore
