@@ -34,11 +34,18 @@ namespace BECore {
         _newestSlot = slot;
     }
 
+    void VulkanRetireQueue::AddCopy(const VulkanGpuHandles& copy) {
+        ASSERT(_device != VK_NULL_HANDLE && copy.fence != VK_NULL_HANDLE);
+        DestroyFinishedCopies();
+        _copies.push_back(copy);
+    }
+
     void VulkanRetireQueue::BeginFrame(uint32_t slot) {
         if (_device == VK_NULL_HANDLE) {
             return;
         }
         ASSERT(slot < _pending.size());
+        DestroyFinishedCopies();
         DestroyFinished(_pending[slot]);
         _newestSlot = slot;
     }
@@ -47,17 +54,24 @@ namespace BECore {
         if (_device == VK_NULL_HANDLE) {
             return;
         }
-        for (Vector<VulkanGpuHandles>& pending : _pending) {
-            DestroyPending(pending);
+        for (VulkanGpuHandles& copy : _copies) {
+            copy.Destroy(_device);
+        }
+        for (Vector<Released>& pending : _pending) {
+            for (Released& released : pending) {
+                released.handles.Destroy(_device);
+            }
         }
         _owners.ReleaseAll([this](VulkanGpuHandles& handles) { handles.Destroy(_device); });
         _pending.clear();
+        _copies.clear();
+        _finishedCopies = 0;
         _device = VK_NULL_HANDLE;
     }
 
     size_t VulkanRetireQueue::GetPendingCount() const {
         size_t count = 0;
-        for (const Vector<VulkanGpuHandles>& pending : _pending) {
+        for (const Vector<Released>& pending : _pending) {
             count += pending.size();
         }
         return count;
@@ -69,27 +83,33 @@ namespace BECore {
     }
 
     void VulkanRetireQueue::Release(VulkanOwnedHandles& owned) {
-        _owners.Release(owned, [this](const VulkanGpuHandles& handles) { _pending[_newestSlot].push_back(handles); });
+        _owners.Release(owned, [this](const VulkanGpuHandles& handles) { _pending[_newestSlot].push_back({handles, _finishedCopies + _copies.size()}); });
     }
 
-    void VulkanRetireQueue::DestroyFinished(Vector<VulkanGpuHandles>& pending) {
+    bool VulkanRetireQueue::IsRunning(VkFence fence) const {
+        // A lost device answers an error, not VK_NOT_READY: its objects go
+        return fence != VK_NULL_HANDLE && vkGetFenceStatus(_device, fence) == VK_NOT_READY;
+    }
+
+    void VulkanRetireQueue::DestroyFinishedCopies() {
+        const auto running = std::find_if(_copies.begin(), _copies.end(), [this](const VulkanGpuHandles& copy) { return IsRunning(copy.fence); });
+        for (auto copy = _copies.begin(); copy != running; ++copy) {
+            copy->Destroy(_device);
+        }
+        _finishedCopies += static_cast<uint64_t>(running - _copies.begin());
+        _copies.erase(_copies.begin(), running);
+    }
+
+    void VulkanRetireQueue::DestroyFinished(Vector<Released>& pending) {
         size_t kept = 0;
-        for (VulkanGpuHandles& handles : pending) {
-            // A lost device answers an error, not VK_NOT_READY: its objects go
-            if (handles.fence != VK_NULL_HANDLE && vkGetFenceStatus(_device, handles.fence) == VK_NOT_READY) {
-                pending[kept++] = handles;
+        for (Released& released : pending) {
+            if (released.copiesBefore > _finishedCopies || IsRunning(released.handles.fence)) {
+                pending[kept++] = released;
             } else {
-                handles.Destroy(_device);
+                released.handles.Destroy(_device);
             }
         }
         pending.erase(pending.begin() + kept, pending.end());
-    }
-
-    void VulkanRetireQueue::DestroyPending(Vector<VulkanGpuHandles>& pending) {
-        for (VulkanGpuHandles& handles : pending) {
-            handles.Destroy(_device);
-        }
-        pending.clear();
     }
 
 }  // namespace BECore

@@ -5,7 +5,6 @@
 #include <Jolt/Jolt.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
-#include <Jolt/Physics/Collision/Shape/HeightFieldShape.h>
 #include <Jolt/Physics/Collision/Shape/MutableCompoundShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
@@ -23,9 +22,6 @@ namespace BECore {
     namespace {
 
         constexpr float kHalfRoot = 0.70710678f;
-
-        /// How far Jolt's compressed samples of a height field may be off those the ground is drawn with
-        constexpr float kMaxHeightErrorMetres = 0.002f;
 
         /// The turn that takes Jolt's capsule, which stands along Y, onto @p axis
         JPH::Quat CapsuleTurn(CapsuleAxis axis) {
@@ -246,45 +242,19 @@ namespace BECore {
         if (!terrain->IsEnabled() || field.IsEmpty()) {
             return;
         }
-        const float metresPerUnit = 1.0f / _placement.unitsPerMeter;
-        const uint32_t side = field.Side();
-        const Vec2 spacing = field.Spacing();
-        float highest = 0.0f;
-        for (const float height : field.Samples()) {
-            highest = eastl::max(highest, std::abs(height));
+        const bool isMadeAhead = _ahead && _ahead->IsDone() && _ahead->IsOf(terrain->GetHeights(), _placement.unitsPerMeter);
+        const TerrainShapeResult3D made = isMadeAhead ? _ahead->GetResult() : MakeTerrainShape3D(field, _placement.unitsPerMeter);
+        if (!made) {
+            Refuse({}, [&] { return Format("{}: no shape is made", made.error()); });
+            return;
         }
         // The node's position alone: the offset and the scale of the node's own are not read
-        const JPH::Vec3 centre = _placement.node.position * (_placement.bodyScale * metresPerUnit);
-        const float extent = JPH::Vec3(0.5f * field.Size().x, highest, 0.5f * field.Size().y).Length() * metresPerUnit;
-        if (!std::isfinite(extent) || !IsNear(centre, extent)) {
-            Refuse({}, [] { return Format("the terrain reaches farther than {} m from its body, or is not a number: no shape is made", PhysicsLimits::kMaxMetres); });
+        const JPH::Vec3 centre = _placement.node.position * (_placement.bodyScale * (1.0f / _placement.unitsPerMeter));
+        if (!IsNear(centre, made->reach)) {
+            Refuse({}, [] { return Format("{}: no shape is made", DescribeTerrainOutOfReach3D()); });
             return;
         }
-        if (eastl::min(spacing.x, spacing.y) * metresPerUnit < PhysicsLimits::kMinShapeMetres) {
-            Refuse({}, [] { return Format("the samples of the terrain are nearer than {} m to each other: no shape is made", PhysicsLimits::kMinShapeMetres); });
-            return;
-        }
-
-        // Jolt takes whole blocks of 2 samples, and a side is odd: one row and one column of holes, which neither the offset nor the scale counts
-        const uint32_t padded = side + 1;
-        JPH::HeightFieldShapeSettings settings;
-        settings.mSampleCount = padded;
-        settings.mOffset = JPH::Vec3(-0.5f * field.Size().x, 0.0f, -0.5f * field.Size().y) * metresPerUnit;
-        settings.mScale = JPH::Vec3(spacing.x, 1.0f, spacing.y) * metresPerUnit;
-        settings.mHeightSamples.resize(size_t{padded} * padded, JPH::HeightFieldShapeConstants::cNoCollisionValue);
-        for (uint32_t row = 0; row < side; ++row) {
-            for (uint32_t column = 0; column < side; ++column) {
-                settings.mHeightSamples[size_t{row} * padded + column] = field.Sample(column, row);
-            }
-        }
-        // In the units of the samples, which Jolt scales afterwards
-        settings.mBitsPerSample = settings.CalculateBitsPerSampleForError(kMaxHeightErrorMetres * _placement.unitsPerMeter);
-        const JPH::ShapeSettings::ShapeResult result = settings.Create();
-        if (result.HasError()) {
-            Refuse({}, [&] { return Format("Jolt makes no height field of the terrain: {}: no shape is made", result.GetError().c_str()); });
-            return;
-        }
-        const JPH::Ref<JPH::Shape> shape = result.Get();
+        const JPH::Ref<JPH::Shape>& shape = made->shape;
         Dress(*shape);
         const JPH::Quat turn = _placement.bodyTurn.Conjugated();
         if (centre == JPH::Vec3::sZero() && turn == JPH::Quat::sIdentity()) {

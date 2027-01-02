@@ -28,9 +28,10 @@ namespace BECore::Demo::Tests {
         constexpr const char* kMeshesAttribute = "meshes";
         constexpr const char* kMarkersValue = "true";
         constexpr const char* kStressSource = "tools/stress/config/SceneConfig.xml";
-        // Files that BagiStress and BagiDemo both ship, relative to the `assets` folder of each
-        constexpr const char* kCopiedAssets[] = {"models/crowd_figure.glb",      "models/physics_gem.glb",     "models/physics_floor.glb", "models/vegetation_grass.glb",
-                                                 "models/vegetation_flower.glb", "models/vegetation_tree.glb", "ui/stress_rmlui.rml",      "ui/stress_rmlui.rcss"};
+        // Files that BagiStress and BagiDemo both ship, relative to the folder of each
+        constexpr const char* kCopiedFiles[] = {"assets/models/crowd_figure.glb",      "assets/models/physics_gem.glb",     "assets/models/physics_floor.glb", "assets/models/vegetation_grass.glb",
+                                                "assets/models/vegetation_flower.glb", "assets/models/vegetation_tree.glb", "assets/terrain/stress_ride.r16",  "assets/ui/stress_rmlui.rml",
+                                                "assets/ui/stress_rmlui.rcss",         "config/nodes/StressRideTile.xml"};
 
         Path EngineTool(const char* tool) {
             return Path(BagiContentRoots::kEngine) / "tools" / tool;
@@ -206,12 +207,12 @@ namespace BECore::Demo::Tests {
         }
     }
 
-    TEST_F(DemoStressDriftTest, TheCopiedAssetsEqualTheOnesOfBagiStressByteForByte) {
-        for (const char* asset : kCopiedAssets) {
-            const Vector<uint8_t> source = BECore::Tests::ReadFileBytes(EngineTool("stress") / "assets" / asset);
-            const Vector<uint8_t> copy = BECore::Tests::ReadFileBytes(EngineTool("demo") / "assets" / asset);
-            ASSERT_FALSE(source.empty()) << asset;
-            EXPECT_TRUE(source == copy) << "tools/demo/assets/" << asset << " differs from tools/stress/assets/" << asset << ", the source: copy the source over it";
+    TEST_F(DemoStressDriftTest, TheCopiedFilesEqualTheOnesOfBagiStressByteForByte) {
+        for (const char* file : kCopiedFiles) {
+            const Vector<uint8_t> source = BECore::Tests::ReadFileBytes(EngineTool("stress") / file);
+            const Vector<uint8_t> copy = BECore::Tests::ReadFileBytes(EngineTool("demo") / file);
+            ASSERT_FALSE(source.empty()) << file;
+            EXPECT_TRUE(source == copy) << "tools/demo/" << file << " differs from tools/stress/" << file << ", the source: copy the source over it";
         }
     }
 

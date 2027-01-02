@@ -2,6 +2,7 @@
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/Vertex3D.h>
 #include <Common/GpuCases/GpuTestBackend.h>
+#include <Common/GpuPassCases.h>
 #include <Common/GpuSingleDraw.h>
 #include <CoreSDL/SDLScreenshot.h>
 
@@ -85,6 +86,32 @@ namespace BECore::Tests {
             const Array<std::byte, 8> data{};
             EXPECT_FALSE(MakeBuffer(device, BufferUsage::Vertex, 0, {}));
             EXPECT_FALSE(MakeBuffer(device, BufferUsage::Vertex, 4, {data.data(), data.size()}));
+        });
+    }
+
+    // The validation layers tell of a buffer destroyed under the frame, where the picture happens to stay right
+    TEST(BE_GPU_SUITE(ResourceTest), BuffersReleasedRightAfterTheDrawThatReadsThemAreDrawn) {
+        GpuBackend::ForEach(kSide, kSide, [](IRenderer& renderer) {
+            const GpuPass::Painter painter(renderer, false);
+            ASSERT_TRUE(painter.pipeline);
+            // The device then has the only references left, for the frame that is not submitted yet
+            const auto paintAndRelease = [&painter](float left, float right, const Color& color) {
+                const IntrusivePtr<Mesh> quad = painter.Quad(left, -1.0f, right, 1.0f);
+                ASSERT_TRUE(quad);
+                painter.Paint(GpuPass::LoadingPass(nullptr), *quad, color);
+            };
+            const PixelBuffer first = CaptureFrame(renderer, kBackground, [&] {
+                paintAndRelease(-1.0f, -0.25f, kRed);
+                // Of the same sizes, so it would take the storage of the first
+                paintAndRelease(0.25f, 1.0f, kGreen);
+            });
+            ExpectPixel(first, kSide / 8, kSide / 2, kRed);
+            ExpectPixel(first, kSide / 2, kSide / 2, kBackground);
+            ExpectPixel(first, kSide * 7 / 8, kSide / 2, kGreen);
+
+            const PixelBuffer second = CaptureFrame(renderer, kBackground, [&] { paintAndRelease(-1.0f, -0.25f, kGreen); });
+            ExpectPixel(second, kSide / 8, kSide / 2, kGreen);
+            ExpectPixel(second, kSide * 7 / 8, kSide / 2, kBackground);
         });
     }
 

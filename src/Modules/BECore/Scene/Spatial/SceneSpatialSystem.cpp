@@ -1,5 +1,6 @@
 #include "SceneSpatialSystem.h"
 
+#include <BECore/Control/ControlService.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/UIInput.h>
@@ -320,7 +321,9 @@ namespace BECore {
         };
         const auto report = [this](const String& reason) { Report(reason); };
         _scatter.Fill(renderer, findDrawDevice, takeModel, report, _scene3D.instanceSets, costs, levelSkip);
-        _terrainSets.Fill(renderer, _scene3D.camera.position, findDrawDevice, report, _scene3D.instances, costs);
+        if (_terrainSets.Fill(_scene3D.camera.position, findDrawDevice, report, _scene3D.instances, FindGroundWaitFrame(), costs)) {
+            CoreManager::GetFrameDemand().Need(AnimationFrameClass::FiniteEffect);
+        }
         DropUnused(renderer);
         if (_scene3D.instances.empty() && _scene3D.instanceSets.empty() && _scene3D.billboardGroups.empty()) {
             return false;
@@ -333,6 +336,13 @@ namespace BECore {
         // Last, on the filled picture alone: the components keep what they ask for, so a higher level shows it again at the next fill
         ApplyRenderQuality(CoreManager::GetRenderQuality().GetLimits(), _scene3D);
         return true;
+    }
+
+    Optional<uint64_t> SceneSpatialSystem::FindGroundWaitFrame() const {
+        if (CoreManager::GetControlService().IsManualClock() || CoreManager::GetPlaySession().IsEditing() || _scene.GetShotOverride().eye) {
+            return {};
+        }
+        return CoreManager::GetTime().GetFrameCount();
     }
 
     void SceneSpatialSystem::FillCamera(IRenderer& renderer, const Camera3DComponent* camera) {
@@ -899,9 +909,33 @@ namespace BECore {
         return count;
     }
 
-    void SceneSpatialSystem::AddTerrain(const TerrainComponent& component, PassKey<TerrainComponent>) {
+    bool SceneSpatialSystem::PrepareTerrain(UniquePtr<TerrainPreparation>& preparation, const Vec3& placement, float lodDistance,
+                                            FunctionRef<IntrusivePtr<TerrainChunkBuild>(const Optional<TerrainView>& view)> start, PassKey<TerrainComponent>) {
+        if (_cleanedUp) {
+            return true;
+        }
+        const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer();
+        IGpuDevice* const device = renderer ? renderer->GetGpuDevice() : nullptr;
+        if (device != nullptr) {
+            TakeRenderer(*renderer);
+        }
+        const Optional<Camera3D> camera = FindViewCamera();
+        if (!preparation) {
+            if (!_terrainSets.MayPrepare()) {
+                return false;
+            }
+            const bool isSeen = device != nullptr && camera;
+            preparation = _terrainSets.Prepare(start(isSeen ? Optional<TerrainView>({camera->position - placement, lodDistance}) : std::nullopt), placement);
+        }
+        if (device != nullptr) {
+            _terrainSets.Upload(camera ? camera->position : placement, [device] { return device; }, [this](const String& reason) { Report(reason); }, CoreManager::GetTime().GetFrameCount());
+        }
+        return TerrainSets::IsPrepared(*preparation, device != nullptr);
+    }
+
+    void SceneSpatialSystem::AddTerrain(const TerrainComponent& component, UniquePtr<TerrainPreparation> ahead, PassKey<TerrainComponent>) {
         _terrains.push_back(&component);
-        _terrainSets.Add(component);
+        _terrainSets.Add(component, std::move(ahead));
     }
 
     void SceneSpatialSystem::RemoveTerrain(const TerrainComponent& component, PassKey<TerrainComponent>) {

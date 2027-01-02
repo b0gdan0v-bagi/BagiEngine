@@ -71,6 +71,10 @@ namespace BECore {
         return nullptr;
     }
 
+    IntrusivePtr<TerrainShapeBuild3D> ColliderComponent::TakeTerrainAhead() {
+        return {};
+    }
+
     bool ColliderComponent::IsThreeDimensionalOnly() const {
         return false;
     }

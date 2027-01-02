@@ -11,6 +11,7 @@
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodePreparation.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeFiles.h>
@@ -359,9 +360,13 @@ namespace BECore {
                 run.state = WorldPieceState::Uploading;
                 weighed = true;
             }
-            // A replay and LoadNow() show the piece in this step, and its first draw decodes what was not prepared
-            if (run.state == WorldPieceState::Uploading && (now || PrepareModels(run))) {
-                run.state = WorldPieceState::Ready;
+            // A replay and LoadNow() show the piece in this step: its attach and its first draw make what was not prepared
+            if (run.state == WorldPieceState::Uploading) {
+                // Both are asked every time, so that they go on side by side
+                const bool hasModels = now || PrepareModels(run);
+                if (const bool hasNodes = now || PrepareNodes(run); hasModels && hasNodes) {
+                    run.state = WorldPieceState::Ready;
+                }
             }
         }
         return weighed;
@@ -563,6 +568,19 @@ namespace BECore {
                 // Every model is asked for, so that their images are decoded side by side
                 prepared = spatial.PrepareModel(IntrusivePtr<ModelResource>(model), run.preparations[i]) && prepared;
             }
+        }
+        return prepared;
+    }
+
+    bool WorldStreamingComponent::PrepareNodes(PieceRun& run) {
+        Scene& scene = GetScene();
+        // Where Attach() would put it now
+        run.node->FindTransform()->SetPosition(scene.ToScene(run.source.place));
+        const Mat4 above = GetSpatialWorld(GetNode());
+        const Mat4 piece = PlaceBelow(above, *run.node);
+        bool prepared = PrepareSubtree(scene, *run.node, above);
+        for (const IntrusivePtr<SceneNode>& part : run.parts) {
+            prepared = PrepareSubtree(scene, *part, piece) && prepared;
         }
         return prepared;
     }

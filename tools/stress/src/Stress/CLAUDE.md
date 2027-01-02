@@ -103,6 +103,17 @@ The load of the engine's terrain (`src/Modules/BECore/Terrain/CLAUDE.md`): real 
 - **Layers** (`--stress-terrain-layers=off|plain|detiled`, key `terrainLayers`): `off` (the default, what the benchmarks run) is a plain tint with no material file; `plain` gives the tiles the four-layer `Terrain` material, `detiled` the same with `detile` and `variation`, so `gpuMs` of the two says what hiding the repeat costs. The patterns of the layers make the repeat plain to see. The road's strip is drawn alike in all three. Materials and pictures are written by `assets/make_stress_terrain.py` and committed.
 - **No 3D** (as `cube`): the engine's one line, and nothing drawn.
 
+## The `ride` scene
+
+The load of a streamed world (`src/Modules/BECore/Scene/Streaming/CLAUDE.md`): `StressRideComponent` gives the `WorldStreamingComponent` beside it a square grid of pieces (`RideField`) and moves the camera over them, so tiles are read, put in, drawn at new levels and dropped all the time. It looks for long frames: read `workMsMax` and `workMsP99`, not the median.
+
+- **Every piece is one node file,** `nodes/StressRideTile` with `terrain/stress_ride.r16`, both written by `assets/make_stress_terrain.py`. The opposite borders of the tile agree after the road's bed is cut too, or the world would have steps. The main thread pays for each copy what it would for a tile of its own; only the height map, read once and then cached, costs less than a world of files would.
+- **The camera moves a distance per frame, not per second,** so a slow machine and a fast one bring the same tiles in the same number of frames. What differs is how many frames a tile takes to come, which on the real clock depends on the machine.
+- **Measure on the real clock.** On the manual clock the streaming shows every wanted piece in the update that wants it, which is another path.
+- **The camera waits for the world:** it stands at the start until nothing is pending, which is also when the scene is ready to measure. Any change of the state starts the ride again; the tiles that are held stay, so a ride after another one starts with more of them than the first.
+- **The count is the size of the world,** up to `kMaxRideTiles`; how many tiles are shown follows from the load distance of the scene file, so a count that gives a path longer than the run changes little.
+- **No 3D** (as `cube`): the engine's one line, and nothing drawn.
+
 ## In a browser's page
 
 A page has no command line, no stdout a phone can show and nothing to quit to (`StressPage`).

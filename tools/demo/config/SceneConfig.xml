@@ -3252,6 +3252,48 @@
         <node ref="nodes/SceneSwitcher" />
       </nodes>
     </scene>
+    <scene type="Scene" name="StressRide" viewWidth="1920" viewHeight="1080">
+      <nodes>
+        <!-- The component of Field moves it along the path, over the ground -->
+        <node name="Camera">
+          <components>
+            <component type="TransformComponent" />
+            <component type="Camera3DComponent" farPlane="1200" />
+          </components>
+        </node>
+        <node name="Sun">
+          <components>
+            <component type="TransformComponent">
+              <rotation x="-0.54436733" y="-0.27218366" z="0" w="0.79346094" />
+            </component>
+            <component type="DirectionalLightComponent" castShadow="true" shadowResolution="2048" shadowBias="0.05" shadowCascades="3" shadowDistance="200" />
+          </components>
+        </node>
+        <!-- No transform: the pieces stand at places of the world. The component gives the world its pieces -->
+        <node name="Field">
+          <components>
+            <component type="PhysicsWorld3DComponent" />
+            <component type="StressRideComponent" />
+            <component type="WorldStreamingComponent" loadDistance="800" unloadMargin="100" />
+          </components>
+        </node>
+        <node name="Run">
+          <components>
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="RectComponent" width="0" height="0" />
+            <component type="StressRunComponent" />
+          </components>
+        </node>
+        <node name="StressState">
+          <components>
+            <component type="TransformComponent" x="0" y="0" />
+            <component type="StressStateComponent" count="36" />
+          </components>
+        </node>
+        <node ref="nodes/StressPanel" />
+        <node ref="nodes/SceneSwitcher" />
+      </nodes>
+    </scene>
     <!-- Many RmlUi contexts, each with text at several font sizes (many contexts), and a scrollable panel; only a build with ENGINE_UI_RMLUI lists it and fills it (the component does nothing without) -->
     <scene type="Scene" name="StressRmlUi" viewWidth="1920" viewHeight="1080">
       <nodes>

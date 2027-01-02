@@ -1,4 +1,5 @@
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
+#include <Common/GpuPassCases.h>
 #include <Common/GpuSamplingCases.h>
 #include <CoreVulkan/Gpu/VulkanGpuDevice.h>
 #include <Vulkan/VulkanTestSupport.h>
@@ -14,8 +15,55 @@ namespace BECore::Tests {
         const Color kRed{255, 0, 0, 255};
         const Color kGreen{0, 255, 0, 255};
 
+        const VulkanRetireQueue& RetireQueueOf(VulkanRendererBackend& backend) {
+            return static_cast<VulkanGpuDevice&>(*backend.GetGpuDevice()).GetResources().GetRetireQueue();
+        }
+
         size_t CountPending(VulkanRendererBackend& backend) {
-            return static_cast<VulkanGpuDevice&>(*backend.GetGpuDevice()).GetResources().GetRetireQueue().GetPendingCount();
+            return RetireQueueOf(backend).GetPendingCount();
+        }
+
+        void PresentEmptyFrame(VulkanRendererBackend& backend) {
+            backend.BeginFrame(GpuSampling::kBackground);
+            backend.Present();
+        }
+
+        IntrusivePtr<IGpuBuffer> MakeVertexBuffer(VulkanRendererBackend& backend) {
+            const Array<Vertex3D, 3> vertices{};
+            BufferDesc desc;
+            desc.usage = BufferUsage::Vertex;
+            desc.size = sizeof(vertices);
+            return backend.GetGpuDevice()->CreateBuffer(desc, BytesOf(vertices));
+        }
+
+        /// A copy in a retire queue that runs when the case says: its fence signals in Finish() and not before
+        struct HeldCopy {
+            explicit HeldCopy(const VulkanDevice& vulkanDevice) : device(vulkanDevice) {
+                VkFenceCreateInfo info{};
+                info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+                EXPECT_EQ(vkCreateFence(device.GetDevice(), &info, nullptr, &handles.fence), VK_SUCCESS);
+            }
+            void Finish() const {
+                EXPECT_EQ(vkQueueSubmit(device.GetGraphicsQueue(), 0, nullptr, handles.fence), VK_SUCCESS);
+                EXPECT_EQ(vkQueueWaitIdle(device.GetGraphicsQueue()), VK_SUCCESS);
+            }
+
+            const VulkanDevice& device;
+            VulkanGpuHandles handles;
+        };
+
+        /// A queue of two slots on the device of each adapter, destroyed after @p body
+        void ForEachRetireQueue(FunctionRef<void(const VulkanDevice& device, VulkanRetireQueue& queue)> body) {
+            ForEachOffscreenBackend(kSide, kSide, [&body](VulkanRendererBackend& backend) {
+                VulkanRetireQueue queue;
+                queue.Initialize(backend.GetVulkanDevice().GetDevice(), 2, 0);
+                body(backend.GetVulkanDevice(), queue);
+                queue.Destroy();
+            });
+        }
+
+        void ReleaseOne(VulkanRetireQueue& queue) {
+            const VulkanOwnedHandles released(queue, {});
         }
 
         IntrusivePtr<ITexture> MakePlainTexture(VulkanRendererBackend& backend, const Color& color) {
@@ -159,6 +207,82 @@ namespace BECore::Tests {
             backend.WaitIdle();  // every clear has run, so nothing waits past the turn of its slot
             turnEverySlot();
             EXPECT_EQ(CountPending(backend), before);
+        });
+    }
+
+    // A buffer made and released between two frames: the fence of its slot was submitted before the copy into it
+    TEST(VulkanReleaseTest, AnObjectReleasedAfterACopyWasSubmittedOutlivesTheCopy) {
+        ForEachRetireQueue([](const VulkanDevice& device, VulkanRetireQueue& queue) {
+            const HeldCopy copy(device);
+            ReleaseOne(queue);
+            queue.AddCopy(copy.handles);
+            ReleaseOne(queue);
+
+            queue.BeginFrame(1);
+            queue.BeginFrame(0);
+            EXPECT_EQ(queue.GetPendingCount(), 1u) << "the one released before the copy is gone, the other is not";
+            EXPECT_EQ(queue.GetCopyCount(), 1u);
+
+            copy.Finish();
+            queue.BeginFrame(1);
+            EXPECT_EQ(queue.GetCopyCount(), 0u);
+            EXPECT_EQ(queue.GetPendingCount(), 1u);
+            queue.BeginFrame(0);
+            EXPECT_EQ(queue.GetPendingCount(), 0u);
+        });
+    }
+
+    TEST(VulkanReleaseTest, ALaterCopyDestroysTheFinishedOnesWithoutAFrame) {
+        ForEachRetireQueue([](const VulkanDevice& device, VulkanRetireQueue& queue) {
+            const HeldCopy first(device);
+            const HeldCopy second(device);
+            const HeldCopy third(device);
+            queue.AddCopy(first.handles);
+            queue.AddCopy(second.handles);
+            EXPECT_EQ(queue.GetCopyCount(), 2u);
+            first.Finish();
+            queue.AddCopy(third.handles);
+            EXPECT_EQ(queue.GetCopyCount(), 2u);
+            second.Finish();
+            third.Finish();
+        });
+    }
+
+    // The validation layer tells of a buffer destroyed under its copy, and of a copy's objects left behind
+    TEST(VulkanReleaseTest, BuffersMadeAndReleasedBetweenFramesAreGoneAfterTheFrames) {
+        ForEachOffscreenBackend(kSide, kSide, [](VulkanRendererBackend& backend) {
+            constexpr int kRounds = 8;
+            constexpr int kBuffers = 100;
+            const size_t before = CountPending(backend);
+            for (int round = 0; round < kRounds; ++round) {
+                for (int i = 0; i < kBuffers; ++i) {
+                    ASSERT_TRUE(MakeVertexBuffer(backend));
+                }
+                PresentEmptyFrame(backend);
+            }
+            // The turn of a slot covers every submit before the last one of the slot
+            for (int i = 0; i <= VulkanRendererBackend::kMaxFramesInFlight; ++i) {
+                PresentEmptyFrame(backend);
+            }
+            EXPECT_EQ(RetireQueueOf(backend).GetCopyCount(), 0u);
+            EXPECT_EQ(CountPending(backend), before);
+        });
+    }
+
+    TEST(VulkanReleaseTest, ABufferMadeInTheOpenFrameIsDrawnByIt) {
+        ForEachOffscreenBackend(GpuPass::kWidth, GpuPass::kHeight, [](VulkanRendererBackend& backend) {
+            const GpuPass::Painter painter(backend, false);
+            ASSERT_TRUE(painter.pipeline);
+            const PixelBuffer image = CaptureFrame(backend, GpuPass::kBackground, [&] {
+                // Opens the pass of the frame, so that its command buffer is older than the copies
+                backend.DrawFilledRect(0, 0, kSide, kSide, GpuPass::kGreen);
+                backend.Flush();
+                const IntrusivePtr<Mesh> quad = painter.Quad(0.0f, -1.0f, 1.0f, 1.0f);
+                ASSERT_TRUE(quad);
+                painter.Paint(GpuPass::LoadingPass(nullptr), *quad, GpuPass::kOrange);
+            });
+            ExpectPixel(image, GpuPass::kWidth * 3 / 4, GpuPass::kHeight / 2, GpuPass::kOrange);
+            ExpectPixel(image, GpuPass::kWidth / 4, GpuPass::kHeight / 2, GpuPass::kBackground);
         });
     }
 

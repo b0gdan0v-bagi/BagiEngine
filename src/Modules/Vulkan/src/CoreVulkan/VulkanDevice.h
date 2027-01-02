@@ -103,6 +103,9 @@ namespace BECore {
         // so the wait covers the frames in flight. True when the work has finished on the GPU, so the caller may free what it read at once;
         // false (logged) when it was not recorded, submitted or finished.
         [[nodiscard]] bool EndSingleTimeCommands(VkCommandPool pool, VkCommandBuffer cmd) const;
+        // Ends `cmd` and submits it with a fence made into `fence`, waiting for nothing: `cmd` and all it uses must live until the fence has signaled.
+        // False (logged) when nothing was submitted. Both handles are the caller's either way, `fence` null when it was not made.
+        [[nodiscard]] bool SubmitSingleTimeCommands(VkCommandBuffer cmd, VkFence& fence) const;
 
     private:
         // Both add to `required` what the portability rules ask for, so the windowed and the headless start do the same

@@ -185,12 +185,6 @@ namespace BECore {
             }
         }
 
-        float DistanceToBox(const Aabb& box, const Vec3& point) {
-            const Vec3 outside{std::max({box.min.x - point.x, 0.0f, point.x - box.max.x}), std::max({box.min.y - point.y, 0.0f, point.y - box.max.y}),
-                               std::max({box.min.z - point.z, 0.0f, point.z - box.max.z})};
-            return outside.Length();
-        }
-
     }  // namespace
 
     TerrainChunkGrid MakeTerrainChunkGrid(const HeightField& field, uint32_t chunkCells) {
@@ -215,6 +209,17 @@ namespace BECore {
             }
         }
         return bounds;
+    }
+
+    TerrainCut CutTerrain(const HeightField& field, uint32_t chunkCells) {
+        TerrainCut cut{.grid = MakeTerrainChunkGrid(field, chunkCells)};
+        cut.bounds.reserve(size_t{cut.grid.count} * cut.grid.count);
+        for (uint32_t row = 0; row < cut.grid.count; ++row) {
+            for (uint32_t column = 0; column < cut.grid.count; ++column) {
+                cut.bounds.push_back(TerrainChunkBounds(field, cut.grid, column, row));
+            }
+        }
+        return cut;
     }
 
     MeshData MakeTerrainChunk(const HeightField& field, const TerrainChunkGrid& grid, uint32_t column, uint32_t row, uint32_t level) {
@@ -274,16 +279,40 @@ namespace BECore {
         return mesh;
     }
 
+    MeshData MakeTerrainChunk(const HeightField& field, const TerrainChunkGrid& grid, const TerrainChunkLevel& chunk) {
+        return MakeTerrainChunk(field, grid, static_cast<uint32_t>(chunk.chunk % grid.count), static_cast<uint32_t>(chunk.chunk / grid.count), chunk.level);
+    }
+
+    float TerrainChunkDistance(const Aabb& bounds, const Vec3& point) {
+        const Vec3 outside{std::max({bounds.min.x - point.x, 0.0f, point.x - bounds.max.x}), std::max({bounds.min.y - point.y, 0.0f, point.y - bounds.max.y}),
+                           std::max({bounds.min.z - point.z, 0.0f, point.z - bounds.max.z})};
+        return outside.Length();
+    }
+
     uint32_t SelectTerrainLevel(const Aabb& bounds, const Vec3& point, float lodDistance, uint32_t maxLevel) {
         if (!(lodDistance > 0.0f)) {
             return 0;
         }
-        const float distance = DistanceToBox(bounds, point);
+        const float distance = TerrainChunkDistance(bounds, point);
         uint32_t level = 0;
         for (float limit = lodDistance; level < maxLevel && distance >= limit; limit *= 2.0f) {
             ++level;
         }
         return level;
+    }
+
+    Vector<TerrainChunkLevel> SelectTerrainChunks(const TerrainCut& cut, const TerrainView& view) {
+        Vector<TerrainChunkLevel> chunks;
+        chunks.reserve(cut.bounds.size());
+        for (size_t i = 0; i < cut.bounds.size(); ++i) {
+            chunks.push_back({i, SelectTerrainLevel(cut.bounds[i], view.eye, view.lodDistance, cut.grid.maxLevel)});
+        }
+        std::sort(chunks.begin(), chunks.end(), [&cut, &view](const TerrainChunkLevel& left, const TerrainChunkLevel& right) {
+            const float toLeft = TerrainChunkDistance(cut.bounds[left.chunk], view.eye);
+            const float toRight = TerrainChunkDistance(cut.bounds[right.chunk], view.eye);
+            return toLeft != toRight ? toLeft < toRight : left.chunk < right.chunk;
+        });
+        return chunks;
     }
 
 }  // namespace BECore

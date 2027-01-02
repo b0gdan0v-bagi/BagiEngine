@@ -19,6 +19,7 @@
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Jolt/ModelShapeCache3D.h>
 #include <Physics/Jolt/PhysicsPose3D.h>
+#include <Physics/Jolt/TerrainShape3D.h>
 
 /**
  * @file ColliderShapeBuilder3D.h
@@ -144,6 +145,12 @@ namespace BECore {
         /// No shape: a mesh has no inside, so a sensor of it cannot tell what is in it
         void RefuseMeshSensor();
 
+        /// The shape AddHeightField() takes when it is made, and of the ground and for the scale asked; null for none. The leaf user data goes into that very
+        /// shape, so only the builder of the one collider it was made for may be given it
+        void SetTerrainAhead(IntrusivePtr<TerrainShapeBuild3D> ahead) {
+            _ahead = std::move(ahead);
+        }
+
         /**
          * @brief The samples of @p terrain as a height field where the terrain is drawn: not turned or scaled by any node, the offset not read
          *
@@ -196,6 +203,7 @@ namespace BECore {
         IntrusivePtr<ModelResource> _model;
         PoolString _modelPath;
         ModelShapeCache3D* _cache = nullptr;
+        IntrusivePtr<TerrainShapeBuild3D> _ahead;
         JPH::ShapeRefC _shape;
     };
 

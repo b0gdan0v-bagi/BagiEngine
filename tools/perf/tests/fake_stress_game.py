@@ -5,6 +5,7 @@
 
 It counts the stepped frames; when they reach warmup + frames (a ramp: RAMP_FRAMES) it prints a log line and its JSON line (the flags it
 was given, so a test sees what the script passed) and exits in the middle of the step, as the real game does after its QuitEvent.
+Without `--manual-clock` nobody steps it: it does the same by itself.
 FAKE_STRESS_MODE changes the end: `noline` (exits 0 without a line), `crash` (a line, then exit code 4), `never` (never quits),
 `torn` (a line that is not JSON), `no3d` (the refusal of a 3D scene, exit 0 without a line); `unavailable` exits 1 before it listens, after the line a game logs when a backend is missing, and
 `earlyexit` does the same without that line. FAKE_STRESS_UNAVAILABLE names one `--backend` that is `unavailable` while the others run.
@@ -56,7 +57,7 @@ def main() -> int:
         if mode == "torn":
             print('{"scene":"sprites","frames":', flush=True)
             os._exit(0)
-        line = {"flags": [arg for arg in args if arg.startswith(("--stress-", "--trace=", "--backend=", "--hidden-window", "--headless"))], "mode": "ramp" if ramp else "fixed"}
+        line = {"flags": [arg for arg in args if arg.startswith(("--stress-", "--trace=", "--backend=", "--hidden-window", "--headless", "--manual-clock"))], "mode": "ramp" if ramp else "fixed"}
         if ramp:
             line |= {"objectsAt60fps": RAMP_OBJECTS, "verified": True, "capped": False, "aborted": False}
         print(json.dumps(line, sort_keys=True), flush=True)
@@ -71,6 +72,8 @@ def main() -> int:
             return {"frame": stepped["frames"]}
         raise FakeError("unknown_method", method)
 
+    if "--manual-clock" not in args and mode != "never":
+        finish()
     server = FakeControlServer(handle)
     server.start(port)
     print(f"fake stress game: listening on {port}", flush=True)

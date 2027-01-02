@@ -4,6 +4,7 @@
 #include <Stress/Components/StressEntitiesComponent.h>
 #include <Stress/Components/StressLifeComponent.h>
 #include <Stress/Components/StressPhysicsComponent.h>
+#include <Stress/Components/StressRideComponent.h>
 #include <Stress/Components/StressRunComponent.h>
 #include <Stress/Components/StressShapeComponent.h>
 #include <Stress/Components/StressSpritesComponent.h>
@@ -34,6 +35,7 @@ namespace BECore::Stress::Tests {
         EXPECT_FALSE(StressRunComponent().HasOnDraw());
         EXPECT_FALSE(StressVegetationComponent().HasOnDraw());
         EXPECT_FALSE(StressTerrainComponent().HasOnDraw());
+        EXPECT_FALSE(StressRideComponent().HasOnDraw());
 #ifdef STRESS_WITH_RMLUI
         EXPECT_FALSE(StressRmlUiComponent().HasOnDraw());
 #endif

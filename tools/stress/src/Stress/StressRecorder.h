@@ -91,6 +91,7 @@ namespace BECore::Stress {
         double cpuMsP99 = 0.0;
         double workMsP50 = 0.0;
         double workMsP99 = 0.0;
+        double workMsMax = 0.0;
         double cpuMs = 0.0;  // the means from here on
         double workMs = 0.0;
         double drawCalls = 0.0;

@@ -28,6 +28,7 @@ namespace BECore::Tests {
                 VulkanGpuResources resources;
                 ASSERT_TRUE(resources.Initialize(SetupFor(backend)));
                 body(resources);
+                backend.WaitIdle();  // the copies into the buffers of the case may still run
                 resources.Destroy();
             });
         }
@@ -172,10 +173,13 @@ namespace BECore::Tests {
     }
 
     TEST(VulkanGpuResourceTest, AReleasedObjectWaitsForTheNextFrameOfTheNewestSlot) {
-        ForEachGpuResources([](VulkanGpuResources& resources) {
+        ForEachOffscreenBackend(kBackBufferSize, kBackBufferSize, [](VulkanRendererBackend& backend) {
+            VulkanGpuResources resources;
+            ASSERT_TRUE(resources.Initialize(SetupFor(backend)));
             const VulkanRetireQueue& queue = resources.GetRetireQueue();
             resources.BeginFrame(0);
             OneOfEach made = MakeOneOfEach(resources);
+            backend.WaitIdle();  // no copy holds them past the turn of their slot
             resources.BeginFrame(1);
             made = {};
             EXPECT_EQ(queue.GetPendingCount(), 3u);
@@ -194,6 +198,7 @@ namespace BECore::Tests {
             VulkanGpuResources resources;
             ASSERT_TRUE(resources.Initialize(setup));
             MakeOneOfEach(resources);
+            backend.WaitIdle();
             resources.BeginFrame(0);
             EXPECT_EQ(resources.GetRetireQueue().GetPendingCount(), 3u);
             resources.BeginFrame(1);
@@ -242,6 +247,7 @@ namespace BECore::Tests {
             ASSERT_TRUE(resources.Initialize(SetupFor(*backend)));
             OneOfEach made = MakeOneOfEach(resources);
 
+            backend->WaitIdle();
             resources.Destroy();
             EXPECT_EQ(made.Buffer().GetVkBuffer(), VkBuffer{VK_NULL_HANDLE});
             EXPECT_EQ(made.Depth().GetImageView(), VkImageView{VK_NULL_HANDLE});

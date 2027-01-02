@@ -26,7 +26,7 @@ import stress_frames  # noqa: E402
 from stress_matrix import name_list, publish  # noqa: E402
 
 BACKENDS = stress_frames.BACKENDS_3D
-SCENES = stress_frames.SCENES_3D
+SCENES = stress_frames.STEPPED_SCENES_3D
 NONE_ROW = "none"
 # The rows of the table: a label, the `--post` list and the `--ao` quality of the run (None: no flag). The first is the one the deltas are
 # taken against.

@@ -152,7 +152,7 @@ namespace BECore::Stress {
     uint32_t StressRunComponent::GetPhysicsThreads() const {
         // Both systems are in every physics scene (the bodies register with each), so the scene on show says which world runs
         const StressContext* const stress = FindStressContext(GetScene());
-        if (stress != nullptr && stress->GetState().GetScene() == StressScene::Physics3D) {
+        if (stress != nullptr && (stress->GetState().GetScene() == StressScene::Physics3D || stress->GetState().GetScene() == StressScene::Ride)) {
             const PhysicsWorld3D* const physics3D = GetScene().FindSystem<PhysicsWorld3D>();
             return physics3D != nullptr ? physics3D->GetThreadCount() : 0;
         }

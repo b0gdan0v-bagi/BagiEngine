@@ -100,10 +100,10 @@ namespace BECore::Demo::Tests {
             ASSERT_NE(at, String::npos) << oldAttribute.c_str();
             expected.replace(at, oldAttribute.size(), Format("count=\"{}\"", row.count + 1));
             const String saved = BECore::Tests::ReadFile(SavedPath());
-            if (scene == Stress::StressNames::physics || scene == Stress::StressNames::physics3d || scene == Stress::StressNames::cube) {
+            if (scene == Stress::StressNames::physics || scene == Stress::StressNames::physics3d || scene == Stress::StressNames::cube || scene == Stress::StressNames::ride) {
                 // The scene sets what depends on its count while it runs (the physics' world scale (the 3D one's room for bodies) and the pose and speed of the shaken box; the cube's
-                // turn, which it writes into the Field transform): a Save of a run takes them, as with a running tween, and the editor refuses a Save
-                // during Play. The balls are what must not be written
+                // turn, which it writes into the Field transform; the ride's pieces and the pose of its camera): a Save of a run takes them, as with a running tween, and the editor refuses a Save
+                // during Play. The balls and the tiles are what must not be written
                 EXPECT_EQ(CountOf(saved, "<node "), CountOf(expected, "<node ")) << "generated nodes were saved";
                 EXPECT_NE(saved.find(Format("count=\"{}\"", row.count + 1)), String::npos);
             } else {

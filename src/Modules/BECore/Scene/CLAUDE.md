@@ -10,7 +10,6 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 
 - `SceneManager` is the only writer of `Scene::IsActive()`; its first scene is active after `Initialize()`.
 - **`SceneNode::IsGenerated()`** (never in a file): a node made at run time. Save and `DuplicateNode` skip it with its subtree, since its maker makes it again.
-- Code reaches a node's box, size and pivot through `NodeBox.h`.
 
 ## Node files
 
@@ -20,7 +19,6 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 - **Where the file is found:** the layers of `config` from the top; the first with `<ref>.xml` or `<ref>.bin` wins whatever the extension, and both in one layer drop the reference with an error (`Config/CLAUDE.md`, "Binary configs").
 - **Errors never stop an app:** a bad reference, override or node file is one `LOG_ERROR`; the app loads without it, a save keeps it.
 - **Limits** on content, what they cut and which saves are then refused: `Config/CLAUDE.md`, "Content file limits".
-- **The expansion is done on a copy:** `ConfigManager`'s cached document keeps its references (`LoadSceneDocument`).
 - A node file made from a live node: `NodeFileEdit/CLAUDE.md`.
 - A large world loaded and dropped in pieces of node files around a focus: `Streaming/CLAUDE.md`.
 
@@ -32,7 +30,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 - **A save edits the file's `<scene>`** only where it differs from the live scene: order, spelling, explicit defaults and comments stay (one directly above a node goes with the node). New elements take the normal form, and so does the whole element, with a warning, when the edited one would not load as the live scene. A list of factory objects, a canvas's `elements` too, is edited element by element even when one was added or removed.
 - **An instance is saved as `<node ref>`** wherever it stands, with the overrides that differ (patches where they can say it, else whole fields). It is written inline with one warning (data kept, link not) when no override can state the difference (a type, an own field, the order of components or children), its file cannot be used, or there is no loader. An authored node under a generated parent is not written and is noted; the editor's Save also toasts the count (`CountAuthoredNodesLeftOut`).
 - **While the scenes are edited** a save leaves out what only a draw wrote (`Edit/CLAUDE.md`, "What a draw writes"); a changed node file counts once its instances took it in ("A changed node file" there).
-- **Only what differs from the defaults is written** in the normal form (`name` excepted), and never a field the component does not save (`IComponent::IsFieldSaved`). A node's own fields come from the virtual `SceneNode::Serialize`, so a new reflected field needs no writer change. A canvas leaves defaults out inside its elements and their components too (`IComponent::DropNestedDefaults`).
+- **Only what differs from the defaults is written** in the normal form (`name` excepted), and never a field the component does not save (`IComponent::IsFieldSaved`). A node's own fields come from the virtual `SceneNode::Serialize`, so a new reflected field needs no writer change.
 
 ## The scene list
 
@@ -41,10 +39,6 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 ## Node file documents
 
 `NodeFileDocument` is a node file edited as data for the `doc_*` methods (`.claude/rules/control-document-api.md`), over `XmlFileDocument`; the two headers hold the methods. Nested instances are expanded for a request and kept as `<node ref>` when saved. A save patches the file as "Saving" does; a change on disk of it or of a file it nests is read, the unsaved fields moved onto it (an unsaved removal or move is not, and an edit that may belong to a sibling is added beside it), and it reaches edited scenes (`Edit/CLAUDE.md`, "A changed node file").
-
-## Layout import
-
-`scene_import_layout` (`SceneControlImport.h`, the writes in `SceneLayoutApply.h`) turns a layout `.glb` (`Model/CLAUDE.md`, "Layouts") into authored nodes with model, camera and light components below one layout root, as one history step; an import of the same file again matches by name and removes nothing. The method's rules: `.claude/rules/control-scene-api.md`.
 
 ## Component lifecycle
 
@@ -106,7 +100,7 @@ A field that names another object is a reference of `Reflection/ObjectRef.h`: a 
 - **The id index** (`SceneReferences.h`) is per scene, built at the first lookup after an id-bearing subtree left or moved, or an id changed; an attached subtree is added to what stands, so a run of copies builds it once. Ids of a node in a scene are written through `SetRefId` / `SetInstanceId`; a tree in no scene is walked from its top.
 - **A load and an insert** (`Scene::Initialize`, `InsertNode`, so `InstantiateNode` and `DuplicateNode` too) link all the new nodes, check their references (`FindReferenceProblems`) and only then attach, so every id is found from the first `OnAttached`. A target may not be attached yet (no scene, components with no node): read it, add and take out nothing. Whoever puts nodes in one at a time (undo, a Stop, a changed node file, a streamed piece) holds a `Scene::ReferenceCheckHold`, which checks them together at its end, those marked for removal by then left out.
 - **Hard and soft.** A hard reference that names nothing is one `LOG_ERROR` with the node, the field path and the text, and so is an id written twice in one scope. A hard asset is loaded then and held (`AssetRef::Get()`). A load does not look at a soft reference (`content_validate` reports one that names nothing); `SoftAssetRef::Request()` loads in the background. A dormant one (`ReferenceInfo::dormant`: kept data that nothing reads) is repointed by a copy and checked by nothing.
-- **A copy** (`DuplicateNode`) gets free ids derived from those of the original (`<id>-2`) in the scope the two share, and its references into the original point into the copy. Ids below an instance stay: the copy of the instance is their scope. `CopyNode` numbers them from the id without its `-<n>`, else copies of copies grow them without bound, and lets its caller refuse a text (`CopiedTextIntern`): the pool never frees.
+- **A copy** (`DuplicateNode`) gets free ids derived from those of the original (`<id>-2`) in the scope the two share, and its references into the original point into the copy. Ids below an instance stay: the copy of the instance is their scope.
 - **`MakeReferenceText`** is how an edit makes a text: it gives the missing ids (random, never from an app's seeded generator, so an edit does not move a replay) and answers nothing when the text would not resolve back.
 - **A move** keeps no reference by itself: `NodeFileEdit/CLAUDE.md`, "A move".
 
@@ -118,23 +112,19 @@ A scene says how big its picture is in scene units (`<scene viewWidth="840" view
 
 - `when` is a `UIVariantCondition` (`UI/CLAUDE.md`) over the output in **output pixels**; the first variant that holds and has a positive finite size wins, else the default view. A malformed `when` is one logged error and drops that variant.
 - **Decided in `Draw()`, announced in `Update()`** (`SceneViewChangedEvent`, once per change, before the fixed updates): `Draw()` must not run handlers that change the scene.
-- `GetViewWidth()` / `GetViewHeight()` are the **active** view's (the default's before the first draw).
-- A tool forces a variant with `SetViewOverride()` (the editor's use: `UI/CLAUDE.md`, "Editor preview").
 
 ## 2D camera
 
 `Camera2DComponent` moves and magnifies the 2D picture. The world position of its node is the scene point shown at the center of the view (the output for a scene without a view size), and `zoom` magnifies about that point, so a camera at the view center with zoom 1 changes nothing. The node's own rotation and scale are not read. The first camera that is shown (enabled, on a visible node the editor does not hide) in the order they were attached wins.
 
-- **One mapping.** The camera and then the fit of the view make the one `ViewTransform` of `Draw()`, so drawing, culling, clips, particles, pointer targets, picks, `click_at` in scene units and gizmos follow it. `GetCameraTransform()` is the camera alone; `SetCamera2DIgnored()` is a tool's way to draw without it.
+- **One mapping.** The camera and then the fit of the view make the one `ViewTransform` of `Draw()`, so drawing, culling, clips, particles, pointer targets, picks, `click_at` in scene units and gizmos follow it.
 - **In screen space** stay the `Screen` and `SceneView` canvases (`extendToOutput` too), which set a transform of their own. `World` canvases follow the camera.
-- **While the scenes are edited** the editor viewport draws without the camera: the scene shows as authored, and a gizmo drag of the camera node does not move the view under the pointer.
-- The 3D pass has its own camera (`Spatial/CLAUDE.md`).
 
 ## Adding a component
 
 1. Class in `Components/` (or an app module's) deriving `IComponent`, reflected as `.claude/rules/reflection-module.md` says. One quad and one sprite renderer per node count.
 2. Subscribe in `OnAttached()` ("Component lifecycle"). `SubscribeInScene` in `Initialize()` joins the list when added at runtime but takes the channel path when read from a file.
-3. A component that loads an asset as it attaches names it in `CollectAssets()`, so that a streamed piece loads it first (`Streaming/CLAUDE.md`, "Assets").
+3. A component that loads an asset as it attaches names it in `CollectAssets()`, so that a streamed piece loads it first (`Streaming/CLAUDE.md`, "Assets"). One whose attach or first draw is long work does it ahead in `PrepareAttach()`.
 4. A public method is `BE_FUNCTION` (open to scripts) or `BE_CPP_ONLY("reason")` (ctest `BagiComponentApi`).
 5. What is made from a field and not read on use: `WantsInspectorWrites()` with `OnPropertyWritten()`. Run-time state outside the fields: `SaveRunState()`. Else a row in `CI/scripts/check_component_rules.py` says why not (ctest `BagiComponentRules`).
 

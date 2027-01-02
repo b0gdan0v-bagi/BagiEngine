@@ -36,7 +36,11 @@ The storage block and the screen texture share set 0 because the numbered textur
 
 ## Release
 
-A resource, a texture of the backend (`VulkanTexture`: its image and each of its sets) and a render target (`VulkanRenderTarget`) keep their Vulkan handles in a `VulkanOwnedHandles` (a `GpuOwned` of `BECore/Renderer/Gpu/`, which holds the rules of ownership) and never destroy them themselves: releasing it queues them for the frame slot of the newest frame, and `BeginFrame(slot)`, called after that slot's fence was waited on, destroys them. An object with a submit of its own (the clear of a new render target) brings that submit's fence, since a slot's fence does not cover a submit made after the slot's last one: it stays queued until the fence has signaled. So a caller may replace a depth texture in the middle of a run without `WaitIdle()`. A frame that began and was not submitted needs the device idle before the next `BeginFrame`, since the fence of its slot proves nothing then.
+A resource, a texture of the backend (`VulkanTexture`: its image and each of its sets) and a render target (`VulkanRenderTarget`) keep their Vulkan handles in a `VulkanOwnedHandles` (a `GpuOwned` of `BECore/Renderer/Gpu/`, which holds the rules of ownership) and never destroy them themselves: releasing it queues them for the frame slot of the newest frame, and `BeginFrame(slot)`, called after that slot's fence was waited on, destroys them. An object with a submit of its own (the clear of a new render target) brings that submit's fence, since a slot's fence does not cover a submit made after the slot's last one: it stays queued until the fence has signaled.
+
+The copy into a new buffer is such a submit too. `AddCopy()` gives the queue its staging buffer, command buffer and fence, which go once the fence has signaled, at a later frame or a later copy (a load runs no frame). An object released after a copy was added outlives that copy: a buffer made and released between two frames would else be destroyed under it. `Destroy()` needs the GPU idle also when no frame ever ran.
+
+So a caller may replace a depth texture in the middle of a run without `WaitIdle()`. A frame that began and was not submitted needs the device idle before the next `BeginFrame`, since the fence of its slot proves nothing then.
 
 `Destroy()` (the GPU idle, the `VkDevice` and the texture set layout still alive) destroys the objects of the live resources too, which then read null handles: check them before recording a command. A resource, a texture or a target may outlive the backend.
 

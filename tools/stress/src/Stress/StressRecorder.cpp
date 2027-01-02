@@ -156,6 +156,7 @@ namespace BECore::Stress {
         summary.cpuMsP99 = NearestRank(cpuMs, kTail);
         summary.workMsP50 = NearestRank(workMs, kMedian);
         summary.workMsP99 = NearestRank(workMs, kTail);
+        summary.workMsMax = workMs.back();
 
         summary.stagesP50.updateMs = MedianOf(_samples, &StressSample::updateMs);
         summary.stagesP50.drawMs = MedianOf(_samples, &StressSample::drawMs);
@@ -367,6 +368,7 @@ namespace BECore::Stress {
         line.AddNumber("waitMsP50", summary.stagesP50.waitMs);
         line.AddInteger("warmup", context.warmup);
         line.AddNumber("workMs", summary.workMs);
+        line.AddNumber("workMsMax", summary.workMsMax);
         line.AddNumber("workMsP50", summary.workMsP50);
         line.AddNumber("workMsP99", summary.workMsP99);
         line.AddInteger("world", context.load.world);

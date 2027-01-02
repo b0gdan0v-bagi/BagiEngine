@@ -1,6 +1,6 @@
 # Terrain (BECore)
 
-Large ground as height maps: `HeightField` (the samples and the queries), `TerrainStrips` (beds for roads), `TerrainShaping` and `TerrainPainting` (what writes a height map and a weight map), `TerrainGeometry` (chunk meshes and their levels of detail), `TerrainComponent` (a tile on a node, registered with `SceneSpatialSystem`), `TerrainSets` (the chunk meshes of a scene's tiles).
+Large ground as height maps: `HeightField` (the samples and the queries), `TerrainStrips` (beds for roads), `TerrainShaping` and `TerrainPainting` (what writes a height map and a weight map), `TerrainGeometry` (chunk meshes and their levels of detail), `TerrainComponent` (a tile on a node, registered with `SceneSpatialSystem`), `TerrainSets` (the chunk meshes of a scene's tiles), `TerrainChunkBuild` (the ground and the meshes made on a pool thread).
 
 ## A tile
 
@@ -13,8 +13,11 @@ Large ground as height maps: `HeightField` (the samples and the queries), `Terra
 
 ## Streamed tiles
 
-- **Only the file is read ahead.** The heights, the strips, the chunk meshes and the collider's shape are made on the main thread, in the frame the tile goes in or is first drawn.
-- **The cost grows with the square of the side** (the samples, not the metres), mostly meshes and shape. Keep a streamed tile at 257 samples a side or below and cut larger land into more tiles: from 513 one tile can take more than a frame at 60 fps on a desktop PC (the benchmark `terrain-tile`, `.claude/rules/perf-project.md`).
+- **A tile is made ready before it goes in** (`PrepareAttach()`, asked by world streaming and, for an app that makes its nodes itself, by `PrepareSubtree()` of `Scene/NodePreparation.h`): its heights with the strips, its chunks and, where there is a camera and a GPU device, the meshes of the levels the camera asks for from where the tile will stand, uploaded. So its attach and its first draw make none of them on the main thread. The shape of its collider is made ahead too ("Collider").
+- **The height map has to be in the resource cache** (or the ground to be `SetHeights()`'), else the attach does all the work itself.
+- **The attach takes only what it would make now:** a field of the ground written since, a height map dropped from the cache (`ReloadTerrainHeightMaps()`) or other `SetHeights()` end the preparation, and the attach makes the ground anew. A new renderer or device takes the uploaded meshes alone.
+- **Who cannot wait pays at the attach:** `LoadNow()`, the manual clock and a node nobody prepared.
+- **The cost grows with the square of the side** (the samples, not the metres). Keep a streamed tile at 257 samples a side or below and cut larger land into more tiles: from 513 the shape alone can take most of a frame at 60 fps on a desktop PC (the benchmark `terrain-tile`, `.claude/rules/perf-project.md`), which a tile nobody prepared, a change of the ground in play and a single-thread build, where a shape is one slice, still pay.
 - `nodesPerFrame` does not spread the work of one tile: it is one node.
 
 ## The surface
@@ -30,6 +33,8 @@ A cell is two triangles split along the diagonal from (x, z) to (x + 1, z + 1), 
 - It stands where the tile is drawn: turns and scales of the body and the nodes are taken out, the collider's `offset` is not read.
 - A change of the terrain (its `GetRevision()`, a switch off, another component in its place) remakes the shape at the next step. A ground that is disabled or empty gives no shape and no error of the collider's.
 - It cannot be a `sensor` or the shape of a character.
+- **The shape of a prepared tile is made ahead** (`TerrainColliderComponent::PrepareAttach()`, `TerrainShapeBuild3D`) once its ground is there, in a scene with a 3D world, and the first step takes it if it is of the very `TerrainHeights` the tile has and for the scale of the world. Else the step makes it itself, also after any later change: a shape that came some steps later would make the physics depend on the speed of the machine. Both call `MakeTerrainShape3D()`, so the bits are the same.
+- **Only the builder of the world may be given the shape made ahead** (`SetTerrainAhead()`): a builder writes the name of its collider into the shape, and the preview of the debug draw and the pick, which has none, would take it off the live one.
 
 ## Strips
 
@@ -66,7 +71,10 @@ A skirt is not enough between two tiles: a bed lowers coarse vertices of its own
 
 `SceneSpatialSystem` draws a tile as one instance per chunk, so shadows, fog, environment and culling are those of any mesh. `lodDistance` is measured from the camera to the box of a chunk's samples.
 
-- A mesh is made at the first use of a chunk at a level and kept until the tile leaves or its `GetRevision()` moves (`TerrainSets`), so a moving camera builds meshes the first time it brings a level to a chunk.
+- A mesh is made at the first use of a chunk at a level and kept until the tile leaves or its ground changes (`TerrainSets`). Letting go of them waits for nothing: the GPU device keeps a released buffer for the frames that read it (`IGpuBuffer`).
+- **While the app plays, a draw does not wait for meshes:** they are made on the pool (`TerrainChunkBuild`) and uploaded a bounded number of bytes a frame, the nearest first. A chunk that takes another level keeps the nearest one it has until then. A tile whose ground changed keeps all its old chunks and goes over in one frame, since chunks of two grounds side by side have gaps no skirt closes; a ground that changes at every frame shows each time a build is through. So the picture may be a few frames behind `GetHeightField()` and the collider. A chunk with no mesh at all is made in the draw: a hole is worse than a long frame.
+- **Everything is made in the draw** on the manual clock, while the scenes are edited and for a shot with an eye of its own (`SceneSpatialSystem::FindGroundWaitFrame()`): a replay must not depend on the speed of the machine, and a screenshot after an edit shows the edit.
+- **The samples a tile is drawn with are never written again** (`TerrainHeights`): a change makes another object, so a pool thread reads the one it was given.
 - `material` is that of a mesh renderer (`Scene/Spatial/CLAUDE.md`, "Materials"); u and v run from 0 to 1 over the whole tile.
 - A terrain tile is picked only where it has a collider, as a shape that draws nothing: without a click target of its own it covers none behind it.
 

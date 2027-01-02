@@ -1,14 +1,22 @@
-// The height field collider of a terrain: it is the surface that is drawn, it follows every change of the terrain, and what it refuses.
+// The height field collider of a terrain: it is the surface that is drawn, it follows every change of the terrain, what it refuses, and its shape made
+// before the tile goes into the scene.
 // Jolt.h comes first: every other Jolt header relies on what it defines
 // clang-format off
 #include <Jolt/Jolt.h>
+#include <Jolt/Core/StreamOut.h>
 // clang-format on
+#include <BECore/Control/ControlService.h>
 #include <BECore/Physics/PhysicsSceneTestSupport3D.h>
+#include <BECore/Scene/NodePreparation.h>
 #include <BECore/Terrain/TerrainComponent.h>
+#include <Common/HeldWorkers.h>
 #include <Common/Printers.h>
 #include <Physics/Components/PhysicsWorld3DComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
 #include <Physics/Components/TerrainColliderComponent.h>
+#include <Physics/Jolt/JoltRuntime.h>
+#include <Physics/Jolt/TerrainShape3D.h>
+#include <TaskSystem/TaskManager.h>
 
 namespace BECore::Tests {
 
@@ -42,6 +50,33 @@ namespace BECore::Tests {
                 }
             }
             return samples;
+        }
+
+        class ByteWriter final : public JPH::StreamOut {
+        public:
+            void WriteBytes(const void* data, size_t count) override {
+                _bytes.append(static_cast<const char*>(data), count);
+            }
+            bool IsFailed() const override {
+                return false;
+            }
+            const String& GetBytes() const {
+                return _bytes;
+            }
+
+        private:
+            String _bytes;
+        };
+
+        /// What Jolt saves of @p shape, without the user data that names its collider
+        String BinaryState(const JPH::Shape& shape) {
+            JPH::Shape& open = const_cast<JPH::Shape&>(shape);
+            const uint64_t name = open.GetUserData();
+            open.SetUserData(0);
+            ByteWriter writer;
+            open.SaveBinaryState(writer);
+            open.SetUserData(name);
+            return writer.GetBytes();
         }
 
         class PhysicsTerrainCollider3DTest : public PhysicsContactScene3DTest {
@@ -79,6 +114,87 @@ namespace BECore::Tests {
                 }
                 EXPECT_GT(compared, 500u);
             }
+
+            void TearDown() override {
+                _held.reset();
+                CoreManager::GetControlService().SetManualClock(false);
+                PhysicsContactScene3DTest::TearDown();
+            }
+
+            /// The bumps with a road over them, in no scene
+            IntrusivePtr<SceneNode> MakePiece(StringView name, StringView transform = {}) const {
+                XmlDeserializer reader;
+                EXPECT_TRUE(reader.LoadFromString(SolidLand(name, transform)));
+                IntrusivePtr<SceneNode> node = DeserializeNode(reader, "the piece");
+                TerrainComponent& ground = GroundOf(node);
+                TerrainStrip road;
+                road.points = {{-8.0f, 1.0f, -3.0f}, {8.0f, 2.0f, 2.0f}};
+                road.width = 3.0f;
+                ground._strips = {road};
+                EXPECT_TRUE(ground.SetHeights(Bumps(), kSide).has_value());
+                return node;
+            }
+
+            static TerrainComponent& GroundOf(const IntrusivePtr<SceneNode>& node) {
+                return Require(Require(node).GetComponent<TerrainComponent>());
+            }
+
+            static TerrainColliderComponent& ColliderOf(const IntrusivePtr<SceneNode>& node) {
+                return Require(Require(node).GetComponent<TerrainColliderComponent>());
+            }
+
+            /// The shape made ahead for @p node; requires one
+            static JPH::ShapeRefC AheadOf(const IntrusivePtr<SceneNode>& node) {
+                const IntrusivePtr<TerrainShapeBuild3D>& ahead = ColliderOf(node).GetTerrainAhead();
+                const bool isMade = ahead && ahead->IsDone() && ahead->GetResult().has_value();
+                EXPECT_TRUE(isMade);
+                return isMade ? JPH::ShapeRefC(ahead->GetResult()->shape.GetPtr()) : JPH::ShapeRefC();
+            }
+
+            /// From here on no background task runs, until LetGo()
+            void HoldTasks() {
+#if !BE_SINGLE_THREAD
+                _held.emplace(*TaskManager::GetInstance().GetThreadPool(), true);
+                ASSERT_TRUE(_held->AllHeld());
+#endif
+            }
+
+            void LetGo() {
+                _held.reset();
+            }
+
+            static void RunSlices() {
+                if (TaskScheduler* const scheduler = TaskManager::GetInstance().GetScheduler()) {
+                    scheduler->ProcessBackgroundSlices(TaskManager::GetInstance().GetFrameBudget());
+                }
+            }
+
+            bool Ask(const IntrusivePtr<SceneNode>& node) const {
+                return PrepareSubtree(Main(), Require(node));
+            }
+
+            bool Prepare(const IntrusivePtr<SceneNode>& node) const {
+                return WaitUntil([&] {
+                    RunSlices();
+                    return Ask(node);
+                });
+            }
+
+            /// Asks until the ground of @p node is there and its shape waits for a task, which none runs from then on
+            void HoldShape(const IntrusivePtr<SceneNode>& node) {
+                ASSERT_TRUE(WaitUntil([&] {
+                    RunSlices();
+                    HoldTasks();
+                    EXPECT_FALSE(Ask(node));
+                    if (ColliderOf(node).GetTerrainAhead()) {
+                        return true;
+                    }
+                    LetGo();
+                    return false;
+                }));
+            }
+
+            Optional<HeldWorkers> _held;
 
             static size_t CountErrors(const ContentFindings& findings, StringView node) {
                 size_t count = 0;
@@ -199,6 +315,138 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", kWorld, SolidLand("Flat"))));
         const ContentFindings flat = Validate();
         EXPECT_EQ(CountFindings(flat, ContentSeverity::Error, "Flat", "", "a 3D shape"), 1u);
+    }
+
+    TEST_F(PhysicsTerrainCollider3DTest, TheFirstStepTakesTheShapeMadeAheadWhichIsTheOneItWouldMake) {
+        ASSERT_NO_FATAL_FAILURE(Load(kWorld3D));
+        Step();
+        const IntrusivePtr<SceneNode> piece = MakePiece("Piece", R"(x="40" y="1")");
+        ASSERT_TRUE(Prepare(piece));
+        EXPECT_TRUE(Ask(piece)) << "it stays ready";
+        const JPH::ShapeRefC ahead = AheadOf(piece);
+
+        ASSERT_TRUE(Main().InsertNode(piece));
+        Step();
+        EXPECT_EQ(Record("Piece").shape, ahead);
+        EXPECT_FALSE(ColliderOf(piece).GetTerrainAhead()) << "taken once";
+        ASSERT_NO_FATAL_FAILURE(ExpectRaysOnTheGround("Piece"));
+        Insert(ContactBall3D("Ball", 40.0f, 6.0f));
+        ASSERT_NO_FATAL_FAILURE(StepUntil(PhysicsContactKind::BeginTouch));
+        static_cast<void>(Only(PhysicsContactKind::BeginTouch, "Piece", "Ball"));
+
+        CoreManager::GetControlService().SetManualClock(true);
+        const IntrusivePtr<SceneNode> twin = MakePiece("Twin", R"(x="-40" y="1")");
+        EXPECT_TRUE(Ask(twin));
+        EXPECT_FALSE(ColliderOf(twin).GetTerrainAhead()) << "a replay makes it in the step";
+        ASSERT_TRUE(Main().InsertNode(twin));
+        Step();
+        const JPH::ShapeRefC made = Record("Twin").shape;
+        ASSERT_TRUE(made != nullptr);
+        EXPECT_NE(made, ahead);
+        EXPECT_TRUE(BinaryState(*made) == BinaryState(*ahead));
+    }
+
+    TEST_F(PhysicsTerrainCollider3DTest, WhatChangedAfterThePreparationGetsTheShapeOfTheGroundAsItIs) {
+        ASSERT_NO_FATAL_FAILURE(Load(kWorld3D));
+        Step();
+        const auto expectNewShape = [this](const auto& beforeTheAttach, const auto& afterIt) {
+            const IntrusivePtr<SceneNode> piece = MakePiece("Piece");
+            ASSERT_TRUE(Prepare(piece));
+            const JPH::ShapeRefC ahead = AheadOf(piece);
+            beforeTheAttach(GroundOf(piece));
+            ASSERT_TRUE(Main().InsertNode(piece));
+            afterIt(GroundOf(piece));
+            Step();
+            ASSERT_TRUE(Record("Piece").shape != nullptr);
+            EXPECT_NE(Record("Piece").shape, ahead);
+            EXPECT_FALSE(ColliderOf(piece).GetTerrainAhead()) << "nobody will take it any more";
+            ASSERT_NO_FATAL_FAILURE(ExpectRaysOnTheGround("Piece"));
+            Main().RemoveNodeLater(Require(piece));
+            Step();
+        };
+        const auto nothing = [](TerrainComponent& /*ground*/) {};
+
+        {
+            SCOPED_TRACE("a strip before the attach");
+            expectNewShape([](TerrainComponent& ground) { ground._strips[0].width = 6.0f; }, nothing);
+        }
+        {
+            SCOPED_TRACE("the heights between the attach and the step");
+            expectNewShape(nothing, [](TerrainComponent& ground) { ASSERT_TRUE(ground.SetHeights(Vector<float>(size_t{kSide} * kSide, 3.0f), kSide).has_value()); });
+        }
+        {
+            SCOPED_TRACE("the scale of the world");
+            expectNewShape([this](TerrainComponent& /*ground*/) { Component<PhysicsWorld3DComponent>("World3D").SetUnitsPerMeter(2.0f); }, nothing);
+        }
+    }
+
+    TEST_F(PhysicsTerrainCollider3DTest, ATileThatGoesInBeforeItsShapeIsReadyIsSolidAtItsFirstStep) {
+        ASSERT_NO_FATAL_FAILURE(Load(kWorld3D));
+        const IntrusivePtr<SceneNode> piece = MakePiece("Piece");
+        ASSERT_NO_FATAL_FAILURE(HoldShape(piece));
+        ASSERT_TRUE(Main().InsertNode(piece));
+        Step();
+        ASSERT_NO_FATAL_FAILURE(ExpectRaysOnTheGround("Piece"));
+    }
+
+    TEST_F(PhysicsTerrainCollider3DTest, APieceGivenUpWhileItsShapeIsMadeLeavesNothingOfIt) {
+        ASSERT_NO_FATAL_FAILURE(Load(kWorld3D));
+        Step();
+        const uint64_t before = JoltRuntime::GetMemoryStats().liveBlocks;
+        IntrusivePtr<SceneNode> onTheWay = MakePiece("Piece");
+        ASSERT_NO_FATAL_FAILURE(HoldShape(onTheWay));
+        onTheWay.Reset();
+        LetGo();
+
+        IntrusivePtr<SceneNode> ready = MakePiece("Piece");
+        ASSERT_TRUE(Prepare(ready));
+        EXPECT_GT(JoltRuntime::GetMemoryStats().liveBlocks, before);
+        ready.Reset();
+        EXPECT_TRUE(WaitUntil([&] { return JoltRuntime::GetMemoryStats().liveBlocks == before; })) << "the task lets go of its handle a little later";
+    }
+
+    TEST_F(PhysicsTerrainCollider3DTest, APreviewBetweenTheAttachAndTheStepLeavesTheShapeMadeAheadToTheStep) {
+        ASSERT_NO_FATAL_FAILURE(Load(kWorld3D));
+        const IntrusivePtr<SceneNode> piece = MakePiece("Piece");
+        ASSERT_TRUE(Prepare(piece));
+        const JPH::ShapeRefC ahead = AheadOf(piece);
+        ASSERT_TRUE(Main().InsertNode(piece));
+        Insert(ContactBall3D("Ball", 0.0f, 6.0f));
+
+        // The pick and the debug draw make one shape for both, while there is no world
+        ASSERT_FALSE(Physics3D().IsBuilt());
+        const Ray3 down{{0.3f, 50.0f, 0.2f}, {0.0f, -1.0f, 0.0f}};
+        ASSERT_TRUE(Physics3D().FindPickShape(ColliderOf(piece), down, 100.0f));
+        EXPECT_NE(Record("Piece").preview.shape, ahead);
+
+        Step();
+        EXPECT_EQ(Record("Piece").shape, ahead);
+        ASSERT_TRUE(Physics3D().FindPickShape(ColliderOf(piece), down, 100.0f));
+        ASSERT_NO_FATAL_FAILURE(StepUntil(PhysicsContactKind::BeginTouch));
+        static_cast<void>(Only(PhysicsContactKind::BeginTouch, "Piece", "Ball"));
+    }
+
+    TEST_F(PhysicsTerrainCollider3DTest, ATileIsNotHeldUpForAShapeNoStepWouldTake) {
+        const auto asksForNone = [this](const auto& change) {
+            const IntrusivePtr<SceneNode> piece = MakePiece("Piece");
+            change(piece);
+            ASSERT_TRUE(Prepare(piece));
+            EXPECT_FALSE(ColliderOf(piece).GetTerrainAhead());
+        };
+        ASSERT_NO_FATAL_FAILURE(Load(kWorld3D));
+        {
+            SCOPED_TRACE("the collider is off");
+            asksForNone([](const IntrusivePtr<SceneNode>& piece) { ColliderOf(piece).SetEnabled(false); });
+        }
+        {
+            SCOPED_TRACE("the ground is off");
+            asksForNone([](const IntrusivePtr<SceneNode>& piece) { GroundOf(piece).SetEnabled(false); });
+        }
+        ASSERT_NO_FATAL_FAILURE(Load(kWorld));
+        {
+            SCOPED_TRACE("a 2D world");
+            asksForNone([](const IntrusivePtr<SceneNode>& /*piece*/) {});
+        }
     }
 
 }  // namespace BECore::Tests

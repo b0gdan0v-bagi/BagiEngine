@@ -16,6 +16,7 @@
 | `StressCrowd` | `crowd` | N animated characters in 3D with a shadow map, with levels of detail on a flag |
 | `StressVegetation` | `vegetation` | N plants of a field in 3D (grass, flowers, a few trees) in the wind, with a shadow map |
 | `StressTerrain` | `terrain` | N tiles of generated land in 3D, chunked with levels of detail, a road's strip each, with shadow cascades |
+| `StressRide` | `ride` | a streamed world of N tiles of ground with colliders, which a moving camera brings and drops all the time |
 | `StressRmlUi` | `rmlui` | N RmlUi documents and a scrollable panel; only with `ENGINE_UI_RMLUI` |
 
 Each scene has a node `Field` for the scene's component and a node `Run` (after it) for `StressRunComponent`. `config/SceneConfig.xml` is kept at the engine's content version by `ContentFilesVersionTest`. `tests/StressSceneFixture.h` puts the shipped scene file on a `RecordingRenderer` with the `StressGame` active: the setup of every scene component's test.
@@ -38,12 +39,12 @@ Each scene has a node `Field` for the scene's component and a node `Run` (after 
 
 ## Fixed mode
 
-`--stress-frames=F` makes `StressRunComponent` measure: the warm-up, F recorded frames, one JSON line on stdout (`FormatJsonLine`), then `QuitEvent` (a browser's page shows the line and goes on). Without `--stress-frames` or `--stress-ramp` a run only shows the scene. A measuring run of `cubes`, `crowd`, `vegetation` or `terrain` on a renderer without 3D logs an error and quits **without a line**: a number for drawing nothing would read as a very fast machine.
+`--stress-frames=F` makes `StressRunComponent` measure: the warm-up, F recorded frames, one JSON line on stdout (`FormatJsonLine`), then `QuitEvent` (a browser's page shows the line and goes on). Without `--stress-frames` or `--stress-ramp` a run only shows the scene. A measuring run of `cubes`, `crowd`, `vegetation`, `terrain` or `ride` on a renderer without 3D logs an error and quits **without a line**: a number for drawing nothing would read as a very fast machine.
 
 - **Which frames count.** The update reads the `FrameStats` of the **last finished** frame, once per frame id; a held frame is left out. When `StressState::Version()` moves, the frame that builds the nodes, textures and glyphs and the next `warmup` frames are skipped and the samples so far dropped: a change of scene, count or language restarts the run. The samples buffer is reserved then, so recording allocates nothing.
 - **The measured number is `workMs`**: `cpuMs` minus the `Present` and `Wait` stages. `frameMs` is end-to-end: on a manual clock it includes the idle between `step`s, so the line says `manualClock` and nothing gates on it. All are read from `CoreManager::GetFrameStats()`, never from a wall clock.
 - **The stages** come from the same `FrameStats`. `drawMs` is `SceneDraw` minus `Submit`: per-sprite clock reads would cost what they time. `gpuMs` (Vulkan only) is of a frame two before its sample; a 0 is no value, so its statistics cover only the frames that have one.
-- **Percentiles are nearest rank**: a reported p99 is a frame that happened, never an interpolation. `allocsPerFrame` is 0 unless `ENGINE_PROFILER_ALLOC`, and leaves out the driver's (`driverAllocsPerFrame`). Every key is always present, 0 without a value; the draw counters are those of `.claude/rules/rendering-module.md`, "Draw counters" (`culledInstances` and `culledShadowInstances` among them: what `primitives` no longer counts; `localLights`, `droppedLights` and `lightLimitedInstances` of the 3D lights).
+- **Percentiles are nearest rank**: a reported p99 is a frame that happened, never an interpolation. `workMsMax` is the one longest frame, which a p99 of a long run hides. `allocsPerFrame` is 0 unless `ENGINE_PROFILER_ALLOC`, and leaves out the driver's (`driverAllocsPerFrame`). Every key is always present, 0 without a value; the draw counters are those of `.claude/rules/rendering-module.md`, "Draw counters" (`culledInstances` and `culledShadowInstances` among them: what `primitives` no longer counts; `localLights`, `droppedLights` and `lightLimitedInstances` of the 3D lights).
 - **stdout:** the line goes out with `fputs` and `fflush`, not as a log line: the perf runner reads the last stdout line that starts with `{` (`tools/perf/CLAUDE.md`). A test gives the component a sink (`SetLineSink`) and a clock (`FrameStatsCollector::SetClock`).
 
 ## Ramp mode

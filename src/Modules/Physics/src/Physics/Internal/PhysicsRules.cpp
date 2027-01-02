@@ -344,7 +344,10 @@ namespace BECore {
     }
 
     float FindUnitsPerMeter(const SceneNode& node) {
-        const Scene* const scene = node.TryGetScene();
+        return FindUnitsPerMeter(node.TryGetScene());
+    }
+
+    float FindUnitsPerMeter(const Scene* scene) {
         // Not CheckWorldValues(): an editor asks every frame, and there each value out of range is a formatted message
         switch (FindWorldKind(scene)) {
             case PhysicsWorldKind::None:

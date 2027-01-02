@@ -5,9 +5,38 @@
 #include <BECore/Terrain/TerrainComponent.h>
 #include <Generated/TerrainColliderComponent.gen.hpp>
 #include <Physics/Internal/ColliderShapeBuilder.h>
+#include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Jolt/ColliderShapeBuilder3D.h>
+#include <Physics/Jolt/TerrainShape3D.h>
 
 namespace BECore {
+
+    TerrainColliderComponent::TerrainColliderComponent() = default;
+    TerrainColliderComponent::~TerrainColliderComponent() = default;
+
+    bool TerrainColliderComponent::PrepareAttach(Scene& scene, const SceneNode& node, const Mat4& world) {
+        const IntrusivePtr<TerrainComponent> terrain = node.GetComponent<TerrainComponent>();
+        if (!terrain || !terrain->IsEnabled() || !IsEnabled() || IsSensor() || FindWorldKind(&scene) != PhysicsWorldKind::ThreeD) {
+            _ahead.Reset();
+            return true;
+        }
+        // Asked here too: no heights mean "not yet" as well as "none to come", and only its answer tells which
+        const bool isGroundReady = terrain->PrepareAttach(scene, node, world);
+        const IntrusivePtr<const TerrainHeights> heights = terrain->FindHeightsAhead();
+        if (!heights) {
+            _ahead.Reset();
+            return isGroundReady;
+        }
+        const float unitsPerMeter = FindUnitsPerMeter(&scene);
+        if (!_ahead || !_ahead->IsOf(heights, unitsPerMeter)) {
+            _ahead = TerrainShapeBuild3D::Start(heights, unitsPerMeter);
+        }
+        return _ahead->IsDone();
+    }
+
+    IntrusivePtr<TerrainShapeBuild3D> TerrainColliderComponent::TakeTerrainAhead() {
+        return std::move(_ahead);
+    }
 
     const TerrainComponent* TerrainColliderComponent::FindTerrain(const SceneNode& node) const {
         return node.GetComponent<TerrainComponent>().Get();

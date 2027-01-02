@@ -108,7 +108,7 @@ def publish(report: str, out: str | None) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--exe", required=True, help="the BagiStress executable (a Release build)")
-    parser.add_argument("--scenes", type=name_list(stress_frames.SCENES), default=list(SCENES), help=f"comma-separated (default {','.join(SCENES)})")
+    parser.add_argument("--scenes", type=name_list(stress_frames.STEPPED_SCENES), default=list(SCENES), help=f"comma-separated (default {','.join(SCENES)})")
     parser.add_argument("--backends", type=name_list(stress_frames.BACKENDS), default=list(BACKENDS), help=f"comma-separated (default {','.join(BACKENDS)})")
     parser.add_argument("--repetitions", type=int, default=1, help="ramps per cell, of which the median is taken (default 1)")
     parser.add_argument("--budget-ms", help="the frame time in ms the ramp holds (the app's default: 16.6)")
