@@ -12,6 +12,14 @@ Operations on `double` built as a graph and run over a block of cells at a time,
 - Folding runs `RunBlockOp` on one cell, and `BlockGraph.cpp` compiles without floating-point contraction (`../../../CMakeLists.txt`), so a folded formula and a run one cannot differ.
 - What building rewrites is stated on `BlockGraph`. A rewrite is added only when it keeps the bits of every finite result, apart from the sign of a zero, so `x - x` stays.
 
+## The derivative
+
+`BlockGraph::Derivative` gives the partial derivative by one input as nodes of the same graph, so the value and its derivatives share what they have in common when they are lowered together.
+
+- **Forward mode**, one pass over the nodes in order per input, so that the derivative of `select(c, a, b)` is `select(c, a', b')` and the branch not taken brings neither a NaN nor an infinity. Reverse mode would multiply the zero adjoint of that branch by its local derivative at run time, and `0 * inf` is NaN: it is not built for this reason.
+- A derivative that is the constant 0 stays 0 whatever it multiplies or divides, including a constant infinity that folding would make NaN.
+- At a point that is not smooth it is the derivative of the side the operation takes: of the operand `min` or `max` returns, their NaN rule included, and of `x` for `abs` at 0. `floor`, `ceil`, `round`, comparisons and logic give 0, jumps included.
+
 ## The program
 
 `BlockProgram.h` lowers the nodes a list of outputs needs into one instruction per node over registers of one block of cells, and runs them. No instruction is fused with another, and `Run` switches on the operation once per instruction, never per cell. Its accessors show the whole program, so another back end (generated C++) can be written from them.

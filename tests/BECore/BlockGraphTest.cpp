@@ -132,4 +132,22 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(BlockGraphTest, ReportsPassingItsLimitAndStaysUsable) {
+        BlockGraph graph;
+        const BlockNodeId first = graph.Input(0);
+        BlockNodeId last = first;
+        while (graph.Size() < BlockGraph::kMaxNodes) {
+            last = graph.Apply(BlockOp::Sin, last);
+        }
+        EXPECT_FALSE(graph.Overflowed());
+        EXPECT_EQ(graph.Input(0), first);
+        EXPECT_FALSE(graph.Overflowed());
+
+        const BlockNodeId beyond = graph.Apply(BlockOp::Cos, last);
+        EXPECT_TRUE(graph.Overflowed());
+        EXPECT_LT(beyond, BlockGraph::kMaxNodes);
+        EXPECT_LT(graph.Derivative(last, 0), BlockGraph::kMaxNodes);
+        EXPECT_EQ(graph.Size(), BlockGraph::kMaxNodes);
+    }
+
 }  // namespace BECore::Tests

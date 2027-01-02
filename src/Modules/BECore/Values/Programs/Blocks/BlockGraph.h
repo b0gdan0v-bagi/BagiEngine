@@ -50,9 +50,14 @@ namespace BECore {
      * Building folds an operation on constants, gives @p x for `x + 0`, `0 + x`, `x - 0`, `x * 1`, `1 * x` and `x / 1`, gives 0 for `x * 0`,
      * `0 * x` and `0 / x`, and takes the branch of a `select` whose condition is a constant or whose branches are one node. A literal 0 therefore
      * hides a NaN or an infinity of the other operand, and the sign of a zero result is not kept. No other algebra is done.
+     *
+     * A formula never asserts: one that needs more than kMaxNodes nodes sets Overflowed(), and from then on a node that is not there yet comes back
+     * as an earlier one, so the graph stays usable and what it computes means nothing.
      */
     class BlockGraph {
     public:
+        static constexpr size_t kMaxNodes = 65536;
+
         [[nodiscard]] BlockNodeId Input(uint32_t index);
         [[nodiscard]] BlockNodeId Const(double value);
 
@@ -60,6 +65,18 @@ namespace BECore {
         [[nodiscard]] BlockNodeId Apply(BlockOp op, BlockNodeId a);
         [[nodiscard]] BlockNodeId Apply(BlockOp op, BlockNodeId a, BlockNodeId b);
         [[nodiscard]] BlockNodeId Apply(BlockOp op, BlockNodeId a, BlockNodeId b, BlockNodeId c);
+
+        /**
+         * The node of the partial derivative of @p node by `Input(input)`, the other inputs held, built in this graph. Forward mode: the derivative
+         * of `select(c, a, b)` is `select(c, a', b')`, so the branch not taken brings neither a NaN nor an infinity. A part that does not depend on
+         * the input has the derivative 0, whatever it is multiplied by. Where an operation is not smooth it is the derivative of the side the
+         * operation takes; floor, ceil, round, comparisons and logic give 0.
+         */
+        [[nodiscard]] BlockNodeId Derivative(BlockNodeId node, uint32_t input);
+
+        [[nodiscard]] bool Overflowed() const {
+            return _overflowed;
+        }
 
         /// Valid until the next node is built
         [[nodiscard]] const BlockNode& operator[](BlockNodeId node) const;
@@ -82,8 +99,16 @@ namespace BECore {
         [[nodiscard]] Optional<BlockNodeId> Simplify(BlockOp op, const Operands& operands);
         [[nodiscard]] BlockNodeId Intern(const BlockNode& node);
 
+        /// The derivative of an operation from @p derivatives, those of the nodes before it
+        [[nodiscard]] BlockNodeId DerivativeOf(BlockNodeId node, const Vector<BlockNodeId>& derivatives);
+        /// `derivative * factor`, and 0 for a derivative of 0 even where the product would be NaN
+        [[nodiscard]] BlockNodeId Term(BlockNodeId derivative, BlockNodeId factor);
+        /// `numerator / denominator`, and 0 for a numerator of 0 even where the quotient would be NaN
+        [[nodiscard]] BlockNodeId Over(BlockNodeId numerator, BlockNodeId denominator);
+
         Vector<BlockNode> _nodes;
         HashMap<BlockNode, BlockNodeId, BlockNodeHash> _ids;
+        bool _overflowed = false;
     };
 
 }  // namespace BECore
